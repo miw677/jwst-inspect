@@ -21,6 +21,13 @@ after spacecraft pose estimation across the lab domain gap, Park et al. 2023): p
 (ids 1..8 of the crop's GT) get, with probability texture_p, a random colour or a random two-colour pattern that keeps
 the rendered shading at a random brightness; the background gets speckle; one glare blob may be added; then the camera
 randomization of STRONG_SENSOR, wider than SENSOR_RANDOMIZATION. Masks and targets never change.
+
+Beyond the real renders (all off unless a configuration names them, so every earlier configuration gives the same
+images and random stream): a sensor configuration may add the camera effects of SENSOR_EXTRAS (motion blur,
+vignetting, stray light, blooming, readout banding, hot pixels and radiation hits, JPEG), and aug "sensor" may take a
+part configuration (PART_RANDOMIZATION): each component's brightness, its contrast and a soft shadow, drawn per image
+from the crop's masks before the camera randomization. Both are meant to reach past what path-traced images show,
+because a real camera goes further than the renderer (domain_randomization PLAN.md, 2026-11-02).
 """
 from __future__ import annotations
 
@@ -30,6 +37,7 @@ import math
 import numpy as np
 import torch
 
+from G2_benchmark.dataset import camera_effects as E
 from G2_benchmark.dataset.images import decode_mask, decode_rgb, decode_worker_init, open_rgb, uncached_rows
 from G2_benchmark.dataset.tables import RENDERERS, read_dataset, roots
 from G2_benchmark.models.taxonomy import class_table, loss_target
@@ -48,6 +56,24 @@ VARIANT_STREAM = 1
 # with standard deviation sqrt(read^2 + shot^2 x value) on the [0, 1] scale.
 SENSOR_RANDOMIZATION = {"gain": [0.5, 2.0], "white_balance": 0.1, "gamma": [0.8, 1.25], "blur_p": 0.3,
                         "blur_sigma_px": [0.3, 1.2], "read_noise": [0.0, 0.02], "shot_noise": [0.0, 0.05]}
+# Camera effects after that model (dataset.camera_effects), present only when a sensor configuration names one of
+# them: motion blur with probability motion_blur_p over motion_blur_px; vignetting, the corner darkening drawn from
+# vignetting; stray light, a veil drawn from haze; blooming with probability bloom_p around light above
+# bloom_threshold, radius bloom_radius_px, strength bloom_strength; readout banding, row_noise; hot pixels and
+# radiation hits, the pixel share impulse_density; a JPEG round trip with probability jpeg_p at a quality from
+# jpeg_quality. Ranges are uniform. They draw from a child generator made only when they are present.
+SENSOR_EXTRAS = {"motion_blur_p": 0.0, "motion_blur_px": [2.0, 8.0], "vignetting": [0.0, 0.0], "haze": [0.0, 0.0],
+                 "bloom_p": 0.0, "bloom_threshold": 0.9, "bloom_radius_px": [2.0, 12.0], "bloom_strength": [0.3, 1.0],
+                 "row_noise": [0.0, 0.0], "impulse_density": [0.0, 0.0], "jpeg_p": 0.0, "jpeg_quality": [40.0, 95.0]}
+# Per-part randomization (aug "sensor" with a part configuration): for each component present in the crop, a
+# brightness factor log-uniform from <part>_brightness, a contrast factor log-uniform from <part>_contrast applied to
+# the log luminance about the part's geometric mean, and with probability <part>_shadow_p a soft shadow over a share
+# of the crop drawn from shadow_share that darkens the part by a depth from <part>_shadow_depth. Every channel of a
+# pixel is scaled by the same factor, so colours keep their hue. Parts are the dataset's component names.
+PART_KEYS = {"brightness": [1.0, 1.0], "contrast": [1.0, 1.0], "shadow_p": 0.0, "shadow_depth": [0.5, 0.9]}
+PART_SHARED = {"shadow_share": [0.2, 0.7]}
+SHADOW_GRID = 6
+SHADOW_EDGE = 0.08
 
 
 # aug "strong": wider camera randomization, and the appearance randomization drawn before it (STRONG_RANDOMIZATION):
@@ -63,6 +89,25 @@ STRONG_RANDOMIZATION = {"texture_p": 0.5, "texture_alpha": [0.5, 1.0], "texture_
                         "background_speckle": [0.0, 0.05], "flare_p": 0.3, "flare_radius_frac": [0.05, 0.35],
                         "flare_gain": [0.3, 1.0]}
 COMPONENT_IDS = range(1, 9)
+PART_NAMES = ("mirror", "structure", "sunshield", "bus", "solar_array", "antenna", "sensor", "mli")   # ids 1..8
+
+
+def _pair(pair, key: str, positive: bool, top: float | None = None) -> list[float]:
+    """A checked [low, high] pair: finite numbers, 0 < low (or 0 <= low), low <= high, high <= top when given."""
+    if (not isinstance(pair, (list, tuple)) or len(pair) != 2
+            or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in pair)):
+        raise ValueError(f"{key} must be a [low, high] pair, not {pair!r}")
+    low, high = float(pair[0]), float(pair[1])
+    if not (0 < low if positive else 0 <= low) or low > high or (top is not None and high > top):
+        raise ValueError(f"{key} must satisfy {'0 <' if positive else '0 <='} low <= high"
+                         f"{f' <= {top}' if top is not None else ''}, not {pair!r}")
+    return [low, high]
+
+
+def _probability(value, key: str) -> float:
+    if not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 <= value <= 1:
+        raise ValueError(f"{key} must be a number in [0, 1], not {value!r}")
+    return float(value)
 
 
 def load_appearance(config=None) -> dict:
@@ -92,12 +137,29 @@ def load_appearance(config=None) -> dict:
 
 
 def load_sensor(config=None) -> dict:
-    """SENSOR_RANDOMIZATION with the given mapping's values, each checked; unknown keys are refused."""
+    """SENSOR_RANDOMIZATION with the given mapping's values, each checked; unknown keys are refused. SENSOR_EXTRAS
+    join, with their defaults filled, only when the mapping names at least one of them, so a configuration without
+    them loads exactly as before."""
     config = dict(config or {})
-    unknown = sorted(set(config) - set(SENSOR_RANDOMIZATION))
+    unknown = sorted(set(config) - set(SENSOR_RANDOMIZATION) - set(SENSOR_EXTRAS))
     if unknown:
         raise ValueError(f"unknown sensor randomization keys: {unknown}")
-    values = {**SENSOR_RANDOMIZATION, **config}
+    extras = any(key in config for key in SENSOR_EXTRAS)
+    values = {**SENSOR_RANDOMIZATION, **(SENSOR_EXTRAS if extras else {}), **config}
+    if extras:
+        for key, positive, top in (("motion_blur_px", True, None), ("vignetting", False, 1.0), ("haze", False, None),
+                                   ("bloom_radius_px", True, None), ("bloom_strength", False, None),
+                                   ("row_noise", False, None), ("impulse_density", False, 0.1),
+                                   ("jpeg_quality", True, 95.0)):
+            values[key] = _pair(values[key], key, positive, top)
+        for key in ("motion_blur_p", "bloom_p", "jpeg_p"):
+            values[key] = _probability(values[key], key)
+        threshold = values["bloom_threshold"]
+        if not isinstance(threshold, (int, float)) or not math.isfinite(threshold) or not 0 < threshold < 1:
+            raise ValueError(f"bloom_threshold must be a number in (0, 1), not {threshold!r}")
+        values["bloom_threshold"] = float(threshold)
+        if values["jpeg_quality"][0] < 1:
+            raise ValueError(f"jpeg_quality must lie in [1, 95], not {values['jpeg_quality']!r}")
     for key in ("gain", "gamma", "blur_sigma_px", "read_noise", "shot_noise"):
         pair = values[key]
         if (not isinstance(pair, (list, tuple)) or len(pair) != 2
@@ -114,6 +176,24 @@ def load_sensor(config=None) -> dict:
                 or not (0 <= value <= 1 if closed else 0 <= value < 1)):
             raise ValueError(f"{key} must be a number in [0, 1{']' if closed else ')'}, not {value!r}")
         values[key] = float(value)
+    return values
+
+
+def load_parts(config) -> dict:
+    """PART_RANDOMIZATION for every component of PART_NAMES (<part>_<key> from PART_KEYS, defaults neutral) and
+    PART_SHARED, with the given mapping's values, each checked; unknown keys are refused."""
+    config = dict(config or {})
+    defaults = {f"{part}_{key}": value for part in PART_NAMES for key, value in PART_KEYS.items()}
+    unknown = sorted(set(config) - set(defaults) - set(PART_SHARED))
+    if unknown:
+        raise ValueError(f"unknown part randomization keys: {unknown}")
+    values = {**defaults, **PART_SHARED, **config}
+    for part in PART_NAMES:
+        for key in ("brightness", "contrast"):
+            values[f"{part}_{key}"] = _pair(values[f"{part}_{key}"], f"{part}_{key}", True)
+        values[f"{part}_shadow_p"] = _probability(values[f"{part}_shadow_p"], f"{part}_shadow_p")
+        values[f"{part}_shadow_depth"] = _pair(values[f"{part}_shadow_depth"], f"{part}_shadow_depth", False, 1.0)
+    values["shadow_share"] = _pair(values["shadow_share"], "shadow_share", True, 1.0)
     return values
 
 
@@ -192,15 +272,20 @@ class ViewDataset(torch.utils.data.Dataset):
     def __init__(self, dataset_dir, *, split: str = "train", cache_root=None, crop: int = CROP, seed: int = 50,
                  renderers=RENDERERS, late_crop: int = 0, late_start: int | None = None, aug: str = "none",
                  allow_uncached: bool = False, train_renderers=None, raster_variants: dict | None = None,
-                 sensor: dict | None = None, appearance: dict | None = None):
+                 sensor: dict | None = None, appearance: dict | None = None, parts: dict | None = None):
         if aug not in AUGMENTATIONS:
             raise ValueError(f"Unknown augmentation {aug!r}; expected one of {AUGMENTATIONS}")
         if sensor is not None and aug not in ("sensor", "strong"):
             raise ValueError("a sensor randomization needs aug 'sensor' or 'strong'")
         if appearance is not None and aug != "strong":
             raise ValueError("an appearance randomization needs aug 'strong'")
+        if parts is not None and aug != "sensor":
+            raise ValueError("a part randomization needs aug 'sensor'")
         rows, meta = read_dataset(dataset_dir)
         self.table, self.roots, self.cache_root = class_table(meta["classes"]), roots(meta), cache_root
+        if parts is not None and [self.table["id2name"].get(c) for c in COMPONENT_IDS] != list(PART_NAMES):
+            raise ValueError(f"the part randomization expects components {PART_NAMES} as ids 1-8")
+        self.parts = load_parts(parts) if parts is not None else None
         self.crop, self.seed, self.late_crop, self.late_start, self.aug = crop, seed, late_crop, late_start, aug
         self.sensor = (load_sensor(sensor) if aug == "sensor" else
                        load_sensor({**STRONG_SENSOR, **(sensor or {})}) if aug == "strong" else None)
@@ -278,6 +363,9 @@ class ViewDataset(torch.utils.data.Dataset):
         images, targets, same = np.stack(crops), np.stack(targets), same.astype(np.uint8)
         if self.aug == "geo_photo":
             images, targets, same = _augment(images, targets, same, rng)
+        elif self.aug == "sensor" and self.parts is not None:
+            ids = raster_gt if raster_gt is not None else rt_crop
+            images = np.stack([_sensor(_parts(image, ids, rng, self.parts), rng, self.sensor) for image in images])
         elif self.aug == "sensor":
             images = np.stack([_sensor(image, rng, self.sensor) for image in images])
         elif self.aug == "strong":
@@ -388,7 +476,9 @@ def _appearance(image: np.ndarray, ids: np.ndarray, rng: np.random.Generator, co
 
 
 def _sensor(image: np.ndarray, rng: np.random.Generator, config: dict) -> np.ndarray:
-    """Camera randomization of one uint8 HxWx3 image (SENSOR_RANDOMIZATION); the same count of draws every call."""
+    """Camera randomization of one uint8 HxWx3 image (SENSOR_RANDOMIZATION); the same count of draws every call.
+    With SENSOR_EXTRAS in config, one more draw seeds their child generator after the base draws, so the base
+    effects are the same with or without them."""
     from scipy.ndimage import gaussian_filter
 
     gain = math.exp(rng.uniform(math.log(config["gain"][0]), math.log(config["gain"][1])))
@@ -397,9 +487,73 @@ def _sensor(image: np.ndarray, rng: np.random.Generator, config: dict) -> np.nda
     blur, sigma = rng.random(), rng.uniform(*config["blur_sigma_px"])
     read, shot = rng.uniform(*config["read_noise"]), rng.uniform(*config["shot_noise"])
     noise = rng.standard_normal(image.shape, dtype=np.float32)
+    extras = np.random.default_rng(int(rng.integers(1 << 62))) if "jpeg_p" in config else None
     value = np.clip(image.astype(np.float32) / 255.0 * np.float32(gain) * balance.astype(np.float32), 0.0, 1.0)
     value = value ** np.float32(gamma)
     if blur < config["blur_p"]:
         value = gaussian_filter(value, sigma=(sigma, sigma, 0.0), mode="nearest")
+    if extras is not None:
+        return _sensor_extras(value, noise, read, shot, extras, config)
     value = value + noise * np.sqrt(np.float32(read * read) + np.float32(shot * shot) * value)
     return np.clip(np.rint(value * 255.0), 0, 255).astype(np.uint8)
+
+
+def _sensor_extras(value: np.ndarray, noise: np.ndarray, read: float, shot: float, rng: np.random.Generator,
+                   config: dict) -> np.ndarray:
+    """SENSOR_EXTRAS around the base model's noise: every parameter drawn first, in one order. Optics (motion blur,
+    vignetting, stray light, blooming) act before the sensor noise; banding and hot pixels after it; JPEG last."""
+    moved = rng.random() < config["motion_blur_p"]
+    length, angle = rng.uniform(*config["motion_blur_px"]), rng.uniform(0.0, math.pi)
+    vignette, centre = rng.uniform(*config["vignetting"]), (rng.uniform(0.3, 0.7), rng.uniform(0.3, 0.7))
+    veil, direction, slope = rng.uniform(*config["haze"]), rng.uniform(0.0, 2.0 * math.pi), rng.random()
+    bloomed = rng.random() < config["bloom_p"]
+    radius, strength = rng.uniform(*config["bloom_radius_px"]), rng.uniform(*config["bloom_strength"])
+    banding, density = rng.uniform(*config["row_noise"]), rng.uniform(*config["impulse_density"])
+    compressed, quality = rng.random() < config["jpeg_p"], rng.uniform(*config["jpeg_quality"])
+    if moved:
+        value = E.motion_blur(value, length, angle)
+    value = E.haze(E.vignetting(value, vignette, centre), veil, direction, slope)
+    if bloomed:
+        value = E.bloom(value, config["bloom_threshold"], radius, strength)
+    value = E.impulses(E.row_noise(E.shot_read_noise(value, read, shot, noise), banding, rng), density, rng)
+    out = E.to_uint8(value)
+    return E.jpeg(out, quality) if compressed else out
+
+
+def _parts(image: np.ndarray, ids: np.ndarray, rng: np.random.Generator, config: dict) -> np.ndarray:
+    """Per-part brightness, contrast and soft shadow of one uint8 HxWx3 crop given its component ids
+    (PART_RANDOMIZATION); every channel of a pixel gets the same factor, so hues stay. The same count of draws on
+    rng every call (every part draws, present or not; the shadow field comes from a child generator), so the camera
+    randomization after it does not depend on the crop's content."""
+    from PIL import Image
+
+    value = image.astype(np.float32) / 255.0
+    luminance = value @ np.float32([0.299, 0.587, 0.114])
+    field_rng = np.random.default_rng(int(rng.integers(1 << 62)))
+    factor = np.ones(ids.shape, dtype=np.float32)
+    field = None
+    for component, part in zip(COMPONENT_IDS, PART_NAMES):
+        brightness = math.exp(rng.uniform(*np.log(config[f"{part}_brightness"])))
+        contrast = math.exp(rng.uniform(*np.log(config[f"{part}_contrast"])))
+        shadowed = rng.random() < config[f"{part}_shadow_p"]
+        depth, share = rng.uniform(*config[f"{part}_shadow_depth"]), rng.uniform(*config["shadow_share"])
+        region = ids == component
+        if not region.any():
+            continue
+        scale = np.full(int(region.sum()), np.float32(brightness), dtype=np.float32)
+        if contrast != 1.0:
+            lum = luminance[region]
+            lit = lum > np.float32(1.0 / 255.0)
+            if lit.any():
+                centre = np.float32(np.exp(np.log(lum[lit]).mean()))
+                scale[lit] *= (lum[lit] / centre) ** np.float32(contrast - 1.0)
+        if shadowed:
+            if field is None:              # one smooth random field per crop, thresholded per part
+                grid = field_rng.random((SHADOW_GRID, SHADOW_GRID)).astype(np.float32)
+                field = np.asarray(Image.fromarray(grid).resize((ids.shape[1], ids.shape[0]),
+                                                                Image.Resampling.BILINEAR))
+            level = np.quantile(field, 1.0 - share)
+            shade = np.clip((field[region] - level) / np.float32(SHADOW_EDGE) + 0.5, 0.0, 1.0)
+            scale *= 1.0 - np.float32(depth) * shade
+        factor[region] = scale
+    return E.to_uint8(value * factor[..., None])

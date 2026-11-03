@@ -24,6 +24,10 @@ pred/<flight_id>/<step:08d>/<renderer>.png, one level deeper for a0_original (pr
 for a tagged contender (pred/<tag>/...). Usage from the package root:
     python -m G2_benchmark.eval.score --dataset <dataset> --eval-set optionb --models a0_original
     python -m G2_benchmark.eval.score --dataset <dataset> --eval-set test --models unet_ft=<run>/best.pt ...
+
+Stress test: --camera-model <json> passes every image, of every renderer, through one fixed camera (eval.camera_model:
+exposure, optics, sensor noise, hot pixels, JPEG) before the models see it, each frame seeded by its row id; the
+camera's parameters are written beside the results as camera_model.json. Without it nothing changes.
 """
 from __future__ import annotations
 
@@ -43,6 +47,7 @@ import torch
 from G2_benchmark.capture.source_index import file_sha256
 from G2_benchmark.dataset.images import decode_mask, decode_rgb, decode_worker_init
 from G2_benchmark.dataset.tables import RENDERERS, read_dataset, roots, write_csv
+from G2_benchmark.eval import camera_model as C
 from G2_benchmark.eval import summary as S
 from G2_benchmark.models import checkpoints, infer
 from G2_benchmark.models.taxonomy import NUM_CLASSES, class_table, consensus_target, metric_target
@@ -53,6 +58,7 @@ A0_MODES = ("g2_squash", "native")
 MASK_SCOPES = ("own", "consensus")
 PER_FRAME_NAME = "per_frame.csv"
 SUMMARY_NAME = "summary.csv"
+CAMERA_NAME = "camera_model.json"
 WRITER_THREADS = 3
 MAX_PENDING_WRITES = 8 * WRITER_THREADS
 # Screening settings shared by in-training validation and training/select.py: every 2nd view, bf16.
@@ -173,11 +179,13 @@ def eval_rows(rows: list[dict], eval_set: str, frame_stride: int = 1) -> list[di
 # ========================================================================================================
 class FrameDataset(torch.utils.data.Dataset):
     """Item i = one (frame, renderer) row: model inputs per mode, the own metric target and, for views with all
-    three renderers, the consensus target. Decoding runs in the loader workers."""
+    three renderers, the consensus target. Decoding (and the stress test's camera, when given) runs in the loader
+    workers."""
 
-    def __init__(self, rows: list[dict], data_roots: dict, modes, consensus_gt: dict, inspector_id: int):
+    def __init__(self, rows: list[dict], data_roots: dict, modes, consensus_gt: dict, inspector_id: int,
+                 camera: dict | None = None):
         self.rows, self.roots, self.modes = rows, data_roots, tuple(modes)
-        self.consensus_gt, self.inspector_id = consensus_gt, inspector_id
+        self.consensus_gt, self.inspector_id, self.camera = consensus_gt, inspector_id, camera
 
     def __len__(self) -> int:
         return len(self.rows)
@@ -186,6 +194,8 @@ class FrameDataset(torch.utils.data.Dataset):
         row = self.rows[index]
         root = self.roots[row["image_root"]]
         rgb = decode_rgb(root / row["image_path"])
+        if self.camera is not None:
+            rgb = C.apply(rgb, row["row_id"], self.camera)
         item = {"row": index, "inputs": {mode: infer.prepare(rgb, mode) for mode in self.modes},
                 "gt": metric_target(decode_mask(root / row["gt_path"]), self.inspector_id)}
         pair = self.consensus_gt.get(row["physical_view_id"])
@@ -204,7 +214,7 @@ def confusion_matrix(pred: torch.Tensor, target: torch.Tensor, n: int = NUM_CLAS
 
 def score_frames(specs: list[ModelSpec], rows: list[dict], data_roots: dict, device, *, table: dict,
                  pred_dirs: dict | None = None, workers: int = 8, bf16: bool = False, log_every: int = 50,
-                 stop_event=None) -> list[dict]:
+                 stop_event=None, camera: dict | None = None) -> list[dict]:
     """One pass over rows, every spec per frame; return [{"spec", "row", "scope", "matrix", "pred_path"}].
 
     pred_dirs {model: eval folder}, when given, receives each model's uint8 prediction masks (pred_relative paths,
@@ -216,7 +226,8 @@ def score_frames(specs: list[ModelSpec], rows: list[dict], data_roots: dict, dev
     nets = [spec.load(device) for spec in specs]
     modes = sorted({spec.input_mode for spec in specs})
     loader = torch.utils.data.DataLoader(
-        FrameDataset(rows, data_roots, modes, _consensus_pairs(rows), table["inspector_id"]), batch_size=None,
+        FrameDataset(rows, data_roots, modes, _consensus_pairs(rows), table["inspector_id"], camera),
+        batch_size=None,
         num_workers=workers, pin_memory=device.type == "cuda", prefetch_factor=2 if workers else None,
         worker_init_fn=decode_worker_init if workers else None)
     results, pending = [], deque()
@@ -316,8 +327,9 @@ def read_per_frame(path) -> list[dict]:
 
 def score(dataset_dir, eval_set: str, specs: list[ModelSpec], eval_root, device, *, workers: int = 8,
           write_pred: bool = True, write_overlays: bool = True, n_boot: int = S.N_BOOT,
-          allow_train_mismatch: bool = False) -> dict[str, Path]:
-    """Score specs on one eval set; write eval/<model>/<eval_set>/ per model; return {model: folder}."""
+          allow_train_mismatch: bool = False, camera: dict | None = None) -> dict[str, Path]:
+    """Score specs on one eval set; write eval/<model>/<eval_set>/ per model; return {model: folder}. camera (a
+    loaded eval.camera_model) passes every image through that camera first and is written as camera_model.json."""
     from G2_benchmark.eval import overlays
 
     rows, meta = read_dataset(dataset_dir)
@@ -345,9 +357,13 @@ def score(dataset_dir, eval_set: str, specs: list[ModelSpec], eval_root, device,
                for model, folder in folders.items()}
     for model, folder in partial.items():
         folder.mkdir(parents=True)
-        print(f"[g3-seg score] writing {folders[model]} through {folder.name}", flush=True)
+        label = ""
+        if camera is not None:
+            (folder / CAMERA_NAME).write_text(json.dumps(camera, indent=1) + "\n", encoding="utf-8")
+            label = f" with camera {camera['name']}"
+        print(f"[g3-seg score] writing {folders[model]} through {folder.name}{label}", flush=True)
     results = score_frames(specs, members, data_roots, device, table=table,
-                           pred_dirs=partial if write_pred else None, workers=workers)
+                           pred_dirs=partial if write_pred else None, workers=workers, camera=camera)
     split_status = meta["splits"][eval_set]["status"]
     for model, indices in by_model.items():
         frames = per_frame_rows([result for result in results if result["spec"] in indices], members, specs, table,
@@ -379,6 +395,8 @@ def main(argv=None) -> int:
     parser.add_argument("--no-overlays", action="store_true")
     parser.add_argument("--allow-train-mismatch", action="store_true",
                         help="score contenders trained on another training split (rows labelled train_match=false)")
+    parser.add_argument("--camera-model", type=Path,
+                        help="stress test: pass every image through this fixed camera (eval.camera_model JSON)")
     args = parser.parse_args(argv)
     _, meta = read_dataset(args.dataset)
     g2_root = Path(meta["roots"]["g2"])
@@ -394,7 +412,8 @@ def main(argv=None) -> int:
             raise SystemExit(f"--models takes {A0_MODEL} or <contender>[:<tag>]=<best.pt>, not {token!r}")
     folders = score(args.dataset, args.eval_set, specs, args.eval_root or g2_root / "eval", args.device,
                     workers=args.workers, write_pred=not args.no_pred, write_overlays=not args.no_overlays,
-                    allow_train_mismatch=args.allow_train_mismatch)
+                    allow_train_mismatch=args.allow_train_mismatch,
+                    camera=C.load(args.camera_model) if args.camera_model is not None else None)
     print(json.dumps({model: str(folder) for model, folder in folders.items()}), flush=True)
     return 0
 

@@ -268,3 +268,143 @@ def test_sensor_draws_stay_in_range():
                        ({"exposure": [1, 2]}, "unknown"), ({"gamma": [1.0]}, "pair")):
         with pytest.raises(ValueError, match=match):
             D.load_sensor(bad)
+
+
+# ---- beyond the real renders: camera effects (SENSOR_EXTRAS) and the per-part randomization ----
+def _sensor_before_extras(image, rng, config):
+    """The camera randomization as it stood before SENSOR_EXTRAS (78526cd), kept to show it is unchanged."""
+    import math
+    from scipy.ndimage import gaussian_filter
+
+    gain = math.exp(rng.uniform(math.log(config["gain"][0]), math.log(config["gain"][1])))
+    balance = 1.0 + config["white_balance"] * (2.0 * rng.random(3) - 1.0)
+    gamma = rng.uniform(*config["gamma"])
+    blur, sigma = rng.random(), rng.uniform(*config["blur_sigma_px"])
+    read, shot = rng.uniform(*config["read_noise"]), rng.uniform(*config["shot_noise"])
+    noise = rng.standard_normal(image.shape, dtype=np.float32)
+    value = np.clip(image.astype(np.float32) / 255.0 * np.float32(gain) * balance.astype(np.float32), 0.0, 1.0)
+    value = value ** np.float32(gamma)
+    if blur < config["blur_p"]:
+        value = gaussian_filter(value, sigma=(sigma, sigma, 0.0), mode="nearest")
+    value = value + noise * np.sqrt(np.float32(read * read) + np.float32(shot * shot) * value)
+    return np.clip(np.rint(value * 255.0), 0, 255).astype(np.uint8)
+
+
+EXTRAS_OFF = {"motion_blur_p": 0.0, "vignetting": [0.0, 0.0], "haze": [0.0, 0.0], "bloom_p": 0.0,
+              "row_noise": [0.0, 0.0], "impulse_density": [0.0, 0.0], "jpeg_p": 0.0}
+
+
+def test_sensor_without_extras_is_the_earlier_model_and_extras_load_only_when_named():
+    image = np.random.default_rng(1).integers(0, 256, (40, 48, 3), dtype=np.uint8)
+    for config in (D.load_sensor(), D.load_sensor(D.STRONG_SENSOR), D.load_sensor({"blur_p": 1.0})):
+        assert not set(D.SENSOR_EXTRAS) & set(config)
+        for seed in range(6):
+            new, old = np.random.default_rng(seed), np.random.default_rng(seed)
+            assert np.array_equal(D._sensor(image, new, config), _sensor_before_extras(image, old, config))
+            assert new.random() == old.random()                                # the same draws, none added
+    extras = D.load_sensor({"haze": [0.0, 0.1]})
+    assert set(D.SENSOR_EXTRAS) <= set(extras) and extras["jpeg_p"] == 0.0 and extras["haze"] == [0.0, 0.1]
+    for bad, match in (({"vignetting": [0.0, 1.5]}, "<= 1.0"), ({"jpeg_quality": [0.5, 90]}, r"\[1, 95\]"),
+                       ({"bloom_threshold": 1.0}, r"\(0, 1\)"), ({"motion_blur_p": 2}, r"\[0, 1\]"),
+                       ({"impulse_density": [0.0, 0.5]}, "<= 0.1"), ({"glow": 1}, "unknown")):
+        with pytest.raises(ValueError, match=match):
+            D.load_sensor(bad)
+
+
+def test_sensor_extras_off_keep_the_image_and_each_extra_acts():
+    image = np.random.default_rng(2).integers(70, 180, (64, 64, 3), dtype=np.uint8)
+    src = image.astype(int)
+    assert np.array_equal(D._sensor(image, np.random.default_rng(3), D.load_sensor(SENSOR_IDENTITY)), image)
+    assert np.array_equal(D._sensor(image, np.random.default_rng(3), D.load_sensor({**SENSOR_IDENTITY, **EXTRAS_OFF})),
+                          image)
+
+    def one(**extras):
+        config = D.load_sensor({**SENSOR_IDENTITY, **EXTRAS_OFF, **extras})
+        return D._sensor(image, np.random.default_rng(4), config).astype(int)
+
+    vignetted = one(vignetting=[0.6, 0.6])
+    assert (vignetted <= src).all() and vignetted[:8, :8].mean() < src[:8, :8].mean() - 5
+    hazy = one(haze=[0.1, 0.1])
+    assert (hazy >= src).all() and hazy.mean() > src.mean() + 10 and np.array_equal(one(haze=[0.1, 0.1]), hazy)
+    hot = one(impulse_density=[0.05, 0.05])
+    changed = (hot != src).any(2)
+    assert 0.02 < changed.mean() < 0.08 and (hot[changed] >= 170).all()
+    banded = one(row_noise=[0.05, 0.05])
+    offsets = (banded - src).mean(axis=(1, 2))
+    assert offsets.std() > 5 and np.abs((banded - src) - offsets[:, None, None]).max() <= 1
+    blurred = one(motion_blur_p=1.0, motion_blur_px=[9.0, 9.0])
+
+    def energy(a):
+        return np.abs(np.diff(a.astype(float), axis=0)).mean() + np.abs(np.diff(a.astype(float), axis=1)).mean()
+
+    assert energy(blurred) < 0.7 * energy(src)
+    compressed = one(jpeg_p=1.0, jpeg_quality=[20.0, 20.0])
+    assert not np.array_equal(compressed, src) and np.abs(compressed - src).mean() < 40
+    glint = np.full((64, 64, 3), 40, dtype=np.uint8)
+    glint[30:34, 30:34] = 255
+    config = D.load_sensor({**SENSOR_IDENTITY, **EXTRAS_OFF, "bloom_p": 1.0, "bloom_radius_px": [3.0, 3.0],
+                            "bloom_strength": [1.0, 1.0]})
+    bloomed = D._sensor(glint, np.random.default_rng(5), config).astype(int)
+    assert (bloomed >= glint).all() and bloomed[30:34, 24:29].mean() > 45 and bloomed[:5, :5].max() == 40
+
+
+def _parts_scene():
+    """A 40 x 40 crop: a shaded, tinted mirror (id 1) on top, the sensor (id 7) below it, background on the right."""
+    ids = np.zeros((40, 40), dtype=np.uint8)
+    ids[:20, :30], ids[20:, :30] = 1, 7
+    image = np.full((40, 40, 3), 5, dtype=np.uint8)
+    image[:, :30] = (np.linspace(30, 200, 30)[None, :, None] * np.array([1.0, 0.8, 0.6])).astype(np.uint8)
+    return image, ids
+
+
+def test_parts_scale_each_part_keep_its_hue_and_leave_the_rest():
+    image, ids = _parts_scene()
+    src = image.astype(float)
+    assert np.array_equal(D._parts(image, ids, np.random.default_rng(1), D.load_parts({})), image)
+    out = D._parts(image, ids, np.random.default_rng(2), D.load_parts({"mirror_brightness": [2.0, 2.0]})).astype(float)
+    assert np.array_equal(out[ids != 1], src[ids != 1])                        # sensor and background untouched
+    mirror = (ids == 1) & (src.max(2) < 120)                                   # away from clipping
+    assert np.allclose(out[mirror], 2 * src[mirror], atol=1.0)
+    assert np.allclose(out[mirror] / out[mirror].sum(1, keepdims=True), src[mirror] / src[mirror].sum(1, keepdims=True),
+                       atol=0.02)                                              # the same hue
+    out = D._parts(image, ids, np.random.default_rng(3), D.load_parts({"sensor_contrast": [3.0, 3.0]})).astype(float)
+    luma_in, luma_out = src[ids == 7] @ [0.299, 0.587, 0.114], out[ids == 7] @ [0.299, 0.587, 0.114]
+    kept = (luma_out > 3) & (luma_out < 250)
+    assert kept.sum() > 100 and np.log(luma_out[kept]).std() > 2.0 * np.log(luma_in[kept]).std()
+    whole = np.ones_like(ids)                                                  # the mirror fills the crop
+    shadow = D.load_parts({"mirror_shadow_p": 1.0, "mirror_shadow_depth": [0.8, 0.8], "shadow_share": [0.5, 0.5]})
+    out = D._parts(image, whole, np.random.default_rng(4), shadow).astype(float)
+    ratio = (out.sum(2) + 1) / (src.sum(2) + 1)
+    assert (ratio <= 1.0 + 1e-6).all() and 0.3 < (ratio < 0.5).mean() < 0.7
+
+
+def test_part_draws_do_not_depend_on_the_crop_and_bad_configurations_are_refused():
+    image, ids = _parts_scene()
+    config = D.load_parts({"mirror_shadow_p": 1.0, "sensor_brightness": [0.5, 2.0]})
+    first, second = np.random.default_rng(9), np.random.default_rng(9)
+    D._parts(image, ids, first, config)
+    D._parts(255 - image, np.zeros_like(ids), second, config)
+    assert first.random() == second.random()
+    for bad, match in (({"mirror_brightness": [0.0, 2.0]}, "0 < low"), ({"sensor_shadow_p": 1.5}, r"\[0, 1\]"),
+                       ({"bus_shadow_depth": [0.5, 1.5]}, "<= 1.0"), ({"glass_brightness": [1, 2]}, "unknown")):
+        with pytest.raises(ValueError, match=match):
+            D.load_parts(bad)
+
+
+def test_part_and_camera_extras_change_images_only_and_repeat(dataset):
+    plain = D.ViewDataset(dataset, crop=32, seed=50)
+    parts = {"sunshield_brightness": [1.5, 3.0], "sensor_shadow_p": 1.0, "mirror_contrast": [1.0, 3.0]}
+    sensor = {**SENSOR_IDENTITY, "haze": [0.02, 0.05], "impulse_density": [0.001, 0.002]}
+    targeted, again = (D.ViewDataset(dataset, crop=32, seed=50, aug="sensor", sensor=sensor, parts=parts)
+                       for _ in range(2))
+    neutral = D.ViewDataset(dataset, crop=32, seed=50, aug="sensor", sensor=SENSOR_IDENTITY, parts={})
+    changed = 0
+    for key in KEYS:
+        item = targeted[key]
+        assert _same(item, again[key]) and torch.equal(item["targets"], plain[key]["targets"])
+        assert torch.equal(neutral[key]["images"], plain[key]["images"])      # neutral parts, identity camera
+        changed += not torch.equal(item["images"], plain[key]["images"])
+    assert changed == len(KEYS)
+    assert targeted.parts == D.load_parts(parts) and "haze" in targeted.sensor and plain.parts is None
+    with pytest.raises(ValueError, match="aug 'sensor'"):
+        D.ViewDataset(dataset, crop=32, parts=parts)
