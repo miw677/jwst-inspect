@@ -191,6 +191,25 @@ def test_find_run_dir_harness_layout(tmp_path):
 
 
 @needs_r2
+def test_relabel_frame_rows_equals_a_second_frame_records_pass():
+    # collect relabels the plan-mode frame rows as the replay rows, which must equal a fresh replay pass over the same archive field for field
+    run = records.find_run_dir(R2_ROOT)
+    null = records.frame_records(PAIR, ARM, MODE, run, R2_SETTINGS)
+    replay = records.frame_records(PAIR, ARM, "replay", run, R2_SETTINGS)
+    relabelled = records.relabel_frame_rows(null, "replay")
+    assert relabelled == replay and len(relabelled) == len(null) == 6
+    assert {row["mode"] for row in null} == {MODE} and all(new is not old for new, old in zip(relabelled, null))
+    with pytest.raises(ValueError, match="no frame rows"):
+        records.relabel_frame_rows([], "replay")
+    with pytest.raises(ValueError, match="relabel_frame_rows expects mode in"):
+        records.relabel_frame_rows(null, "open_loop")
+    with pytest.raises(ValueError, match=r"rows of one arm and one mode expected"):
+        records.relabel_frame_rows(null + replay, "replay")
+    with pytest.raises(ValueError, match="relabel_frame_rows row 0 expects a 16 hex pair_id"):
+        records.relabel_frame_rows([{**null[0], "pair_id": "x"}], "replay")
+
+
+@needs_r2
 def test_find_run_dir_accepts_copied_arm_root_beside_original(tmp_path):
     # a copied arm root keeps the original absolute image_root in status.json; the sibling archive is used because its frame.json files name this capture stream
     source = records.find_run_dir(R2_ROOT)

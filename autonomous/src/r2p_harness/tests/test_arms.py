@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -30,7 +31,7 @@ SCENARIO_KNOBS = [
 LAUNCH_KNOBS = [
     "R2P_BASE_ROOT", "R2P_ISAACLAB_ROOT", "R2P_FACTORY_ROOT", "R2P_LAUNCH_MODE", "R2P_STREAM_PUBLIC_IP",
     "R2P_STREAM_SIGNAL_PORT", "R2P_STREAM_UDP_PORT", "R2P_STREAM_WIDTH", "R2P_STREAM_HEIGHT", "KIT_PORTABLE_ROOT",
-    "R2P_SKIP_COMPLETED", "R2P_POLL_S", "R2P_STALL_WINDOW_S", slurm.KILL_GRACE_KNOB, "R2P_LOG_TAIL_LINES",
+    "R2P_SKIP_COMPLETED", "R2P_POLL_S", "R2P_PROGRESS_PRINT_S", "R2P_STALL_WINDOW_S", slurm.KILL_GRACE_KNOB, "R2P_LOG_TAIL_LINES",
     "R2P_PROBE_STALL_S", "R2P_SESSION_CLOSE_STALL_S",
 ]
 # a scratch-shaped attempt root; argv construction and the base validator create nothing under it
@@ -48,6 +49,13 @@ OTHER_DEVICE = "cuda:1"
 PLANNED_MODE = "livestream"
 OTHER_SIGNAL_PORT = "49101"
 FLAG = re.compile(r"^--[A-Za-z]")
+# supervision cadence cases: a poll short against a print cadence and a stall window the healthy cases never reach, and the moment a stall or a stop arrives after the first poll
+CADENCE_POLL_S = 0.1
+CADENCE_PRINT_S = 60.0
+CADENCE_STALL_S = 60.0
+CADENCE_EVENT_S = 1.2
+CADENCE_GRACE_S = 5.0
+PROGRESS_IDLE = re.compile(r" idle_s=(\d+) ")
 # a member shell that set Isaac Lab and scene variables must not reach the launcher (base.SCRUBBED_ENV)
 MEMBER_SHELL = {"ENABLE_CAMERAS": "1", "LIVESTREAM": "2", "HEADLESS": "1", "GROUP1_SCENE_MODE": "solar"}
 # an R2P_CONFIG_SET edit of a field the harness neither pins nor passes by flag; the survey field is pinned through R2P_SURVEY_MODE and refused as an edit
@@ -1027,3 +1035,64 @@ def test_abandon_arm_ends_the_launcher_and_writes_a_rejecting_receipt(use_case_b
     assert arms.load_receipt(arm_root) == json.loads(json.dumps(receipt, default=str)) and receipt["argv_sha256"] == spec["argv_sha256"]
     assert receipt["launcher_log_tail"] == [f"no launcher log at {paths['launcher_log']}"]
     assert set(arms.RECEIPT_REQUIRED) <= set(receipt) and not ATTEMPT.exists()
+
+
+def _cadence_lines(out: str, pair_id: str) -> list[str]:
+    """We keep the supervision lines one cadence case printed, in order."""
+    return [line for line in out.splitlines() if line.startswith("arm ") and f"pair_id={pair_id} " in line]
+
+
+def test_supervise_paces_the_progress_line_and_prints_it_on_exit(scratch_tmp_root, monkeypatch, capsys):
+    # a real short process with no arm files yet: the first poll prints, the paced polls stay silent, the exit prints a progress line before the exited line, and a cadence of zero prints at every poll
+    paths = arms.arm_paths(scratch_tmp_root / "arm", "cadence_run")
+    proc = subprocess.Popen(["sleep", "1.5"], stdin=subprocess.DEVNULL, start_new_session=True)
+    outcome = arms._supervise(proc, paths, time.time(), CADENCE_POLL_S, CADENCE_STALL_S, CADENCE_GRACE_S, "cadence_paced", "rasterized", print_s=CADENCE_PRINT_S)
+    paced = _cadence_lines(capsys.readouterr().out, "cadence_paced")
+    # print_s omitted reads R2P_PROGRESS_PRINT_S, the value run_arm passes from supervision_knobs
+    monkeypatch.setenv(base.PROGRESS_PRINT_KNOB, "0")
+    assert arms.supervision_knobs()["progress_print_s"] == 0.0
+    proc_every = subprocess.Popen(["sleep", "1.5"], stdin=subprocess.DEVNULL, start_new_session=True)
+    arms._supervise(proc_every, paths, time.time(), CADENCE_POLL_S, CADENCE_STALL_S, CADENCE_GRACE_S, "cadence_every", "rasterized")
+    every = _cadence_lines(capsys.readouterr().out, "cadence_every")
+    print(f"supervise cadence paced_lines={len(paced)} every_progress={sum(line.startswith('arm progress') for line in every)} poll_s={CADENCE_POLL_S} print_s={CADENCE_PRINT_S}", flush=True)
+    assert outcome == {"termination": None, "session_close": None} and proc.returncode == 0 == proc_every.returncode
+    assert [line.split(" pair_id=")[0] for line in paced] == ["arm progress", "arm progress", "arm exited"], paced
+    assert sum(line.startswith("arm progress") for line in every) >= 5 and every[-1].startswith("arm exited")
+
+
+def test_supervise_prints_progress_before_raising_on_a_stop(scratch_tmp_root, capsys):
+    # the stop event set between paced prints still gets its progress line before ArmInterrupted leaves the loop
+    paths = arms.arm_paths(scratch_tmp_root / "arm", "cadence_run")
+    stop = threading.Event()
+    timer = threading.Timer(CADENCE_EVENT_S, stop.set)
+    proc = subprocess.Popen(["sleep", "30"], stdin=subprocess.DEVNULL, start_new_session=True)
+    timer.start()
+    try:
+        with pytest.raises(arms.ArmInterrupted, match="cli run was interrupted while pair_id=cadence_stop arm=path_traced"):
+            arms._supervise(proc, paths, time.time(), CADENCE_POLL_S, CADENCE_STALL_S, CADENCE_GRACE_S, "cadence_stop", "path_traced", stop=stop, print_s=CADENCE_PRINT_S)
+    finally:
+        timer.cancel()
+        proc.kill()
+        proc.wait()
+    lines = _cadence_lines(capsys.readouterr().out, "cadence_stop")
+    print(f"supervise stop lines={len(lines)} last={lines[-1][:80] if lines else None}", flush=True)
+    assert len(lines) == 2 and all(line.startswith("arm progress") for line in lines), lines
+    assert "elapsed=0s" in lines[0] and "elapsed=0s" not in lines[1]
+
+
+def test_supervise_prints_progress_before_judging_a_stall(scratch_tmp_root, capsys):
+    # a live process that writes nothing passes the stall window between paced prints; the stall poll prints its progress line, then the liveness line, and the process is ended
+    paths = arms.arm_paths(scratch_tmp_root / "arm", "cadence_run")
+    proc = subprocess.Popen(["sleep", "30"], stdin=subprocess.DEVNULL, start_new_session=True)
+    try:
+        outcome = arms._supervise(proc, paths, time.time(), CADENCE_POLL_S, CADENCE_EVENT_S, CADENCE_GRACE_S, "cadence_stall", "rasterized", print_s=CADENCE_PRINT_S)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+    lines = _cadence_lines(capsys.readouterr().out, "cadence_stall")
+    print(f"supervise stall lines={[line.split(' pair_id=')[0] for line in lines]}", flush=True)
+    kinds = [line.split(" pair_id=")[0] for line in lines]
+    assert kinds[:3] == ["arm progress", "arm progress", "arm liveness"], kinds
+    assert int(PROGRESS_IDLE.search(lines[0]).group(1)) == 0 and int(PROGRESS_IDLE.search(lines[1]).group(1)) >= 1
+    assert outcome["termination"]["signals"] == ["SIGTERM"] and outcome["termination"]["probe"]["alive"] is True and proc.returncode == -15

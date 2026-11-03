@@ -52,11 +52,11 @@ ROLES = {
     "capture": {"modules": ("interface.group2.group2_capture",), "section": "capture_pins", "attrs": tuple(CAPTURE_PINS.values()), "info_attrs": (), "optional": False},
     # O interface/group1/group1_inspector.py:20 / N interface/group1/group1_inspector.py:21-23 (N injects asset_usd and source_spec from the lock)
     "inspector": {"modules": ("interface.group1.group1_inspector",), "section": "inspector", "info_attrs": (), "profile_attr": "PROFILE", "profile_fields": ("profile", "asset_usd", "source_spec", "source_sha256"), "optional": False},
-    # O interface/group1/group1_adapter.py:24-27 / N interface/group1/group1_adapter.py:24-28
+    # O interface/group1/group1_adapter.py:24-27 / N interface/group1/group1_adapter.py:24-30
     "scenes": {"modules": ("interface.group1.group1_adapter",), "section": "scene_files", "attrs": ("GROUP1_SCENE_FILES",), "info_attrs": (), "optional": False},
-    # O absent / N interface/runtime_assets.py:13,22,25,45 (the inventory names live under the lock document's entries key)
-    "runtime_assets": {"modules": ("interface.runtime_assets",), "section": "runtime_assets", "info_attrs": (), "metadata_call": "runtime_assets_metadata", "path_call": "runtime_asset_path", "lock_attr": "LOCK_PATH", "inventory_key": "entries", "optional": True},
-    # O absent / N interface/group1/asset_baseline.py:11,22
+    # O absent / N interface/runtime_assets.py:21,38,41,61 (the inventory names live under the lock document's entries key); published_call and published_path_call, N interface/runtime_assets.py:28,101,107: the pins of published versions a wrapper composes in place as @locked:NAME@ (interface/published_assets.json), absent on bases before the jwst_eval mode
+    "runtime_assets": {"modules": ("interface.runtime_assets",), "section": "runtime_assets", "info_attrs": (), "metadata_call": "runtime_assets_metadata", "path_call": "runtime_asset_path", "lock_attr": "LOCK_PATH", "inventory_key": "entries", "published_call": "published_assets_metadata", "published_path_call": "published_asset_path", "optional": True},
+    # O absent / N interface/group1/asset_baseline.py:14,27
     "asset_baseline": {"modules": ("interface.group1.asset_baseline",), "section": "asset_baseline", "info_attrs": (), "metadata_call": "baseline_metadata", "lock_attr": "LOCK_PATH", "optional": True},
     # O absent / N interface/flight_session.py:18-19,45-56: the module that keeps a streamed launch open after its flight and the commands it accepts
     "session": {"modules": ("interface.flight_session",), "section": "session", "attrs": ("SESSION_COMMANDS",), "info_attrs": ("SESSION_OPEN",), "optional": True},
@@ -158,7 +158,12 @@ CONFIG_DIMENSIONS = (
     ("scripted_velocity_deadband_mps", "scripted.velocity_deadband_mps", 0.0),
     ("scripted_attitude_deadband_deg", "scripted.attitude_deadband_deg", 0.0),
     ("scripted_angular_rate_deadband_radps", "scripted.angular_rate_deadband_radps", 0.0),
+    # G interface/run_config.py capture.pt_wait and capture.render_profile (interface/group2/render_profiles.py), absent on O and on bases before them: the path-traced wait (D6) and the render profile (G1-27); frames and legacy capture as every earlier base does
+    ("capture_pt_wait", "capture.pt_wait", "frames"),
+    ("capture_render_profile", "capture.render_profile", "legacy"),
 )
+# the dimensions that change how a captured frame renders; at their neutral values a frame renders as on every earlier base, so identity.renderer_settings digests them only when a plan departs from neutral
+RENDER_DIMENSION_KEYS = ("capture_pt_wait", "capture_render_profile")
 DIMENSION_KEYS = tuple(key for key, _path, _neutral in CONFIG_DIMENSIONS)
 DIMENSION_PATHS = {key: path for key, path, _neutral in CONFIG_DIMENSIONS}
 DIMENSION_NEUTRAL = {key: neutral for key, _path, neutral in CONFIG_DIMENSIONS}
@@ -171,6 +176,8 @@ CONDITION_MATCHED = "matched"
 CONDITION_DIFFERS = "differs"
 CONDITION_MISSING = "missing"
 CONDITION_FAILING = (CONDITION_DIFFERS, CONDITION_MISSING)
+# the rule of a dimension check on a field the base does not offer and the manifest lacks: the base flew the neutral value, its inherent behaviour
+DIMENSION_RULE_INHERENT = "inherent_neutral"
 # O interface/dashboard/dashboard_config.py:193-211,252-270 / N interface/run_config.py:286-287,366-384: the dotted run-config path the base records each flag-carried scenario setting at, the same on both bases (checked against the real bases by tests/test_pairs.py); keep_by_cadence takes the planned cadence
 SETTING_CONFIG_PATHS = {
     "episodes": "episodes",
@@ -243,11 +250,36 @@ CAPTURE_RENDER_PATTERNS = {
     "capture_strategy": (re.compile(r'self\.capture_strategy\s*=\s*"([^"]+)"'), str),
     "multi_gpu": (re.compile(r'"/renderer/multiGpu/enabled"\s*,\s*(True|False)\s*\)'), bool),
 }
+# G interface/group2/render_profiles.py, the module beside the capture module that the capture imports: each non-legacy render profile's fixed renderer switches and the published exposure record it reads; we scan it as text, as the capture module, and never import the base
+RENDER_PROFILE_MODULE = "render_profiles.py"
+RENDER_PROFILE_NEUTRAL = "legacy"
+# G render_profiles.py PRODUCTION_V1_PATHTRACED and PRODUCTION_V1_SHARED: renderer setting name -> (pattern, cast); pt_denoiser overrides the Factory default the capture would otherwise apply
+RENDER_PROFILE_PATTERNS = {
+    "production_v1": {
+        "pt_denoiser": (re.compile(r'\(\s*"/rtx/pathtracing/optixDenoiser/enabled"\s*,\s*(True|False)\s*\)'), bool),
+        "pt_firefly_filter": (re.compile(r'\(\s*"/rtx/pathtracing/fireflyFilter/enabled"\s*,\s*(True|False)\s*\)'), bool),
+        "auto_exposure": (re.compile(r'\(\s*"/rtx/post/histogram/enabled"\s*,\s*(True|False)\s*\)'), bool),
+        "exposure_manifest_sha256": (re.compile(r'EXPOSURE_MANIFEST_SHA256\s*=\s*"([0-9a-f]{64})"'), str),
+    },
+}
+# G render_profiles.py EXPOSURE_VERSION_DIR, EXPOSURE_FILE, EXPOSURE_MANIFEST, EXPOSURE_MANIFEST_SHA256: the exposure record production_v1 reads at run time and the manifest digest it holds that record to
+RENDER_PROFILE_EXPOSURE_PATTERNS = {
+    "version_dir": re.compile(r'EXPOSURE_VERSION_DIR\s*=\s*Path\(\s*"([^"]+)"\s*\)'),
+    "file": re.compile(r'EXPOSURE_FILE\s*=\s*"([^"]+)"'),
+    "manifest": re.compile(r'EXPOSURE_MANIFEST\s*=\s*"([^"]+)"'),
+    "manifest_sha256": re.compile(r'EXPOSURE_MANIFEST_SHA256\s*=\s*"([0-9a-f]{64})"'),
+}
+RENDER_PROFILE_EXPOSURE_PROFILES = ("production_v1",)
 # O autonomous/evaluation/recorder.py:538 / N autonomous/evaluation/recorder.py:594: the manifest key paths stamped per arm, each dropped before two arms are compared; a nested per-arm value is one more key path
 VOLATILE_MANIFEST_KEYS = (("created_at",),)
 # telemetry columns a base writes per process rather than per flight state, such as a wall-clock stamp, which matching_start and the divergence comparison skip; none on O (v6) or N (v11)
 VOLATILE_TELEMETRY_COLUMNS = ()
-NORMALIZE_TOKENS = {"arm_root": "<arm_root>", "run_id": "<run_id>", "capture_stream": "<capture_stream>", "kit_cache_base": "<kit_cache_base>", "stream_port": "<stream_port>"}
+NORMALIZE_TOKENS = {"arm_root": "<arm_root>", "run_id": "<run_id>", "capture_stream": "<capture_stream>", "kit_cache_base": "<kit_cache_base>", "stream_port": "<stream_port>", "perception_stream": "<perception_stream>"}
+# G interface/isaac/isaac_simulation_adapter.py _start_perception_gate and launchers/run_autonomous.py, version 1.4: a gated flight records its gate under runtime.perception_gate and its --perception-stream under arguments; the stream and the two image keys are the one per-arm difference a gated plan pins, so they are tokens when two arms are compared, and a default manifest carries none of them
+GATE_RUNTIME_PATH = ("runtime", "perception_gate")
+GATE_STREAM_PATHS = (("arguments", "perception_stream"), (*GATE_RUNTIME_PATH, "stream"), (*GATE_RUNTIME_PATH, "image_key"), (*GATE_RUNTIME_PATH, "counterfactual_key"))
+# the gate's two ledgers, located through the manifest like the telemetry, as output map entry -> runtime.perception_gate key
+GATE_LEDGER_KEYS = {"perception_gate_ledger": "ledger_path", "policy_inputs": "policy_inputs_path"}
 # G interface/isaac/runtime_bootstrap.py:24-33: the base caches Kit under <KIT_PORTABLE_ROOT or ~/.cache/jwst_inspect>/isaac-sim-<version>/<scene source>, records that path as runtime.kit_portable_root and appends it to kit_args as --portable-root; the part above isaac-sim-<version> is where shaders are cached, not a flight condition
 KIT_PORTABLE_ROOT_LEVELS = 2
 # arms.kit_args: a livestream worker's signal and UDP ports, which differ per worker and reach the manifest inside arguments.kit_args
@@ -282,6 +314,8 @@ MANIFEST_FIELDS = {
     "sensor_noise_std": ("mission", "sensor_noise_std"),
     "scene_source_usd": ("scene", "source_usd"),
     "runtime_assets_manifest_sha256": ("scene", "source_contract", "runtime_assets", "manifest_sha256"),
+    # N interface/isaac/isaac_scene_loader.py:136-139: the pins of the published versions a scene read in place (jwst_eval), absent for snapshot scenes and on O
+    "published_assets": ("scene", "source_contract", "published_assets"),
     "capture_runtime": CAPTURE_RUNTIME_PATH,
     # N interface/isaac/isaac_simulation_adapter.py:466-475: present only when manual controls were attached to the flight
     "manual_controls": ("runtime", "manual_controls"),
@@ -312,6 +346,12 @@ SESSION_IDLE_STATE = "idle"
 # N interface/flight_session.py:39,101,104: the session.json keys holding the session state and its last update; absent on O
 SESSION_STATE_KEY = "state"
 SESSION_UPDATED_KEY = "updated_at"
+# README section 3: the poll of every harness wait loop; a launcher's exit ends the wait at once, so the poll sets how soon a done flight's idle session is closed and a stall is judged, and it stays 10 s until an arm flies at 1 s (G interface/isaac/isaac_simulation_adapter.py:482-484 builds the flight controls just after publishing idle)
+POLL_KNOB = "R2P_POLL_S"
+POLL_DEFAULT_S = 10.0
+# README section 3: how often a wait loop prints its progress line, apart from the poll, so a shorter poll leaves the log as long as a 10 s poll made it
+PROGRESS_PRINT_KNOB = "R2P_PROGRESS_PRINT_S"
+PROGRESS_PRINT_DEFAULT_S = 10.0
 
 # Telemetry roles with aliases in preference order: O autonomous/evaluation/recorder.py:135 / N autonomous/evaluation/recorder.py:152; v1 names kept in both. A renamed launcher column costs one alias here: harness_columns writes it under its role name, which the schema, validate and divergence read
 TELEMETRY_KEY_ROLES = ("episode_id", "seed", "step")
@@ -727,13 +767,15 @@ def check_profile(profile: dict, settings: dict, launch_mode: str) -> list[Findi
     if runtime_assets:
         locked = runtime_assets.get("locked_paths") or {}
         lock_path = runtime_assets.get("lock_path", "")
-        # N interface/group1/asset_baseline.py:27-34,62 verifies every group1 file before a locked scene composes and the inventory is one pinned snapshot, so any removal refuses here, before the allocation
+        # N interface/group1/asset_baseline.py:32-39,90 verifies every group1 file before a locked scene composes and the inventory is one pinned snapshot, so any removal refuses here, before the allocation
         missing = []
+        published = (runtime_assets.get("published") or {}).get("entries") or {}
         for name, path in sorted(locked.items()):
             present = Path(path).exists()
             if not present:
                 missing.append(name)
-            add(Finding(f"runtime_asset:{name}", "pass" if present else "fail", path if present else f"absent {path}", "an existing path in the pinned snapshot", lock_path))
+            expected = "an existing root of the pinned published version" if name in published else "an existing path in the pinned snapshot"
+            add(Finding(f"runtime_asset:{name}", "pass" if present else "fail", path if present else f"absent {path}", expected, lock_path))
         add(Finding("runtime_assets", "pass" if locked and not missing else "fail", {"snapshot": runtime_assets.get("snapshot"), "locked": len(locked), "missing": missing}, "every locked path present", lock_path))
     else:
         add(Finding("runtime_assets", _optional_status("runtime_assets", failed_imports), None, "optional runtime inventory", failed_imports.get("runtime_assets", f"base without {ROLES['runtime_assets']['modules'][0]}")))
@@ -851,6 +893,11 @@ def output_map(metrics_dir, require=()) -> dict:
         if len(candidates) == 1:
             image_root, image_how = candidates[0], "candidate"
     out["image_root"], out["found"]["image_root"] = image_root, image_how
+    gate_runtime = _get_path(manifest_doc or {}, GATE_RUNTIME_PATH, None)
+    if isinstance(gate_runtime, dict):
+        # only a gated flight records its ledgers; they stay outside names, so a default flight's map is unchanged
+        for name, key in GATE_LEDGER_KEYS.items():
+            out[name], out["found"][name] = _locate(gate_runtime.get(key), metrics, run_dir, "file", out["notes"], ".".join((*GATE_RUNTIME_PATH, key)))
     if out["capture_stream"] is not None:
         out["frames"] = out["capture_stream"] / FRAMES_FILE
         out["transitions"] = out["capture_stream"] / TRANSITIONS_FILE
@@ -978,7 +1025,7 @@ def close_session(base_root, metrics_dir, env: dict, log_path) -> dict:
 
 
 def normalize_manifest(manifest: dict, arm_root, run_id: str, stream_name: str) -> dict:
-    """We replace the arm root, run id, capture-stream folder name, the Kit cache base the arm recorded and any livestream port with tokens and drop the volatile keys, so two arms of one pair compare equal exactly when their conditions match."""
+    """We replace the arm root, run id, capture-stream folder name, the Kit cache base the arm recorded, any livestream port and a gated flight's perception stream with tokens and drop the volatile keys, so two arms of one pair compare equal exactly when their conditions match."""
     if not isinstance(run_id, str) or not run_id:
         raise ValueError(f"normalize_manifest for arm root {arm_root}: run_id detected {run_id!r}, expected the non-empty run id from the arm's status.json")
     root = Path(arm_root)
@@ -999,6 +1046,9 @@ def normalize_manifest(manifest: dict, arm_root, run_id: str, stream_name: str) 
     stable = manifest
     for path in VOLATILE_MANIFEST_KEYS:
         stable = _drop_path(stable, path)
+    for path in GATE_STREAM_PATHS:
+        # present only on a gated flight, whose two arms of the treatment read different streams by design
+        stable = _set_present_path(stable, path, NORMALIZE_TOKENS["perception_stream"])
     return _tokenize(stable, replacements, ((STREAM_PORT_ARG, rf"\1={NORMALIZE_TOKENS['stream_port']}"),))
 
 
@@ -1027,7 +1077,9 @@ def provenance_maps(base_root) -> list[dict]:
                 continue
             files = {str(entry["path"]): {"sha256": entry["sha256"], "source": entry["source"], "source_sha256": entry.get("source_sha256", ""), "external": bool(entry.get("external", False))} for entry in entries}
             external = sorted(str(entry["path"]) for entry in doc["files"] if "source" not in entry)
-            maps.append({"document": path.relative_to(root).as_posix(), "path": path.as_posix(), "sha256": hashlib.sha256(raw).hexdigest(), "schema": doc.get("schema", ""), "root": doc["root"], "files": files, "external_files": external})
+            # an external entry carries its own sha256, which pins a raw file a published version composes in place
+            external_sha = {str(entry["path"]): entry["sha256"] for entry in doc["files"] if "source" not in entry}
+            maps.append({"document": path.relative_to(root).as_posix(), "path": path.as_posix(), "sha256": hashlib.sha256(raw).hexdigest(), "schema": doc.get("schema", ""), "root": doc["root"], "files": files, "external_files": external, "external_sha256": external_sha})
     print(f"provenance_maps base_root={root} documents={[entry['document'] for entry in maps]} entries={[len(entry['files']) for entry in maps]} external={[len(entry['external_files']) for entry in maps]}", flush=True)
     return maps
 
@@ -1247,11 +1299,17 @@ def dimension_findings(profile: dict, settings: dict) -> list[Finding]:
 
 
 def dimension_checks(manifest: dict, dimensions: dict) -> dict:
-    """We hold the CONFIG_DIMENSIONS fields a run manifest records under its resolved config to the planned DIMENSIONS, matched, differs, missing for an offered field the manifest lacks, or not_recorded for a field the base does not offer and did not write."""
+    """We hold the CONFIG_DIMENSIONS fields a run manifest records under its resolved config to the planned DIMENSIONS, matched or differs for a recorded value, missing for an offered field the manifest lacks, and, for a field the base does not offer and did not write, the planned value against the neutral the base flew as its inherent behaviour (rule DIMENSION_RULE_INHERENT)."""
     checks = {}
     for key, entry in dimensions["items"].items():
         path = (MANIFEST_CONFIG_KEY, *entry["path"].split("."))
-        checks[key] = _condition_verdict(entry["value"], _get_path(manifest or {}, path, _ABSENT), "equal", ".".join(path), entry["offered"] is True)
+        detected = _get_path(manifest or {}, path, _ABSENT)
+        if detected is _ABSENT and entry["offered"] is not True:
+            # a base without the field, or a manifest written before it existed, flew the neutral value; only a plan asking for another value differs
+            status = CONDITION_MATCHED if entry["value"] == entry["neutral"] else CONDITION_DIFFERS
+            checks[key] = {"field": ".".join(path), "planned": entry["value"], "detected": None, "rule": DIMENSION_RULE_INHERENT, "inherent": entry["neutral"], "passed": False, "status": status}
+            continue
+        checks[key] = _condition_verdict(entry["value"], detected, "equal", ".".join(path), entry["offered"] is True)
     return checks
 
 
@@ -1437,6 +1495,15 @@ def _drop_path(doc: dict, path) -> dict:
     return out
 
 
+def _set_present_path(doc: dict, path, value) -> dict:
+    """We return DOC with the value at key PATH replaced by VALUE, copying only the dicts along the path, and DOC itself when the path is absent."""
+    if not isinstance(doc, dict) or not path or path[0] not in doc:
+        return doc
+    out = dict(doc)
+    out[path[0]] = value if len(path) == 1 else _set_present_path(doc[path[0]], path[1:], value)
+    return out
+
+
 def _get_path(doc, path, default):
     """We walk a key path through nested dicts, returning DEFAULT when any key is absent."""
     current = doc
@@ -1461,18 +1528,36 @@ def _root_path(base_root) -> Path:
     return base_root.path if isinstance(base_root, BaseRoot) else Path(base_root)
 
 
+def poll_interval_s() -> float:
+    """We read the supervision poll interval every harness wait loop shares and refuse a value that is not positive."""
+    value = knob_float(POLL_KNOB, POLL_DEFAULT_S)
+    if value <= 0:
+        raise ValueError(f"{POLL_KNOB}={value} must be positive; documented default {POLL_DEFAULT_S}")
+    return value
+
+
+def progress_print_interval_s() -> float:
+    """We read how often a supervision loop prints its progress line and refuse a negative value; zero prints at every poll."""
+    value = knob_float(PROGRESS_PRINT_KNOB, PROGRESS_PRINT_DEFAULT_S)
+    if value < 0:
+        raise ValueError(f"{PROGRESS_PRINT_KNOB}={value} must be non-negative; documented default {PROGRESS_PRINT_DEFAULT_S}")
+    return value
+
+
 def _supervised_run(argv, cwd, env: dict, log_path: Path, stall_s: float, label: str) -> dict:
     """We run one short base process with its output echoed and logged, and after STALL_S without a new output byte we probe its liveness and end its process group."""
-    poll_s = knob_float("R2P_POLL_S", 10.0)
+    poll_s = poll_interval_s()
+    print_s = progress_print_interval_s()
+    printed = None
     grace_s = knob_float("R2P_KILL_GRACE_S", 60.0)
     tail_lines = knob_int("R2P_LOG_TAIL_LINES", 20)
-    if poll_s <= 0 or grace_s < 0 or tail_lines < 1:
-        raise ValueError(f"R2P_POLL_S={poll_s} must be positive, R2P_KILL_GRACE_S={grace_s} non-negative and R2P_LOG_TAIL_LINES={tail_lines} at least 1")
+    if grace_s < 0 or tail_lines < 1:
+        raise ValueError(f"R2P_KILL_GRACE_S={grace_s} must be non-negative and R2P_LOG_TAIL_LINES={tail_lines} at least 1")
     log_path = Path(log_path)
     log_path.parent.mkdir(parents=True, exist_ok=True)
     started, started_mono = _utc_now(), time.monotonic()
     state = {"last": started_mono, "bytes": 0, "lines": 0, "tail": collections.deque(maxlen=tail_lines)}
-    print(f"{label} launch argv={[str(item) for item in argv]} cwd={cwd} log={log_path} stall_window_s={stall_s} poll_s={poll_s}", flush=True)
+    print(f"{label} launch argv={[str(item) for item in argv]} cwd={cwd} log={log_path} stall_window_s={stall_s} poll_s={poll_s} progress_print_s={print_s}", flush=True)
     stalled, liveness, signals = False, None, []
     with open(log_path, "ab") as log:
         proc = subprocess.Popen([str(item) for item in argv], cwd=str(cwd), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
@@ -1484,8 +1569,11 @@ def _supervised_run(argv, cwd, env: dict, log_path: Path, stall_s: float, label:
                 break
             except subprocess.TimeoutExpired:
                 pass
-            idle_s = time.monotonic() - state["last"]
-            print(f"{label} progress pid={proc.pid} elapsed_s={time.monotonic() - started_mono:.1f} output_lines={state['lines']} output_bytes={state['bytes']} idle_s={idle_s:.1f} stall_window_s={stall_s}", flush=True)
+            now = time.monotonic()
+            idle_s = now - state["last"]
+            if printed is None or now - printed >= print_s or idle_s > stall_s:
+                print(f"{label} progress pid={proc.pid} elapsed_s={now - started_mono:.1f} output_lines={state['lines']} output_bytes={state['bytes']} idle_s={idle_s:.1f} stall_window_s={stall_s}", flush=True)
+                printed = now
             if idle_s > stall_s:
                 liveness = _process_liveness(proc.pid, idle_s, log_path)
                 print(f"{label} liveness pid={proc.pid} alive={proc.poll() is None} state={liveness['state']} cpu_s={liveness['cpu_s']} idle_s={idle_s:.1f} stall_window_s={stall_s} log_bytes={liveness['log_bytes']}", flush=True)

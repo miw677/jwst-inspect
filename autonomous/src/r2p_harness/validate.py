@@ -7,11 +7,13 @@ import datetime
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 
 from tqdm import tqdm  # progress over the step and frame rows every check reads
 
-from r2p_harness import arms, base, divergence, export, identity, pairs, records, schema, slurm, streams
+from r2p_harness import arms, base, divergence, export, firewall, identity, pairs, records, schema, slurm, streams
+from r2p_harness.knobs import knob_str
 
 # README section 8, in order; every report carries all ten names, and clean_memory stands apart from clean_headless_export so a memory fault is never read as job accounting (decision D-jwei-023)
 CHECK_NAMES = (
@@ -69,12 +71,25 @@ POINTER_CHAIN_KEY = "chain"
 POINTER_VERSION_KEY = "version_path"
 POINTER_CURRENT_KEY = "current_version_path"
 POINTER_IS_CURRENT_KEY = "resolved_is_current"
+POINTER_MANIFEST_SHA_KEY = "manifest_sha256"
+# identity._scene_identity: the name of the base's published-asset pin that holds the pointer's version, empty when the base pins none
+POINTER_BASE_PIN_KEY = "base_published_pin"
+# identity._scene_identity: the sha256 of the base's published-asset pin document, empty when the base pins no such version
+POINTER_BASE_PINS_SHA_KEY = "base_published_pins_sha256"
+# interface/runtime_assets.py published_assets_metadata: the keys an arm's manifest records for its published pins
+PUBLISHED_ENTRIES_KEY = "entries"
+PUBLISHED_PINS_SHA_KEY = "pins_sha256"
+PUBLISHED_VERSION_KEY = "version"
+PUBLISHED_MANIFEST_SHA_KEY = "manifest_sha256"
+SCENE_REFERENCES_KEY = "references"
+REFERENCE_PROVENANCE_KEY = "provenance"
 # base.published_version hop keys: the lock document, the copy's digest and the digest of the source it was copied from
 HOP_DOCUMENT_KEY = "document"
 HOP_SHA_KEY = "sha256"
 HOP_SOURCE_SHA_KEY = "source_sha256"
 # the pair_manifest column collect fills from effective_conditions, compared within each pair
 CONDITIONS_COLUMN = "effective_conditions_sha256"
+PAIR_MANIFEST_TABLE = "pair_manifest"
 # a key one normalized manifest holds and the other lacks
 ABSENT = object()
 ABSENT_TEXT = "absent"
@@ -85,6 +100,12 @@ OWN_RUN_FOUND = ("manifest", "basename")
 # base facts: telemetry rows start at this control step and episodes count from this id
 FIRST_TELEMETRY_STEP = base.FIRST_TELEMETRY_STEP
 FIRST_EPISODE_ID = base.FIRST_EPISODE_ID
+# off by default: the job whose cut-short accounting clean_headless_export accepts once cli run had finished every arm before the scheduler ended it, and the file that records why the scheduler did (README section 8); job 27570 was cancelled by the idle reclaim during its collect, after its run (D-jwei-089)
+CUT_SHORT_AFTER_RUN_JOB_KNOB = "R2P_CUT_SHORT_AFTER_RUN_JOB"
+CUT_SHORT_AFTER_RUN_NOTICE_KNOB = "R2P_CUT_SHORT_AFTER_RUN_NOTICE"
+RUN_SUMMARY_FILE = "run_summary.json"
+JOB_IDENTITY_FILE = "job_identity.json"
+JOB_ID_KEYS = ("job_id", "slurm_job_id")
 
 
 class AttemptInputs:
@@ -265,7 +286,8 @@ def check_matching_start(inputs: AttemptInputs) -> dict:
         return _not_run(name, missing, _table_evidence(inputs, "step_records", "frame_records", "seed_records"))
     plan = inputs.plan
     settings = plan["settings"]
-    modulus = streams.seed_modulus(int(plan["seed_max"]), int(settings["episodes"]))
+    seed_min = pairs.plan_seed_min(plan, f"{name} plan")
+    modulus = streams.seed_modulus(int(plan["seed_max"]), int(settings["episodes"]), seed_min)
     step_rows = inputs.table("step_records")
     frame_rows = inputs.table("frame_records")
     seed_rows = {(row["pair_id"], row["stream"]): row for row in inputs.table("seed_records")}
@@ -277,7 +299,7 @@ def check_matching_start(inputs: AttemptInputs) -> dict:
     manifests_compared = 0
     manifest_keys_differing = 0
     conditions_cells_verified = 0
-    print(f"{name} start pairs={len(plan['pairs'])} mode={plan['mode']} step_rows={len(step_rows)} frame_rows={len(frame_rows)} seed_rows={len(seed_rows)} first_step={FIRST_TELEMETRY_STEP} seed_max={plan['seed_max']} seed_modulus={modulus} pair_manifest_rows={len(conditions_cells)}", flush=True)
+    print(f"{name} start pairs={len(plan['pairs'])} mode={plan['mode']} step_rows={len(step_rows)} frame_rows={len(frame_rows)} seed_rows={len(seed_rows)} first_step={FIRST_TELEMETRY_STEP} seed_min={seed_min} seed_max={plan['seed_max']} seed_modulus={modulus} pair_manifest_rows={len(conditions_cells)}", flush=True)
     first_rows: dict[tuple[str, str], dict[int, dict]] = {}
     header_problem = _launcher_header_problem(inputs, "step_records")
     if header_problem:
@@ -290,7 +312,7 @@ def check_matching_start(inputs: AttemptInputs) -> dict:
     print(f"{name} first telemetry rows found for {len(first_rows)} (pair, arm) groups header_readable={header_problem is None}", flush=True)
     for pair in tqdm(plan["pairs"], desc=f"{name} pairs", unit="pair"):
         pid = pair["pair_id"]
-        for expected in streams.seed_records(plan["project_seed"], pid, settings["abort_every"], settings["abort_trigger_step"], modulus):
+        for expected in streams.seed_records(plan["project_seed"], pid, settings["abort_every"], settings["abort_trigger_step"], modulus, seed_min):
             row = seed_rows.get((pid, expected["stream"]))
             if row is None:
                 problems.append(f"pair {pid}: seed_records.csv lacks stream {expected['stream']}")
@@ -357,7 +379,7 @@ def manifest_differences(left, right, prefix: str = "") -> list[tuple]:
 
 
 def check_modes_distinguishable(inputs: AttemptInputs) -> dict:
-    """We require closed_loop_null step rows for every step of every arm and replay step rows at exactly the captured steps its replay frame rows name, with the mode column separating them."""
+    """We require plan-mode step rows (closed_loop_null, or closed_loop for a gated treatment) for every step of every arm and replay step rows at exactly the captured steps its replay frame rows name, with the mode column separating them."""
     name = "modes_distinguishable"
     missing = _missing_inputs(inputs, plan=True, tables=("step_records", "frame_records"), non_empty=("step_records",))
     evidence = _table_evidence(inputs, "step_records", "frame_records")
@@ -368,6 +390,8 @@ def check_modes_distinguishable(inputs: AttemptInputs) -> dict:
     capture_every = int(settings["capture_every"])
     max_steps = int(settings["max_steps"])
     episodes = int(settings["episodes"])
+    # the plan's own mode labels the flown rows: closed_loop_null for every ungated plan, closed_loop for a gated treatment
+    plan_mode = plan["mode"]
     header_problem = _launcher_header_problem(inputs, "step_records")
     if header_problem:
         return _result(name, STATUS_FAIL, f"problems=1: {header_problem}; the step rows cannot be grouped by episode and step", evidence)
@@ -386,7 +410,7 @@ def check_modes_distinguishable(inputs: AttemptInputs) -> dict:
         key = (row["pair_id"], row["arm"], int(row["episode_id"]))
         if mode not in allowed_modes:
             problems.append(f"step_records.csv row pair {key[0]} arm {key[1]} step {row['step']} has mode {mode!r}; allowed {sorted(allowed_modes)}")
-        elif mode == NULL_MODE:
+        elif mode == plan_mode:
             null_groups.setdefault(key, set()).add(int(row["step"]))
         elif mode == REPLAY_MODE:
             replay_steps.setdefault(key, set()).add(int(row["step"]))
@@ -401,20 +425,20 @@ def check_modes_distinguishable(inputs: AttemptInputs) -> dict:
     print(f"{name} grouped null_groups={len(null_groups)} replay_step_groups={len(replay_steps)} replay_frame_groups={len(replay_frame_steps)} modes={sorted(modes_seen)}", flush=True)
     expected_groups = len(plan["pairs"]) * len(pairs.ARMS) * episodes
     if len(null_groups) != expected_groups:
-        problems.append(f"{NULL_MODE} step rows cover {len(null_groups)} (pair, arm, episode) groups, expected {expected_groups} ({len(plan['pairs'])} pairs x {len(pairs.ARMS)} arms x {episodes} episodes)")
+        problems.append(f"{plan_mode} step rows cover {len(null_groups)} (pair, arm, episode) groups, expected {expected_groups} ({len(plan['pairs'])} pairs x {len(pairs.ARMS)} arms x {episodes} episodes)")
     expected_steps = set(range(FIRST_TELEMETRY_STEP, max_steps + 1))
     for key, steps in sorted(null_groups.items()):
         if steps != expected_steps:
             absent = sorted(expected_steps - steps)
             extra = sorted(steps - expected_steps)
-            problems.append(f"pair {key[0]} arm {key[1]} episode {key[2]}: {NULL_MODE} steps detected {len(steps)} (min {min(steps)} max {max(steps)}) expected {len(expected_steps)} steps {FIRST_TELEMETRY_STEP}..{max_steps}; missing {len(absent)} first {absent[0] if absent else None}; extra {len(extra)} first {extra[0] if extra else None}")
+            problems.append(f"pair {key[0]} arm {key[1]} episode {key[2]}: {plan_mode} steps detected {len(steps)} (min {min(steps)} max {max(steps)}) expected {len(expected_steps)} steps {FIRST_TELEMETRY_STEP}..{max_steps}; missing {len(absent)} first {absent[0] if absent else None}; extra {len(extra)} first {extra[0] if extra else None}")
     for key, steps in sorted(replay_steps.items()):
         off_cadence = sorted(s for s in steps if s % capture_every != 0)
         if off_cadence:
             problems.append(f"pair {key[0]} arm {key[1]} episode {key[2]}: {len(off_cadence)} {REPLAY_MODE} step rows off the capture cadence {capture_every}, first {off_cadence[0]}")
         outside = sorted(steps - null_groups.get(key, set()))
         if outside:
-            problems.append(f"pair {key[0]} arm {key[1]} episode {key[2]}: {len(outside)} {REPLAY_MODE} steps have no {NULL_MODE} row, first {outside[0]}")
+            problems.append(f"pair {key[0]} arm {key[1]} episode {key[2]}: {len(outside)} {REPLAY_MODE} steps have no {plan_mode} row, first {outside[0]}")
         # README section 5: the replay step rows are the capture-step subset, so they must be exactly the archived steps the replay frame rows name
         if key not in replay_frame_steps:
             problems.append(f"pair {key[0]} arm {key[1]} episode {key[2]}: {len(steps)} {REPLAY_MODE} step rows but no {REPLAY_MODE} frame rows name a captured step for this arm and episode")
@@ -429,8 +453,8 @@ def check_modes_distinguishable(inputs: AttemptInputs) -> dict:
             problems.append(f"pair {key[0]} arm {key[1]} episode {key[2]}: {REPLAY_MODE} frame rows at control steps {sorted(steps)} but step_records.csv holds no {REPLAY_MODE} row for this arm and episode")
     if REPLAY_MODE not in modes_seen:
         problems.append(f"{REPLAY_MODE} rows detected 0 across step_records.csv and frame_records.csv; README section 5 derives the replay subset at capture steps from the source arm")
-    if NULL_MODE not in modes_seen:
-        problems.append(f"{NULL_MODE} rows detected 0 across step_records.csv and frame_records.csv")
+    if plan_mode not in modes_seen:
+        problems.append(f"{plan_mode} rows detected 0 across step_records.csv and frame_records.csv")
     status = STATUS_FAIL if problems else STATUS_PASS
     details = f"step_rows={len(step_rows)} frame_rows={len(frame_rows)} modes={sorted(modes_seen)} null_groups={len(null_groups)} replay_step_groups={len(replay_steps)} replay_frame_groups={len(replay_frame_steps)} capture_every={capture_every} max_steps={max_steps} problems={len(problems)}" + (": " + "; ".join(problems) if problems else "")
     return _result(name, status, details, evidence)
@@ -485,8 +509,13 @@ def check_divergence_trace(inputs: AttemptInputs) -> dict:
                 problems.append(f"pair {pid}: no divergence detected but first_divergence_step={row['first_divergence_step']!r} differing_columns_at_first={row['differing_columns_at_first']!r}")
         else:
             problems.append(f"pair {pid}: divergence_detected is {row['divergence_detected']!r}, expected {TRUE_TEXT} or {FALSE_TEXT}")
+    traces = ""
+    if firewall.gated(inputs.plan) and not problems:
+        # a gated plan's details carry the causal trace: first decision and override differences, the first divergence and its renderer attribution
+        tolerance = divergence.divergence_tolerance()
+        traces = "; causal trace: " + "; ".join(firewall.trace_text(firewall.pair_trace(inputs, pair, OWN_RUN_FOUND, tolerance)) for pair in inputs.plan["pairs"])
     status = STATUS_FAIL if problems else STATUS_PASS
-    details = f"rows={len(rows)} plan_pairs={len(plan_pairs)} detected={detected_count} problems={len(problems)}" + (": " + "; ".join(problems) if problems else "")
+    details = f"rows={len(rows)} plan_pairs={len(plan_pairs)} detected={detected_count} problems={len(problems)}" + (": " + "; ".join(problems) if problems else "") + traces
     return _result(name, status, evidence=evidence, details=details)
 
 
@@ -501,7 +530,7 @@ def expected_explanation_phrases(columns: list[str]) -> list[str]:
 
 
 def check_null_control(inputs: AttemptInputs) -> dict:
-    """We require the own telemetry of the two arms of every closed_loop_null pair, located inside each arm's run directory, to hash to the same data rows and the pair to report no divergence at the configured tolerance."""
+    """We require the own telemetry of the two arms of every closed_loop_null pair, located inside each arm's run directory, to hash to the same data rows and the pair to report no divergence at the configured tolerance; a gated plan in either mode passes only with no unexplained divergence (firewall.explained), and its details give each pair's disagreement counts (captures whose decisions differ, those at one state, control steps whose overrides differ) beside the causal traces."""
     name = "null_control"
     tolerance = divergence.divergence_tolerance()
     missing = _missing_inputs(inputs, plan=True, tables=("divergence",))
@@ -509,7 +538,8 @@ def check_null_control(inputs: AttemptInputs) -> dict:
     if missing:
         return _not_run(name, missing, evidence)
     plan = inputs.plan
-    if plan["mode"] != NULL_MODE:
+    gate_plan = firewall.gated(plan)
+    if plan["mode"] != NULL_MODE and not gate_plan:
         return _result(name, STATUS_NOT_APPLICABLE, f"plan mode {plan['mode']!r} is not {NULL_MODE!r}; the null control applies to identically configured arms only", evidence)
     arm_a, arm_b = pairs.ARMS
     telemetry: dict[tuple[str, str], Path] = {}
@@ -528,33 +558,43 @@ def check_null_control(inputs: AttemptInputs) -> dict:
         return _not_run(name, missing, evidence)
     rows = {(row["pair_id"], row["arm_a"], row["arm_b"]): row for row in inputs.table("divergence")}
     problems: list[str] = []
+    traces: list[str] = []
+    disagreements: list[str] = []
     print(f"{name} start pairs={len(plan['pairs'])} tolerance={tolerance} ({divergence.TOLERANCE_KNOB}) divergence_rows={len(rows)} telemetry_files={len(telemetry)}", flush=True)
     for pair in tqdm(plan["pairs"], desc=f"{name} pairs", unit="pair"):
         pid = pair["pair_id"]
         path_a, path_b = telemetry[(pid, arm_a)], telemetry[(pid, arm_b)]
         evidence.extend([path_a.as_posix(), path_b.as_posix()])
         sha_a, sha_b = divergence.telemetry_data_sha256(path_a), divergence.telemetry_data_sha256(path_b)
-        if sha_a != sha_b:
+        if sha_a != sha_b and not gate_plan:
             problems.append(f"pair {pid}: telemetry data sha256 differ, {arm_a} {sha_a} versus {arm_b} {sha_b}")
         row = rows.get((pid, arm_a, arm_b))
         if row is None:
             problems.append(f"pair {pid}: divergence.csv has no row for arms {arm_a}/{arm_b}; keys present {sorted(rows)}")
             continue
-        if row["mode"] != NULL_MODE:
-            problems.append(f"pair {pid}: divergence row mode {row['mode']!r} expected {NULL_MODE!r}")
+        if row["mode"] != plan["mode"]:
+            problems.append(f"pair {pid}: divergence row mode {row['mode']!r} expected {plan['mode']!r}")
         if row["telemetry_sha256_a"] != sha_a or row["telemetry_sha256_b"] != sha_b:
             problems.append(f"pair {pid}: divergence row records sha256 {row['telemetry_sha256_a']}/{row['telemetry_sha256_b']} but the telemetry files hash to {sha_a}/{sha_b}")
         if float(row["tolerance"]) != tolerance:
             problems.append(f"pair {pid}: divergence row tolerance detected {row['tolerance']} configured {divergence.TOLERANCE_KNOB} {tolerance}")
-        if row["divergence_detected"] != FALSE_TEXT:
+        if gate_plan:
+            # section 6 of the gated design: a divergence passes only when an override difference of the gate explains it
+            trace = firewall.pair_trace(inputs, pair, OWN_RUN_FOUND, tolerance)
+            problems.extend(firewall.explained(trace, sha_a, sha_b, row))
+            traces.append(firewall.trace_text(trace))
+            disagreements.append(f"pair {pid} {firewall.disagreement_text(trace)}")
+        elif row["divergence_detected"] != FALSE_TEXT:
             problems.append(f"pair {pid}: divergence_detected {row['divergence_detected']} at step {row['first_divergence_step']} in columns {row['differing_columns_at_first']!r} (max_abs_diff {row['max_abs_diff_overall']}, tolerance {row['tolerance']})")
     status = STATUS_FAIL if problems else STATUS_PASS
-    details = f"pairs={len(plan['pairs'])} tolerance={tolerance} problems={len(problems)}" + (": " + "; ".join(problems) if problems else "")
+    # the verdict stays no unexplained divergence; the counts show how far the arms disagreed, which a pass alone does not
+    rule = "; rule: no unexplained divergence (gated plan)" + (f"; disagreements: {', '.join(disagreements)}" if disagreements else "") + (f"; {'; '.join(traces)}" if traces else "") if gate_plan else ""
+    details = f"pairs={len(plan['pairs'])} tolerance={tolerance} problems={len(problems)}" + (": " + "; ".join(problems) if problems else "") + rule
     return _result(name, status, details, evidence)
 
 
 def check_truth_firewall(inputs: AttemptInputs) -> dict:
-    """We mark the truth firewall not applicable for a state-only policy and not run for a policy that consumes images."""
+    """We mark the truth firewall not applicable for a state-only policy, evaluate F1 to F6 for a gated policy, and mark it not run for any other policy that consumes images."""
     name = "truth_firewall"
     if inputs.plan is None:
         return _not_run(name, [inputs.plan_path.as_posix()], [])
@@ -562,7 +602,14 @@ def check_truth_firewall(inputs: AttemptInputs) -> dict:
     evidence = [inputs.plan_path.as_posix()]
     if policy["consumes_images"] is False:
         return _result(name, STATUS_NOT_APPLICABLE, f"{TRUTH_FIREWALL_NOTE} ({policy['policy_id']}, {policy['policy_kind']})", evidence)
-    return _result(name, STATUS_NOT_RUN, f"policy {policy['policy_id']} declares consumes_images={policy['consumes_images']!r}; version one has no perception-action firewall check", evidence)
+    if firewall.gated(inputs.plan):
+        missing = _missing_inputs(inputs, plan=True, tables=("frame_records", "step_records"), non_empty=("frame_records", "step_records"))
+        evidence += _table_evidence(inputs, "frame_records", "step_records")
+        if missing:
+            return _not_run(name, missing, evidence)
+        status, details, extra = firewall.truth_firewall(inputs, OWN_RUN_FOUND)
+        return _result(name, status, details, evidence + extra)
+    return _result(name, STATUS_NOT_RUN, f"policy {policy['policy_id']} declares consumes_images={policy['consumes_images']!r}; harness version {pairs.HARNESS_VERSION} has no perception-action firewall check", evidence)
 
 
 def check_clean_headless_export(inputs: AttemptInputs) -> dict:
@@ -601,11 +648,77 @@ def check_clean_headless_export(inputs: AttemptInputs) -> dict:
     if not isinstance(rows, list):
         raise ValueError(f"{sacct_path} must hold a list of sacct rows, detected {type(rows).__name__}")
     evidence.append(sacct_path.as_posix())
-    problems.extend(sacct_problems(rows))
+    accounting, note, extra = cut_short_after_run(inputs, rows, sacct_problems(rows), receipt_problems=len(problems))
+    problems.extend(accounting)
+    evidence.extend(extra)
     states = sorted({str(row.get(SACCT_STATE_COLUMN, "")) for row in rows})
     status = STATUS_FAIL if problems else STATUS_PASS
-    details = f"{summary} sacct_rows={len(rows)} states={states} problems={len(problems)}" + (": " + "; ".join(problems) if problems else "")
+    details = f"{summary} sacct_rows={len(rows)} states={states} problems={len(problems)}" + (": " + "; ".join(problems) if problems else "") + note
     return _result(name, status, details, evidence)
+
+
+def cut_short_after_run(inputs: AttemptInputs, rows: list, accounting: list[str], receipt_problems: int) -> tuple[list[str], str, list[str]]:
+    """We return the accounting problems that stand, a details note and extra evidence: with R2P_CUT_SHORT_AFTER_RUN_JOB unset nothing changes; set, that job's rows are accepted only when it is the attempt's latest job, every row is COMPLETED or cut short, its run_summary.json shows every planned arm accepted with no failure, interruption or ECC problem, cli run ended before the scheduler ended the job, and the notice file names the job."""
+    job = knob_str(CUT_SHORT_AFTER_RUN_JOB_KNOB, "").strip()
+    if not job or not accounting:
+        return accounting, "", []
+    notice = Path(knob_str(CUT_SHORT_AFTER_RUN_NOTICE_KNOB, "").strip() or ".")
+    reasons: list[str] = []
+    identity_path = inputs.root / JOB_DIR / JOB_IDENTITY_FILE
+    identity_doc = _read_json(identity_path) if identity_path.is_file() else None
+    latest = next((str(identity_doc[key]) for key in JOB_ID_KEYS if isinstance(identity_doc, dict) and identity_doc.get(key)), None)
+    if latest != job:
+        reasons.append(f"{identity_path} names latest job {latest!r}, not {job!r}")
+    if receipt_problems:
+        reasons.append(f"{receipt_problems} arm receipt problem(s) stand")
+    states = {str(row.get(SACCT_ID_COLUMN, "")): (str(row.get(SACCT_STATE_COLUMN) or "").split() or [""])[0] for row in rows if isinstance(row, dict)}
+    foreign = sorted(row_id for row_id in states if row_id != job and not row_id.startswith(f"{job}."))
+    if foreign:
+        reasons.append(f"accounting holds rows of other jobs {foreign}")
+    unexpected = sorted(f"{row_id}={state}" for row_id, state in states.items() if state != SACCT_COMPLETED and state not in JOB_CUT_SHORT_STATES)
+    if unexpected:
+        reasons.append(f"rows {unexpected} are neither {SACCT_COMPLETED} nor cut short {JOB_CUT_SHORT_STATES}")
+    if not any(state in JOB_CUT_SHORT_STATES for state in states.values()):
+        reasons.append("no row was cut short")
+    job_row = next((row for row in rows if isinstance(row, dict) and str(row.get(SACCT_ID_COLUMN, "")) == job), None)
+    ended = None
+    try:
+        # sacct prints End in this process's local zone without an offset
+        ended = datetime.datetime.fromisoformat(str(job_row["End"])).astimezone(datetime.timezone.utc) if job_row is not None else None
+    except (KeyError, ValueError) as exc:
+        reasons.append(f"job row End {job_row.get('End')!r} is not a time: {exc}")
+    if job_row is None:
+        reasons.append(f"accounting holds no job row {job!r}")
+    summary_path = inputs.root / JOB_DIR / RUN_SUMMARY_FILE
+    run_summary = _read_json(summary_path) if summary_path.is_file() else None
+    planned = sum(len(pair["arms"]) for pair in inputs.plan["pairs"])
+    if not isinstance(run_summary, dict):
+        reasons.append(f"{summary_path} is absent, so cli run of job {job} never finished its loop")
+    else:
+        ecc = run_summary.get("ecc") if isinstance(run_summary.get("ecc"), dict) else {}
+        found = {"slurm_job_id": str(run_summary.get("slurm_job_id")), "arms_total": run_summary.get("arms_total"), "arms_accepted": run_summary.get("arms_accepted"), "arms_failed": run_summary.get("arms_failed"), "interrupted": run_summary.get("interrupted"), "ecc_problems": ecc.get("problems")}
+        expected = {"slurm_job_id": job, "arms_total": planned, "arms_accepted": planned, "arms_failed": 0, "interrupted": None, "ecc_problems": []}
+        reasons.extend(f"{summary_path} {key}={found[key]!r}, expected {value!r}" for key, value in expected.items() if found[key] != value)
+        try:
+            run_ended = datetime.datetime.fromisoformat(str(run_summary.get("ended_utc")).replace("Z", "+00:00"))
+        except ValueError as exc:
+            run_ended = None
+            reasons.append(f"{summary_path} ended_utc {run_summary.get('ended_utc')!r} is not a time: {exc}")
+        if run_ended is not None and ended is not None and not run_ended < ended:
+            reasons.append(f"cli run ended {run_ended.isoformat()} at or after the scheduler ended job {job} at {ended.isoformat()}")
+    notice_sha = ""
+    if not notice.is_file():
+        reasons.append(f"{CUT_SHORT_AFTER_RUN_NOTICE_KNOB}={notice.as_posix()!r} is not a file")
+    else:
+        text = notice.read_bytes()
+        notice_sha = hashlib.sha256(text).hexdigest()
+        if not re.search(rf"\bjob {re.escape(job)}\b", text.decode("utf-8", errors="replace")):
+            reasons.append(f"notice {notice} (sha256 {notice_sha[:16]}) does not name job {job}")
+    print(f"cut_short_after_run job={job} latest={latest} states={states} scheduler_end_utc={ended.isoformat() if ended else None} local_zone={datetime.datetime.now().astimezone().tzname()} run_summary={summary_path} notice={notice} notice_sha256={notice_sha[:16]} reasons={len(reasons)}", flush=True)
+    if reasons:
+        return accounting, f"; {CUT_SHORT_AFTER_RUN_JOB_KNOB}={job} not applied: " + "; ".join(reasons), []
+    note = f"; {CUT_SHORT_AFTER_RUN_JOB_KNOB}={job} accepted the cut-short accounting {sorted(f'{row_id}={state}' for row_id, state in states.items())}: cli run ended {run_summary['ended_utc']} with {planned} of {planned} planned arms accepted, no interruption and no ECC problem, before the scheduler ended the job at {ended.isoformat()}; notice {notice} sha256 {notice_sha}; set aside: " + "; ".join(accounting)
+    return [], note, [summary_path.as_posix(), notice.as_posix()]
 
 
 def check_clean_memory(inputs: AttemptInputs) -> dict:
@@ -767,8 +880,27 @@ def check_frame_pairing(inputs: AttemptInputs) -> dict:
     return _result(name, status, details, evidence)
 
 
+def predated_dimension_columns(plan) -> tuple[str, ...]:
+    """We name the base.DIMENSION_KEYS pair_manifest columns a plan predates, those its recorded dimensions block lacks, since an attempt planned before a dimension joined the table wrote its export without that column; a plan with no readable block predates none."""
+    items = ((plan or {}).get(pairs.BASE_KEY) or {}).get(pairs.DIMENSIONS_KEY) if isinstance(plan, dict) else None
+    items = items.get("items") if isinstance(items, dict) else None
+    if not isinstance(items, dict):
+        return ()
+    return tuple(key for key in base.DIMENSION_KEYS if key not in items)
+
+
+def lift_predated_columns(rows, predated) -> list | None:
+    """We read a PREDATED column a pair_manifest row lacks as the empty string, the value collect writes for a dimension the plan never pinned, and keep every present value as written so the schema still checks it; any other missing column stays an error."""
+    if not isinstance(rows, list) or not predated:
+        return rows
+    lifted = [dict(row, **{key: "" for key in predated if key not in row}) if isinstance(row, dict) else row for row in rows]
+    absent = sorted({key for row in rows if isinstance(row, dict) for key in predated if key not in row})
+    print(f"schema_valid pair_manifest plan_predates={list(predated)} read_as_empty={absent} rows={len(rows)}", flush=True)
+    return lifted
+
+
 def check_schema_valid(inputs: AttemptInputs) -> dict:
-    """We run schema.validate_table over every export table, holding each pass-through table to the launcher header written in its own file and that header's sha256 to every row of the table the schema names for it, and schema.validate_document over the plan and the run receipt."""
+    """We run schema.validate_table over every export table, holding each pass-through table to the launcher header written in its own file and that header's sha256 to every row of the table the schema names for it, reading a pair_manifest dimension column the plan predates as empty, and schema.validate_document over the plan and the run receipt."""
     name = "schema_valid"
     tables = schema.tables()
     missing = _missing_inputs(inputs, plan=True, tables=tuple(tables))
@@ -784,11 +916,13 @@ def check_schema_valid(inputs: AttemptInputs) -> dict:
     launchers: dict[str, tuple[list[str], str, dict]] = {}
     passthrough_tables = [table for table in tables if schema.passthrough(table) is not None]
     print(f"{name} start tables={len(tables)} passthrough_tables={passthrough_tables} documents=2 plan={inputs.plan_path} run_receipt={receipt_path}", flush=True)
+    predated = predated_dimension_columns(inputs.plan)
     for table in tqdm(tables, desc=f"{name} tables", unit="table"):
         block = schema.passthrough(table)
         try:
             if block is None:
-                schema.validate_table(table, inputs.table(table))
+                rows = inputs.table(table)
+                schema.validate_table(table, lift_predated_columns(rows, predated) if table == PAIR_MANIFEST_TABLE else rows)
             else:
                 # README section 7: the written header is the harness prefix followed by the launcher header verbatim, so the file itself names the header its rows carry
                 launcher = schema.launcher_header(table, inputs.header(table))
@@ -832,7 +966,7 @@ def _header_digest_problems(inputs: AttemptInputs, table: str, launcher: list[st
 
 
 def check_inputs_pinned(inputs: AttemptInputs) -> dict:
-    """We require every pinned identity record and lock link to match, the scene to have resolved to a published version through the lock chain or the legacy pointer, the plan-time base tree to be present and the plan's, and every arm's manifest to name the identity's main scene entry, to record source files equal to that tree, to name the effective Factory root and to record the planned survey mode, conditions and run-config dimensions, flagging a retired version or a team snapshot copy without failing it."""
+    """We require every pinned identity record and lock link to match, the scene to have resolved to a published version through the lock chain or the legacy pointer, the plan-time base tree to be present and the plan's, and every arm's manifest to name the identity's main scene entry, to record source files equal to that tree, to name the effective Factory root, to record the planned survey mode, conditions and run-config dimensions and, when the scene reads a version the base pins in place, to record that pin as flown, flagging a retired version or a team snapshot copy without failing it."""
     name = "inputs_pinned"
     missing = _missing_inputs(inputs, plan=True, tables=("identity_records",))
     if not inputs.identity_path().is_file():
@@ -846,8 +980,11 @@ def check_inputs_pinned(inputs: AttemptInputs) -> dict:
     problems: list[str] = []
     pinned = [row for row in rows if row["expected_sha256"]]
     lock_pinned = [row for row in pinned if identity.LOCK_PIN_SOURCE in row["source"]]
+    # a composition read in place from a published version pins its files to the version's manifest, its raw inputs to the lock documents' external entries and the manifest to the base's own pin
+    in_place = {tag: [row for row in pinned if tag in row["source"]] for tag in (identity.PUBLICATION_PIN_SOURCE, identity.EXTERNAL_PIN_SOURCE, identity.BASE_PIN_SOURCE)}
+    profile_pins = sum(1 for row in pinned if not any(tag in row["source"] for tag in identity.PIN_SOURCES))
     matching = sum(1 for row in pinned if row["matches_expected"] == TRUE_TEXT)
-    print(f"{name} start rows={len(rows)} pinned={len(pinned)} profile_pins={len(pinned) - len(lock_pinned)} lock_pins={len(lock_pinned)} identity={inputs.identity_path()} arms={sum(len(pair['arms']) for pair in inputs.plan['pairs'])}", flush=True)
+    print(f"{name} start rows={len(rows)} pinned={len(pinned)} profile_pins={profile_pins} lock_pins={len(lock_pinned)} publication_pins={len(in_place[identity.PUBLICATION_PIN_SOURCE])} external_pins={len(in_place[identity.EXTERNAL_PIN_SOURCE])} base_pins={len(in_place[identity.BASE_PIN_SOURCE])} identity={inputs.identity_path()} arms={sum(len(pair['arms']) for pair in inputs.plan['pairs'])}", flush=True)
     if not pinned:
         problems.append("identity_records.csv has 0 rows with an expected_sha256; the base code pins the inspector spec, the Factory source and the Group 2 schema (README section 6)")
     for row in tqdm(rows, desc=f"{name} rows", unit="row"):
@@ -894,6 +1031,9 @@ def check_inputs_pinned(inputs: AttemptInputs) -> dict:
         problems.append(f"{inputs.identity_path()} records no {FACTORY_EFFECTIVE_KEY}; the Factory cross-check needs the root the base loaded its Factory from")
     arms_checked = 0
     entry_methods: dict[str, int] = {}
+    # a scene read in place from a version the base pins: every arm must record that pin as the version it flew
+    published_pins = {str(pointer[POINTER_BASE_PIN_KEY]): pointer for pointer in pointers if pointer.get(POINTER_BASE_PIN_KEY)}
+    published_compared = 0
     for pair in inputs.plan["pairs"]:
         for arm in pair["arms"]:
             manifest = inputs.manifest(arm)
@@ -920,19 +1060,25 @@ def check_inputs_pinned(inputs: AttemptInputs) -> dict:
                 for key, check in base.dimension_checks(manifest, dimensions).items():
                     dimension_counts[check["status"]] = dimension_counts.get(check["status"], 0) + 1
                     if check["status"] in base.CONDITION_FAILING:
-                        detected = "absent although the base offers it" if check["status"] == base.CONDITION_MISSING else f"detected {check['detected']!r}"
+                        detected = ("absent although the base offers it" if check["status"] == base.CONDITION_MISSING
+                                    else f"absent and not offered, so the inherent {check['inherent']!r}" if check["rule"] == base.DIMENSION_RULE_INHERENT
+                                    else f"detected {check['detected']!r}")
                         problems.append(f"{where}: planned dimension {key}: manifest {check['field']} {detected} expected the planned {check['planned']!r} ({check['status']})")
             recorded_factory = base.manifest_field(manifest, "factory_root_effective")
             if factory and not _same_path(factory, recorded_factory):
                 problems.append(f"{where}: manifest {'.'.join(base.MANIFEST_FIELDS['factory_root_effective'])} detected {recorded_factory!r} expected the identity's effective Factory root {factory}")
-    flags = _scene_flags(pointers)
+            if published_pins:
+                published_compared += 1
+                problems.extend(f"{where}: {line}" for line in _published_pin_problems(manifest, published_pins))
+    flags = _scene_flags(pointers) + _reference_flags(scene.get(SCENE_REFERENCES_KEY) or [], pointers)
     is_current = first.get(POINTER_IS_CURRENT_KEY, "")
     current_text = "unknown" if is_current == "" else (TRUE_TEXT if is_current is True else FALSE_TEXT)
     status = STATUS_FAIL if problems else STATUS_PASS
     details = (
-        f"rows={len(rows)} pinned={len(pinned)} profile_pins={len(pinned) - len(lock_pinned)} lock_pins={len(lock_pinned)} matching={matching} pin_check_mismatches={len(pin_lines)}"
+        f"rows={len(rows)} pinned={len(pinned)} profile_pins={profile_pins} lock_pins={len(lock_pinned)} publication_pins={len(in_place[identity.PUBLICATION_PIN_SOURCE])} external_pins={len(in_place[identity.EXTERNAL_PIN_SOURCE])} base_pins={len(in_place[identity.BASE_PIN_SOURCE])} matching={matching} pin_check_mismatches={len(pin_lines)}"
         f" scene_version={version or 'none'} scene_method={first.get(POINTER_METHOD_KEY) or 'none'} scene_hops={len(first.get(POINTER_CHAIN_KEY) or [])} scene_is_current={current_text} current_version={first.get(POINTER_CURRENT_KEY) or 'none'}"
-        f" main_entry={main_entry or 'none'} factory_root_effective={factory or 'none'} arms_cross_checked={arms_checked} main_entry_base_relative={main_relative or 'none'} scene_entry_compared={dict(sorted(entry_methods.items()))} base_tree={'missing or foreign' if tree_problem else BASE_TREE_FILE} conditions_compared={dict(sorted(condition_counts.items()))} dimensions_compared={dict(sorted(dimension_counts.items()))} problems={len(problems)}"
+        f" scene_manifest_sha256={first.get(POINTER_MANIFEST_SHA_KEY) or 'none'} scene_base_pin={first.get(POINTER_BASE_PIN_KEY) or 'none'}"
+        f" main_entry={main_entry or 'none'} factory_root_effective={factory or 'none'} arms_cross_checked={arms_checked} main_entry_base_relative={main_relative or 'none'} scene_entry_compared={dict(sorted(entry_methods.items()))} base_tree={'missing or foreign' if tree_problem else BASE_TREE_FILE} conditions_compared={dict(sorted(condition_counts.items()))} dimensions_compared={dict(sorted(dimension_counts.items()))} published_pins_compared={published_compared} problems={len(problems)}"
     ) + (": " + "; ".join(problems) if problems else "") + ("; " + "; ".join(flags) if flags else "")
     return _result(name, status, details, evidence)
 
@@ -1045,6 +1191,48 @@ def _scene_flags(pointers: list[dict]) -> list[str]:
             rewritten = [hop for hop in chain if hop.get(HOP_SOURCE_SHA_KEY) and hop.get(HOP_SHA_KEY) != hop.get(HOP_SOURCE_SHA_KEY)]
             documents = [hop.get(HOP_DOCUMENT_KEY) for hop in chain]
             flags.append(f"flag: the run composed {target}, a team snapshot copy outside the published version {version}, which it reaches through {len(chain)} lock hop(s) {documents}; {len(rewritten)} of them are rewritten copies whose lock entry sha256 differs from their source_sha256 (README section 12 snapshot provenance)")
+        if method == base.METHOD_LOCK_CHAIN and not chain and version and POINTER_BASE_PIN_KEY in pointer and not pointer.get(POINTER_BASE_PIN_KEY):
+            # a version read in place is held to its own manifest; without the base's pin nothing fixes which manifest that is
+            flags.append(f"flag: the run composed {target} in place from the published version {version}, which the base's published-asset pins do not name; its files are held to that version's own manifest {pointer.get(POINTER_MANIFEST_SHA_KEY) or 'unknown'} only (README section 12 scene provenance)")
+    return flags
+
+
+def _published_pin_problems(manifest: dict, pinned: dict) -> list[str]:
+    """We name every published version the identity's base pins that an arm's manifest does not record with the identity's version path, manifest digest and pin document."""
+    field = ".".join(base.MANIFEST_FIELDS["published_assets"])
+    recorded = base.manifest_field(manifest, "published_assets")
+    if not isinstance(recorded, dict):
+        return [f"manifest {field} absent; the identity composes {sorted(pinned)} in place from a pinned published version, so the version the arm flew is unknown"]
+    entries = recorded.get(PUBLISHED_ENTRIES_KEY) if isinstance(recorded.get(PUBLISHED_ENTRIES_KEY), dict) else {}
+    problems = []
+    for name, pointer in sorted(pinned.items()):
+        entry = entries.get(name)
+        version, digest = str(pointer.get(POINTER_VERSION_KEY) or ""), str(pointer.get(POINTER_MANIFEST_SHA_KEY) or "")
+        if not isinstance(entry, dict):
+            problems.append(f"manifest {field}.{PUBLISHED_ENTRIES_KEY} records no {name!r} (recorded {sorted(entries)}); expected the identity's pin {name} at {version}")
+            continue
+        detected = (entry.get(PUBLISHED_VERSION_KEY), entry.get(PUBLISHED_MANIFEST_SHA_KEY))
+        if detected != (version, digest):
+            problems.append(f"manifest {field}.{PUBLISHED_ENTRIES_KEY}.{name} detected version {detected[0]!r} manifest_sha256 {detected[1]!r} expected the identity's {version} {digest}")
+        pins = str(pointer.get(POINTER_BASE_PINS_SHA_KEY) or "")
+        if pins and recorded.get(PUBLISHED_PINS_SHA_KEY) != pins:
+            problems.append(f"manifest {field}.{PUBLISHED_PINS_SHA_KEY} detected {recorded.get(PUBLISHED_PINS_SHA_KEY)!r} expected the base's pin document {pins} the identity recorded for {name}")
+    return problems
+
+
+def _reference_flags(references: list, pointers: list[dict]) -> list[str]:
+    """We flag, without failing, each published version other than the scene targets' own that a composed reference resolves to while another version of its deliverable is current, once per version."""
+    flagged = {str(pointer.get(POINTER_VERSION_KEY) or "") for pointer in pointers}
+    flags = []
+    for ref in references:
+        found = ref.get(REFERENCE_PROVENANCE_KEY) if isinstance(ref, dict) else None
+        if not isinstance(found, dict) or found.get(POINTER_IS_CURRENT_KEY) is not False:
+            continue
+        version = str(found.get(POINTER_VERSION_KEY) or "")
+        if not version or version in flagged:
+            continue
+        flagged.add(version)
+        flags.append(f"flag: the run composed {ref.get('path')} (referenced from {ref.get('from')}), which resolves to {version} while the current version is {found.get(POINTER_CURRENT_KEY) or 'unknown'}; a composed reference other than the scene target, whose version is reported above (README section 12)")
     return flags
 
 

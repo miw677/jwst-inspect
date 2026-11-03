@@ -27,7 +27,7 @@
     "launch_mode": "one of livestream, viz_kit, headless_cameras, the R2P_LAUNCH_MODE values of README section 3",
     "renderer_code_name": "one of RealTimePathTracing, PathTracing, the base code renderer tokens recorded in frame.json (README section 5)",
     "freeze_check": "one of passed, failed_or_incomplete, the values group2_capture.py writes at lines 194 and 206",
-    "policy_id": "one of scripted, bc, ppo, the policy table of README section 6",
+    "policy_id": "one of scripted, bc, ppo, scripted_gated_dwell, the policy table of README section 6; scripted_gated_dwell is an additive value of version 1.4 (decision D-jwei-043), so the schema version stays r2p-records-v2",
     "timestamp": "an ISO-8601 date and time with an explicit UTC offset, as the in-tree base writes captured_at",
     "lifecycle": "one of exited_after_flight, session_closed_by_harness, terminated_by_harness, how an arm's launcher process ended (README section 2)",
     "control_ownership": "one of automatic, violated, not_recorded, the status base.control_ownership reports for an arm",
@@ -66,7 +66,8 @@
     "policy_id": [
       "scripted",
       "bc",
-      "ppo"
+      "ppo",
+      "scripted_gated_dwell"
     ],
     "lifecycle": [
       "exited_after_flight",
@@ -182,7 +183,9 @@
         "scripted_pointing_rate_feedforward",
         "scripted_velocity_deadband_mps",
         "scripted_attitude_deadband_deg",
-        "scripted_angular_rate_deadband_radps"
+        "scripted_angular_rate_deadband_radps",
+        "capture_pt_wait",
+        "capture_render_profile"
       ],
       "keys": [
         "pair_id",

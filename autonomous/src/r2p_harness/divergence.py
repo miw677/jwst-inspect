@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import math
 import re
+import time
 from pathlib import Path
 
 import numpy as np  # pixel difference arithmetic
@@ -43,6 +45,8 @@ TOLERANCE_DEFAULT = 0.0
 # README section 7: frame rows of both modes may describe the same captured step of one arm; these columns must then agree
 FRAME_REQUIRED_COLUMNS = ("pair_id", "arm", "mode", "episode_id", "control_step", "renderer_label", "image_path", "image_sha256")
 FRAME_AGREEING_COLUMNS = ("image_path", "image_sha256")
+# PIL modes whose first three decoded channels are the RGB conversion, so records.frame_records measured the mean this module would compute
+RECORDED_MEAN_MODES = ("RGB", "RGBA")
 _HEX16 = re.compile(r"^[0-9a-f]{16}$")
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
@@ -286,24 +290,32 @@ def frame_divergence_rows(frame_rows: list[dict], root=None) -> list[dict]:
     if not groups:
         raise ValueError("frame_divergence_rows: no frame rows given; a run with capture on never yields zero frames")
     all_modes = sorted({mode for per_label in modes_seen.values() for modes in per_label.values() for mode in modes})
+    started = time.monotonic()
     print(f"frame_divergence_rows start frame_rows={len(frame_rows)} captured_steps={len(groups)} modes={all_modes} root={root}", flush=True)
     out = []
+    means_reused = 0
     for key in tqdm(sorted(groups), desc="frame_divergence", unit="pair"):
         labels = groups[key]
         missing = [arm for arm in ARMS if arm not in labels]
         if missing:
             raise ValueError(f"frame_divergence_rows: captured step pair_id={key[0]} arm={key[1]} episode_id={key[2]} control_step={key[3]} lacks renderer rows {missing}; detected {sorted(labels)} expected {list(ARMS)}")
-        arrays, digests = {}, {}
+        arrays, digests, means = {}, {}, {}
         for arm in ARMS:
             path = _resolve_image(labels[arm]["image_path"], root)
             digest = labels[arm]["image_sha256"]
             if not isinstance(digest, str) or not _HEX64.match(digest):
                 raise ValueError(f"frame_divergence_rows: {arm} row at control_step {key[3]} has image_sha256 {digest!r}, expected 64 hex")
-            actual = _sha256_file(path)
+            # we hash the very bytes we decode, so the pixels compared here are the image the frame record describes even when its replay rows relabel the plan-mode rows
+            data = path.read_bytes()
+            actual = hashlib.sha256(data).hexdigest()
             if actual != digest:
                 raise ValueError(f"frame_divergence_rows: {path} hashes to {actual} but the frame record says {digest}")
-            with Image.open(path) as image:
+            with Image.open(io.BytesIO(data)) as image:
+                recorded = _recorded_mean(labels[arm], image.mode)
                 arrays[arm] = np.asarray(image.convert("RGB"), dtype=np.float32)
+            # float64 reductions so a computed mean equals the frame_records mean_intensity of the same image bit for bit
+            means[arm] = float(arrays[arm].mean(dtype=np.float64)) if recorded is None else recorded
+            means_reused += recorded is not None
             digests[arm] = digest
         first, second = arrays[ARMS[0]], arrays[ARMS[1]]
         if first.shape != second.shape:
@@ -316,10 +328,9 @@ def frame_divergence_rows(frame_rows: list[dict], root=None) -> list[dict]:
             f"{ARMS[0]}_sha256": digests[ARMS[0]],
             f"{ARMS[1]}_sha256": digests[ARMS[1]],
             "identical_digest": "true" if digests[ARMS[0]] == digests[ARMS[1]] else "false",
-            # float64 reductions so these means equal the frame_records mean_intensity of the same image bit for bit
             "mean_abs_pixel_diff": float(np.mean(np.abs(first - second), dtype=np.float64)),
-            f"mean_intensity_{ARMS[0]}": float(first.mean(dtype=np.float64)),
-            f"mean_intensity_{ARMS[1]}": float(second.mean(dtype=np.float64)),
+            f"mean_intensity_{ARMS[0]}": means[ARMS[0]],
+            f"mean_intensity_{ARMS[1]}": means[ARMS[1]],
         }
         expected = schema.columns("frame_divergence")
         if list(row) != expected:
@@ -328,8 +339,62 @@ def frame_divergence_rows(frame_rows: list[dict], root=None) -> list[dict]:
         print(f"frame_divergence pair_id={key[0]} arm={key[1]} episode_id={key[2]} control_step={key[3]} modes={step_modes} shape={first.shape} identical_digest={row['identical_digest']} mean_abs_pixel_diff={row['mean_abs_pixel_diff']:.4f} mean_{ARMS[0]}={row[f'mean_intensity_{ARMS[0]}']:.3f} mean_{ARMS[1]}={row[f'mean_intensity_{ARMS[1]}']:.3f}", flush=True)
         out.append(row)
     schema.validate_table("frame_divergence", out)
-    print(f"frame_divergence_rows done rows={len(out)} modes={all_modes}", flush=True)
+    print(f"frame_divergence_rows done rows={len(out)} modes={all_modes} images_hashed={len(ARMS) * len(out)} means_reused={means_reused} elapsed_s={time.monotonic() - started:.2f}", flush=True)
     return out
+
+
+def first_decision_difference(ledger_a: list[dict], ledger_b: list[dict]) -> dict | None:
+    """We find the first capture, in episode then control-step order, at which two arms' gate ledgers record different acting decisions or only one arm holds a row, with both arms' rows there, or None when every capture agrees."""
+    index_a = {(int(row["episode_id"]), int(row["control_step"])): row for row in ledger_a}
+    index_b = {(int(row["episode_id"]), int(row["control_step"])): row for row in ledger_b}
+    for key in sorted(set(index_a) | set(index_b)):
+        row_a, row_b = index_a.get(key), index_b.get(key)
+        decision_a = None if row_a is None else row_a["acting"]["decision"]
+        decision_b = None if row_b is None else row_b["acting"]["decision"]
+        if row_a is None or row_b is None or decision_a != decision_b:
+            found = {"episode_id": key[0], "control_step": key[1], "decisions": [decision_a, decision_b], "rows": [row_a, row_b]}
+            print(f"first_decision_difference episode_id={key[0]} control_step={key[1]} decisions={found['decisions']}", flush=True)
+            return found
+    print(f"first_decision_difference none captures_a={len(index_a)} captures_b={len(index_b)}", flush=True)
+    return None
+
+
+def first_override_difference(inputs_a: list[dict], inputs_b: list[dict]) -> dict | None:
+    """We find the first control step, in episode then step order, at which two arms' policy-input ledgers record a different inspection override or only one arm holds a row, or None when every step agrees."""
+    index_a = {(int(row["episode_id"]), int(row["step"])): row for row in inputs_a}
+    index_b = {(int(row["episode_id"]), int(row["step"])): row for row in inputs_b}
+    for key in sorted(set(index_a) | set(index_b)):
+        row_a, row_b = index_a.get(key), index_b.get(key)
+        override_a = None if row_a is None else row_a["override"]
+        override_b = None if row_b is None else row_b["override"]
+        if override_a != override_b:
+            found = {"episode_id": key[0], "step": key[1], "override": [override_a, override_b], "decision": [None if row_a is None else row_a["decision"], None if row_b is None else row_b["decision"]]}
+            print(f"first_override_difference episode_id={key[0]} step={key[1]} override={found['override']} decision={found['decision']}", flush=True)
+            return found
+    print(f"first_override_difference none steps_a={len(index_a)} steps_b={len(index_b)}", flush=True)
+    return None
+
+
+def decision_difference_counts(ledger_a: list[dict], ledger_b: list[dict], before=None) -> dict:
+    """We count the captures both gate ledgers hold and those whose acting decisions differ, all of them and those before BEFORE, an (episode, control step) such as the first telemetry divergence; with BEFORE None every capture counts as before."""
+    index_a = {(int(row["episode_id"]), int(row["control_step"])): row["acting"]["decision"] for row in ledger_a}
+    index_b = {(int(row["episode_id"]), int(row["control_step"])): row["acting"]["decision"] for row in ledger_b}
+    shared = sorted(set(index_a) & set(index_b))
+    limit = None if before is None else (int(before[0]), int(before[1]))
+    early = [key for key in shared if limit is None or key < limit]
+    counts = {"compared": len(shared), "differ": sum(index_a[key] != index_b[key] for key in shared), "compared_before": len(early), "differ_before": sum(index_a[key] != index_b[key] for key in early)}
+    print(f"decision_difference_counts compared={counts['compared']} differ={counts['differ']} before={limit} compared_before={counts['compared_before']} differ_before={counts['differ_before']}", flush=True)
+    return counts
+
+
+def override_difference_count(inputs_a: list[dict], inputs_b: list[dict]) -> dict:
+    """We count the control steps both policy-input ledgers hold and those whose overrides differ."""
+    index_a = {(int(row["episode_id"]), int(row["step"])): row["override"] for row in inputs_a}
+    index_b = {(int(row["episode_id"]), int(row["step"])): row["override"] for row in inputs_b}
+    shared = set(index_a) & set(index_b)
+    counts = {"compared": len(shared), "differ": sum(index_a[key] != index_b[key] for key in shared)}
+    print(f"override_difference_count compared={counts['compared']} differ={counts['differ']}", flush=True)
+    return counts
 
 
 def _check_tolerance(tolerance) -> float:
@@ -415,7 +480,11 @@ def _resolve_image(image_path, root) -> Path:
     return path
 
 
-def _sha256_file(path: Path) -> str:
-    """We hash a whole file with the standard library's streaming digest."""
-    with open(path, "rb") as fh:
-        return hashlib.file_digest(fh, "sha256").hexdigest()
+def _recorded_mean(row: dict, image_mode: str) -> float | None:
+    """We return the frame record's mean_intensity when it was measured over the same RGB values this module decodes, else None so the caller computes it."""
+    value = row.get("mean_intensity", "")
+    # records._image_facts averages the first three channels as decoded, which equals the RGB conversion only for RGB and RGBA images
+    if image_mode not in RECORDED_MEAN_MODES or value == "" or value is None or isinstance(value, bool):
+        return None
+    # export._cell writes a float with str, which round-trips exactly, so a mean read back from frame_records.csv is the same float
+    return float(value)

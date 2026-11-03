@@ -120,3 +120,165 @@ def test_group1_relocation_keeps_training_identity_and_checks_baseline_associati
     path.write_text(json.dumps(manifest))
     with pytest.raises(ValueError, match="pinned Group 1"):
         asset_baseline.verify_assets()
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _publish(version, files, inputs, *, candidate=False):
+    """Write a version folder with its publication manifest and record; return both digests."""
+    version.mkdir(parents=True)
+    for relative, data in files.items():
+        (version / relative).parent.mkdir(parents=True, exist_ok=True)
+        (version / relative).write_bytes(data)
+    rows = "".join(f"{relative},{len(data)},{_sha(data)}\n" for relative, data in sorted(files.items()))
+    manifest = ("path,bytes,sha256\n" + rows).encode()
+    (version / runtime_assets.PUBLICATION_MANIFEST).write_bytes(manifest)
+    group, deliverable = version.parts[-4], version.parts[-3]
+    record = json.dumps({"group": group, "deliverable": deliverable, "version": version.name, "candidate": candidate,
+                         "manifest_sha256": _sha(manifest),
+                         "reproduce": {"inputs": [{"path": str(path), "sha256": _sha(path.read_bytes())} for path in inputs]}}).encode()
+    (version / runtime_assets.PUBLICATION_RECORD).write_bytes(record)
+    return _sha(manifest), _sha(record)
+
+
+@pytest.fixture
+def published(inventory, tmp_path, monkeypatch):
+    """A version folder under a fixture assets root, its current pointer, a candidate and one raw input."""
+    root = tmp_path.resolve()
+    assets, raw = root / "assets", root / "raw"
+    raw.mkdir()
+    geometry = raw / "geometry.usdc"
+    geometry.write_bytes(b"raw geometry")
+    files = {"scene_v9.usda": b"#usda 1.0\n", "layers/a.usda": b"#usda 1.0\n(\n)\n", "layers/textures/n.png": b"png",
+             "validation_renders/view.png": b"render"}
+    deliverable = assets / "digital_twin" / "scene"
+    manifest_sha, record_sha = _publish(deliverable / "versions" / "v9", files, [geometry])
+    (deliverable / "current").symlink_to("versions/v9")
+    _publish(deliverable / "candidates" / "v10", files, [geometry], candidate=True)
+    pins = {"schema": runtime_assets.PUBLISHED_SCHEMA, "assets_root": assets.as_posix(),
+            "input_roots": [assets.as_posix(), raw.as_posix()],
+            "entries": {"scene_v9": {"version": (deliverable / "versions" / "v9").as_posix(), "root": "scene_v9.usda",
+                                     "closure": ["scene_v9.usda", "layers/"], "manifest_sha256": manifest_sha,
+                                     "publication_sha256": record_sha}}}
+    path = tmp_path / "published_assets.json"
+    path.write_text(json.dumps(pins))
+    monkeypatch.setattr(runtime_assets, "PUBLISHED_PATH", path)
+    return pins, path, deliverable, geometry
+
+
+def _repin(path, pins, **entry):
+    pins["entries"]["scene_v9"].update(entry)
+    path.write_text(json.dumps(pins))
+
+
+def test_published_version_resolves_in_place_and_verifies_its_closure_and_inputs(published, capsys):
+    pins, _, deliverable, _ = published
+    version = deliverable / "versions" / "v9"
+    assert runtime_assets.published_asset_names() == ("scene_v9",)
+    assert runtime_assets.published_asset_path("scene_v9") == version / "scene_v9.usda"
+    result = runtime_assets.verify_published_asset("scene_v9")
+    # the root and every layers/ row are hashed; validation renders lie outside the declared closure
+    assert result["closure_files"] == 3 and result["inputs"] == 1 and result["manifest_sha256"] == pins["entries"]["scene_v9"]["manifest_sha256"]
+    assert "verify_published_asset name=scene_v9" in capsys.readouterr().out
+    (version / "validation_renders" / "view.png").write_bytes(b"other render")
+    runtime_assets.verify_published_asset("scene_v9")
+    metadata = runtime_assets.published_assets_metadata()
+    assert metadata["entries"]["scene_v9"] == {"path": (version / "scene_v9.usda").as_posix(), "version": version.as_posix(),
+                                               "manifest_sha256": pins["entries"]["scene_v9"]["manifest_sha256"],
+                                               "publication_sha256": pins["entries"]["scene_v9"]["publication_sha256"]}
+    assert metadata["pins_sha256"] == _sha(runtime_assets.PUBLISHED_PATH.read_bytes())
+    with pytest.raises(ValueError, match="Unknown pinned published asset"):
+        runtime_assets.published_asset_path("scene_v8")
+
+
+def test_published_pins_refuse_current_candidates_and_non_version_paths(published):
+    pins, path, deliverable, _ = published
+    for wrong in (deliverable / "current", deliverable / "candidates" / "v10", deliverable, deliverable / "versions" / "v9" / "layers"):
+        _repin(path, pins, version=wrong.as_posix())
+        with pytest.raises(ValueError, match="versions/<id>"):
+            runtime_assets.published_asset_path("scene_v9")
+    _repin(path, pins, version=(deliverable / "versions" / "v9").as_posix() + "/")
+    with pytest.raises(ValueError, match="absolute normalized"):
+        runtime_assets.published_asset_path("scene_v9")
+
+
+def test_published_version_must_be_its_own_real_path(published):
+    pins, path, deliverable, _ = published
+    (deliverable / "versions" / "v8").symlink_to("v9")
+    _repin(path, pins, version=(deliverable / "versions" / "v8").as_posix())
+    with pytest.raises(ValueError, match="own version path"):
+        runtime_assets.verify_published_asset("scene_v9")
+
+
+def test_published_manifest_record_closure_and_input_changes_are_refused(published):
+    pins, path, deliverable, geometry = published
+    version = deliverable / "versions" / "v9"
+    entry = dict(pins["entries"]["scene_v9"])
+    _repin(path, pins, manifest_sha256="0" * 64)
+    with pytest.raises(RuntimeError, match="PUBLICATION_MANIFEST.csv sha256 detected"):
+        runtime_assets.verify_published_asset("scene_v9")
+    _repin(path, pins, manifest_sha256=entry["manifest_sha256"], publication_sha256="0" * 64)
+    with pytest.raises(RuntimeError, match="PUBLICATION.json sha256 detected"):
+        runtime_assets.verify_published_asset("scene_v9")
+    _repin(path, pins, publication_sha256=entry["publication_sha256"])
+    layer = version / "layers" / "a.usda"
+    original = layer.read_bytes()
+    layer.write_bytes(original + b"# edited\n")
+    with pytest.raises(RuntimeError, match="changed"):
+        runtime_assets.verify_published_asset("scene_v9")
+    layer.unlink()
+    with pytest.raises(FileNotFoundError, match="missing"):
+        runtime_assets.verify_published_asset("scene_v9")
+    layer.write_bytes(original)
+    runtime_assets.verify_published_asset("scene_v9")
+    geometry.write_bytes(b"other geometry")
+    with pytest.raises(RuntimeError, match="input .* sha256 detected"):
+        runtime_assets.verify_published_asset("scene_v9")
+
+
+def test_published_record_must_name_this_version_and_inputs_stay_under_allowed_roots(published, tmp_path):
+    pins, path, deliverable, geometry = published
+    version = deliverable / "versions" / "v9"
+    record = json.loads((version / runtime_assets.PUBLICATION_RECORD).read_bytes())
+    for change in ({"candidate": True}, {"version": "v8"}, {"deliverable": "other"}):
+        data = json.dumps({**record, **change}).encode()
+        (version / runtime_assets.PUBLICATION_RECORD).write_bytes(data)
+        _repin(path, pins, publication_sha256=_sha(data))
+        with pytest.raises(ValueError, match="records"):
+            runtime_assets.verify_published_asset("scene_v9")
+    outside = tmp_path.resolve() / "elsewhere.bin"
+    outside.write_bytes(b"x")
+    data = json.dumps({**record, "reproduce": {"inputs": [{"path": str(outside), "sha256": _sha(b"x")}]}}).encode()
+    (version / runtime_assets.PUBLICATION_RECORD).write_bytes(data)
+    _repin(path, pins, publication_sha256=_sha(data))
+    with pytest.raises(ValueError, match="outside the allowed input roots"):
+        runtime_assets.verify_published_asset("scene_v9")
+
+
+def test_published_names_cannot_shadow_snapshot_entries(published):
+    pins, path, _, _ = published
+    pins["entries"]["jwst"] = pins["entries"].pop("scene_v9")
+    path.write_text(json.dumps(pins))
+    with pytest.raises(ValueError, match="already a runtime snapshot entry"):
+        runtime_assets.published_asset_names()
+
+
+def test_snapshot_inventory_is_unchanged_by_published_pins():
+    """The jwst_eval pin lives beside the inventory, so every snapshot-mode manifest keeps its digest."""
+    pins = json.loads(runtime_assets.PUBLISHED_PATH.read_text())
+    inventory = json.loads(runtime_assets.LOCK_PATH.read_text())
+    assert not set(pins["entries"]) & set(inventory["entries"])
+    assert all(not str(value).startswith(pins["assets_root"]) for value in inventory["entries"].values())
+    assert runtime_assets.runtime_assets_metadata()["manifest_sha256"] == _sha(runtime_assets.LOCK_PATH.read_bytes())
+
+
+def test_committed_published_pins_match_the_workstation_versions():
+    """Hash the real pinned versions; a laptop without them skips by name."""
+    for name in runtime_assets.published_asset_names():
+        version = runtime_assets.published_asset_path(name).parent
+        if not version.is_dir():
+            pytest.skip(f"published version {version} is not on this host")
+        result = runtime_assets.verify_published_asset(name)
+        assert result["closure_files"] > 0 and result["inputs"] > 0

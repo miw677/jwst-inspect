@@ -285,16 +285,20 @@ def test_composition_requires_its_own_inspector_and_cameras(tmp_path, usd_scene,
         adapter.mount_group1_scene(usd_scene.stage, source_usd_path=source, mount_prim=usd_scene.mount_path)
 
 
-@pytest.mark.parametrize("mode", ["jwst", "solar"])
+@pytest.mark.parametrize("mode", ["jwst", "jwst_eval", "solar"])
 def test_scene_modes_mount_independent_assets(monkeypatch, tmp_path, mode):
-    """Both assets provide one physical Inspector; only Solar includes the solar-system composition."""
+    """Every asset provides one physical Inspector; only Solar includes the solar-system composition."""
     pytest.importorskip("pxr.Usd")
     from pxr import Usd, UsdGeom, UsdPhysics
     from interface.group1 import asset_baseline
     fixture = tmp_path / "asset.usda"
     fixture.write_text('#usda 1.0\n(defaultPrim = "World")\ndef Xform "World" {}\n')
+    verified = []
     monkeypatch.setattr(asset_baseline, "verify_assets", lambda: None)
     monkeypatch.setattr(asset_baseline, "asset_path", lambda name: fixture)
+    # the evaluation mode binds its published version in place after verifying it
+    monkeypatch.setattr(asset_baseline, "verify_published_asset", verified.append)
+    monkeypatch.setattr(asset_baseline, "published_asset_path", lambda name: fixture)
     stage = Usd.Stage.CreateInMemory()
     UsdGeom.SetStageMetersPerUnit(stage, 1.0)
     UsdGeom.SetStageUpAxis(stage, "Z")
@@ -309,4 +313,10 @@ def test_scene_modes_mount_independent_assets(monkeypatch, tmp_path, mode):
     assert not stage.GetPrimAtPath(mount + "/Inspector/Body")
     assert not stage.GetPrimAtPath(mount + "/Inspector/LeftPanel")
     assert stage.GetPrimAtPath(mount).GetCustomDataByKey("group1_source_usd").endswith(
-        "jwst_scene.usda" if mode == "jwst" else "solar_scene.usda")
+        adapter.GROUP1_SCENE_FILES[mode].name)
+    assert verified == (["jwst_v3"] if mode == "jwst_eval" else [])
+    if mode == "jwst_eval":
+        environment = stage.GetPrimAtPath(mount + "/Environment")
+        # the fixture world defines no variant set, so the composed selection metadata is what the wrapper authored
+        assert environment.GetMetadata("variantSelection") == {"lighting": "sunshield_backlit"}
+        assert not [prim for prim in Usd.PrimRange(environment) if prim.GetName().startswith("InspectionFill")]
