@@ -237,6 +237,11 @@ class SlurmJobs:
             command.append('--gres=shard:' + (pool + ':' if pool and pool != 'user' else '') + str(slices))
         if comment:
             command.append('--comment=' + comment)
+        # JWST_JOB_NOTE (operator setting, 2026-11-03): free text stored in the job's Extra field for whoever reads the
+        # job record before acting on it (`scontrol show job`); Slurm keeps it verbatim. Unset, nothing is added.
+        note = os.environ.get('JWST_JOB_NOTE', '').strip()
+        if note:
+            command.append('--extra=' + note)
         return [*command, str(script), *map(str, arguments)]
 
     def submit_recorded(self, command, env, path):

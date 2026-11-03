@@ -1,0 +1,406 @@
+{
+  "utc": "2026-10-19T19:52:19.709020+00:00",
+  "models": [
+    {
+      "name": "seed50-raster",
+      "manifest": "portable126/seed50-raster/manifest.json",
+      "manifest_sha256": "2d6ca6a47ea4ecd7b3a7bfb6577e9054b27600179286584718ef3b494426851e",
+      "weights_sha256": "8cf7723d18143b41270be662bf7428b7c726a8e8edcf137e7e6132172cda69f8",
+      "DEV_parity": [
+        {
+          "capture_index": 65,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 66,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 67,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 68,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 69,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 70,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 71,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 72,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 73,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 74,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 75,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 76,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 77,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 78,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 79,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 80,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 81,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 82,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 83,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 84,
+          "exact_native_ID_parity": true
+        }
+      ]
+    },
+    {
+      "name": "seed50-PT",
+      "manifest": "portable126/seed50-PT/manifest.json",
+      "manifest_sha256": "ad2b1c46f6b5189dfe38bb7df737f12865a467936b1e0f4278873043e42365c4",
+      "weights_sha256": "ae8521e16c6b1003f9817d5f007940a3d82de3b90d8e661480fa325e014456d0",
+      "DEV_parity": [
+        {
+          "capture_index": 65,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 66,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 67,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 68,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 69,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 70,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 71,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 72,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 73,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 74,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 75,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 76,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 77,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 78,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 79,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 80,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 81,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 82,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 83,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 84,
+          "exact_native_ID_parity": true
+        }
+      ]
+    },
+    {
+      "name": "seed51-raster",
+      "manifest": "portable126/seed51-raster/manifest.json",
+      "manifest_sha256": "d769efa90e0d0c8cf7d4203e76ea05b8dcdb95a5af0efaea0965e08c5e7b7eda",
+      "weights_sha256": "9312c06b04ba5ed894d792218f4f1cb5f7a9945cd7f6063fa5fa028996ad1fc6",
+      "DEV_parity": [
+        {
+          "capture_index": 65,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 66,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 67,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 68,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 69,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 70,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 71,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 72,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 73,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 74,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 75,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 76,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 77,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 78,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 79,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 80,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 81,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 82,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 83,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 84,
+          "exact_native_ID_parity": true
+        }
+      ]
+    },
+    {
+      "name": "seed51-PT",
+      "manifest": "portable126/seed51-PT/manifest.json",
+      "manifest_sha256": "da202fbf5695ec90874108da814f6fe1a08e6ef588d470930110dd62a693fa6f",
+      "weights_sha256": "20afd7b8377598c58ee1695aea39e2126f9e58df40e9e716c11155c8962da1f1",
+      "DEV_parity": [
+        {
+          "capture_index": 65,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 66,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 67,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 68,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 69,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 70,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 71,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 72,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 73,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 74,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 75,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 76,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 77,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 78,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 79,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 80,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 81,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 82,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 83,
+          "exact_native_ID_parity": true
+        },
+        {
+          "capture_index": 84,
+          "exact_native_ID_parity": true
+        }
+      ]
+    }
+  ],
+  "model_count": 4,
+  "all_models_freeze_sha256": "d83aaa20fbe885026ec377e08e7558092e7c893e3cb5ecc852d1137692f716a3",
+  "all_ownDEV_native_ID_parity_pass": true,
+  "synthetic_CLI": [
+    {
+      "device": "cpu",
+      "returncode": 0,
+      "result": {
+        "letterbox": [
+          0,
+          0,
+          1920,
+          1080
+        ],
+        "native_size": [
+          1920,
+          1080
+        ],
+        "weights_sha256": "ae8521e16c6b1003f9817d5f007940a3d82de3b90d8e661480fa325e014456d0",
+        "prediction_sha256": "04e08fadf35c3b6913096a6c36402ba93e62a9cdfda778f1d8f6e9f01acd2c71",
+        "wall_seconds": 3.0303522009926382,
+        "RGB_only": true,
+        "device": "cpu"
+      }
+    },
+    {
+      "device": "cuda",
+      "returncode": 0,
+      "result": {
+        "letterbox": [
+          0,
+          0,
+          1920,
+          1080
+        ],
+        "native_size": [
+          1920,
+          1080
+        ],
+        "weights_sha256": "ae8521e16c6b1003f9817d5f007940a3d82de3b90d8e661480fa325e014456d0",
+        "prediction_sha256": "04e08fadf35c3b6913096a6c36402ba93e62a9cdfda778f1d8f6e9f01acd2c71",
+        "wall_seconds": 0.38579415099229664,
+        "RGB_only": true,
+        "device": "cuda"
+      }
+    }
+  ],
+  "operational_default": "seed50-PT fixed prospectively;never winningseed",
+  "FINAL_access": false
+}

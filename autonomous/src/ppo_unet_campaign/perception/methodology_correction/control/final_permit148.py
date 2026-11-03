@@ -1,0 +1,16 @@
+from pathlib import Path
+from datetime import datetime,timezone
+import json,hashlib,subprocess,sys
+h=Path(__file__).resolve().parent;out=h/'final-permit148';assert not out.exists();out.mkdir();sha=lambda p:hashlib.file_digest(p.open('rb'),'sha256').hexdigest()
+def run(role,*args):
+ r=subprocess.run([sys.executable,str(h/'cloud.py'),role,*args],capture_output=True,text=True);p=out/('%03d.json'%len(list(out.glob('*.json'))));p.write_text(json.dumps(dict(role=role,args=list(args),returncode=r.returncode,stdout=r.stdout[-1500:],stderr=r.stderr[-1000:]),indent=2));assert r.returncode==0,'Unknownoutcome;exactreadonlydiagnosisbeforeanyretry';return r
+try:
+ fp=h/'ALL-MODELS-FROZEN120.json';freeze=json.loads(fp.read_bytes());assert freeze['all_equal_updates'] and freeze['FINAL_images_GT_scores_opened']==0 and len(freeze['models'])==2*len(freeze['selected_seed_prefix']);assert datetime.fromisoformat(freeze['frozen_utc'])<datetime(2026,10,19,20,tzinfo=timezone.utc);assert all(m['updates']==1950 for m in freeze['models']);index=out/'portable-INDEX.json';run('raster','download','/root/methodology-correction-20261019/portable126/INDEX.json','--destination',str(index));pi=json.loads(index.read_bytes());assert pi['all_ownDEV_native_ID_parity_pass'] and len(pi['models'])==len(freeze['models']) and pi['all_models_freeze_sha256']==sha(fp) and {s['device'] for s in pi['synthetic_CLI']}=={'cpu','cuda'}
+ analysis=json.loads((h/'ANALYSIS-PREDECLARATION-131.json').read_bytes())
+ for source,pin in analysis['sources'].items():assert sha(h/source)==pin
+ producer=json.loads((h/'RASTER-FINAL-PRODUCER-TEMPLATE-121.json').read_bytes());producer.update(frozen_for_actual_models_utc=datetime.now(timezone.utc).isoformat(),all_models_freeze_sha256=sha(fp),actual_model_count=len(freeze['models']));rp=h/'RASTER-FINAL-PRODUCER-121.json';assert not rp.exists();rp.write_text(json.dumps(producer,indent=2),encoding='utf8');permit=dict(frozen_utc=datetime.now(timezone.utc).isoformat(),all_models_freeze_sha256=sha(fp),model_count=len(freeze['models']),selected_seed_prefix=freeze['selected_seed_prefix'],all_updates1950=True,PT_producer_contract_sha256=sha(h/'PT-DATA-PRODUCER-117.json'),raster_producer_contract_sha256=sha(rp),training_protocol_sha256=freeze['protocol_sha256'],training_data_sha256=freeze['data_sha256'],analysis_predeclaration_sha256=sha(h/'ANALYSIS-PREDECLARATION-131.json'),portable_index_sha256=sha(index),all_ownDEV_exact_native_ID_parity=True,CPU_and_CUDA_synthetic_CLI_pass=True,models_and_all_settings_frozen_before_FINAL=True,no_recipe_or_model_selection_using_FINAL=True,all20_unchanged=True,FINAL_outputs_previously_opened=0)
+ f=h/'FINAL-PERMIT033.json';assert not f.exists();f.write_text(json.dumps(permit,indent=2),encoding='utf8')
+ for role,files in [('pt',[fp,rp,f]),('raster',[rp,f])]:
+  for file in files:run(role,'upload',str(file))
+ (out/'COMPLETE.json').write_text(json.dumps(dict(utc=datetime.now(timezone.utc).isoformat(),permit_sha256=sha(f),all_selected_models_before_FINAL=True,model_count=permit['model_count']),indent=2));print('Exact all-selected-model FINAL permits bound/staged; no FINAL producer has launched by this script')
+except BaseException as e:(out/'FAILED.json').write_text(json.dumps(dict(error=type(e).__name__+': '+str(e),no_automatic_retry=True),indent=2));raise

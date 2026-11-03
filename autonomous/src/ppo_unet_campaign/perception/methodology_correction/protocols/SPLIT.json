@@ -1,0 +1,7069 @@
+{
+  "frozen_utc": "2026-10-19T11:10:00.312880+00:00",
+  "counts": {
+    "TRAIN": 65,
+    "DEV": 20,
+    "FINAL": 20
+  },
+  "train_dev_locations_reused_identically_across_domains": true,
+  "old20FRESH_retired_to_diagnostics": true,
+  "final_generated_before_new_final_RGB_GT_or_scores": true,
+  "candidate_generator": "8192fixed Fibonacci shell directions; radius52+8sin(i*1.324717957244746)m; SHA256seed73ordering; fixed geometry-center aim; no image/model selection",
+  "exclusion_sources": [
+    {
+      "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\ppo\\raster-repair-001\\NOMINAL-CAMERA-GROUPS-001.json",
+      "sha256": "566b39b877e057776ad0f6b6e25738daac0314b842a4ca8c8faaf957e0c60883"
+    },
+    {
+      "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\perception\\methodology-correction-001\\code001\\POSES.json",
+      "sha256": "f38adfe07863a0c5582ee1bd18f5cbbc1e9bb9c0733bc9fc3e421f5e2388005e"
+    },
+    {
+      "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\perception\\raster-repair-001\\TRANSFER-SPLIT-001.json",
+      "sha256": "59cc41dbf22e732b8dbd19116b612015e115b79bc07cae1c2053147ccd21ac27"
+    }
+  ],
+  "exclusion_rule": {
+    "min_camera_distance_m": 3,
+    "min_body_distance_m": 3,
+    "min_optical_axis_angle_deg": 5,
+    "mutual_final_camera_distance_m": 5,
+    "mutual_final_optical_axis_angle_deg": 10
+  },
+  "previous_known_camera_rows": 255,
+  "eligible_candidates": 5732,
+  "historical_dataset_global_pose_exposure_not_independently_certified": true,
+  "claim_scope": "New geometrically separated groups versus all enumerated campaign atlas/mission and65/20/retired20groups; sameJWST geometry, no physical or population generalization claim; I4/reviewer must audit source coverage before final generation",
+  "rows": [
+    {
+      "split": "TRAIN",
+      "location_group": 156,
+      "atlas_view_id": 156,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -0.7372203742435071,
+          0.5712370072975508,
+          -13.412564912835077
+        ],
+        "actual_quaternion_wxyz": [
+          -0.0263891279165361,
+          0.024950390847003658,
+          0.7261581036708535,
+          0.6865679139003924
+        ]
+      },
+      "camera_position_m": [
+        -0.40625152321979924,
+        0.6115708562673685,
+        -13.163261799129357
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.9973621838487734,
+          -0.0040650825811453795,
+          -0.07247171401322719
+        ],
+        [
+          0.0,
+          0.9984305469095839,
+          -0.056003955198090316
+        ],
+        [
+          0.07258563376045236,
+          -0.05585622706053672,
+          -0.9957968706870673
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "spacecraft_bus",
+      "capture_index": 0
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 80,
+      "atlas_view_id": 80,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -20.382829575246024,
+          -9.47199916839599,
+          5.2436418533325195
+        ],
+        "actual_quaternion_wxyz": [
+          0.8367368921840491,
+          0.020142159689133743,
+          -0.01316936520471085,
+          -0.5470760774164242
+        ]
+      },
+      "camera_position_m": [
+        -20.257901010299907,
+        -9.07670882611729,
+        5.281820920708919
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.40106866667752716,
+          -0.04407717485370604,
+          -0.9149869546974024
+        ],
+        [
+          -0.9160479925252337,
+          -0.01929808688380609,
+          -0.4006041178434322
+        ],
+        [
+          0.0,
+          0.9988417224463247,
+          -0.04811666551683631
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 1
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 46,
+      "atlas_view_id": 46,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          5.351266701717833,
+          16.156754242965008,
+          1.9540492427813527
+        ],
+        "actual_quaternion_wxyz": [
+          0.16358883875451596,
+          0.003823350714340637,
+          0.023050391607660772,
+          0.9862518711115319
+        ]
+      },
+      "camera_position_m": [
+        5.558408429859527,
+        15.797612277756839,
+        1.9918460086870247
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.9464481476485285,
+          0.015083147183736264,
+          0.3225033371667701
+        ],
+        [
+          0.3228558560916461,
+          0.04421606869879751,
+          0.945414742563365
+        ],
+        [
+          -8.673617379884035e-19,
+          0.9989081228720973,
+          -0.04671789871283844
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "sunshield",
+      "capture_index": 2
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 67,
+      "atlas_view_id": 67,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -20.13358567912223,
+          9.328108628292544,
+          8.533234463883687
+        ],
+        "actual_quaternion_wxyz": [
+          -0.542686437828187,
+          0.06347347005703818,
+          -0.09729602008450997,
+          0.8318629894832359
+        ]
+      },
+      "camera_position_m": [
+        -19.758142422562294,
+        9.503719088451891,
+        8.494214345863226
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.40292509759254314,
+          0.21120492221808979,
+          -0.8905300930125216
+        ],
+        [
+          -0.915232957082534,
+          -0.09298153354094656,
+          0.39204982934613586
+        ],
+        [
+          -1.3877787807814457e-17,
+          0.9730092061492658,
+          0.2307662989883391
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 3
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 139,
+      "atlas_view_id": 139,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          4.923935970149962,
+          -15.416585213836397,
+          11.722874467577437
+        ],
+        "actual_quaternion_wxyz": [
+          0.9839490733009589,
+          -0.09809184348738591,
+          -0.014787898125388383,
+          0.1483358670735555
+        ]
+      },
+      "camera_position_m": [
+        4.545014688249266,
+        -15.24671248545096,
+        11.693190119889458
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.9555555772171392,
+          -0.058202154626179545,
+          0.2890087335117923
+        ],
+        [
+          0.29481102226548433,
+          0.18864760561434235,
+          -0.9367489215615653
+        ],
+        [
+          -3.469446951953614e-18,
+          0.9803186166205586,
+          0.19742190837684193
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "support_structures",
+      "capture_index": 4
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 69,
+      "atlas_view_id": 69,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -7.216452988488425,
+          5.611185286173502,
+          23.04518715636437
+        ],
+        "actual_quaternion_wxyz": [
+          -0.41193763116471616,
+          0.23143672586522684,
+          -0.43168822131818996,
+          0.7683682122044896
+        ]
+      },
+      "camera_position_m": [
+        -6.907062019933448,
+        5.780188618267462,
+        22.823750157329
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.5534888599023722,
+          0.7113144931660995,
+          -0.43322254532264015
+        ],
+        [
+          -0.8328565794685014,
+          -0.47271602045310857,
+          0.2879053352110794
+        ],
+        [
+          5.551115123125783e-17,
+          0.5201646429918425,
+          0.8540660069228659
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 5
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 177,
+      "atlas_view_id": 177,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          5.351266701717833,
+          -1.644791060066844,
+          21.649634747212573
+        ],
+        "actual_quaternion_wxyz": [
+          0.46488033797152156,
+          -0.35931312203175275,
+          -0.4948495097844388,
+          0.640237701458903
+        ]
+      },
+      "camera_position_m": [
+        5.35905948883998,
+        -1.9703713164513417,
+        21.390297107550463
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.3095607034065577,
+          -0.9201832294145267,
+          0.23965599347959177
+        ],
+        [
+          0.9508796826657081,
+          -0.29956741420946054,
+          0.07802046806716922
+        ],
+        [
+          -5.551115123125783e-17,
+          0.2520360860037907,
+          0.9677178366403557
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 6
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 129,
+      "atlas_view_id": 129,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          13.756968367354382,
+          6.4545824232226465,
+          3.592562693378885
+        ],
+        "actual_quaternion_wxyz": [
+          0.5020099648355515,
+          0.06523698441176001,
+          0.11113549608264908,
+          0.8552070115364652
+        ]
+      },
+      "camera_position_m": [
+        13.6829173903124,
+        6.055912292470681,
+        3.6868909599238546
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.4874602621413364,
+          0.22316450592172898,
+          0.844144594326002
+        ],
+        [
+          0.8731451728281499,
+          0.12458847845987958,
+          0.4712697934325438
+        ],
+        [
+          1.3877787807814457e-17,
+          0.9667860747506465,
+          -0.25558694346197985
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 7
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 187,
+      "atlas_view_id": 187,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -10.961262120964578,
+          8.32371935505678,
+          -10.274381704504826
+        ],
+        "actual_quaternion_wxyz": [
+          -0.23805088513963635,
+          -0.11178181677310925,
+          0.41008107497940716,
+          0.8733098610841816
+        ]
+      },
+      "camera_position_m": [
+        -10.613215241366202,
+        8.347558153179923,
+        -10.047193844948207
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.8616732030462777,
+          -0.3904806515114459,
+          -0.32410515569358905
+        ],
+        [
+          -0.5074635860354602,
+          0.6630361723963253,
+          0.5503305760559392
+        ],
+        [
+          -5.551115123125783e-17,
+          0.6386766747652737,
+          -0.7694752140977464
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "support_structures",
+      "capture_index": 8
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 47,
+      "atlas_view_id": 47,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -13.30494006444976,
+          16.15675424296501,
+          8.533234463883687
+        ],
+        "actual_quaternion_wxyz": [
+          -0.3175028129971778,
+          0.023999541653018604,
+          -0.07145050063907785,
+          0.9452570082775104
+        ]
+      },
+      "camera_position_m": [
+        -12.89010969337197,
+        16.12575063563725,
+        8.516688111168678
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.7972319714786482,
+          0.09074293977185546,
+          -0.596813959734379
+        ],
+        [
+          -0.6036730767992454,
+          -0.11983832897709744,
+          0.7881735793946085
+        ],
+        [
+          -6.938893903907228e-18,
+          0.9886376959177403,
+          0.15031801691900282
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 9
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 120,
+      "atlas_view_id": 120,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          9.659938176952327,
+          11.442617999271224,
+          11.722874467577437
+        ],
+        "actual_quaternion_wxyz": [
+          0.35233432790170094,
+          -0.03337251593998749,
+          -0.08819332340154784,
+          0.9311115584446807
+        ]
+      },
+      "camera_position_m": [
+        9.712182307796844,
+        11.030475143099274,
+        11.695891896855414
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.7494935931237843,
+          -0.12429414130440683,
+          0.6502386641101866
+        ],
+        [
+          0.6620115964742611,
+          -0.1407190796454533,
+          0.7361649181788936
+        ],
+        [
+          2.0816681711721685e-17,
+          0.9822164257744506,
+          0.18775221154187047
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "support_structures",
+      "capture_index": 10
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 135,
+      "atlas_view_id": 135,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -22.20571271596569,
+          4.884417857606787,
+          6.894721013286154
+        ],
+        "actual_quaternion_wxyz": [
+          -0.5883990199826772,
+          0.09341297196186008,
+          -0.12593033296005296,
+          0.7932226428899065
+        ]
+      },
+      "camera_position_m": [
+        -21.85800779695325,
+        5.105029815184428,
+        6.83347645685577
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.2901212199053558,
+          0.29638913799914957,
+          -0.90993579808509
+        ],
+        [
+          -0.9569899047328705,
+          -0.0898533807491027,
+          0.27585628904799075
+        ],
+        [
+          -2.7755575615628914e-17,
+          0.9508311358196458,
+          0.30970978537321375
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "spacecraft_bus",
+      "capture_index": 11
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 140,
+      "atlas_view_id": 140,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -13.951629951167643,
+          -6.984420194389869,
+          19.755594545813203
+        ],
+        "actual_quaternion_wxyz": [
+          0.8136461627939506,
+          -0.2877370480118901,
+          0.16842315181484904,
+          -0.4762572360655907
+        ]
+      },
+      "camera_position_m": [
+        -13.904554614396568,
+        -6.600159813238496,
+        19.602470039710056
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.4896253740558332,
+          0.5481474047992597,
+          -0.678086584215115
+        ],
+        [
+          -0.8719329062953672,
+          0.30780680047147546,
+          -0.38077287259313497
+        ],
+        [
+          0.0,
+          0.7776820662683112,
+          0.628657779562657
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "support_structures",
+      "capture_index": 12
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 107,
+      "atlas_view_id": 107,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          10.040633214186304,
+          -11.762048574187805,
+          0.34057157826044016
+        ],
+        "actual_quaternion_wxyz": [
+          0.9343612012834391,
+          0.20170415045882115,
+          0.06198348002283151,
+          0.2871282456118051
+        ]
+      },
+      "camera_position_m": [
+        9.64784353518675,
+        -11.738887870611368,
+        0.47658294581959665
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.8274308375522923,
+          0.23165983541544358,
+          0.5115583346235321
+        ],
+        [
+          0.5615676353454783,
+          -0.34133464890137943,
+          -0.7537456125191444
+        ],
+        [
+          -2.7755575615628914e-17,
+          0.910946967783889,
+          -0.4125234804048593
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 13
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 62,
+      "atlas_view_id": 62,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          2.5023959328789527,
+          5.245208740234375e-06,
+          -12.557903449699332
+        ],
+        "actual_quaternion_wxyz": [
+          0.5656863299275872,
+          0.42756960703741775,
+          0.42516760400313214,
+          0.5625084139612144
+        ]
+      },
+      "camera_position_m": [
+        2.449797803896995,
+        -0.31170337670479165,
+        -12.28699679773891
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.005633585458149737,
+          0.9620460060505502,
+          0.2728291497568954
+        ],
+        [
+          0.9999841312315341,
+          -0.00541985439617193,
+          -0.001537030721414423
+        ],
+        [
+          5.551115123125783e-17,
+          0.272833479288208,
+          -0.9620612727781381
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "support_structures",
+      "capture_index": 14
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 118,
+      "atlas_view_id": 118,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          1.8953422909460231,
+          -16.13367388421473,
+          -2.7624422276232146
+        ],
+        "actual_quaternion_wxyz": [
+          0.9901608849154356,
+          0.13128084105380403,
+          -0.006367165461406016,
+          -0.04802313983565158
+        ]
+      },
+      "camera_position_m": [
+        1.6098226236332769,
+        -15.846192812843888,
+        -2.6667740751108306
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.9953064744886251,
+          -0.02521807275067512,
+          -0.09342949559836873
+        ],
+        [
+          -0.09677304294597718,
+          -0.25936676494593486,
+          -0.9609182376250626
+        ],
+        [
+          -1.734723475976807e-18,
+          0.9654495999523859,
+          -0.26058985005517415
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "sunshield",
+      "capture_index": 15
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 158,
+      "atlas_view_id": 158,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          5.43325425750634,
+          13.43900786282126,
+          14.715646266937254
+        ],
+        "actual_quaternion_wxyz": [
+          0.15049948887225253,
+          -0.0362908224597068,
+          -0.23159069719294678,
+          0.960415862545009
+        ]
+      },
+      "camera_position_m": [
+        5.652073863432178,
+        13.100101145371665,
+        14.612789769067446
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.9520657601087774,
+          -0.1394171262204284,
+          0.27227495908535687
+        ],
+        [
+          0.3058934265859527,
+          -0.4339232579420489,
+          0.847431305645751
+        ],
+        [
+          1.3877787807814457e-17,
+          0.8900974503577658,
+          0.455770258865807
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 16
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 113,
+      "atlas_view_id": 113,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          14.252039353233759,
+          -1.5948147566381374,
+          0.34057157826044016
+        ],
+        "actual_quaternion_wxyz": [
+          0.7652157656213566,
+          0.18523906072433513,
+          0.14506062776787748,
+          0.5992401327498654
+        ]
+      },
+      "camera_position_m": [
+        13.95135084294159,
+        -1.8419350558287952,
+        0.4883457970208078
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.23973735514702588,
+          0.4440107173556439,
+          0.8633542050748553
+        ],
+        [
+          0.9708377828180714,
+          -0.10964339966950273,
+          -0.21319550736777948
+        ],
+        [
+          -5.551115123125783e-17,
+          0.8892878093071108,
+          -0.45734799903110956
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 17
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 78,
+      "atlas_view_id": 78,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -3.9768366813659655,
+          18.656212011376336,
+          1.9540492427813527
+        ],
+        "actual_quaternion_wxyz": [
+          -0.13545291871257611,
+          -0.0036135721280256814,
+          0.026422254602935354,
+          0.9904248145974623
+        ]
+      },
+      "camera_position_m": [
+        -3.6030523829671757,
+        18.47722493324047,
+        1.9936493230205463
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.96327889781744,
+          -0.014315886019737573,
+          -0.2681209063595912
+        ],
+        [
+          -0.2685028212507622,
+          0.0513595754492794,
+          0.9619087425478843
+        ],
+        [
+          -8.673617379884035e-19,
+          0.9985776131163464,
+          -0.053317451016157376
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 18
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 186,
+      "atlas_view_id": 186,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -13.304940064449763,
+          7.827213353537895,
+          -9.268310839148164
+        ],
+        "actual_quaternion_wxyz": [
+          -0.33264172289376565,
+          -0.13841603380377146,
+          0.35837714363891376,
+          0.8612527554054697
+        ]
+      },
+      "camera_position_m": [
+        -12.955813310506803,
+        7.906823860032311,
+        -9.055962259776896
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.7403809715526011,
+          -0.47684476202317927,
+          -0.47376691515331093
+        ],
+        [
+          -0.6721874864670027,
+          0.5252207089454961,
+          0.5218306142149616
+        ],
+        [
+          -2.7755575615628914e-17,
+          0.7048136490064931,
+          -0.7093925007879291
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "support_structures",
+      "capture_index": 19
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 180,
+      "atlas_view_id": 180,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -2.3320403760903794,
+          18.800113041897276,
+          6.894721013286154
+        ],
+        "actual_quaternion_wxyz": [
+          -0.01918016551568365,
+          0.0026229558587056155,
+          -0.135467076348664,
+          0.9905927077153857
+        ]
+      },
+      "camera_position_m": [
+        -2.0097786260651214,
+        18.54126032654175,
+        6.845103693247988
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.9992504827067086,
+          0.01039312378517252,
+          -0.03728881586207977
+        ],
+        [
+          -0.038710112508361566,
+          -0.2682847784779993,
+          0.9625615849526725
+        ],
+        [
+          1.734723475976807e-18,
+          0.963283582656217,
+          0.2684860133880405
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "sunshield",
+      "capture_index": 20
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 63,
+      "atlas_view_id": 63,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          3.279139664874366,
+          -12.567714444997522,
+          -6.933332298590157
+        ],
+        "actual_quaternion_wxyz": [
+          0.912136956258305,
+          0.36322076685965804,
+          -0.07026899718929708,
+          -0.1764627880991561
+        ]
+      },
+      "camera_position_m": [
+        3.0575959836786155,
+        -12.282319999299323,
+        -6.72648054029235
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.9278463049005657,
+          -0.2563797968622753,
+          -0.27087014276812577
+        ],
+        [
+          -0.3729627789503483,
+          -0.6378144431444416,
+          -0.6738631178763086
+        ],
+        [
+          0.0,
+          0.726265885111785,
+          -0.6874138957882622
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 21
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 175,
+      "atlas_view_id": 175,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          3.907616992826857,
+          16.908270713952266,
+          8.533234463883687
+        ],
+        "actual_quaternion_wxyz": [
+          0.07426161835782459,
+          -0.0009354665455590242,
+          -0.012561120168414685,
+          0.9971592426495046
+        ]
+      },
+      "camera_position_m": [
+        4.175434569639881,
+        16.590047218456,
+        8.551311927427504
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.9889686738824379,
+          -0.003731236448374339,
+          0.14807781722384525
+        ],
+        [
+          0.14812481925461443,
+          -0.02491193562874598,
+          0.988654860597983
+        ],
+        [
+          -4.336808689942018e-19,
+          0.9996826863249135,
+          0.025189812667117246
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 22
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 159,
+      "atlas_view_id": 159,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          13.756968367354375,
+          -6.454571932805179,
+          3.592562693378885
+        ],
+        "actual_quaternion_wxyz": [
+          0.817584729578871,
+          0.0687215208863077,
+          0.04788438035703938,
+          0.5696838146238137
+        ]
+      },
+      "camera_position_m": [
+        13.39892856634122,
+        -6.654972878811018,
+        3.663033992178226
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.34633487494696535,
+          0.1565981526610474,
+          0.9249482001596724
+        ],
+        [
+          0.9381109499390091,
+          -0.05781341921476962,
+          -0.34147540784546615
+        ],
+        [
+          2.7755575615628914e-17,
+          0.9859688773697903,
+          -0.16692924506555284
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 23
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 170,
+      "atlas_view_id": 170,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          14.252039353233759,
+          4.884417857606783,
+          6.894721013286154
+        ],
+        "actual_quaternion_wxyz": [
+          0.5922459151495264,
+          0.015800194961831777,
+          0.021484566418031727,
+          0.8053158034173284
+        ]
+      },
+      "camera_position_m": [
+        14.084628292186466,
+        4.505307608933121,
+        6.934321495778853
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.297990259655736,
+          0.05089658679935193,
+          0.953211069282393
+        ],
+        [
+          0.9545689106346942,
+          0.015888519882598356,
+          0.2975663787890581
+        ],
+        [
+          0.0,
+          0.9985775344899945,
+          -0.05331892358144234
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 24
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 44,
+      "atlas_view_id": 44,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          3.279139664874366,
+          -12.567714444997522,
+          17.420616005255198
+        ],
+        "actual_quaternion_wxyz": [
+          0.928903691641266,
+          -0.3692938444343716,
+          0.010184519920301794,
+          -0.02561764376563714
+        ]
+      },
+      "camera_position_m": [
+        2.9795592981381036,
+        -12.334111532681238,
+        17.25032059883577
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.9984800237637798,
+          0.037841752606249404,
+          -0.04007048669992903
+        ],
+        [
+          -0.05511480876027578,
+          0.6855550239844816,
+          -0.7259315855815582
+        ],
+        [
+          3.469446951953614e-18,
+          0.7270366640337502,
+          0.6865986375974509
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "support_structures",
+      "capture_index": 25
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 103,
+      "atlas_view_id": 103,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -8.584215638045933,
+          -17.194967110844587,
+          -1.2355907609123973
+        ],
+        "actual_quaternion_wxyz": [
+          0.9608778873575581,
+          0.13717792318418362,
+          -0.03400624608274443,
+          -0.238200500011041
+        ]
+      },
+      "camera_position_m": [
+        -8.740261212938794,
+        -16.82240058555827,
+        -1.1347780384192587
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.8842081940436998,
+          -0.13070339957179483,
+          -0.44843337401040384
+        ],
+        [
+          -0.46709299886208844,
+          -0.24742185640181505,
+          -0.8488854783707285
+        ],
+        [
+          -1.3877787807814457e-17,
+          0.960051585236468,
+          -0.27982307568344794
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "sunshield",
+      "capture_index": 26
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 86,
+      "atlas_view_id": 86,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          1.6343433595987946,
+          3.2396215523311995,
+          23.04518715636437
+        ],
+        "actual_quaternion_wxyz": [
+          0.02840514928315501,
+          -0.02026439413469947,
+          -0.5804100539728223,
+          0.813576469099138
+        ]
+      },
+      "camera_position_m": [
+        1.937704860456454,
+        3.1051679646332273,
+        22.7937646538381
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.9975650036491106,
+          -0.0659465369141683,
+          0.022696205929151406
+        ],
+        [
+          0.06974283830294126,
+          -0.9432646984006402,
+          0.3246346334829344
+        ],
+        [
+          -6.938893903907228e-18,
+          0.3254270471552382,
+          0.9455671509627556
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 27
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 57,
+      "atlas_view_id": 57,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -3.976836681365967,
+          1.651084405162374,
+          -13.628279300936782
+        ],
+        "actual_quaternion_wxyz": [
+          -0.46926370906831233,
+          -0.3581854844706992,
+          0.48973231364868786,
+          0.641605011696639
+        ]
+      },
+      "camera_position_m": [
+        -3.836294182669346,
+        1.9337904053912274,
+        -13.356904346825768
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.3029894601318821,
+          -0.9192544078135572,
+          -0.25133388304074206
+        ],
+        [
+          -0.9529939071415887,
+          0.29226251569927547,
+          0.07990766463950738
+        ],
+        [
+          1.6653345369377348e-16,
+          0.2637308393655875,
+          -0.9645963116078782
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 28
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 110,
+      "atlas_view_id": 110,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -8.805418301820648,
+          -18.0205066908214,
+          8.533234463883687
+        ],
+        "actual_quaternion_wxyz": [
+          0.9779115643478677,
+          -0.08307661368680887,
+          0.01623552465707421,
+          -0.1911116331156959
+        ]
+      },
+      "camera_position_m": [
+        -8.99101308728027,
+        -17.648479113883127,
+        8.511571134691831
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.9264255028539223,
+          0.06350762926163127,
+          -0.3710829673906151
+        ],
+        [
+          -0.3764781370303687,
+          0.1562775672389743,
+          -0.9131492398923687
+        ],
+        [
+          0.0,
+          0.9856693679948845,
+          0.16868875776578868
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "support_structures",
+      "capture_index": 29
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 174,
+      "atlas_view_id": 174,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -20.38282957524602,
+          5.2452087422435295e-06,
+          14.715646266937254
+        ],
+        "actual_quaternion_wxyz": [
+          -0.6691324507095416,
+          0.10064959904345791,
+          -0.10952012189823462,
+          0.7281049131266936
+        ]
+      },
+      "camera_position_m": [
+        -20.08779089424283,
+        0.28816927598285524,
+        14.658787579791362
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.08426284323966837,
+          0.29313387027109383,
+          -0.9523509370757488
+        ],
+        [
+          -0.9964435625007406,
+          -0.024788451938914574,
+          0.08053421261367766
+        ],
+        [
+          -2.7755575615628914e-17,
+          0.955750002223574,
+          0.2941801034224415
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 30
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 59,
+      "atlas_view_id": 59,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -16.544556371572227,
+          -7.255971101031598,
+          17.420616005255198
+        ],
+        "actual_quaternion_wxyz": [
+          0.8417929584161766,
+          -0.1967386443903154,
+          0.11439844081972872,
+          -0.4894808655120415
+        ]
+      },
+      "camera_position_m": [
+        -16.475400305214276,
+        -6.857617592096621,
+        17.32136298198071
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.4946429580711955,
+          0.38519920774334937,
+          -0.7790699034005059
+        ],
+        [
+          -0.8690962800694625,
+          0.21923471534088573,
+          -0.4434047762020875
+        ],
+        [
+          0.0,
+          0.8964138050829521,
+          0.44321810664356126
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 31
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 176,
+      "atlas_view_id": 176,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          10.040633214186307,
+          11.76205906460528,
+          0.34057157826044016
+        ],
+        "actual_quaternion_wxyz": [
+          0.28621361832757947,
+          0.05319610163991781,
+          0.17481763956024357,
+          0.940579997848527
+        ]
+      },
+      "camera_position_m": [
+        10.162064892631513,
+        11.382982506013896,
+        0.4625328525262256
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.8305038789083004,
+          0.20014075666409564,
+          0.5198143751765532
+        ],
+        [
+          0.5570128428665422,
+          0.2984090526203518,
+          0.7750411151648389
+        ],
+        [
+          1.3877787807814457e-17,
+          0.9332179353378006,
+          -0.35931084754548204
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 32
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 13,
+      "atlas_view_id": 13,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -22.633043447533563,
+          5.2452087425191015e-06,
+          8.533234463883687
+        ],
+        "actual_quaternion_wxyz": [
+          0.7197577054823063,
+          -0.05823231270039025,
+          0.05578638091478962,
+          -0.6895257231320957
+        ]
+      },
+      "camera_position_m": [
+        -22.37172754735606,
+        0.32350919896903235,
+        8.513781072407616
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.04288431368718093,
+          0.1606107100975636,
+          -0.9860857647494643
+        ],
+        [
+          -0.9990800446608767,
+          0.006894022265936384,
+          -0.04232654979344885
+        ],
+        [
+          0.0,
+          0.9869937549239879,
+          0.1607586008307078
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 33
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 191,
+      "atlas_view_id": 191,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -21.997348617396106,
+          3.177507705709796,
+          10.146712128404598
+        ],
+        "actual_quaternion_wxyz": [
+          -0.6535439211284458,
+          0.08815986182998191,
+          -0.10049537612272967,
+          0.7449891685763796
+        ]
+      },
+      "camera_position_m": [
+        -21.687718410443356,
+        3.451521843038568,
+        10.098084670004983
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.1302163638363485,
+          0.2627125686661069,
+          -0.9560469679121919
+        ],
+        [
+          -0.9914856018063196,
+          -0.03450324983386911,
+          0.12556204506801372
+        ],
+        [
+          -2.7755575615628914e-17,
+          0.9642570362801391,
+          0.26496861697990265
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "support_structures",
+      "capture_index": 34
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 28,
+      "atlas_view_id": 28,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -13.304940064449772,
+          -16.156743752547523,
+          8.533234463883687
+        ],
+        "actual_quaternion_wxyz": [
+          0.9581377911893262,
+          -0.11806388480524363,
+          0.031898939417508446,
+          -0.25887323126111667
+        ]
+      },
+      "camera_position_m": [
+        -13.43732688450505,
+        -15.764319899357156,
+        8.490849424696286
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.8639342156009331,
+          0.12225431741909469,
+          -0.48854022657954355
+        ],
+        [
+          -0.5036046774147362,
+          0.20972737657142834,
+          -0.8380911384822451
+        ],
+        [
+          0.0,
+          0.9700867535374645,
+          0.24275850265468038
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "sunshield",
+      "capture_index": 35
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 24,
+      "atlas_view_id": 24,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -3.976836681365966,
+          14.511957937689424,
+          -6.933332298590157
+        ],
+        "actual_quaternion_wxyz": [
+          -0.1946948740821412,
+          -0.07645965919517399,
+          0.35745203365507394,
+          0.9102064986351992
+        ]
+      },
+      "camera_position_m": [
+        -3.616812302969829,
+        14.471573586816612,
+        -6.72822063780731
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.912495653043794,
+          -0.2783763147315197,
+          -0.29976375793727583
+        ],
+        [
+          -0.40908640062483115,
+          0.6209377205276968,
+          0.6686438992839823
+        ],
+        [
+          0.0,
+          0.7327639283032195,
+          -0.6804829354051681
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 36
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 97,
+      "atlas_view_id": 97,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          13.756968367354382,
+          1.551512148150567,
+          11.722874467577437
+        ],
+        "actual_quaternion_wxyz": [
+          0.6621131994449043,
+          -0.05613052630290012,
+          -0.0631256901087012,
+          0.7446278415329983
+        ]
+      },
+      "camera_position_m": [
+        13.5205378823014,
+        1.2095256377604395,
+        11.701308413862495
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.11691095027558362,
+          -0.16718541058015882,
+          0.9789692886882632
+        ],
+        [
+          0.9931424015244038,
+          -0.019680768027967116,
+          0.11524251673826513
+        ],
+        [
+          0.0,
+          0.9857290225305193,
+          0.16833981745572535
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 37
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 81,
+      "atlas_view_id": 81,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -3.976836681365966,
+          14.511957937689424,
+          17.420616005255198
+        ],
+        "actual_quaternion_wxyz": [
+          -0.1633176331722383,
+          0.05242034221165543,
+          -0.3010856575326545,
+          0.9380441808601343
+        ]
+      },
+      "camera_position_m": [
+        -3.6028363867748605,
+        14.39362083460652,
+        17.28119092894626
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.9411589168348626,
+          0.19669038788136095,
+          -0.2748322844523703
+        ],
+        [
+          -0.3379643372639024,
+          -0.5477409655377349,
+          0.765349555046295
+        ],
+        [
+          1.3877787807814457e-17,
+          0.8131990691010841,
+          0.5819856304180803
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 38
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 90,
+      "atlas_view_id": 90,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -9.588016722330728,
+          -3.2396110619137177,
+          23.04518715636437
+        ],
+        "actual_quaternion_wxyz": [
+          0.7085036405998153,
+          -0.3756569228975374,
+          0.2798527910472863,
+          -0.5278133030523249
+        ]
+      },
+      "camera_position_m": [
+        -9.509893536969859,
+        -2.890657063922206,
+        22.832003861008353
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.2861910649280772,
+          0.793106885156087,
+          -0.5376580168409494
+        ],
+        [
+          -0.9581725702373937,
+          0.2368885429566982,
+          -0.16058998680029668
+        ],
+        [
+          5.551115123125783e-17,
+          0.5611285832443952,
+          0.8277286470010192
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 39
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 105,
+      "atlas_view_id": 105,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          8.96216197237643,
+          12.939003898951137,
+          0.34057157826044016
+        ],
+        "actual_quaternion_wxyz": [
+          0.3199743626990635,
+          0.04336690210609964,
+          0.1271102490729631,
+          0.9378585733455005
+        ]
+      },
+      "camera_position_m": [
+        9.051444760535022,
+        12.544153138381255,
+        0.437734857538433
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.7914714380340966,
+          0.16268808375856236,
+          0.5891566431597005
+        ],
+        [
+          0.6112061540726171,
+          0.21067027997905696,
+          0.7629187835918751
+        ],
+        [
+          0.0,
+          0.9639245927646585,
+          -0.2661754674335846
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "support_structures",
+      "capture_index": 40
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 60,
+      "atlas_view_id": 60,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -3.9768366813659703,
+          -18.944003582000732,
+          5.2436418533325195
+        ],
+        "actual_quaternion_wxyz": [
+          0.9930253960011002,
+          -0.06380190079302939,
+          0.00635700898203623,
+          -0.09894174441992118
+        ]
+      },
+      "camera_position_m": [
+        -4.228354065936154,
+        -18.612414287849603,
+        5.23330805019086
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.9803402392958906,
+          0.025250685447076315,
+          -0.19569215135443918
+        ],
+        [
+          -0.1973145083800883,
+          0.1254558684852903,
+          -0.9722796973326788
+        ],
+        [
+          3.469446951953614e-18,
+          0.9917778117839975,
+          0.12797176271719338
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "sunshield",
+      "capture_index": 41
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 17,
+      "atlas_view_id": 17,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          5.351266701717819,
+          -16.156743752547534,
+          1.9540492427813527
+        ],
+        "actual_quaternion_wxyz": [
+          0.9866277154237764,
+          0.027469115788213996,
+          0.004471231969063537,
+          0.16059641004752329
+        ]
+      },
+      "camera_position_m": [
+        4.9688930428375,
+        -15.997085296848404,
+        1.994283615428226
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.9483776023290532,
+          0.017645765531067642,
+          0.31665209672354744
+        ],
+        [
+          0.31714337987824415,
+          -0.05276745430423088,
+          -0.9469084815153229
+        ],
+        [
+          0.0,
+          0.998450911524985,
+          -0.05563970951511617
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "sunshield",
+      "capture_index": 42
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 160,
+      "atlas_view_id": 160,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          2.2816214352676365,
+          1.6769540434247194,
+          23.04518715636437
+        ],
+        "actual_quaternion_wxyz": [
+          -0.6875571152618958,
+          0.7252346958248745,
+          -0.024804913264036,
+          -0.026164202691951275
+        ]
+      },
+      "camera_position_m": [
+        1.9505841869723652,
+        1.6872876960090635,
+        22.792943627033285
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.9974003015509163,
+          -0.003840785945311037,
+          0.07195753490402218
+        ],
+        [
+          0.0,
+          0.9985785522551714,
+          0.05329985906140755
+        ],
+        [
+          -0.07205996437787955,
+          -0.05316129550046922,
+          0.9959825491415853
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 43
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 99,
+      "atlas_view_id": 99,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          14.321670698283747,
+          5.245208740234375e-06,
+          10.146712128404598
+        ],
+        "actual_quaternion_wxyz": [
+          0.7211003368587217,
+          -0.13528185409108856,
+          -0.12529067843896705,
+          0.6678438215872173
+        ]
+      },
+      "camera_position_m": [
+        14.033661543273764,
+        -0.2907946164569081,
+        10.070518891764356
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.07657375172816883,
+          -0.36138860171038767,
+          0.9292656988720092
+        ],
+        [
+          0.9970639199902245,
+          0.027754370116042926,
+          -0.07136689984291689
+        ],
+        [
+          0.0,
+          0.9320021316999616,
+          0.36245279210778264
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 44
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 88,
+      "atlas_view_id": 88,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -3.9768366813659655,
+          18.944014072418213,
+          5.2436418533325195
+        ],
+        "actual_quaternion_wxyz": [
+          -0.13377584395348804,
+          -0.003865874224885703,
+          0.028626232672264534,
+          0.9905905397256743
+        ]
+      },
+      "camera_position_m": [
+        -3.603704930919654,
+        18.76394055206275,
+        5.28445197829805
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.9641781571820187,
+          -0.015317993739764404,
+          -0.26481284009820005
+        ],
+        [
+          -0.2652555017583732,
+          0.05567942937215827,
+          0.9625691247550507
+        ],
+        [
+          -8.673617379884035e-19,
+          0.9983311876389415,
+          -0.05774807172036676
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 45
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 134,
+      "atlas_view_id": 134,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -1.9047096445225113,
+          4.443696015894496,
+          -13.054865526317194
+        ],
+        "actual_quaternion_wxyz": [
+          -0.1683159179813907,
+          -0.13408980482762173,
+          0.6084997295454101,
+          0.7638178808711765
+        ]
+      },
+      "camera_position_m": [
+        -1.606063279100303,
+        4.541276822509661,
+        -12.781721650631724
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.907379351990744,
+          -0.4096807622794547,
+          -0.09393819563405592
+        ],
+        [
+          -0.4203126355236745,
+          0.884427050681105,
+          0.20279566179448882
+        ],
+        [
+          -2.7755575615628914e-17,
+          0.22349600676890613,
+          -0.9747048450471317
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "spacecraft_bus",
+      "capture_index": 46
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 35,
+      "atlas_view_id": 35,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -20.13358567912223,
+          9.328108628292544,
+          1.9540492427813527
+        ],
+        "actual_quaternion_wxyz": [
+          -0.5304442774867488,
+          -0.03077612132076881,
+          0.04906935000444414,
+          0.8457386698786757
+        ]
+      },
+      "camera_position_m": [
+        -19.754893379051918,
+        9.491541496925594,
+        2.0106273440385527
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.4353633976760205,
+          -0.10411422363940706,
+          -0.8942141468350603
+        ],
+        [
+          -0.9002548039105324,
+          0.05034965873346008,
+          0.43244213474340465
+        ],
+        [
+          -6.938893903907228e-18,
+          0.9932900584931813,
+          -0.11564972848481903
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 47
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 96,
+      "atlas_view_id": 96,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -11.710120062602886,
+          16.58408497453288,
+          10.146712128404598
+        ],
+        "actual_quaternion_wxyz": [
+          -0.2670647765216202,
+          0.06328160765000584,
+          -0.221713761572857,
+          0.9356895057677531
+        ]
+      },
+      "camera_position_m": [
+        -11.309716889433206,
+        16.530887218108152,
+        10.045882867517358
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.8493436865493755,
+          0.23684774474489134,
+          -0.4717186109620595
+        ],
+        [
+          -0.5278402240439014,
+          -0.38110990316607674,
+          0.7590388261413425
+        ],
+        [
+          0.0,
+          0.8936768921248901,
+          0.44871105678598733
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "support_structures",
+      "capture_index": 48
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 61,
+      "atlas_view_id": 61,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -0.7372203742435066,
+          5.6111852861735,
+          23.04518715636437
+        ],
+        "actual_quaternion_wxyz": [
+          0.4282237156945712,
+          -0.24300652242584458,
+          -0.4295748318839601,
+          0.7569925648162602
+        ]
+      },
+      "camera_position_m": [
+        -0.7155458901185225,
+        5.260195509851114,
+        22.822351710622186
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.5151445587504648,
+          -0.7358165227128806,
+          0.439545365681989
+        ],
+        [
+          0.8571033097531409,
+          -0.44224759559428295,
+          0.2641798262572048
+        ],
+        [
+          0.0,
+          0.5128265877407299,
+          0.8584922194791281
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "sunshield",
+      "capture_index": 49
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 71,
+      "atlas_view_id": 71,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -7.216452988488429,
+          -5.6111747957560185,
+          -12.557903449699332
+        ],
+        "actual_quaternion_wxyz": [
+          0.7559093855195198,
+          0.4526624294878183,
+          -0.24299078566933124,
+          -0.40577481919592934
+        ]
+      },
+      "camera_position_m": [
+        -7.299225335148414,
+        -5.291705523489057,
+        -12.304117388360932
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.552604548372624,
+          -0.7347160619288382,
+          -0.3934723897069119
+        ],
+        [
+          -0.8334435872438448,
+          -0.48714447360131996,
+          -0.2608870420733935
+        ],
+        [
+          -1.1102230246251565e-16,
+          0.47210440601997405,
+          -0.8815426420863188
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 50
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 163,
+      "atlas_view_id": 163,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          7.785217138030575,
+          14.017475140761015,
+          0.34057157826044016
+        ],
+        "actual_quaternion_wxyz": [
+          0.21203885326395847,
+          0.02933098751688197,
+          0.1338475458925647,
+          0.9676073854287842
+        ]
+      },
+      "camera_position_m": [
+        7.960979832753143,
+        13.653182448835356,
+        0.4391492226706158
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.9083584357555801,
+          0.1135235205730179,
+          0.40248895943663276
+        ],
+        [
+          0.4181924822275932,
+          0.2465851299379692,
+          0.8742487183300867
+        ],
+        [
+          -6.938893903907228e-18,
+          0.9624490552596446,
+          -0.2714623657706857
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 51
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 30,
+      "atlas_view_id": 30,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -16.54455637157222,
+          7.255981591449087,
+          17.420616005255198
+        ],
+        "actual_quaternion_wxyz": [
+          -0.5387616011211903,
+          0.14380585241411384,
+          -0.21407331830639179,
+          0.8020152295050711
+        ]
+      },
+      "camera_position_m": [
+        -16.19473290496752,
+        7.450122264055739,
+        17.305497876028966
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.37811162793756314,
+          0.4613379349123115,
+          -0.8026200263071248
+        ],
+        [
+          -0.9257600103797992,
+          -0.18842598043037478,
+          0.3278171030932433
+        ],
+        [
+          5.551115123125783e-17,
+          0.8669849824014808,
+          0.498334265619277
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 52
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 3,
+      "atlas_view_id": 3,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          8.590883008840285,
+          -7.255971101031609,
+          -6.933332298590157
+        ],
+        "actual_quaternion_wxyz": [
+          0.8487630997148663,
+          0.3127953589316918,
+          0.1474244410753669,
+          0.40003287135786947
+        ]
+      },
+      "camera_position_m": [
+        8.24372698115269,
+        -7.37400955150838,
+        -6.736180431053342
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.6364794720135879,
+          0.5005137023234403,
+          0.5868389178401404
+        ],
+        [
+          0.7712936416860342,
+          -0.41302907190315774,
+          -0.48426553052794474
+        ],
+        [
+          0.0,
+          0.7608501952088196,
+          -0.6489275617899899
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "sunshield",
+      "capture_index": 53
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 5,
+      "atlas_view_id": 5,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          12.179912316390297,
+          -9.328098137875065,
+          8.533234463883687
+        ],
+        "actual_quaternion_wxyz": [
+          0.8588966130098341,
+          -0.10405530333444812,
+          -0.06031171375146724,
+          0.4978268767278164
+        ]
+      },
+      "camera_position_m": [
+        11.788351861957091,
+        -9.463361708694313,
+        8.491961965082094
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.49706179598357714,
+          -0.2072061066638154,
+          0.8426121292355128
+        ],
+        [
+          0.8677151439116301,
+          0.11869591102534671,
+          -0.48268178931080696
+        ],
+        [
+          0.0,
+          0.9710699820646741,
+          0.23879507937332684
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "sunshield",
+      "capture_index": 54
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 15,
+      "atlas_view_id": 15,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          10.535116011114717,
+          5.245208740234375e-06,
+          17.420616005255198
+        ],
+        "actual_quaternion_wxyz": [
+          0.6318293021491684,
+          -0.21557201918586397,
+          -0.24041495287462264,
+          0.7046425249189247
+        ]
+      },
+      "camera_position_m": [
+        10.33785235083993,
+        -0.33541095023190426,
+        17.272621862144206
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.1086408749796488,
+          -0.6076048476039921,
+          0.7867741159009909
+        ],
+        [
+          0.9940810632356178,
+          -0.06640376195349362,
+          0.0859847667599758
+        ],
+        [
+          -5.551115123125783e-17,
+          0.791458709956845,
+          0.6112226357338599
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 55
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 83,
+      "atlas_view_id": 83,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -0.7372203742435115,
+          -5.611174795756023,
+          23.04518715636437
+        ],
+        "actual_quaternion_wxyz": [
+          0.7681417129111294,
+          -0.4213274496124925,
+          0.2318573314918345,
+          -0.4227099087110145
+        ]
+      },
+      "camera_position_m": [
+        -0.7617366768115312,
+        -5.25737661340378,
+        22.827138906436325
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.5351170218220227,
+          0.7123971510525651,
+          -0.4540265103807459
+        ],
+        [
+          -0.8447779429863973,
+          0.4512615948258496,
+          -0.2875990265611168
+        ],
+        [
+          -5.551115123125783e-17,
+          0.5374507160730363,
+          0.8432951605414207
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 56
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 27,
+      "atlas_view_id": 27,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          5.495167732238757,
+          -16.40598764867132,
+          5.2436418533325195
+        ],
+        "actual_quaternion_wxyz": [
+          0.9913858155196982,
+          0.03322377985216806,
+          0.0042433102923776014,
+          0.12661887519813247
+        ]
+      },
+      "camera_position_m": [
+        5.124766272011999,
+        -16.22093295795145,
+        5.286963463742334
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.9678993095226447,
+          0.016827030538847584,
+          0.2507743560829781
+        ],
+        [
+          0.2513382713109717,
+          -0.06480060181410208,
+          -0.9657276817917888
+        ],
+        [
+          -1.734723475976807e-18,
+          0.9977563495401945,
+          -0.06694973451945213
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 57
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 40,
+      "atlas_view_id": 40,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          3.2791396648743776,
+          12.567724935414997,
+          -6.933332298590157
+        ],
+        "actual_quaternion_wxyz": [
+          -0.060868419375120685,
+          -0.023605542020580766,
+          0.360803110752212,
+          0.9303541955514664
+        ]
+      },
+      "camera_position_m": [
+        3.6126975181896466,
+        12.424090256349784,
+        -6.729794882654946
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.9914756278173782,
+          -0.08784606022845502,
+          -0.0962244727004242
+        ],
+        [
+          -0.13029228466849457,
+          0.6684757116501101,
+          0.7322323015886032
+        ],
+        [
+          0.0,
+          0.7385277873148832,
+          -0.6742230397752531
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "sunshield",
+      "capture_index": 58
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 168,
+      "atlas_view_id": 168,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          7.785217138030573,
+          -14.017464650343538,
+          0.34057157826044016
+        ],
+        "actual_quaternion_wxyz": [
+          0.9500056004321143,
+          0.2238063661270663,
+          0.04992368713812147,
+          0.21191435791647203
+        ]
+      },
+      "camera_position_m": [
+        7.40314709235287,
+        -13.93781555574288,
+        0.48547756208848614
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.9051998607427687,
+          0.18971112950174446,
+          0.38029317566115295
+        ],
+        [
+          0.42498613166934307,
+          -0.40407551025675076,
+          -0.8100060307796939
+        ],
+        [
+          1.3877787807814457e-17,
+          0.8948366718870651,
+          -0.4463936946755422
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 59
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 91,
+      "atlas_view_id": 91,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -3.151297101389151,
+          -1.4298712509701779,
+          -13.628279300936782
+        ],
+        "actual_quaternion_wxyz": [
+          0.639674898837016,
+          0.44212312916409846,
+          0.3574998525056954,
+          0.517239806970041
+        ]
+      },
+      "camera_position_m": [
+        -3.288605292504401,
+        -1.7195475097620316,
+        -13.362660461301765
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.20931367508800147,
+          0.9147347279433153,
+          0.34561273546503396
+        ],
+        [
+          0.9778485493271207,
+          -0.19580382643937128,
+          -0.07398024148748117
+        ],
+        [
+          -5.551115123125783e-17,
+          0.3534419882331039,
+          -0.9354564452468273
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "sunshield",
+      "capture_index": 60
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 19,
+      "atlas_view_id": 19,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -13.304940064449772,
+          -16.156743752547523,
+          1.9540492427813527
+        ],
+        "actual_quaternion_wxyz": [
+          0.9548248432842712,
+          0.06124883248909927,
+          -0.018614870838423097,
+          -0.29019232544910284
+        ]
+      },
+      "camera_position_m": [
+        -13.4144606564328,
+        -15.759578311553577,
+        2.0139165513546593
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.8308838016682216,
+          -0.07109576452421712,
+          -0.5518854051268981
+        ],
+        [
+          -0.5564459615500533,
+          -0.1061600284524242,
+          -0.8240739895383284
+        ],
+        [
+          6.938893903907228e-18,
+          0.9918041342047822,
+          -0.12776759907857096
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "sunshield",
+      "capture_index": 61
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 188,
+      "atlas_view_id": 188,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -13.448841094970705,
+          -9.471999168395996,
+          -8.151795251245115
+        ],
+        "actual_quaternion_wxyz": [
+          0.8296126350845592,
+          0.24250596758643383,
+          -0.14110624724284762,
+          -0.48272430887833057
+        ]
+      },
+      "camera_position_m": [
+        -13.413642759897359,
+        -9.093119807349394,
+        -7.982884774349738
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.4941325372139569,
+          -0.4682541024081285,
+          -0.7325101577756143
+        ],
+        [
+          -0.8693865858560836,
+          -0.26614119822878723,
+          -0.41633619460581117
+        ],
+        [
+          5.551115123125783e-17,
+          0.8425597653480157,
+          -0.538602860943661
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "support_structures",
+      "capture_index": 62
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 124,
+      "atlas_view_id": 124,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -22.562050948325474,
+          1.6260008027679633,
+          8.533234463883687
+        ],
+        "actual_quaternion_wxyz": [
+          -0.6955031885044676,
+          0.09969008547695929,
+          -0.1009617074180508,
+          0.7043748542310035
+        ]
+      },
+      "camera_position_m": [
+        -22.28764790845601,
+        1.934547683074459,
+        8.480121032554443
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.012674403275431123,
+          0.28087675770443793,
+          -0.9596601515552546
+        ],
+        [
+          -0.9999196765248756,
+          -0.003560231267989322,
+          0.012164096830701965
+        ],
+        [
+          0.0,
+          0.9597372409856569,
+          0.2808993205140217
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "spacecraft_bus",
+      "capture_index": 63
+    },
+    {
+      "split": "TRAIN",
+      "location_group": 130,
+      "atlas_view_id": 130,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          7.059249815065563,
+          13.152300975511464,
+          13.249725934288254
+        ],
+        "actual_quaternion_wxyz": [
+          0.19750706848739213,
+          -0.035060419574038146,
+          -0.1712297191599001,
+          0.9645942712629133
+        ]
+      },
+      "camera_position_m": [
+        7.241462787562409,
+        12.784774324919528,
+        13.178720047331062
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.9195234497536182,
+          -0.13527631947676522,
+          0.369021601999159
+        ],
+        [
+          0.3930351451883223,
+          -0.31648505096318175,
+          0.8633426823478767
+        ],
+        [
+          1.3877787807814457e-17,
+          0.9389023005114283,
+          0.3441837737232068
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 64
+    },
+    {
+      "split": "DEV",
+      "location_group": 50,
+      "atlas_view_id": 50,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          12.179912316390304,
+          9.328108628292537,
+          8.533234463883687
+        ],
+        "actual_quaternion_wxyz": [
+          0.49586772618787706,
+          -0.05991994673937583,
+          -0.10392983803032255,
+          0.8600717335635476
+        ]
+      },
+      "camera_position_m": [
+        12.10036660961869,
+        8.921535037435115,
+        8.492129257698258
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.5010495962160302,
+          -0.20614180986868164,
+          0.8405086890424261
+        ],
+        [
+          0.8654185704800618,
+          -0.11934949644153048,
+          0.4866275737845114
+        ],
+        [
+          -4.163336342344337e-17,
+          0.9712163774994825,
+          0.23819896741334246
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "sunshield",
+      "capture_index": 65
+    },
+    {
+      "split": "DEV",
+      "location_group": 137,
+      "atlas_view_id": 137,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          12.607243047958171,
+          -4.443685525477014,
+          13.249725934288254
+        ],
+        "actual_quaternion_wxyz": [
+          0.8077294117635957,
+          -0.20121436737758902,
+          -0.1339520311987831,
+          0.53772002851911
+        ]
+      },
+      "camera_position_m": [
+        12.252393818498081,
+        -4.633469575311506,
+        13.143033474367037
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.38582804853425545,
+          -0.4327879814589275,
+          0.8147584182252768
+        ],
+        [
+          0.9225707110917017,
+          0.18099614512776327,
+          -0.34073989858048825
+        ],
+        [
+          5.551115123125783e-17,
+          0.8831392633971138,
+          0.46911090527337274
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "support_structures",
+      "capture_index": 66
+    },
+    {
+      "split": "DEV",
+      "location_group": 49,
+      "atlas_view_id": 49,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -7.216452988488429,
+          -5.6111747957560185,
+          23.04518715636437
+        ],
+        "actual_quaternion_wxyz": [
+          0.6823932863261861,
+          -0.4274216371649195,
+          0.3147800475399335,
+          -0.5025571296190764
+        ]
+      },
+      "camera_position_m": [
+        -7.173132520661869,
+        -5.271004026407004,
+        22.809122701242835
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.2966997062795842,
+          0.8592151644427533,
+          -0.41679561596209413
+        ],
+        [
+          -0.9549708290275724,
+          0.26694939695772546,
+          -0.1294941511045895
+        ],
+        [
+          -5.551115123125783e-17,
+          0.4364485315080342,
+          0.899729225569827
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 67
+    },
+    {
+      "split": "DEV",
+      "location_group": 119,
+      "atlas_view_id": 119,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -3.9768366813659703,
+          -18.298502134440973,
+          0.34057157826044016
+        ],
+        "actual_quaternion_wxyz": [
+          0.9892514787258841,
+          0.11246923739518966,
+          -0.010556006486730747,
+          -0.09284801131660421
+        ]
+      },
+      "camera_position_m": [
+        -4.234658165736905,
+        -17.983138179109538,
+        0.4265535536885564
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.9825356350432076,
+          -0.04177018010575366,
+          -0.1813256129844141
+        ],
+        [
+          -0.18607451698241925,
+          -0.2205605103892515,
+          -0.9574598348685924
+        ],
+        [
+          3.469446951953614e-18,
+          0.9744784827335932,
+          -0.224480927228204
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "support_structures",
+      "capture_index": 68
+    },
+    {
+      "split": "DEV",
+      "location_group": 58,
+      "atlas_view_id": 58,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -0.7372203742435066,
+          5.6111852861735,
+          -12.557903449699332
+        ],
+        "actual_quaternion_wxyz": [
+          -0.13555810222385875,
+          -0.09948016999138026,
+          0.5832143668456945,
+          0.7947255494853098
+        ]
+      },
+      "camera_position_m": [
+        -0.42347568378239986,
+        5.659438363516006,
+        -12.288542814196513
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.9434553933999039,
+          -0.31623773103716685,
+          -0.0994264458436341
+        ],
+        [
+          -0.3314995032645337,
+          0.9000200302124666,
+          0.28297000645248294
+        ],
+        [
+          0.0,
+          0.2999293961665235,
+          -0.95396140242422
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 69
+    },
+    {
+      "split": "DEV",
+      "location_group": 150,
+      "atlas_view_id": 150,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -6.0913460523446545,
+          -11.991973307833971,
+          -9.268310839148164
+        ],
+        "actual_quaternion_wxyz": [
+          0.892232849114158,
+          0.3384584876575382,
+          -0.10602803012999676,
+          -0.2795075167521562
+        ]
+      },
+      "camera_position_m": [
+        -6.239830249862557,
+        -11.658861624273186,
+        -9.067541589543538
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.8212672098115913,
+          -0.3784067656353952,
+          -0.4269994025869859
+        ],
+        [
+          -0.5705437494954123,
+          -0.5446962986835924,
+          -0.6146428004232304
+        ],
+        [
+          0.0,
+          0.7484078179186491,
+          -0.6632388243146252
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "sunshield",
+      "capture_index": 70
+    },
+    {
+      "split": "DEV",
+      "location_group": 153,
+      "atlas_view_id": 153,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          0.8517449390887162,
+          -0.8514039730304215,
+          -13.054865526317194
+        ],
+        "actual_quaternion_wxyz": [
+          -0.008013866936230588,
+          0.007929284169796462,
+          0.7108029976386415,
+          0.7033007912246398
+        ]
+      },
+      "camera_position_m": [
+        1.1698481449581144,
+        -0.8234928676762726,
+        -12.787750264983137
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.9997458087785662,
+          -0.00023921762097407068,
+          -0.022544635828079806
+        ],
+        [
+          -1.734723475976807e-18,
+          0.9999437097446774,
+          -0.010610247030700348
+        ],
+        [
+          0.02254590494282552,
+          -0.010607549999048116,
+          -0.9996895328317322
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "spacecraft_bus",
+      "capture_index": 71
+    },
+    {
+      "split": "DEV",
+      "location_group": 165,
+      "atlas_view_id": 165,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          14.043675254664173,
+          3.1775077057097896,
+          10.146712128404598
+        ],
+        "actual_quaternion_wxyz": [
+          0.654756457884347,
+          -0.09401591744146236,
+          -0.10659428140200541,
+          0.7423561458617915
+        ]
+      },
+      "camera_position_m": [
+        13.814321375295979,
+        2.8341701339563588,
+        10.093464104354329
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.12490997625276679,
+          -0.2791731764860176,
+          0.9520818427862386
+        ],
+        [
+          0.9921680794263305,
+          -0.035146781647561784,
+          0.11986328006226676
+        ],
+        [
+          2.7755575615628914e-17,
+          0.9595973328800604,
+          0.28137689800243815
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 72
+    },
+    {
+      "split": "DEV",
+      "location_group": 143,
+      "atlas_view_id": 143,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -13.12609037119082,
+          15.846977487322414,
+          10.146712128404598
+        ],
+        "actual_quaternion_wxyz": [
+          -0.11490866353247026,
+          0.018830308513001045,
+          -0.16061494652476208,
+          0.9801246132402424
+        ]
+      },
+      "camera_position_m": [
+        -12.760534721540015,
+        15.658291307449604,
+        10.082791593696072
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.9728828370529736,
+          0.07382419539399837,
+          -0.21920076081571022
+        ],
+        [
+          -0.23129847679515197,
+          -0.3105177935161032,
+          0.9219976759960589
+        ],
+        [
+          6.938893903907228e-18,
+          0.947696516868306,
+          0.31917285585663535
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "sunshield",
+      "capture_index": 73
+    },
+    {
+      "split": "DEV",
+      "location_group": 22,
+      "atlas_view_id": 22,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          12.179912316390304,
+          9.328108628292537,
+          1.9540492427813527
+        ],
+        "actual_quaternion_wxyz": [
+          0.4165954321183575,
+          0.014978891263586126,
+          0.032661301721662414,
+          0.9083815927926321
+        ]
+      },
+      "camera_position_m": [
+        12.177348492279402,
+        8.914201525780346,
+        1.9986987614789962
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.6524477575092653,
+          0.05442619641713603,
+          0.7558767841815849
+        ],
+        [
+          0.7578337045296487,
+          0.04685757520399378,
+          0.650762970615931
+        ],
+        [
+          3.469446951953614e-18,
+          0.9974177443727203,
+          -0.07181812591842399
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 74
+    },
+    {
+      "split": "DEV",
+      "location_group": 167,
+      "atlas_view_id": 167,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          14.043675254664173,
+          -3.17749721529231,
+          0.34057157826044016
+        ],
+        "actual_quaternion_wxyz": [
+          0.7704811919773091,
+          0.20477404692644374,
+          0.15505894734355039,
+          0.5834235557151439
+        ]
+      },
+      "camera_position_m": [
+        13.741671395345453,
+        -3.416565677887349,
+        0.4985563287051685
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.27114735497081677,
+          0.47788001030402216,
+          0.835529656950702
+        ],
+        [
+          0.9625378495894745,
+          -0.13461901871456472,
+          -0.23536908868412987
+        ],
+        [
+          8.326672684688674e-17,
+          0.8680486251081534,
+          -0.4964791883330505
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 75
+    },
+    {
+      "split": "DEV",
+      "location_group": 166,
+      "atlas_view_id": 166,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          13.554263148657856,
+          3.0912111467355246,
+          -1.2355907609123973
+        ],
+        "actual_quaternion_wxyz": [
+          0.6426665991008834,
+          0.18501062088825723,
+          0.2056773591910418,
+          0.7144561123503984
+        ]
+      },
+      "camera_position_m": [
+        13.36921137641253,
+        2.757827365201709,
+        -1.0684670402048995
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.10550142511729188,
+          0.5287278757734306,
+          0.8422091680089548
+        ],
+        [
+          0.9944191517153219,
+          0.056094599844658116,
+          0.08935293263260702
+        ],
+        [
+          5.551115123125783e-17,
+          0.8469357881494814,
+          -0.5316951859398547
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 76
+    },
+    {
+      "split": "DEV",
+      "location_group": 25,
+      "atlas_view_id": 25,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -13.30494006444976,
+          16.15675424296501,
+          1.9540492427813527
+        ],
+        "actual_quaternion_wxyz": [
+          -0.31782404758993277,
+          -0.019284424653796324,
+          0.05741283796047064,
+          0.946213375395132
+        ]
+      },
+      "camera_position_m": [
+        -12.893535833828107,
+        16.130275317647076,
+        2.0120549990875523
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.7972319714786484,
+          -0.07298872217688687,
+          -0.599244382608008
+        ],
+        [
+          -0.6036730767992453,
+          0.09639148259735611,
+          0.7913832816217536
+        ],
+        [
+          6.938893903907228e-18,
+          0.9926637540061936,
+          -0.12090769819300665
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 77
+    },
+    {
+      "split": "DEV",
+      "location_group": 106,
+      "atlas_view_id": 106,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          14.252039353233759,
+          -4.884407367189301,
+          6.894721013286154
+        ],
+        "actual_quaternion_wxyz": [
+          0.7593058897690461,
+          -0.07023424655106646,
+          -0.059585580778376813,
+          0.6441826409774987
+        ]
+      },
+      "camera_position_m": [
+        13.930436789777511,
+        -5.147517031782928,
+        6.868946262078051
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.16295656725311713,
+          -0.18097472972132309,
+          0.9698934500198333
+        ],
+        [
+          0.9866332435049412,
+          0.02989056055944643,
+          -0.16019175134931807
+        ],
+        [
+          2.7755575615628914e-17,
+          0.983033418349415,
+          0.18342654771941785
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 78
+    },
+    {
+      "split": "DEV",
+      "location_group": 94,
+      "atlas_view_id": 94,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          1.634343359598792,
+          -3.239611061913722,
+          23.04518715636437
+        ],
+        "actual_quaternion_wxyz": [
+          0.7908231820341332,
+          -0.5735805323555052,
+          0.12538105029763433,
+          -0.1728689095425942
+        ]
+      },
+      "camera_position_m": [
+        1.3962868727165973,
+        -3.0103570122787247,
+        22.792025287191105
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.9087918646796329,
+          0.3966169646526275,
+          -0.1295852230844712
+        ],
+        [
+          -0.41724974139250914,
+          0.863852592615911,
+          -0.2822434260326592
+        ],
+        [
+          -2.7755575615628914e-17,
+          0.31056993025807467,
+          0.9505505343849397
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "sunshield",
+      "capture_index": 79
+    },
+    {
+      "split": "DEV",
+      "location_group": 184,
+      "atlas_view_id": 184,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -21.50793651138979,
+          -6.38079326686921,
+          1.9540492427813527
+        ],
+        "actual_quaternion_wxyz": [
+          0.8174496703385566,
+          0.10435258615254302,
+          -0.07173115631627933,
+          -0.5619085472211565
+        ]
+      },
+      "camera_position_m": [
+        -21.377503153972587,
+        -5.996569362304801,
+        2.0472070264507627
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.35822685154667777,
+          -0.23454644033498406,
+          -0.9036932500340711
+        ],
+        [
+          -0.9336345767113354,
+          -0.08999327462639585,
+          -0.3467386446461709
+        ],
+        [
+          -1.3877787807814457e-17,
+          0.9679303579536112,
+          -0.25121867397109265
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "support_structures",
+      "capture_index": 80
+    },
+    {
+      "split": "DEV",
+      "location_group": 155,
+      "atlas_view_id": 155,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          8.610756718007387,
+          -4.581504073208893,
+          -8.151795251245115
+        ],
+        "actual_quaternion_wxyz": [
+          0.7596703227906932,
+          0.35881074101268917,
+          0.2316326486323747,
+          0.4904102047190288
+        ]
+      },
+      "camera_position_m": [
+        8.341005070928572,
+        -4.802003299523044,
+        -7.923906281970234
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.4116882943899822,
+          0.7038577958216773,
+          0.5788755924404806
+        ],
+        [
+          0.9113247216345376,
+          -0.31796571362092735,
+          -0.26150536648273026
+        ],
+        [
+          0.0,
+          0.6352023364429515,
+          -0.7723457721625824
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "spacecraft_bus",
+      "capture_index": 81
+    },
+    {
+      "split": "DEV",
+      "location_group": 179,
+      "atlas_view_id": 179,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          8.015141871676745,
+          14.291488768110105,
+          8.533234463883687
+        ],
+        "actual_quaternion_wxyz": [
+          0.20165403690755923,
+          -0.02229500258885607,
+          -0.10760565989952228,
+          0.9732726258433636
+        ]
+      },
+      "camera_position_m": [
+        8.192855187671931,
+        13.916692699063859,
+        8.497665851744365
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.9176771645168955,
+          -0.08679646285136214,
+          0.38773057109379866
+        ],
+        [
+          0.3973268449579403,
+          -0.20046753178221735,
+          0.8955133427129462
+        ],
+        [
+          -6.938893903907228e-18,
+          0.9758479096343025,
+          0.2184510408818466
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "mirror_assembly",
+      "capture_index": 82
+    },
+    {
+      "split": "DEV",
+      "location_group": 39,
+      "atlas_view_id": 39,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          -3.9768366813659695,
+          -14.511947447271943,
+          -6.933332298590157
+        ],
+        "actual_quaternion_wxyz": [
+          0.9531623215074158,
+          0.20384454428001395,
+          -0.046730179854615625,
+          -0.21850693562590284
+        ]
+      },
+      "camera_position_m": [
+        -4.153023089732157,
+        -14.159770173177748,
+        -6.798244329686022
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.9001420187482656,
+          -0.17816578685873802,
+          -0.39749377162013955
+        ],
+        [
+          -0.43559654048648844,
+          -0.3681721413025599,
+          -0.821404241701302
+        ],
+        [
+          -1.3877787807814457e-17,
+          0.9125273841160574,
+          -0.4090156149076773
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "sunshield",
+      "capture_index": 83
+    },
+    {
+      "split": "DEV",
+      "location_group": 182,
+      "atlas_view_id": 182,
+      "representative_rule": "lowest atlas view id in each geometry-only group",
+      "body_state": {
+        "actual_position_m": [
+          3.907616992826857,
+          16.908270713952266,
+          1.9540492427813527
+        ],
+        "actual_quaternion_wxyz": [
+          0.10588027842957244,
+          0.005866232393734898,
+          0.05500763597904488,
+          0.9928389164115072
+        ]
+      },
+      "camera_position_m": [
+        4.155647643192122,
+        16.578488651122044,
+        2.0092201566660086
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.9775099079143579,
+          0.023296895252855353,
+          0.20959874665856468
+        ],
+        [
+          0.21088949696289686,
+          0.10798520676122465,
+          0.9715270532473461
+        ],
+        [
+          0.0,
+          0.9938794946029992,
+          -0.11046968003794956
+        ]
+      ],
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "lighting": {
+        "mode": "fixed_2k",
+        "source_lights_preserved": true,
+        "condition_id": "fixed_2k",
+        "main_intensity": 30000,
+        "main_rotation": [
+          145,
+          -25,
+          -35
+        ],
+        "opposing_intensity": 2000,
+        "opposing_rotation": [
+          145,
+          -25,
+          145
+        ],
+        "dome_intensity": 7000,
+        "note": "Fixed declared simulated illumination; no view-dependent lighting changes"
+      },
+      "aim_component": "support_structures",
+      "capture_index": 84
+    },
+    {
+      "capture_index": 85,
+      "split": "FINAL",
+      "location_group": "new-shell-7631",
+      "candidate_id": 7631,
+      "camera_position_m": [
+        0.825142672667619,
+        -23.091528603180773,
+        -35.074815186186086
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.9790544784918548,
+          0.17573786960941085,
+          0.10280335271861461
+        ],
+        [
+          0.20359844828741247,
+          -0.8450798605244025,
+          -0.4943558447019861
+        ],
+        [
+          -0.0,
+          0.5049319068163569,
+          -0.8631591796875
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          1.1544337348124245,
+          -23.1425795697844,
+          -35.324375674694224
+        ],
+        "actual_quaternion_wxyz": [
+          0.86289371159057,
+          0.4949158329891839,
+          0.05091527126946904,
+          0.08877159402437798
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 28.346348216747867,
+      "nearest_previous_body_m": 28.410402531208927,
+      "nearest_previous_axis_deg": 14.158087792184403,
+      "radius_from_target_center_m": 46.71033800986231
+    },
+    {
+      "capture_index": 86,
+      "split": "FINAL",
+      "location_group": "new-shell-1442",
+      "candidate_id": 1442,
+      "camera_position_m": [
+        7.334360241119446,
+        -38.94415154983398,
+        39.73054664588144
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.9603143281839396,
+          -0.18069197690877875,
+          0.21247776487300016
+        ],
+        [
+          0.27892004425037037,
+          0.6221176928310751,
+          -0.7315553192902854
+        ],
+        [
+          -0.0,
+          0.7617873625542348,
+          0.6478271484375
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          7.696820748275368,
+          -39.07349337244651,
+          39.88933051124434
+        ],
+        "actual_quaternion_wxyz": [
+          0.9292008676853003,
+          -0.3416766184345293,
+          -0.048614885971559274,
+          0.13220979074940872
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 35.10582692508086,
+      "nearest_previous_body_m": 35.027351516451894,
+      "nearest_previous_axis_deg": 14.683166991604432,
+      "radius_from_target_center_m": 53.23473225184864
+    },
+    {
+      "capture_index": 87,
+      "split": "FINAL",
+      "location_group": "new-shell-6275",
+      "candidate_id": 6275,
+      "camera_position_m": [
+        18.67136058382165,
+        -37.368037565903016,
+        -22.217376600126208
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.8551886838240399,
+          0.27579870273641854,
+          0.43884779893285886
+        ],
+        [
+          0.5183168095473137,
+          -0.45504974033068724,
+          -0.7240700371964495
+        ],
+        [
+          -0.0,
+          0.8466786931261956,
+          -0.5321044921875
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          19.051748197228992,
+          -37.39370370420224,
+          -22.38460624802129
+        ],
+        "actual_quaternion_wxyz": [
+          0.9254643988488541,
+          0.26666456152880286,
+          0.07450278559593226,
+          0.2585633249833134
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 33.362414953906814,
+      "nearest_previous_body_m": 33.22418982117432,
+      "nearest_previous_axis_deg": 7.726974447707591,
+      "radius_from_target_center_m": 51.608319149055724
+    },
+    {
+      "capture_index": 88,
+      "split": "FINAL",
+      "location_group": "new-shell-3922",
+      "candidate_id": 3922,
+      "camera_position_m": [
+        38.56459137737499,
+        20.246219110460746,
+        7.241087277796706
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.4297328014437528,
+          -0.038247774274982015,
+          0.9021456795475519
+        ],
+        [
+          0.902956100462976,
+          -0.018202793225217558,
+          0.4293471077758599
+        ],
+        [
+          0.0,
+          0.9991024802700721,
+          0.0423583984375
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          38.67910992626195,
+          20.64625225513013,
+          7.227737096120371
+        ],
+        "actual_quaternion_wxyz": [
+          0.5338591975068098,
+          -0.011311786574574427,
+          -0.017910984044858802,
+          0.8453079896537246
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 28.424283473397377,
+      "nearest_previous_body_m": 28.598258714608765,
+      "nearest_previous_axis_deg": 9.79053335613907,
+      "radius_from_target_center_m": 47.15582973259543
+    },
+    {
+      "capture_index": 89,
+      "split": "FINAL",
+      "location_group": "new-shell-1225",
+      "candidate_id": 1225,
+      "camera_position_m": [
+        31.872124586305787,
+        -23.270838228026157,
+        47.231604478180294
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.5444785783859796,
+          -0.5878180941859072,
+          0.5983418469624455
+        ],
+        [
+          0.8387747478785843,
+          0.38157367169359235,
+          -0.3884050146322623
+        ],
+        [
+          -0.0,
+          0.7133522420360914,
+          0.7008056640625
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          32.22094218470024,
+          -23.125297030279004,
+          47.40614182384789
+        ],
+        "actual_quaternion_wxyz": [
+          0.813362747341912,
+          -0.3326865347882396,
+          -0.1806752571675151,
+          0.4417206835257574
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 41.38631169346521,
+      "nearest_previous_body_m": 41.34424942746954,
+      "nearest_previous_axis_deg": 8.446063140712956,
+      "radius_from_target_center_m": 59.91384598898327
+    },
+    {
+      "capture_index": 90,
+      "split": "FINAL",
+      "location_group": "new-shell-2558",
+      "candidate_id": 2558,
+      "camera_position_m": [
+        45.89530578838407,
+        23.108037370979268,
+        27.50357542329613
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.42040944242443745,
+          -0.34058271452383837,
+          0.8409871076823634
+        ],
+        [
+          0.9073345032127752,
+          -0.15780749944520814,
+          0.38966766917269
+        ],
+        [
+          0.0,
+          0.9268765870850466,
+          0.3753662109375
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          46.003503570966664,
+          23.502034689187077,
+          27.58344153196123
+        ],
+        "actual_quaternion_wxyz": [
+          0.5283936684631826,
+          -0.10293400757670654,
+          -0.1611406110875684,
+          0.8271870554297518
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 40.75043670871298,
+      "nearest_previous_body_m": 40.84119368486596,
+      "nearest_previous_axis_deg": 9.635729892029103,
+      "radius_from_target_center_m": 59.30191083094046
+    },
+    {
+      "capture_index": 91,
+      "split": "FINAL",
+      "location_group": "new-shell-7906",
+      "candidate_id": 7906,
+      "camera_position_m": [
+        3.5194672493484607,
+        -15.112741970497158,
+        -37.541821613395776
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.8958469072065128,
+          0.41338977995310633,
+          0.1629945050572202
+        ],
+        [
+          0.44436282343207545,
+          -0.8334044531031292,
+          -0.32860112400804187
+        ],
+        [
+          -0.0,
+          0.3668049991183282,
+          -0.9302978515625
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          3.833378723278155,
+          -15.043466669197585,
+          -37.80635849435792
+        ],
+        "actual_quaternion_wxyz": [
+          0.8048684722258791,
+          0.5478231430124468,
+          0.1284028988021697,
+          0.1886511117803004
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 27.656769616971587,
+      "nearest_previous_body_m": 27.67906782975438,
+      "nearest_previous_axis_deg": 12.361639803180172,
+      "radius_from_target_center_m": 45.99114508849733
+    },
+    {
+      "capture_index": 92,
+      "split": "FINAL",
+      "location_group": "new-shell-7881",
+      "candidate_id": 7881,
+      "camera_position_m": [
+        -6.720199062449972,
+        17.952096567843313,
+        -38.70200298011556
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.9885242839758243,
+          -0.13961068193013684,
+          -0.05769399865745281
+        ],
+        [
+          -0.15106204020230896,
+          0.9135885441871295,
+          0.3775397090902588
+        ],
+        [
+          0.0,
+          0.3819225437455132,
+          -0.9241943359375
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          -7.040965366026694,
+          17.985760147547385,
+          -38.965242384679684
+        ],
+        "actual_quaternion_wxyz": [
+          0.06296536881379741,
+          0.0421096229172187,
+          -0.5543153504865378,
+          -0.8288526010111202
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 29.628794360418325,
+      "nearest_previous_body_m": 29.683602421620773,
+      "nearest_previous_axis_deg": 6.166228872657135,
+      "radius_from_target_center_m": 47.55022090550874
+    },
+    {
+      "capture_index": 93,
+      "split": "FINAL",
+      "location_group": "new-shell-7920",
+      "candidate_id": 7920,
+      "camera_position_m": [
+        3.6592416675987973,
+        14.058801725851204,
+        -36.481628497635604
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.8787444515741116,
+          0.4456556151640307,
+          0.17087791402192135
+        ],
+        [
+          0.4772925610437625,
+          0.8204975964465796,
+          0.31460372756480826
+        ],
+        [
+          0.0,
+          0.35801503725144734,
+          -0.9337158203125
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          3.4208380024585376,
+          14.27356328286153,
+          -36.7468838619588
+        ],
+        "actual_quaternion_wxyz": [
+          0.20289582185972155,
+          0.13950290206591515,
+          0.5491187682910357,
+          0.7986493624223285
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 25.93305382615078,
+      "nearest_previous_body_m": 26.027543399372888,
+      "nearest_previous_axis_deg": 15.685014390300726,
+      "radius_from_target_center_m": 44.68733360114144
+    },
+    {
+      "capture_index": 94,
+      "split": "FINAL",
+      "location_group": "new-shell-1140",
+      "candidate_id": 1140,
+      "camera_position_m": [
+        -41.68788168896875,
+        14.588533437544351,
+        47.38364518490505
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.36079427138755926,
+          0.6729574124627085,
+          -0.6457211586632549
+        ],
+        [
+          -0.9326454276593652,
+          -0.26033385475730747,
+          0.2497974986529707
+        ],
+        [
+          0.0,
+          0.6923543926911255,
+          0.7215576171875
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          -41.994523888925656,
+          14.372625830586612,
+          47.5644038878419
+        ],
+        "actual_quaternion_wxyz": [
+          0.5200390905140199,
+          -0.22172552546689683,
+          0.32351289775040803,
+          -0.758773049523317
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 40.0693460707741,
+      "nearest_previous_body_m": 40.087347377585054,
+      "nearest_previous_axis_deg": 10.898325860608145,
+      "radius_from_target_center_m": 58.40143923062801
+    },
+    {
+      "capture_index": 95,
+      "split": "FINAL",
+      "location_group": "new-shell-5172",
+      "candidate_id": 5172,
+      "camera_position_m": [
+        -56.1265260904568,
+        -9.341558220921044,
+        -9.187684305685256
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.17632315581490307,
+          -0.25869964796850564,
+          -0.9497287175106608
+        ],
+        [
+          -0.9843323344904775,
+          -0.046340790340513464,
+          -0.1701246202850815
+        ],
+        [
+          0.0,
+          0.9648455955703936,
+          -0.2628173828125
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          -56.325746304829316,
+          -9.69421058869692,
+          -9.283948815819977
+        ],
+        "actual_quaternion_wxyz": [
+          0.7601469219286456,
+          0.10167711143545022,
+          -0.08508212047748986,
+          -0.636081327243303
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 36.67296454814469,
+      "nearest_previous_body_m": 36.73623842373969,
+      "nearest_previous_axis_deg": 10.49310018853027,
+      "radius_from_target_center_m": 54.91009005790693
+    },
+    {
+      "capture_index": 96,
+      "split": "FINAL",
+      "location_group": "new-shell-3659",
+      "candidate_id": 3659,
+      "camera_position_m": [
+        -45.02563983555102,
+        -35.56844875318225,
+        11.064998638147362
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.65485503807393,
+          0.0805387801599738,
+          -0.7514508526840162
+        ],
+        [
+          -0.7557545098173029,
+          0.06978618752911876,
+          -0.6511259547283912
+        ],
+        [
+          0.0,
+          0.9943054826965876,
+          0.1065673828125
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          -45.02961179436409,
+          -35.98472288014969,
+          11.06939374732971
+        ],
+        "actual_quaternion_wxyz": [
+          0.9083345302666453,
+          -0.04853761595131956,
+          0.02216660753178956,
+          -0.41482661736388915
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 36.59192447591097,
+      "nearest_previous_body_m": 36.56250525684615,
+      "nearest_previous_axis_deg": 10.467139621719564,
+      "radius_from_target_center_m": 54.62606504146986
+    },
+    {
+      "capture_index": 97,
+      "split": "FINAL",
+      "location_group": "new-shell-6461",
+      "candidate_id": 6461,
+      "camera_position_m": [
+        32.06100720133964,
+        -32.83387389533616,
+        -29.244185304128564
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.6734832031961875,
+          0.4269002871488124,
+          0.6034703968256143
+        ],
+        [
+          0.7392025263840776,
+          -0.3889464153224076,
+          -0.5498184345720379
+        ],
+        [
+          -0.0,
+          0.8163803224233854,
+          -0.5775146484375
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          32.42611406911741,
+          -32.744444210836015,
+          -29.42312258044558
+        ],
+        "actual_quaternion_wxyz": [
+          0.8717341854303426,
+          0.27716621646620454,
+          0.1224284576318605,
+          0.38505801012807156
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 41.49792540428256,
+      "nearest_previous_body_m": 41.51591463629171,
+      "nearest_previous_axis_deg": 5.637567496167542,
+      "radius_from_target_center_m": 59.717666470919724
+    },
+    {
+      "capture_index": 98,
+      "split": "FINAL",
+      "location_group": "new-shell-5055",
+      "candidate_id": 5055,
+      "camera_position_m": [
+        18.573285593202563,
+        -36.444467939835114,
+        -5.083026909511691
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.8503772697911651,
+          0.12325767208335366,
+          0.5115330344123599
+        ],
+        [
+          0.5261734495606217,
+          -0.19920336678823802,
+          -0.8267161058293873
+        ],
+        [
+          -0.0,
+          0.9721756862485418,
+          -0.2342529296875
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          18.975937668025477,
+          -36.502255311191284,
+          -5.171633729658839
+        ],
+        "actual_quaternion_wxyz": [
+          0.9551530063122208,
+          0.11345205784078576,
+          0.03226123753702104,
+          0.2716073961750625
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 25.5590155890161,
+      "nearest_previous_body_m": 25.501899092945557,
+      "nearest_previous_axis_deg": 7.691781986671602,
+      "radius_from_target_center_m": 44.08341349933287
+    },
+    {
+      "capture_index": 99,
+      "split": "FINAL",
+      "location_group": "new-shell-1331",
+      "candidate_id": 1331,
+      "camera_position_m": [
+        -31.291870516788,
+        20.707739913869105,
+        36.59616969943234
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.6041270251372972,
+          0.5378410566047858,
+          -0.5880115095208657
+        ],
+        [
+          -0.796888033225973,
+          -0.4077414943828267,
+          0.44577610552798796
+        ],
+        [
+          0.0,
+          0.7378847278462314,
+          0.6749267578125
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          -31.655213326551124,
+          20.5916699304933,
+          36.76298997331
+        ],
+        "actual_quaternion_wxyz": [
+          0.41472328038734035,
+          -0.1610623734337565,
+          0.3242168224209987,
+          -0.8348334951521047
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 27.8535098186411,
+      "nearest_previous_body_m": 27.9338498565317,
+      "nearest_previous_axis_deg": 8.044914052345833,
+      "radius_from_target_center_m": 46.453229899665345
+    },
+    {
+      "capture_index": 100,
+      "split": "FINAL",
+      "location_group": "new-shell-1484",
+      "candidate_id": 1484,
+      "camera_position_m": [
+        14.758169715120747,
+        -30.546597238996263,
+        34.90002455484793
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.8524408428730906,
+          -0.33333839425782746,
+          0.40277800872866437
+        ],
+        [
+          0.5228236886387368,
+          0.5434934719636416,
+          -0.6567116844788826
+        ],
+        [
+          -0.0,
+          0.7703897460678715,
+          0.6375732421875
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          15.143027272259664,
+          -30.577330943697504,
+          35.05577866340512
+        ],
+        "actual_quaternion_wxyz": [
+          0.9054753273032683,
+          -0.3260902529693034,
+          -0.09203409088202097,
+          0.2555568521463953
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 27.963232085949084,
+      "nearest_previous_body_m": 27.858518940717627,
+      "nearest_previous_axis_deg": 12.436533154781026,
+      "radius_from_target_center_m": 46.5144719683734
+    },
+    {
+      "capture_index": 101,
+      "split": "FINAL",
+      "location_group": "new-shell-3777",
+      "candidate_id": 3777,
+      "camera_position_m": [
+        -27.172737419838366,
+        -54.18489685080887,
+        9.84074925850389
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.919305884335052,
+          0.030601486219913803,
+          -0.39235218881520256
+        ],
+        [
+          -0.3935437599898491,
+          0.07148411234392434,
+          -0.9165224114310861
+        ],
+        [
+          0.0,
+          0.9969722015801311,
+          0.0777587890625
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          -26.99437970291001,
+          -54.561055001178616,
+          9.83716974086068
+        ],
+        "actual_quaternion_wxyz": [
+          0.9788769709910271,
+          -0.038115847504137566,
+          0.00781545769457992,
+          -0.20071366782931913
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 40.80711449604264,
+      "nearest_previous_body_m": 40.74789907844381,
+      "nearest_previous_axis_deg": 5.355969105873088,
+      "radius_from_target_center_m": 59.12010025614421
+    },
+    {
+      "capture_index": 102,
+      "split": "FINAL",
+      "location_group": "new-shell-6454",
+      "candidate_id": 6454,
+      "camera_position_m": [
+        5.27868655325598,
+        34.807253237389155,
+        -20.12208119835131
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.9664172603129034,
+          0.14796937279839,
+          0.21010174602547402
+        ],
+        [
+          0.2569779737045603,
+          0.5564685323359333,
+          0.7901297953821199
+        ],
+        [
+          0.0,
+          0.8175865931101998,
+          -0.5758056640625
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          5.03113807025265,
+          35.09040927503891,
+          -20.300579515232116
+        ],
+        "actual_quaternion_wxyz": [
+          0.12353090444821536,
+          0.03913419846827253,
+          0.29945820735980166,
+          0.9452689628890317
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 25.924221636668687,
+      "nearest_previous_body_m": 26.139999363433073,
+      "nearest_previous_axis_deg": 5.317738186640559,
+      "radius_from_target_center_m": 44.05257647644561
+    },
+    {
+      "capture_index": 103,
+      "split": "FINAL",
+      "location_group": "new-shell-2818",
+      "candidate_id": 2818,
+      "camera_position_m": [
+        -44.18190154663664,
+        37.65076129914257,
+        23.325080749476278
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.6835401613868981,
+          0.22765227909236174,
+          -0.6935036319985834
+        ],
+        [
+          -0.7299129042366448,
+          -0.21318910062787166,
+          0.6494440388534688
+        ],
+        [
+          0.0,
+          0.9501183332604064,
+          0.3118896484375
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          -44.591224121988894,
+          37.60663059240538,
+          23.386941498371808
+        ],
+        "actual_quaternion_wxyz": [
+          0.39278942609878126,
+          -0.06282026784041184,
+          0.14489460762311257,
+          -0.9059666844731065
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 40.10898394677963,
+      "nearest_previous_body_m": 40.230380253524864,
+      "nearest_previous_axis_deg": 13.346513517449754,
+      "radius_from_target_center_m": 57.9738346133893
+    },
+    {
+      "capture_index": 104,
+      "split": "FINAL",
+      "location_group": "new-shell-4174",
+      "candidate_id": 4174,
+      "camera_position_m": [
+        -28.53033337430339,
+        47.35404302966164,
+        4.2211686012008505
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.8877579907245081,
+          -0.008821868577951288,
+          -0.4602259494417687
+        ],
+        [
+          -0.4603104929336111,
+          0.01701391657028171,
+          0.8875949395631746
+        ],
+        [
+          0.0,
+          0.9998163337722248,
+          -0.0191650390625
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          -28.933425334219425,
+          47.453645618740005,
+          4.190912389872018
+        ],
+        "actual_quaternion_wxyz": [
+          0.23688784449847897,
+          0.002270190875319587,
+          -0.009310174395639192,
+          -0.9714897405608446
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 34.62499891771046,
+      "nearest_previous_body_m": 34.710762054531735,
+      "nearest_previous_axis_deg": 11.323907523161616,
+      "radius_from_target_center_m": 53.3509610284244
+    }
+  ]
+}

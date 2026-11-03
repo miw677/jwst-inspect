@@ -1,0 +1,99 @@
+{
+  "utc": "2026-10-19T20:14:31.693469+00:00",
+  "source_replay": {
+    "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\ppo\\methodology-correction-001\\NATIVE63-QUALIFIED-REPLAY-014.json",
+    "sha256": "075c40cd1e3a9bf4d0d33e402b1ed00c3b3cde05157f2a58d9687da13222f7d1"
+  },
+  "independent_recount_sha256": "7056e824866713c88aea1c59c16db557c6508772acee88a9f3430980dd42db1e",
+  "pairwise_fixed_trace_comparisons": [
+    {
+      "seed": 50,
+      "kind": "same_model_two_render_inputs",
+      "left_stream": "seed50-raster-raster",
+      "right_stream": "seed50-raster-pt",
+      "decisions": 127,
+      "changed_numeric_inputs_at_original_1e_7_tolerance": 123,
+      "changed_proposed_argmax_actions": 18,
+      "max_absolute_observation_difference": 1.0
+    },
+    {
+      "seed": 50,
+      "kind": "same_model_two_render_inputs",
+      "left_stream": "seed50-PT-raster",
+      "right_stream": "seed50-PT-pt",
+      "decisions": 127,
+      "changed_numeric_inputs_at_original_1e_7_tolerance": 125,
+      "changed_proposed_argmax_actions": 27,
+      "max_absolute_observation_difference": 1.0
+    },
+    {
+      "seed": 50,
+      "kind": "same_render_two_models",
+      "left_stream": "seed50-raster-raster",
+      "right_stream": "seed50-PT-raster",
+      "decisions": 127,
+      "changed_numeric_inputs_at_original_1e_7_tolerance": 121,
+      "changed_proposed_argmax_actions": 19,
+      "max_absolute_observation_difference": 1.0
+    },
+    {
+      "seed": 50,
+      "kind": "same_render_two_models",
+      "left_stream": "seed50-raster-pt",
+      "right_stream": "seed50-PT-pt",
+      "decisions": 127,
+      "changed_numeric_inputs_at_original_1e_7_tolerance": 125,
+      "changed_proposed_argmax_actions": 14,
+      "max_absolute_observation_difference": 1.0
+    },
+    {
+      "seed": 51,
+      "kind": "same_model_two_render_inputs",
+      "left_stream": "seed51-raster-raster",
+      "right_stream": "seed51-raster-pt",
+      "decisions": 127,
+      "changed_numeric_inputs_at_original_1e_7_tolerance": 125,
+      "changed_proposed_argmax_actions": 9,
+      "max_absolute_observation_difference": 1.0
+    },
+    {
+      "seed": 51,
+      "kind": "same_model_two_render_inputs",
+      "left_stream": "seed51-PT-raster",
+      "right_stream": "seed51-PT-pt",
+      "decisions": 127,
+      "changed_numeric_inputs_at_original_1e_7_tolerance": 125,
+      "changed_proposed_argmax_actions": 30,
+      "max_absolute_observation_difference": 1.0
+    },
+    {
+      "seed": 51,
+      "kind": "same_render_two_models",
+      "left_stream": "seed51-raster-raster",
+      "right_stream": "seed51-PT-raster",
+      "decisions": 127,
+      "changed_numeric_inputs_at_original_1e_7_tolerance": 123,
+      "changed_proposed_argmax_actions": 27,
+      "max_absolute_observation_difference": 1.0
+    },
+    {
+      "seed": 51,
+      "kind": "same_render_two_models",
+      "left_stream": "seed51-raster-pt",
+      "right_stream": "seed51-PT-pt",
+      "decisions": 127,
+      "changed_numeric_inputs_at_original_1e_7_tolerance": 107,
+      "changed_proposed_argmax_actions": 2,
+      "max_absolute_observation_difference": 0.2570956349372864
+    }
+  ],
+  "same_model_two_render_inputs_action_differences_range": [
+    9,
+    30
+  ],
+  "same_render_two_models_action_differences_not_a_navigation_quality_ranking": true,
+  "all127decisions_same_original_trace_actor_quality_thresholds": true,
+  "all_proposals_unflown": true,
+  "semantic_GT_consumed": false,
+  "no_reselection_or_new_inference": true
+}

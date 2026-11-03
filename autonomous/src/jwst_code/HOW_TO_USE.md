@@ -625,6 +625,11 @@ optimize; `--run-remaining` starts at the selected stage. Later stages inherit t
 BC playback restores and verifies the trained dynamics/planning contract; changing arbitrary flight
 parameters does not retrain a model.
 
+**A note on every job (operator setting, 2026-11-03).** `JWST_JOB_NOTE`, when set in the shell that runs the CLI or the
+qualification tool, is stored verbatim in each submitted job's `Extra` field (`scontrol show job <id>` shows it), for
+whoever reads a job's record before acting on it: an administrator, another member, an agent. Our text names the
+account's notice file and asks for a suspension rather than a requeue. Unset, nothing is added.
+
 **Which Slurm lane the pipeline's jobs use (operator setting, 2026-10-28).** By default the pipeline's
 coordinator (`jwst-gpu-prepare`) runs on `cpu` and each GPU stage job on `batch` with a measured plan. Three
 environment variables in the shell that runs `run_cli` (the CLI passes its environment to the jobs it submits)

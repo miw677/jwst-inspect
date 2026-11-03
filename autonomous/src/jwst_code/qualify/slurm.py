@@ -199,6 +199,15 @@ def bash_wrap(script: str) -> str:
     return f"bash -c {shlex.quote(script)}"
 
 
+def job_note() -> list[str]:
+    """``--extra=<JWST_JOB_NOTE>`` when the operator set a note for whoever reads a job's record before acting on it.
+
+    Slurm stores the text verbatim in the job's Extra field (``scontrol show job``); unset, nothing is added (2026-11-03).
+    """
+    note = os.environ.get("JWST_JOB_NOTE", "").strip()
+    return [f"--extra={note}"] if note else []
+
+
 def tests_job_argv(tree: Path, log_path: Path, *, activate: str = DEFAULT_ACTIVATE, job_name: str = "qualify-tests",
                    test_root: Path | None = None) -> list[str]:
     """The package test suite on the CPU lane; the log keeps pytest's full output."""
@@ -214,7 +223,7 @@ def tests_job_argv(tree: Path, log_path: Path, *, activate: str = DEFAULT_ACTIVA
                    f" --junitxml {shlex.quote(str(test_root / 'reports/pytest.xml'))}"
                    f" --log-file {shlex.quote(str(test_root / 'logs/pytest.log'))}")
     return ["sbatch", "--parsable", "-p", TESTS_PARTITION, "-c", "4", "--mem=8G", "-t", "00:40:00",
-            f"--job-name={job_name}", f"--output={log_path}", "--wrap", bash_wrap(script)]
+            f"--job-name={job_name}", f"--output={log_path}", *job_note(), "--wrap", bash_wrap(script)]
 
 
 def flight_job(wrapper: Path, tree: Path, flight: recipe.Flight, out_dir: Path, *, log_path: Path,
@@ -228,6 +237,7 @@ def flight_job(wrapper: Path, tree: Path, flight: recipe.Flight, out_dir: Path, 
             f"--output={log_path}", "--open-mode=append"]
     if comment:
         argv.append(f"--comment={comment}")
+    argv.extend(job_note())
     argv.append(str(wrapper))
     return argv, env
 
@@ -313,7 +323,7 @@ def cpu_step_argv(script: str, log_path: Path, *, activate: str = DEFAULT_ACTIVA
     """
     hours, rest = divmod(minutes, 60)
     return ["sbatch", "--wait", "-p", TESTS_PARTITION, "-c", "2", "--mem=4G", "-t", f"{hours:02d}:{rest:02d}:00",
-            f"--job-name={job_name}", f"--output={log_path}", "--wrap", bash_wrap(f"source {shlex.quote(activate)} && {script}")]
+            f"--job-name={job_name}", f"--output={log_path}", *job_note(), "--wrap", bash_wrap(f"source {shlex.quote(activate)} && {script}")]
 
 
 def read_measure(out_dir: Path) -> dict[str, Any] | None:

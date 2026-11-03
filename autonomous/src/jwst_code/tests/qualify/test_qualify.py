@@ -1607,3 +1607,22 @@ def test_pytest_tail_parser():
     assert run_qualify.parse_pytest_tail("....\n1858 passed, 13 warnings in 141.99s (0:02:21)\n") == (1858, 0)
     assert run_qualify.parse_pytest_tail("3 failed, 1855 passed, 13 warnings in 142.69s\n") == (1855, 3)
     assert run_qualify.parse_pytest_tail("no summary here") == (None, None)
+
+
+def test_jobs_carry_the_operator_note_in_extra(tmp_path, monkeypatch):
+    """JWST_JOB_NOTE rides along as --extra on the tests job, every flight and every CPU step; unset, nothing is added."""
+    wrapper = slurm.write_flight_wrapper(tmp_path / "flight.sbatch")
+
+    def argvs():
+        flight, _ = slurm.flight_job(wrapper, tmp_path, recipe.SMOKES[3], tmp_path / "s", log_path=tmp_path / "l.log",
+                                     partition="interactive", time_limit="01:00:00", comment="gpu_plan:v1 fixture")
+        return [slurm.tests_job_argv(tmp_path, tmp_path / "t.log"), flight, slurm.cpu_step_argv("true", tmp_path / "c.log")]
+
+    monkeypatch.delenv("JWST_JOB_NOTE", raising=False)
+    assert all(not any(argument.startswith("--extra=") for argument in argv) for argv in argvs())
+    monkeypatch.setenv("JWST_JOB_NOTE", " read /data/scratch2/jcirone/AGENT_LOG.md before acting ")
+    note = "--extra=read /data/scratch2/jcirone/AGENT_LOG.md before acting"
+    for argv in argvs():
+        assert argv.count(note) == 1
+        assert argv.index(note) < len(argv) - 1, "the note comes before the script or wrapper, like every sbatch option"
+    assert "--comment=gpu_plan:v1 fixture" in argvs()[1], "the plan comment stays as it was"

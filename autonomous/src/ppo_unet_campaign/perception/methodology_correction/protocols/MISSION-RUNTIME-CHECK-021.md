@@ -1,0 +1,11 @@
+# Mission runtime portability check
+
+Planning reports a dedicated original63 worker56760237 (RTX5090, driver595.104.02), while the accepted panel/main PT worker uses driver595.91.07. Keep this actual runtime difference explicit. Ordinary runtime/frame readiness and matching settings alone do not establish numerical portability; **actual new-runtime comparison remains pending**. Main85 remains useful under its accepted runtime and does not depend on this additional mission check.
+
+Use the already-required mission captures at original native cameras10/31/62 and the retained qualified2048 frames at those exact cameras. Verify full camera extrinsics/intrinsics and scene/source/profile identity before comparing pixels; numeric capture indices across distinct cohorts do not suffice. These are native63-to-native63 comparisons, unlike the rejected TRAIN/DEV index-only join in review020.
+
+Compare normal retained outputs using the existing frozen native/model-input body RGB2/P9920 and every-visible-component RGB3 limits, body HDR5%, all-component radiance diagnostics, camera/unit/GT/provenance checks and actual feature/semantic review. Include tiny classes and dark views; absent support stays null. Do not alter the recipe, lower2048, drop views, change tolerances or create another sample ladder. Flag an actual material inconsistency with its measurements rather than assuming either equivalence or failure from the driver string.
+
+Keep all original63 members and per-source/runtime provenance. If the already-produced original-runtime capture0 is preserved/migrated, label it as reused original-runtime evidence; it cannot demonstrate the new driver's behavior. Retain actual source, assets, GPU/driver/runtime receipts and original-versus-resumed capture ownership for the remaining frames. No duplicate first frame or alternative render is requested by this review.
+
+The mission cohort is frozen by review017 and independently matches Node134 (review019). All selected-model/normal inference and I4 actual image/camera checks remain required before the descriptive actor replay. The planned check grants no new spending, rental, remote action or main-data halt authority. Node owns readiness/cost/scheduling, I4 owns independent actual mission image/pose acceptance, and the reviewer will assess the retained measurements when available.

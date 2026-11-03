@@ -1,0 +1,16 @@
+{
+  "condition_id": "fixed_2k",
+  "main_intensity": 30000,
+  "main_rotation": [
+    145,
+    -25,
+    -35
+  ],
+  "opposing_intensity": 2000,
+  "opposing_rotation": [
+    145,
+    -25,
+    145
+  ],
+  "dome_intensity": 7000
+}

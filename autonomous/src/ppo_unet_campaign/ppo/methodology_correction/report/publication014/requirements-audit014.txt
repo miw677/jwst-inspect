@@ -1,0 +1,8 @@
+# Python 3.11+; use the retained CPU environment's actual version inventory.
+# This is a dependency list, not a claim of arbitrary-version bitwise equivalence.
+numpy
+Pillow
+torch
+reportlab
+matplotlib
+usd-core
