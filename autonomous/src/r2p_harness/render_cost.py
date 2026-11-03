@@ -16,7 +16,10 @@ COST_KEY = "render_cost"
 FRAME_COLUMNS = (
     "source", "episode_id", "frame_id", "control_step", "realtime_s", "pathtraced_s", "pathtraced_over_realtime",
     "samples_per_pixel", "width", "height", "realtime_renderer", "pathtraced_renderer",
+    "pt_wait", "pathtraced_progression", "pathtraced_total_spp", "pathtraced_wait_updates",
 )
+# the D6 evidence a capture records beside its timings since the path-traced wait existed; an older frame leaves them empty
+D6_KEYS = ("pt_wait", "pathtraced_progression", "pathtraced_total_spp", "pathtraced_wait_updates")
 EPISODE_COLUMNS = (
     "source", "episode_id", "frames", "samples_per_pixel", "width", "height",
     "realtime_mean_s", "realtime_median_s", "realtime_p95_s",
@@ -48,6 +51,7 @@ def frame_costs(frames_path: Path) -> list[dict]:
                 "pathtraced_over_realtime": pathtraced / realtime if realtime > 0 else "",
                 "samples_per_pixel": int(cost["samples_per_pixel"]), "width": int(width), "height": int(height),
                 "realtime_renderer": str(cost["realtime_renderer"]), "pathtraced_renderer": str(cost["pathtraced_renderer"]),
+                **{key: "" if cost.get(key) is None else cost[key] for key in D6_KEYS},
             })
     return rows
 

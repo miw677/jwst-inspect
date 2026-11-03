@@ -258,3 +258,13 @@ def test_launch_settings_that_cannot_produce_a_source_are_named_together(tmp_pat
             require_export_settings(*_launch(tmp_path, **changes))
     with pytest.raises(ValueError, match="--group2-option B.*--controller scripted"):
         require_export_settings(*_launch(tmp_path, option="optionA", controller="ppo"))
+
+
+def test_a_render_profile_other_than_legacy_cannot_produce_a_source(tmp_path):
+    """A non-legacy profile rewrites the tone keys and the denoiser per capture, which a source reads from carb and the Factory."""
+    args, config = _launch(tmp_path)
+    config["capture"]["render_profile"] = "legacy"
+    require_export_settings(args, config)
+    config["capture"]["render_profile"] = "production_v1"
+    with pytest.raises(ValueError, match="capture.render_profile legacy"):
+        require_export_settings(args, config)

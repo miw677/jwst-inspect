@@ -527,7 +527,7 @@ options. This is the same CLI entry, and GPU allocation checks still apply.
 
 The CLI uses the same automatic [GPU preparation](#gpu-plan-for-batch-submissions) as Dashboard.
 `--gpu-plan` is an optional expert override for an already measured, matching plan.
-Select scenes with `--scene jwst`, `roman`, `solar` or `simple`.
+Select scenes with `--scene jwst`, `jwst_eval`, `roman`, `solar` or `simple` (`jwst_eval` is JWST v3 read in place under Group 1's evaluation lighting, for R2P evaluation; [Group 1 interface](interface/group1/README.md)).
 `--wait` prints status and available connection details. WebRTC needs a compatible client using the
 reported host/signalling/media ports; the CLI does not open a browser or create an SSH tunnel. You can
 also view the run in a Dashboard using the same results root.
@@ -1527,7 +1527,7 @@ inside the Isaac Lab environment; GPU work goes through Slurm.
 
 ```bash
 python -m launchers.run_qualify --level 1            # the package test suite on the CPU lane (3 min)
-python -m launchers.run_qualify --level 3            # + CLI checks, nine gate flights against baseline hashes, eight capability smokes, the capture smoke (about 25 min)
+python -m launchers.run_qualify --level 3            # + CLI checks, nine gate flights against baseline hashes, eleven capability smokes, the capture smoke (about 25 min)
 python -m launchers.run_qualify --level 3 --dry-run  # print every command, submit nothing
 python -m launchers.run_qualify --level 3 --full     # + the 100-seed gate on both scenes (about 2 h)
 python -m launchers.run_qualify --campaign valves    # one capability on the gate's 100 seeds against the reference runs (see qualify/README.md for the seventeen names)
@@ -1774,6 +1774,31 @@ capture source; usage, the step budget, the A/B check and the per-source QA are 
   exposure manifest. Refused in seconds, before Kit starts, unless capture is on and archived, Option B, JWST,
   Scripted, one episode, `--run-id` set and `--group2-storage-root <captures>/raw/<run id>/captures` with no retention
   root.
+
+## Perception-gated dwell flights (R2P harness)
+
+Two more launcher-only flags, off by default and absent from the Dashboard, `run_cli` and the run configuration, let a
+frozen Group 2 segmenter read the flight's own capture image and gate one Scripted dwell decision. They exist for the
+G3-08/G3-09 perception-gated dwell pilot; the R2P harness writes the spec and passes both flags to each arm
+(`autonomous/src/r2p_harness/README.md` sections 1, 8 and 9), so a member rarely types them:
+
+- `--perception-gate SPEC_JSON`: the `group3-perception-gate-spec-v1` file the harness writes as `gate_spec.json` (model,
+  checkpoint and its sha256, class table, target families, theta from a calibration, dwell cap, enforce, device).
+- `--perception-stream {realtime,pathtraced}`: the capture image the gate acts on; required with `--perception-gate`.
+
+Refused in seconds, before Kit starts, and again for every later flight of a streamed session: either flag without the
+other, a controller other than Scripted, no automatic capture (a visualized group1 flight), capture option other than
+A or `semantic_gt` on, a cadence the archive does not keep, observation or command delays, the U2 handoff, a spec whose
+class table breaks Group 2's taxonomy rules or whose checkpoint no longer hashes to its sha256, and, once `--run-id`
+fixes the folder, an output folder that already holds a gate ledger. Only the device and the model load fail after Kit.
+A gated flight writes `metrics/perception_gate.jsonl` (one header, then one row per capture with both images' digests,
+class pixels, mask digest and PNG under `metrics/perception_gate_masks/`, target fraction and decision) and
+`metrics/policy_inputs.jsonl` (one row per control step: the law's inputs by name, the decision in force, the
+inspection flag in and out, the action); the manifest records `runtime.perception_gate` and
+`runtime.group2_capture.model_inference` true. Navigation stays truth.
+Qualification level 3 flies one gated shadow flight (`smoke-perception-gate`) and the same flight ungated, whose
+`telemetry.csv` and `episodes.csv` the shadow flight must equal byte for byte (`qualify/README.md`); `run_cli` refuses
+both flags.
 
 ## One-shot photos and automatic image folders
 

@@ -20,7 +20,7 @@ from pathlib import Path
 from PIL import Image  # decode and size check of every archived PNG
 from tqdm import tqdm  # progress over the archived step folders
 
-from r2p_harness import base, export, knobs, pairs, slurm, streams
+from r2p_harness import base, export, knobs, pairs, perception_gate, slurm, streams
 from r2p_harness.knobs import knob_bool, knob_float, knob_int, knob_str
 
 # the launch modes are the heads the base adapter knows how to build
@@ -417,6 +417,9 @@ def launcher_argv(plan: dict, pair: dict, arm, settings: dict) -> dict:
     argv += optional
     argv += survey_items
     argv += [item for edit in edits for item in (base.SET_FLAG, edit)]
+    # a gated plan's arm names the attempt's gate spec and its stream after the edits; an ungated plan's argv is unchanged
+    gate_items = perception_gate.launcher_items(plan, label)
+    argv += gate_items
     env, env_subset = base.child_env(root)
     # a concurrent worker flies with the Kit cache slot cli run reserved for it, so its Kit never waits on another worker's cache
     worker_env = dict(WORKER_ENV.get(worker, {})) if workers > 1 else {}
@@ -431,7 +434,7 @@ def launcher_argv(plan: dict, pair: dict, arm, settings: dict) -> dict:
             snapshot = plan.get("knob_snapshot") or {}
             planned_knobs = {name: snapshot.get(name) for name in ARGV_KNOBS}
             raise ValueError(f"launcher_argv refuses {run_id}: argv_sha256 detected {digest} differs from the planned {planned_digest} the base validated at plan time (base.{pairs.DRY_VALIDATION_KEY}.arms); launch mode now {mode!r} against the plan's R2P_LAUNCH_MODE={planned_knobs['R2P_LAUNCH_MODE']!r}, factory root now {factory_root!r} against the plan's R2P_FACTORY_ROOT={planned_knobs['R2P_FACTORY_ROOT']!r}, workers now {workers} against the plan's {ARM_WORKERS_KNOB}={planned_knobs[ARM_WORKERS_KNOB]!r}, kit_args now {harness.get('kit_args')!r}; plan knob snapshot {planned_knobs}; restore the planned knobs or plan again")
-    print(f"launcher_argv pair_id={pair['pair_id']} arm={label} run_id={run_id} mode={mode} worker={worker}/{workers} stream_ports={ports} seed={seed} argv_len={len(argv)} argv_sha256={digest[:16]} planned_argv_sha256={'draft plan, not validated yet' if planned_digest is None else planned_digest[:16]} cwd={root.path} base_root_source={root.source} optional_pins={optional} survey_mode={survey['value']} survey_route={survey['route']} condition_argv={condition_items} config_set={edits} omitted_flags={omitted} scrubbed_env={env_subset['scrubbed']} out_dir={paths['out_dir']} storage_root={paths['storage_root']}", flush=True)
+    print(f"launcher_argv pair_id={pair['pair_id']} arm={label} run_id={run_id} mode={mode} worker={worker}/{workers} stream_ports={ports} seed={seed} argv_len={len(argv)} argv_sha256={digest[:16]} planned_argv_sha256={'draft plan, not validated yet' if planned_digest is None else planned_digest[:16]} cwd={root.path} base_root_source={root.source} optional_pins={optional} survey_mode={survey['value']} survey_route={survey['route']} condition_argv={condition_items} config_set={edits} gate_argv={gate_items} omitted_flags={omitted} scrubbed_env={env_subset['scrubbed']} out_dir={paths['out_dir']} storage_root={paths['storage_root']}", flush=True)
     return {
         "pair_id": pair["pair_id"],
         "arm": label,
@@ -482,12 +485,13 @@ def supervision_knobs() -> dict:
     """We resolve the supervision knobs in one place so plans record them and runs use the same documented defaults."""
     values = {
         "skip_completed": knob_bool("R2P_SKIP_COMPLETED", True),
-        "poll_s": knob_float("R2P_POLL_S", 10.0),
+        "poll_s": base.poll_interval_s(),
+        "progress_print_s": base.progress_print_interval_s(),
         "stall_window_s": knob_float("R2P_STALL_WINDOW_S", 900.0),
         "kill_grace_s": slurm.kill_grace_s(),
     }
-    if values["poll_s"] <= 0 or values["stall_window_s"] <= 0:
-        raise ValueError(f"R2P_POLL_S={values['poll_s']} and R2P_STALL_WINDOW_S={values['stall_window_s']} must both be positive")
+    if values["stall_window_s"] <= 0:
+        raise ValueError(f"R2P_STALL_WINDOW_S={values['stall_window_s']} must be positive")
     return values
 
 
@@ -524,11 +528,23 @@ def check_kit_cache_slots(workers: int) -> dict:
 
 
 def arm_peak_mib() -> int:
-    """We read the per-arm GPU memory peak a worker count is held to against the grant, refusing a value below one."""
+    """We read the per-arm GPU memory peak a worker count is held to against the grant, refusing a value below one; the documented default was measured on ungated arms, with no segmentation model in the flight process."""
     peak = knob_int("R2P_ARM_PEAK_MIB", 9492)
     if peak < 1:
         raise ValueError(f"{ARM_PEAK_MIB_KNOB}={peak}: configured {peak} MiB, a positive measured per-arm peak required")
     return peak
+
+
+def check_gated_worker_peak(plan: dict, workers: int) -> None:
+    """We refuse concurrent workers for a gated plan unless R2P_ARM_PEAK_MIB is set to a measured gated peak: the documented default was measured without the model in the flight process, so it would admit workers whose real peak is unmeasured."""
+    if plan.get(pairs.GATE_KEY) is None or workers <= 1:
+        return
+    # a plan records this deferred knob at its default when it is unset, and run adopts that value, so only a value other than the default counts as measured
+    peak = arm_peak_mib()
+    default = knobs.default_of(ARM_PEAK_MIB_KNOB)
+    print(f"check_gated_worker_peak workers={workers} {ARM_PEAK_MIB_KNOB}={peak} documented_default={default}", flush=True)
+    if peak == default:
+        raise ValueError(f"{ARM_WORKERS_KNOB}={workers} refused for gated plan {plan.get('attempt_id')!r}: {ARM_PEAK_MIB_KNOB} detected {peak} against the documented ungated default {default}, which was measured without the segmentation model in the flight process; fly one worker, read run_receipt.json per_process_peak_mib, and set {ARM_PEAK_MIB_KNOB} to that measured gated peak before planning more workers")
 
 
 def check_worker_budget(workers: int, budget_mib) -> dict:
@@ -594,7 +610,7 @@ def run_arm(plan: dict, pair: dict, arm, settings: dict, stop: threading.Event |
     write_argv(arm_root, spec)
     started = time.time()
     started_utc = _utc_now()
-    print(f"arm start pair_id={pair_id} arm={label} run_id={run_id} mode={spec['launch_mode']} worker={spec['worker_index']}/{spec['workers']} stream_ports={spec['stream_ports']} seed={spec['seed']} slurm_job_id={job_id} gpu_uuid={gpu_uuid} cwd={spec['cwd']} log={paths['launcher_log']} poll_s={poll_s} stall_window_s={stall_window_s} kill_grace_s={kill_grace_s} session_close_supported={session['supported']} argv_sha256={spec['argv_sha256'][:16]}", flush=True)
+    print(f"arm start pair_id={pair_id} arm={label} run_id={run_id} mode={spec['launch_mode']} worker={spec['worker_index']}/{spec['workers']} stream_ports={spec['stream_ports']} seed={spec['seed']} slurm_job_id={job_id} gpu_uuid={gpu_uuid} cwd={spec['cwd']} log={paths['launcher_log']} poll_s={poll_s} progress_print_s={supervision['progress_print_s']} stall_window_s={stall_window_s} kill_grace_s={kill_grace_s} session_close_supported={session['supported']} argv_sha256={spec['argv_sha256'][:16]}", flush=True)
     progress: dict = {}
     if stop is not None and stop.is_set():
         # the run was interrupted while this arm was being prepared; no launcher started and the launcher's run directory does not exist, so a resume flies the arm
@@ -604,7 +620,7 @@ def run_arm(plan: dict, pair: dict, arm, settings: dict, stop: threading.Event |
         proc = subprocess.Popen(spec["argv"], cwd=spec["cwd"], env=spec["env"], stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         print(f"arm launched pair_id={pair_id} arm={label} pid={proc.pid} argv_json={paths['argv_json']}", flush=True)
         try:
-            outcome = _supervise(proc, paths, started, poll_s, stall_window_s, kill_grace_s, pair_id, label, gpu_uuid, job_id, session, progress, stop)
+            outcome = _supervise(proc, paths, started, poll_s, stall_window_s, kill_grace_s, pair_id, label, gpu_uuid, job_id, session, progress, stop, print_s=supervision["progress_print_s"])
         except BaseException as exc:
             # the launcher runs in its own session, so a supervisor that stops here must end it before the caller moves on to the next arm
             _abandon_arm(proc, paths, spec, started, started_utc, job_id, gpu_uuid, granted_via, supervision, progress.get("session_close"), exc, ecc_before)
@@ -621,7 +637,7 @@ def run_arm(plan: dict, pair: dict, arm, settings: dict, stop: threading.Event |
         session_at_exit = _session_read(paths["out_dir"])
     resolved_by = close_resolution(session_close, session_at_exit)
     lifecycle = lifecycle_of(termination, session_close, flight_at_exit, session_at_exit)
-    verdict = verify_arm(arm_root, settings, block["save_intervals"], block[pairs.CONDITIONS_KEY], block[pairs.DIMENSIONS_KEY])
+    verdict = verify_arm(arm_root, settings, block["save_intervals"], block[pairs.CONDITIONS_KEY], block[pairs.DIMENSIONS_KEY], gate=plan.get(pairs.GATE_KEY))
     reasons = list(verdict["reasons"]) + ecc_problems
     if termination is not None:
         reasons.append(f"harness terminated the launcher after {termination['stall_s']:.0f} s without a log, status or image change (stall window {stall_window_s} s)")
@@ -681,13 +697,16 @@ def run_arm(plan: dict, pair: dict, arm, settings: dict, stop: threading.Event |
         "stall_window_s": stall_window_s,
         "kill_grace_s": kill_grace_s,
     }
+    if verdict.get("perception_gate") is not None:
+        # the receipt records each gate ledger's digest and row count, so the evidence a validation reads is pinned when the arm is accepted
+        receipt["perception_gate"] = verdict["perception_gate"]
     write_receipt(arm_root, receipt)
     print(f"arm finish pair_id={pair_id} arm={label} run_id={run_id} elapsed={receipt['wall_s']:.1f}s exit_status={exit_status} lifecycle={lifecycle} close_outcome={None if session_close is None else session_close.get('outcome')} accepted={accepted} reasons={len(reasons)} control_ownership={verdict['control_ownership']['status']} saved_rows={verdict['counts']['saved_rows']} frame_pairs={verdict['counts']['frame_pairs']} ecc_clean={not ecc_problems} receipt={paths['receipt']}", flush=True)
     return receipt
 
 
-def verify_arm(arm_root: Path, settings: dict, save_intervals=None, planned=None, dimensions=None) -> dict:
-    """We apply the acceptance list of README section 2 to one arm's outputs, located through the run's own manifest, holding the survey mode and condition fields the manifest records to the PLANNED conditions and its resolved config to the planned DIMENSIONS of the plan base block when given, and return the verdict with every reason, path, count and condition."""
+def verify_arm(arm_root: Path, settings: dict, save_intervals=None, planned=None, dimensions=None, gate=None) -> dict:
+    """We apply the acceptance list of README section 2 to one arm's outputs, located through the run's own manifest, holding the survey mode and condition fields the manifest records to the PLANNED conditions, its resolved config to the planned DIMENSIONS of the plan base block when given and a gated arm's gate record and ledgers to the plan's GATE block, and return the verdict with every reason, path, count and condition."""
     _check_settings(settings)
     root = Path(arm_root)
     run_id = arm_run_id(root)
@@ -775,6 +794,9 @@ def verify_arm(arm_root: Path, settings: dict, save_intervals=None, planned=None
         if telemetry_header is None:
             reasons.append(f"telemetry table has no header row: {outputs['telemetry']}")
     control = _control_ownership(manifest, telemetry_header, telemetry_rows, reasons)
+    gate_record = None
+    if gate is not None:
+        gate_record = perception_gate.verify_arm_gate(manifest, outputs, gate, root.name, settings, reasons)
     image_root = outputs["image_root"]
     step_dirs: list[Path] = []
     if image_root is None:
@@ -821,7 +843,10 @@ def verify_arm(arm_root: Path, settings: dict, save_intervals=None, planned=None
     print(f"verify_arm finish run_id={run_id} accepted={accepted} reasons={len(reasons)} status_state={counts['status_state']} saved_rows={counts['saved_rows']} episode_rows={counts['episode_rows']} telemetry_rows={counts['telemetry_rows']} frame_pairs={counts['frame_pairs']} png_checked={counts['png_checked']} control_ownership={control['status']} capture_enabled={conditions['capture_enabled']} simulation_device={conditions['simulation_device']}", flush=True)
     for reason in reasons:
         print(f"verify_arm reason run_id={run_id} {reason}", flush=True)
-    return {"accepted": accepted, "reasons": reasons, "paths": out_paths, "counts": counts, "conditions": conditions, "control_ownership": control, "outputs_found": outputs["found"], "output_notes": outputs["notes"], "run_id": run_id}
+    verdict = {"accepted": accepted, "reasons": reasons, "paths": out_paths, "counts": counts, "conditions": conditions, "control_ownership": control, "outputs_found": outputs["found"], "output_notes": outputs["notes"], "run_id": run_id}
+    if gate is not None:
+        verdict["perception_gate"] = gate_record
+    return verdict
 
 
 def write_receipt(arm_root: Path, receipt: dict) -> Path:
@@ -911,11 +936,13 @@ def log_tail(path: Path) -> list[str]:
     return list(tail)
 
 
-def _supervise(proc: subprocess.Popen, paths: dict, started: float, poll_s: float, stall_window_s: float, kill_grace_s: float, pair_id: str, label: str, gpu_uuid=None, job_id=None, session=None, progress=None, stop=None) -> dict:
+def _supervise(proc: subprocess.Popen, paths: dict, started: float, poll_s: float, stall_window_s: float, kill_grace_s: float, pair_id: str, label: str, gpu_uuid=None, job_id=None, session=None, progress=None, stop=None, print_s=None) -> dict:
     """We poll the launcher, close its session once through the base when the flight is done, raise ArmInterrupted once STOP is set, and after the stall window passes with no log, status or image change we probe liveness and terminate only a process the probe still finds alive."""
     session = session or {"supported": False}
     # PROGRESS keeps the close record where run_arm can still read it if supervision raises
     progress = {} if progress is None else progress
+    print_s = base.progress_print_interval_s() if print_s is None else print_s
+    printed = None
     session_close = None
     while True:
         try:
@@ -934,7 +961,10 @@ def _supervise(proc: subprocess.Popen, paths: dict, started: float, poll_s: floa
         step_dirs = base.archived_step_dirs(paths["storage_root"])
         heartbeat = _session_heartbeat(paths["out_dir"], now)
         close_outcome = None if session_close is None else session_close.get("outcome")
-        print(f"arm progress pair_id={pair_id} arm={label} pid={proc.pid} elapsed={now - started:.0f}s state={state} saved_rows={saved_rows} step_dirs={len(step_dirs)} idle_s={idle_s:.0f} newest={newest_path} session_state={heartbeat['state']} session_age_s={heartbeat['age_s']} close_outcome={close_outcome}", flush=True)
+        # the poll decides, the print cadence only paces the progress line; an exit, a stop or a stall always prints it
+        if exited or printed is None or now - printed >= print_s or idle_s > stall_window_s or (stop is not None and stop.is_set()):
+            print(f"arm progress pair_id={pair_id} arm={label} pid={proc.pid} elapsed={now - started:.0f}s state={state} saved_rows={saved_rows} step_dirs={len(step_dirs)} idle_s={idle_s:.0f} newest={newest_path} session_state={heartbeat['state']} session_age_s={heartbeat['age_s']} close_outcome={close_outcome}", flush=True)
+            printed = now
         if exited:
             print(f"arm exited pair_id={pair_id} arm={label} pid={proc.pid} exit_status={proc.returncode} elapsed={now - started:.0f}s close_outcome={close_outcome}", flush=True)
             return {"termination": None, "session_close": session_close}
@@ -1235,7 +1265,9 @@ def _dimension_checks(manifest: dict, dimensions: dict, reasons: list) -> dict:
     """We hold the run-config dimensions one arm's manifest records to the planned values, adding a named reason for every recorded value that differs and for an offered field the manifest lacks."""
     checks = base.dimension_checks(manifest, dimensions)
     for key, check in checks.items():
-        if check["status"] == base.CONDITION_DIFFERS:
+        if check["status"] == base.CONDITION_DIFFERS and check["rule"] == base.DIMENSION_RULE_INHERENT:
+            reasons.append(f"planned dimension {key}: manifest {check['field']} is absent and the base does not offer it, so it flew the inherent {check['inherent']!r}, expected the planned {check['planned']!r}")
+        elif check["status"] == base.CONDITION_DIFFERS:
             reasons.append(f"planned dimension {key}: manifest {check['field']} detected {check['detected']!r} expected the planned {check['planned']!r}; the base flew another {key} than the plan pins")
         elif check["status"] == base.CONDITION_MISSING:
             reasons.append(f"planned dimension {key}: manifest {check['field']} is absent although the base offers it and the plan pins {check['planned']!r}, so the flight cannot be shown to match the plan")
@@ -1350,13 +1382,14 @@ def _check_pair_in_plan(plan: dict, pair: dict, settings: dict) -> None:
     digest = streams.scenario_digest(planned)
     if plan["scenario_digest"] != digest:
         raise ValueError(f"plan {plan.get('attempt_id')!r} records scenario_digest {plan['scenario_digest']} but its settings digest to {digest}")
-    expected_pid = streams.pair_id(digest, plan["policy"]["policy_id"], pair["pair_index"])
+    expected_pid = streams.pair_id(digest, pairs.base_controller(plan["policy"]["policy_id"]), pair["pair_index"])
     if expected_pid != pair["pair_id"]:
-        raise ValueError(f"pair_index {pair['pair_index']} of policy {plan['policy']['policy_id']!r} derives pair_id {expected_pid}, detected {pair['pair_id']}")
-    modulus = streams.seed_modulus(plan["seed_max"], int(planned["episodes"]))
-    seeds = streams.substream_seeds(plan["project_seed"], pair["pair_id"], modulus)
+        raise ValueError(f"pair_index {pair['pair_index']} of policy {plan['policy']['policy_id']!r} (base controller {pairs.base_controller(plan['policy']['policy_id'])!r}) derives pair_id {expected_pid}, detected {pair['pair_id']}")
+    seed_min = pairs.plan_seed_min(plan, f"plan {plan.get('attempt_id')!r}")
+    modulus = streams.seed_modulus(plan["seed_max"], int(planned["episodes"]), seed_min)
+    seeds = streams.substream_seeds(plan["project_seed"], pair["pair_id"], modulus, seed_min)
     if pair["seeds"] != seeds:
-        raise ValueError(f"pair {pair['pair_id']} records seeds {pair['seeds']} but project_seed {plan['project_seed']} with seed_max {plan['seed_max']} derives {seeds}")
+        raise ValueError(f"pair {pair['pair_id']} records seeds {pair['seeds']} but project_seed {plan['project_seed']} with {'' if seed_min == pairs.SEED_MIN_DEFAULT else f'seed_min {seed_min} and '}seed_max {plan['seed_max']} derives {seeds}")
     if pair["launcher_seed"] != seeds["initial_conditions"]:
         raise ValueError(f"pair {pair['pair_id']} records launcher_seed {pair['launcher_seed']} but its initial_conditions seed derives {seeds['initial_conditions']}")
     for arm_entry in pair["arms"]:

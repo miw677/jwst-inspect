@@ -425,6 +425,68 @@ def test_seed_records_follow_the_modulus():
         streams.seed_records(PROJECT_SEED, pid, 0, 600, 1)
 
 
+def test_seed_floor_zero_is_the_v2_derivation():
+    # D-jwei-076: an unset R2P_SEED_MIN is the floor 0, under which modulus, seeds and seed records equal the derivation before the floor existed, the v1 proof seed included
+    pid0 = streams.pair_id(V1_SCENARIO_DIGEST, "scripted", 0)
+    for episodes in ACCEPTANCE_EPISODES:
+        assert streams.seed_modulus(BASE_SEED_MAX, episodes, 0) == streams.seed_modulus(BASE_SEED_MAX, episodes) == BASE_SEED_MAX - episodes + 2
+    modulus = _modulus(1)
+    for index in range(ACCEPTANCE_PAIR_INDICES // 100):
+        pid = streams.pair_id(V1_SCENARIO_DIGEST, "scripted", index)
+        assert streams.substream_seeds(PROJECT_SEED, pid, modulus, 0) == streams.substream_seeds(PROJECT_SEED, pid, modulus)
+        assert streams.seed_records(PROJECT_SEED, pid, 0, 600, modulus, 0) == streams.seed_records(PROJECT_SEED, pid, 0, 600, modulus)
+    assert streams.substream_seeds(PROJECT_SEED, pid0, modulus, 0)["initial_conditions"] == V1_PAIR0[1]
+    note = {r["stream"]: r["note"] for r in streams.seed_records(PROJECT_SEED, pid0, 0, 600, modulus)}["initial_conditions"]
+    assert note.startswith(f"passed to the launcher as --seed after reduction modulo {modulus}; ") and "seed floor" not in note
+
+
+def test_seed_floor_draws_every_seed_inside_its_range():
+    # with a floor every substream seed lies in [seed_min, seed_max - episodes + 1], so every episode seed stays in [seed_min, seed_max], and both ends are reached over small ranges
+    held_out_min = (BASE_SEED_MAX + 1) // 2
+    for episodes in ACCEPTANCE_EPISODES:
+        modulus = streams.seed_modulus(BASE_SEED_MAX, episodes, held_out_min)
+        assert modulus == BASE_SEED_MAX - held_out_min - episodes + 2
+        for index in range(ACCEPTANCE_PAIR_INDICES // 10):
+            seeds = streams.substream_seeds(PROJECT_SEED, streams.pair_id(V1_SCENARIO_DIGEST, "scripted", index), modulus, held_out_min)
+            assert all(held_out_min <= seed <= BASE_SEED_MAX - episodes + 1 for seed in seeds.values()), seeds
+            assert streams.episode_seeds(seeds["initial_conditions"], episodes, BASE_SEED_MAX)[-1] <= BASE_SEED_MAX
+    seed_min, seed_max, episodes = 100, 110, 3
+    modulus = streams.seed_modulus(seed_max, episodes, seed_min)
+    launchers = {streams.substream_seeds(PROJECT_SEED, streams.pair_id(V1_SCENARIO_DIGEST, "scripted", index), modulus, seed_min)["initial_conditions"] for index in range(200)}
+    assert launchers == set(range(seed_min, seed_max - episodes + 2)), sorted(launchers)
+    assert max(streams.episode_seeds(seed, episodes, seed_max)[-1] for seed in launchers) == seed_max
+
+
+def test_seed_floor_offsets_the_reduction_and_names_itself_in_the_record():
+    # the floor adds to the same reduction, so a floored seed minus the floor is the hash reduced under the narrower modulus, and the launcher note names the floor
+    seed_min = 1 << 30
+    pid = streams.pair_id(V1_SCENARIO_DIGEST, "scripted", 0)
+    modulus = streams.seed_modulus(BASE_SEED_MAX, 1, seed_min)
+    floored = streams.substream_seeds(PROJECT_SEED, pid, modulus, seed_min)
+    assert {stream: seed - seed_min for stream, seed in floored.items()} == streams.substream_seeds(PROJECT_SEED, pid, modulus)
+    records = streams.seed_records(PROJECT_SEED, pid, 0, 600, modulus, seed_min)
+    assert {r["stream"]: r["seed"] for r in records} == floored
+    note = {r["stream"]: r["note"] for r in records}["initial_conditions"]
+    assert note.startswith(f"passed to the launcher as --seed after reduction modulo {modulus} plus the seed floor {seed_min}; ")
+
+
+def test_seed_floor_refusals():
+    # a floor above the ceiling, a range too narrow for the episodes, and a floor that is not a non-negative int are refused
+    pid = streams.pair_id(V1_SCENARIO_DIGEST, "scripted", 0)
+    with pytest.raises(ValueError, match="refuses seed_min=11 above seed_max=10"):
+        streams.seed_modulus(10, 1, 11)
+    with pytest.raises(ValueError, match="refuses seed_max=10 and seed_min=7 with episodes=5: modulus detected 0, required at least 2"):
+        streams.seed_modulus(10, 5, 7)
+    with pytest.raises(ValueError, match="refuses seed_max=10 and seed_min=10 with episodes=1: modulus detected 1"):
+        streams.seed_modulus(10, 1, 10)
+    assert streams.seed_modulus(10, 1, 9) == 2
+    for bad in (-1, True, 1.0, "0"):
+        with pytest.raises(ValueError, match="non-negative int seed_min"):
+            streams.seed_modulus(BASE_SEED_MAX, 1, bad)
+        with pytest.raises(ValueError, match="non-negative int seed_min"):
+            streams.substream_seeds(PROJECT_SEED, pid, _modulus(1), bad)
+
+
 def test_abort_schedule_digest_sensitive():
     # changing either abort setting changes the schedule digest written into the faults note
     base = streams.abort_schedule_digest(0, 600)

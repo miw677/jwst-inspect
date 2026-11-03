@@ -168,3 +168,34 @@ def native_environment_config_builder(config_factory):
                  "IsaacInspectionEnvCfg": config_factory}
     exec(compile(ast.Module(body=[function], type_ignores=[]), str(source), "exec"), namespace)
     return namespace["build_environment_config"]
+
+
+def perception_gate_spec(root, **changes):
+    """Write a gate spec that passes every pre-Kit check (shape, Group 2 taxonomy, checkpoint sha256) without a model.
+
+    The checkpoint is a small file of plain bytes: the settings checks hash it but only the real gate loads it.
+    """
+    import hashlib
+
+    from interface.group2 import perception_gate as gate_module
+
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    checkpoint = root / "checkpoint.pt"
+    checkpoint.write_bytes(b"not a network, only hashed by the settings checks")
+    names = ["background", "mirror", "structure", "sunshield", "bus", "solar_array", "antenna", "sensor", "mli",
+             "inspector"]
+    classes = {name: index for index, name in enumerate(names)}
+    spec = {
+        "schema": gate_module.SPEC_SCHEMA,
+        "model": {"kind": "deeplabv3_r50", "model": "deeplabv3_r50", "variant": "deeplabv3_r50_s1",
+                  "model_id": "deeplabv3_r50_s1_g2_squash", "input_mode": "g2_squash", "checkpoint": str(checkpoint),
+                  "checkpoint_sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest(), "classes": classes},
+        "class_names": names, "target_families": names[1:-1], "excluded_families": [names[0], names[-1]],
+        "theta": 0.5, "max_dwell_captures": 1, "enforce": True, "counterfactual": True, "device": "cpu",
+        "batch_size": 1, "cudnn_deterministic": True, "mask_png_compress": 1,
+    }
+    spec.update(changes)
+    path = root / "gate_spec.json"
+    path.write_text(json.dumps(spec, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return path

@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from r2p_harness import base, cli, export, identity, pairs, records, schema, slurm, streams, validate
+from r2p_harness import arms, base, cli, export, identity, pairs, records, schema, seed_registry, slurm, streams, validate
 from r2p_harness.knobs import knob_float
 
 SRC = Path(__file__).resolve().parents[2]
@@ -27,9 +27,11 @@ SCENARIO_KNOBS = [
     "R2P_SAVE_MODE", "R2P_KEEP_EPISODES", "R2P_DEVICE", "JWST_PROJECT_SEED", "R2P_REPLAY_SOURCE_ARM", "R2P_DIVERGENCE_TOLERANCE",
     "R2P_IMAGE_STATS", "R2P_SATURATION_LEVEL", "R2P_LAUNCH_MODE", "R2P_SEED_MAX", "R2P_CONFIG_SET", "R2P_FACTORY_ROOT", cli.ARM_WORKERS_KNOB,
     "R2P_STREAM_PUBLIC_IP", "R2P_STREAM_SIGNAL_PORT", "R2P_STREAM_UDP_PORT", "R2P_STREAM_WIDTH", "R2P_STREAM_HEIGHT", "R2P_STREAM_PORT_STRIDE",
-    "R2P_SESSION_CLOSE_STALL_S", "R2P_GPU_SAMPLE_S", "R2P_PROBE_SECONDS", "R2P_PROBE_WARMUP_S", "R2P_ARM_WALL_S_PER_STEP", "R2P_ARM_PEAK_MIB", "R2P_STALL_WINDOW_S",
+    "R2P_SESSION_CLOSE_STALL_S", "R2P_GPU_SAMPLE_S", "R2P_PROBE_SECONDS", "R2P_PROBE_WARMUP_S", "R2P_ARM_WALL_S_PER_STEP", "R2P_ARM_PEAK_MIB", "R2P_STALL_WINDOW_S", "R2P_POLL_S", "R2P_PROGRESS_PRINT_S",
     "R2P_SURVEY_MODE", "R2P_OBSERVATION_DELAY_STEPS", "R2P_COMMAND_DELAY_STEPS", "R2P_RELATIVE_MOTION", "R2P_CW_MEAN_MOTION_RADPS", "R2P_CW_ORBIT_PERIOD_S", "R2P_PUBLISHED_THRUSTERS",
     "R2P_KIT_CACHE_ISOLATION", "R2P_KIT_CACHE_ROOT", "R2P_KIT_CACHE_SLOTS",
+    # the seed floor and the seed registry check (D-jwei-076, D-jwei-083)
+    *cli.SEED_GUARD_KNOBS,
 ]
 # the readers of the knobs plan resolves ahead of run, collect and the job script; the plan snapshot must repeat each reader's inline default
 DEFERRED_KNOB_READERS = {
@@ -38,8 +40,9 @@ DEFERRED_KNOB_READERS = {
     "R2P_ARM_PEAK_MIB": "arms.py", "R2P_KIT_CACHE_SLOTS": "base.py",
 }
 JOB_SCRIPT = SRC.parent / "sbatch" / "r2p_pairs.sbatch"
-JOB_SCRIPT_KNOBS = ("R2P_PROBE_SECONDS", "R2P_PROBE_WARMUP_S")
-ATTEMPT_COMMANDS = ("run", "collect", "receipt", "validate")
+# the job script exports these with its own default, which overrides the reader default inside every job, so the two must agree
+JOB_SCRIPT_KNOBS = ("R2P_PROBE_SECONDS", "R2P_PROBE_WARMUP_S", "R2P_GPU_SAMPLE_S", "R2P_POLL_S")
+ATTEMPT_COMMANDS = ("run", "collect", "receipt", "validate", "perception")
 # the doctor steps that stand behind the settings and the scratch folder, and the settings-free base steps that must report whatever else failed
 GATED_STEPS = tuple(item for item, _expected in cli.DOCTOR_GATED_STEPS)
 STATIC_BASE_ITEMS = ("base_root", "interpreter", "tree", "probe:profile")
@@ -768,6 +771,8 @@ def test_plan_snapshot_records_every_deferred_knob_at_its_reader_default(planned
     for name in JOB_SCRIPT_KNOBS:
         defaults = set(re.findall(rf'{name}="\$\{{{name}:-([^}}]+)\}}"', script))
         assert len(defaults) == 1 and snapshot[name] == float(defaults.pop()), (name, snapshot[name], defaults)
+    # the poll is read by base.poll_interval_s, so its job script default is held to base.POLL_DEFAULT_S as well as to the snapshot
+    assert snapshot["R2P_POLL_S"] == base.POLL_DEFAULT_S, (snapshot["R2P_POLL_S"], base.POLL_DEFAULT_S)
 
 
 def test_schema_keys_every_mode_table_by_mode():
@@ -1422,3 +1427,100 @@ def test_provisional_only_accepts_pending_accounting_and_nothing_else():
     assert cli.provisional_only(pending) is True
     assert cli.provisional_only(failing) is False
     assert cli.provisional_only(other_not_run) is False
+
+
+def test_plan_asks_for_the_capture_wait_and_render_profile_through_config_set(scratch_tmp_root, monkeypatch, capsys, base_root):
+    # the in-tree base offers capture.pt_wait and capture.render_profile at the frames and legacy pins; R2P_CONFIG_SET asks for converged and production_v1, the base's own validator resolves them, the digest moves and the identity's renderer digest names them, while production_v1 at another sample count is refused by the base
+    _require_in_tree(base_root)
+    monkeypatch.setenv("R2P_CONFIG_SET", 'capture.pt_wait="converged";capture.render_profile="production_v1"')
+    root, plan = _plan_under(scratch_tmp_root / "capture_profile", monkeypatch, capsys)
+    block = plan[pairs.BASE_KEY]
+    assert block[pairs.DIMENSIONS_KEY]["non_neutral"] == ["capture_pt_wait", "capture_render_profile"] and plan["scenario_digest"] != V1_SCENARIO_DIGEST
+    assert {key: block["dimension_defaults"][key]["value"] for key in base.RENDER_DIMENSION_KEYS} == {"capture_pt_wait": "frames", "capture_render_profile": "legacy"}
+    assert {key: block[pairs.DRY_VALIDATION_KEY][pairs.DIMENSIONS_KEY][key] for key in base.RENDER_DIMENSION_KEYS} == {"capture_pt_wait": "converged", "capture_render_profile": "production_v1"}
+    document = cli.identity_document(plan, "", "livestream", base_root, cli.load_base_profile(root, plan), cli.harness_repo(), "")
+    renderer = document["renderer_settings"]
+    assert renderer["settings"]["capture_render_profile"]["value"] == "production_v1" and renderer["settings"]["capture_pt_wait"]["value"] == "converged"
+    assert all(entry["planned"] for entry in renderer["capture_dimensions"].values())
+    # production_v1's own switches replace the Factory denoiser, and the published exposure record it reads is an input held to the manifest digest the base pins
+    assert renderer["settings"]["pt_denoiser"]["value"] is True and renderer["superseded"]["pt_denoiser"]["value"] is False
+    assert renderer["settings"]["pt_firefly_filter"]["value"] is False and renderer["settings"]["auto_exposure"]["value"] is False
+    records = {record["name"]: record for record in document["inputs"]["records"]}
+    manifest, exposure = records[identity.RECORD_RENDER_EXPOSURE_MANIFEST], records[identity.RECORD_RENDER_EXPOSURE]
+    assert manifest["matches_expected"] is True and manifest["sha256"] == renderer["settings"]["exposure_manifest_sha256"]["value"]
+    assert exposure["matches_expected"] is True and exposure["path"].endswith("/lighting_exposure_v1.json") and "row lighting_exposure_v1.json" in exposure["source"]
+    assert not [line for line in document["pin_mismatches"] if "render_profile" in line]
+    monkeypatch.setenv("R2P_PT_SPP", "64")
+    out = _refused_plan(scratch_tmp_root, monkeypatch, capsys)
+    assert "plan refuses item=dry_validation" in out and "128 samples per pixel" in out
+
+
+def test_plan_refuses_a_flown_seed_and_records_the_floor_and_the_registry(scratch_tmp_root, monkeypatch, capsys, base_root):
+    # D-jwei-076 and D-jwei-083 through the command line: a default plan records neither guard knob; a registry made by cli seed-registry from that attempt once a real receipt marks its pair flown refuses the same scenario with nothing written; a raised floor clears it, and the plan keeps a byte copy of the registry and both knobs in its snapshot
+    receipts = sorted(Path(os.environ.get("R2P_TEST_GATE_LADDER_ATTEMPT") or f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_g309_v3_ladder/r2p_20261027T142010Z_f76e19c7").glob(f"pairs/*/{pairs.ARMS[0]}/{arms.RECEIPT_NAME}"))
+    if not receipts:
+        pytest.skip("no real arm receipt of the v3 ladder attempt; set R2P_TEST_GATE_LADDER_ATTEMPT")
+    first_root, first = _plan_under(scratch_tmp_root / "development", monkeypatch, capsys)
+    assert set(first["knob_snapshot"]) == set(cli.PLAN_KNOBS) and not pairs.seed_guarded(first)
+    flown = first["pairs"][0]
+    shutil.copy2(receipts[0], Path(flown["arms"][0]["arm_root"]) / arms.RECEIPT_NAME)
+    registry = scratch_tmp_root / "registry" / "flown_seeds.csv"
+    rc = cli.main(["seed-registry", "--scan", (scratch_tmp_root / "development").as_posix(), "--out", registry.as_posix()])
+    assert rc == cli.EXIT_OK, capsys.readouterr().out[-2000:]
+    capsys.readouterr()
+    monkeypatch.setenv(seed_registry.KNOB, registry.as_posix())
+    held_out = scratch_tmp_root / "held_out"
+    monkeypatch.setenv("R2P_RUN_ROOT", held_out.as_posix())
+    rc = cli.main(["plan", "--scenario", "jwst_nominal", "--pairs", "1"])
+    out = capsys.readouterr().out
+    assert rc == cli.EXIT_REFUSED, out[-2000:]
+    assert f"seed {flown['launcher_seed']} at pair {flown['pair_id']} stream initial_conditions" in out and not held_out.exists()
+    held_out_min = 1073741824
+    monkeypatch.setenv("R2P_SEED_MIN", str(held_out_min))
+    root, plan = _plan_under(held_out, monkeypatch, capsys)
+    assert plan[pairs.SEED_MIN_KEY] == held_out_min and plan["pairs"][0]["launcher_seed"] >= held_out_min
+    assert (root / seed_registry.COPY_FILE).read_bytes() == registry.read_bytes()
+    assert plan[pairs.SEED_EXCLUSION_KEY]["sha256"] == export.sha256_file(registry)
+    assert set(plan["knob_snapshot"]) == set(cli.PLAN_KNOBS) | set(cli.SEED_GUARD_KNOBS)
+    assert plan["knob_snapshot"]["R2P_SEED_MIN"] == held_out_min and plan["knob_snapshot"][seed_registry.KNOB] == registry.as_posix()
+    assert first_root.parent != root.parent
+
+
+def test_plan_refuses_a_registry_changed_before_its_copy_and_removes_a_partial_root(scratch_tmp_root, monkeypatch, capsys, base_root):
+    # a registry rewritten after build_plan checked it refuses with exit 3 before the attempt root exists; a refusal raised after the root was created removes that partial root and exits 3 instead of a traceback and folders without plan.json
+    receipts = sorted(Path(os.environ.get("R2P_TEST_GATE_LADDER_ATTEMPT") or f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_g309_v3_ladder/r2p_20261027T142010Z_f76e19c7").glob(f"pairs/*/{pairs.ARMS[0]}/{arms.RECEIPT_NAME}"))
+    if not receipts:
+        pytest.skip("no real arm receipt of the v3 ladder attempt; set R2P_TEST_GATE_LADDER_ATTEMPT")
+    _first_root, first = _plan_under(scratch_tmp_root / "development", monkeypatch, capsys)
+    shutil.copy2(receipts[0], Path(first["pairs"][0]["arms"][0]["arm_root"]) / arms.RECEIPT_NAME)
+    registry = scratch_tmp_root / "registry" / "flown_seeds.csv"
+    assert cli.main(["seed-registry", "--scan", (scratch_tmp_root / "development").as_posix(), "--out", registry.as_posix()]) == cli.EXIT_OK
+    capsys.readouterr()
+    original = registry.read_bytes()
+    monkeypatch.setenv(seed_registry.KNOB, registry.as_posix())
+    monkeypatch.setenv("R2P_SEED_MIN", "1073741824")
+    held_out = scratch_tmp_root / "held_out"
+    held_out.mkdir()
+    checked = seed_registry.exclusion_block
+
+    def checked_then_rewritten(*args, **kwargs):
+        block = checked(*args, **kwargs)
+        registry.write_bytes(original + b"7,pytest,,initial_conditions,,,,\n")
+        return block
+
+    monkeypatch.setattr(seed_registry, "exclusion_block", checked_then_rewritten)
+    out = _refused_plan(held_out, monkeypatch, capsys)
+    assert f"the seed registry {registry} hashes to {export.sha256_file(registry)} now" in out and "the plan was checked on; plan again" in out
+    monkeypatch.setattr(seed_registry, "exclusion_block", checked)
+    registry.write_bytes(original)
+
+    def copy_refused(block, plan_dir, staged=None):
+        raise OSError(f"pytest: copy into {plan_dir} refused after the attempt root was created")
+
+    monkeypatch.setattr(seed_registry, "write_copy", copy_refused)
+    monkeypatch.setenv("R2P_RUN_ROOT", held_out.as_posix())
+    rc = cli.main(["plan", "--scenario", "jwst_nominal", "--pairs", "1"])
+    out = capsys.readouterr().out
+    assert rc == cli.EXIT_REFUSED, out[-3000:]
+    assert "copy into" in out and "this plan created was removed (exists_now=False)" in out
+    assert list(held_out.iterdir()) == []

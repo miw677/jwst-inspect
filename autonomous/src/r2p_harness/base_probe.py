@@ -309,6 +309,17 @@ def _runtime_assets_section(module) -> dict:
     resolve = getattr(module, spec["path_call"])
     out["lock_path"] = lock_path.resolve().as_posix()
     out["locked_paths"] = {name: Path(resolve(name)).as_posix() for name in sorted(entries)}
+    # a base that pins published versions composed in place names them as locked tokens too; an older base has none
+    published_call = getattr(module, spec["published_call"], None)
+    if callable(published_call):
+        published = _plain(published_call())
+        clash = sorted(set(published["entries"]) & set(out["locked_paths"]))
+        if clash:
+            raise ValueError(f"published asset names {clash} repeat runtime inventory entries of {lock_path}")
+        resolve_published = getattr(module, spec["published_path_call"])
+        out["published"] = published
+        out["locked_paths"].update({name: Path(resolve_published(name)).as_posix() for name in sorted(published["entries"])})
+        print(f"base_probe runtime_assets published={sorted(published['entries'])} pins_sha256={published['pins_sha256'][:16]}", flush=True)
     return out
 
 

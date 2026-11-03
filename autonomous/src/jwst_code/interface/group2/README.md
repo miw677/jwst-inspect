@@ -133,11 +133,24 @@ The two historical default roots (`/data/groups/benchmark/source/src/generation`
 configurations. Explicit custom roots keep their meaning and remain strictly hash checked. Other
 offline Factory modules are not imported by live capture.
 
-There is **no Group 2 neural model in the active flight loop**. Scripted and BC still consume truth state;
-BC learning does not initialize this capture adapter. The prediction adapter below is a contract for a
-future supplied model, not an enabled inference pipeline. A later perception integration must pin its
-weights, configuration, labels, preprocessing and inference code together. Public Isaac/Python packages
-remain runtime dependencies outside this cross-team snapshot.
+There is **no Group 2 neural model in the active flight loop** by default. Scripted and BC still consume
+truth state; BC learning does not initialize this capture adapter. The prediction adapter below is a
+contract for a future supplied model, not an enabled inference pipeline. A later perception integration must
+pin its weights, configuration, labels, preprocessing and inference code together. Public Isaac/Python
+packages remain runtime dependencies outside this cross-team snapshot.
+
+With `--perception-gate SPEC_JSON --perception-stream {realtime,pathtraced}` (launcher-only, off by default,
+written by the R2P harness for the G3-08/G3-09 pilot) a frozen Group 2 model gates one dwell decision;
+navigation stays truth. `perception_gate.py` runs the model the spec names (the harness pins DeepLabV3-R50
+seed 1, `g2_squash`) through `G2_benchmark`'s own loader and preprocessing on the flight's own capture image after each frozen capture,
+`perception_gate_rule.py` turns the predicted target fraction into `dwell`, `proceed` or `proceed_forced`,
+and `perception_gated_controller.py` clears the Scripted law's inspection flag while an enforced dwell is in
+force. The cap `max_dwell_captures` counts consecutive dwell decisions, not dwells that held. A decision holds
+until the next capture whatever phase it was decided in: an enforced dwell decided outside INSPECT changes no
+command on rows the environment does not inspect, overrides the INSPECT rows that follow it before the next
+capture, and uses up the cap either way. The gate reads two image paths, never the frame record; it ledgers every capture in
+`metrics/perception_gate.jsonl` (with mask PNGs) and every control step in `metrics/policy_inputs.jsonl`.
+The U3 adapter contract below is unchanged by it.
 
 ## Live paired capture
 
@@ -160,6 +173,19 @@ future is insufficient by itself: `_write_viewport_png_steps()` also waits for t
 Errors before publication preserve a failed-frame record; a completed pair is published only after the guard
 exits successfully. Cleanup attempts camera release even if widget destruction fails, and always attempts
 storage close after the sensor cleanup block.
+
+## Path-traced wait and render profiles (D6, G1-27)
+
+Three run-config capture fields, all in `interface/group2/render_profiles.py`, set with `--set` or from the harness through `R2P_CONFIG_SET`. Their defaults capture exactly as before they existed, so the gate flights and every default capture are unchanged apart from the added `render_cost` keys below.
+
+- **`capture.pt_wait`:** `frames` (default) keeps the three viewport frame notifications before each capture. `converged` follows them, on the path-traced capture only, with a wait until the sensor viewport's `frame_info["progression"]` reaches `/rtx/pathtracing/totalSpp`, and then requires the saved frame's own `progression` to have reached it too. `omni.kit.hydra_texture` 1.6.0 only types `progression` as an unsigned count; we read it as the samples accumulated in the delivered frame because `omni.kit.viewport.window` 109.0.2 (`stats/__init__.py:357`) shows it under path tracing as `<progression>/<totalSpp> spp`. A viewport that reports no `progression` fails the capture at once instead of passing it. It was meant to address D6, the bright and noisy path-traced frames of the G3-09 ladder (13 to 20 percent of PT frames), hypothesised to be saved before their samples converged. The G3-09 gate pilot J3 (five one-worker attempts with `production_v1`, 2400 steps, capture every 50) recorded `pathtraced_progression` equal to `pathtraced_total_spp` (128) on all 1440 path-traced frames, yet in its ungated attempt `r2p_20261027T182813Z_3d0fd88d` the path-traced image's mean intensity is above 1.25 times the real-time image's at 169 of 288 captures and above it at every capture (lowest ratio 1.056). The recorded `progression` reaches the requested count, but the wait is not shown to remove bright path-traced frames, and their cause (the exposure calibration, the denoiser, the renderer, or what `progression` counts) is not established; J3 changed the exposure profile together with the wait, so its bright share is not comparable with the ladder's. The unit tests of the wait drive a fake viewport.
+- **`capture.pt_wait_stall_s`:** default 120 s, the converged wait's stall window: the capture fails once the reported count has not risen above its highest value since the wait began for that long, so accumulation that keeps restarting below that value fails rather than waiting forever. It is four times the slowest whole path-traced capture we measured (30.47 s under co-tenant load, job 26804, attempt `r2p_20261027T014816Z_56b95db5`). It bounds liveness, not a total duration.
+- **`capture.render_profile`:** `legacy` (default) writes the settings the capture always wrote. `production_v1` adds, on the path-traced capture, the three values Group 1's G1-27 owner settled on 2026-10-21 (`/data/groups/digital_twin/config/render/production_settings_v1.yaml`, `settled_decisions`): firefly filter off, OptiX denoiser on, and 128 samples per pixel (a run config with another `capture.pt_spp` is refused). On both captures it turns auto exposure off (the candidate's `tone_mapping.histogram`) and writes the tonemap operator, film ISO, f-number, responsivity, sRGB gamma and exposure time of the scene's active lighting preset from the per-preset calibration published with JWST scene v3, `/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3/lighting_exposure_v1.json`, read at run time after the version manifest's digest matches the pin and the file's bytes and sha256 match its `PUBLICATION_MANIFEST.csv` row. That calibration is not settled: Group 1 lists evaluation exposure as an open item (`open_items: evaluation_exposure`; G1-21 notice section 4). The profile renders only JWST v3: the run config refuses it unless the scene is `group1` with a JWST composition (`group1_scene_mode` `jwst` or `jwst_<variant>`), and at capture start the composed stage must use exactly one layer named `jwst_inspect_scene_v3.usda` whose bytes match that manifest's row, because Roman v3 ships a byte-identical lighting layer with an exposure calibration up to 32 times different. The active preset is the `lighting` variant of the scene's `Environment` prim (`lighting:presetName`). Every prim under `Environment`, inactive ones included, must take its opinions from that release's own folder, except that a composition wrapper may select the lighting variant on `Environment` itself; every other light under the scene mount must carry no opinion from a wrapper, the stage root or session layer. So a scene whose lights a wrapper authored, altered or deactivated, such as our L0 lighting in `jwst_scene.usda` (Sun 66050 plus six 30000 fills), is refused: its frames would not be the preset the exposure was calibrated for. Lights outside the scene mount are recorded, not judged. Every value is read back after it is written and a difference is refused (floats within `JWST_RENDER_PROFILE_READBACK_RTOL`, default 1e-6); the display guard saves and restores these settings with the existing renderer settings, so the overview keeps its own look. A `--group2-source-export` flight refuses any profile but `legacy`, since its source reads the tone keys and the denoiser from carb and the Factory.
+
+What each frame records, in `frame.json` and `frames.jsonl`:
+
+- **`render_cost`, always:** the existing keys, then `pt_wait`, `pt_wait_stall_s` (null under `frames`), per renderer the `progression` of the saved frame and at the end of the wait (null when Kit reports none), the updates the wait and the capture drove (`*_wait_updates`, `*_capture_updates`, `pathtraced_converge_updates`), the accumulation restarts the converged wait saw (`pathtraced_converge_restarts`, null under `frames`), and `pathtraced_total_spp` and `pathtraced_clamp_spp` as read at the capture. `scope` names the accumulation wait only under `converged`.
+- **`render_settings`, only under a non-legacy profile:** the profile, its sources, the published scene root (path, bytes, sha256, version folder), the lighting preset, Environment prim, its lights, the other lights under the mount and the lights outside it, the exposure record's path, bytes, sha256, manifest digest and preset fields, the declared settings per renderer and the read-back values per renderer. A legacy frame carries no such key.
 
 ## Legacy per-episode flight data
 

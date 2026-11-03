@@ -559,8 +559,8 @@ def segment_flight_available(model):
 
 
 def _regional_scene(config):
-    """Whether a flight configuration's scene has the eight component regions: JWST or Solar."""
-    return config.get("scene") == "group1" and config.get("group1_scene_mode") in ("jwst", "solar")
+    """Whether a flight configuration's scene has the eight component regions: JWST, JWST evaluation or Solar."""
+    return config.get("scene") == "group1" and config.get("group1_scene_mode") in ("jwst", "jwst_eval", "solar")
 
 
 def _require_region_check_scene(model):

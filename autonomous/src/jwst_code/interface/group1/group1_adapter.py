@@ -23,6 +23,8 @@ from interface.group1.group1_inspector import inspector_mission
 DEFAULT_GROUP1_SCENE_USD = Path(__file__).with_name("group1_scene") / "solar_scene.usda"
 GROUP1_SCENE_FILES = {
     "jwst": DEFAULT_GROUP1_SCENE_USD.with_name("jwst_scene.usda"),
+    # JWST v3 read in place from its pinned version folder under Group 1's evaluation lighting, for R2P evaluation.
+    "jwst_eval": DEFAULT_GROUP1_SCENE_USD.with_name("jwst_eval_scene.usda"),
     "roman": DEFAULT_GROUP1_SCENE_USD.with_name("roman_scene.usda"),
     "solar": DEFAULT_GROUP1_SCENE_USD,
 }
@@ -84,7 +86,7 @@ def mount_group1_scene(
 ) -> Group1SceneSpec:
     """Reference the composed Group 1 scene, validate its Inspector/cameras and return its zone contract.
 
-    Select the independent JWST, Roman or Solar composition before loading. An explicit USD path
+    Select the independent JWST, JWST evaluation, Roman or Solar composition before loading. An explicit USD path
     overrides that default. Isaac Lab owns the solver; geometry and lighting come from the chosen file.
     """
     if scene_mode not in GROUP1_SCENE_MODES:

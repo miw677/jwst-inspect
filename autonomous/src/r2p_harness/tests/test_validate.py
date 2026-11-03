@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import copy
 import getpass
 import hashlib
 import json
@@ -513,6 +514,39 @@ def test_dimension_checks_name_a_differing_and_a_missing_field_on_a_real_manifes
     assert base.dimension_checks(stripped, block[pairs.DIMENSIONS_KEY])["close_up_trigger_step"]["status"] == base.CONDITION_MISSING
 
 
+def test_a_dimension_the_manifest_predates_reads_as_its_neutral_value_on_a_real_manifest(v13_isolated_attempt):
+    # the arms of job 26469 flew before capture.pt_wait existed, so a plan of their base defaults holds that field unoffered: the neutral pin matches, while a plan asking for converged differs and names the inherent value the arm flew
+    plan = cli.load_attempt(v13_isolated_attempt)
+    block = plan[pairs.BASE_KEY]
+    arm_root = Path(plan["pairs"][0]["arms"][0]["arm_root"])
+    manifest = json.loads(base.output_map(_source_metrics(arm_root))["manifest"].read_text(encoding="utf-8"))
+    path = base.DIMENSION_PATHS["capture_pt_wait"]
+    assert base.dimension_value(manifest[base.MANIFEST_CONFIG_KEY], path) == (False, None) and "capture_pt_wait" not in block["dimension_defaults"]
+    asked, problems = base.resolve_dimensions(block["dimension_defaults"], [(path, "converged")], block["root"])
+    assert "capture_pt_wait" in problems and asked["items"]["capture_pt_wait"]["offered"] is False
+    check = base.dimension_checks(manifest, asked)["capture_pt_wait"]
+    assert (check["status"], check["rule"], check["inherent"], check["detected"]) == (base.CONDITION_DIFFERS, base.DIMENSION_RULE_INHERENT, "frames", None)
+    reasons: list = []
+    arms._dimension_checks(manifest, asked, reasons)
+    assert reasons == [f"planned dimension capture_pt_wait: manifest {base.MANIFEST_CONFIG_KEY}.{path} is absent and the base does not offer it, so it flew the inherent 'frames', expected the planned 'converged'"]
+
+
+def test_schema_valid_reads_a_dimension_column_the_plan_predates_as_empty(v13_concurrent_attempt):
+    # job 26433 exported pair_manifest before the two capture dimensions joined the table and its plan records neither, so their columns read as empty, while a missing column the plan does record stays an error
+    inputs = validate.AttemptInputs(v13_concurrent_attempt)
+    predated = validate.predated_dimension_columns(inputs.plan)
+    assert predated == base.RENDER_DIMENSION_KEYS
+    rows = inputs.table("pair_manifest")
+    assert rows and all(key not in row for row in rows for key in predated)
+    with pytest.raises(ValueError, match="missing column 'capture_pt_wait'"):
+        schema.validate_table("pair_manifest", rows)
+    assert schema.validate_table("pair_manifest", validate.lift_predated_columns(rows, predated)) == len(rows)
+    stripped = [{key: value for key, value in row.items() if key != "close_up_trigger_step"} for row in rows]
+    with pytest.raises(ValueError, match="missing column 'close_up_trigger_step'"):
+        schema.validate_table("pair_manifest", validate.lift_predated_columns(stripped, predated))
+    assert validate.predated_dimension_columns({}) == () and validate.predated_dimension_columns(None) == ()
+
+
 def test_clean_memory_names_job_snapshots_of_two_jobs(v13_isolated_attempt, v13_workers_attempt, scratch_tmp_root):
     # the start snapshot of job 26469 beside the end snapshot of job 26431, the pairing a resumed run left before retire_job_files, is named instead of read as one clean window; the two real snapshots of job 26469 are not
     job = scratch_tmp_root / validate.JOB_DIR
@@ -564,6 +598,30 @@ def test_retire_job_files_moves_an_earlier_runs_job_files_aside(v13_isolated_att
     assert sorted(path.name for path in moved) == sorted(names) and not any((job / name).exists() for name in names)
     assert all(path.parent.parent == job / cli.PREVIOUS_JOBS_DIR and path.parent.name.startswith(f"{previous}_") for path in moved)
     assert cli.retire_job_files(scratch_tmp_root, "0") == [] and cli.PREVIOUS_JOBS_DIR == validate.PREVIOUS_JOBS_DIR
+
+
+def test_retire_unaccepted_arms_moves_an_earlier_jobs_arm_outputs_aside(v13_isolated_attempt, scratch_tmp_root):
+    # a requeued job finds a preempted arm's run directory and launcher files without an accepted receipt; the run moves them under retired_arms/ with a record, so the arm can fly again
+    plan = json.loads((v13_isolated_attempt / validate.PLAN_FILE).read_text(encoding="utf-8"))
+    source = Path(plan["pairs"][0]["arms"][0]["arm_root"])
+    arm_root = scratch_tmp_root / "pairs" / source.parent.name / source.name
+    arm_root.mkdir(parents=True)
+    for name in (arms.ARGV_NAME, arms.LOG_NAME):
+        shutil.copy2(source / name, arm_root / name)
+    (arm_root / arms.RUN_DIR / "partial").mkdir(parents=True)
+    receipt = json.loads((source / arms.RECEIPT_NAME).read_text(encoding="utf-8"))
+    (arm_root / arms.RECEIPT_NAME).write_text(json.dumps({**receipt, "accepted": False, "reasons": ["status.json missing"]}), encoding="utf-8")
+    untouched = scratch_tmp_root / "pairs" / source.parent.name / "never_started"
+    planned = [{"run_id": "r_preempted", "arm_root": str(arm_root)}, {"run_id": "r_new", "arm_root": str(untouched)}]
+    retired = cli.retire_unaccepted_arms(scratch_tmp_root, planned, "27341")
+    assert [entry["run_id"] for entry in retired] == ["r_preempted"] and retired[0]["previous_accepted"] is False
+    target = Path(retired[0]["to"])
+    assert target.parent.parent == scratch_tmp_root / cli.RETIRED_ARMS_DIR and target.parent.name.endswith("_job27341")
+    assert not any((arm_root / name).exists() for name in (arms.RUN_DIR, arms.ARGV_NAME, arms.LOG_NAME, arms.RECEIPT_NAME))
+    assert (target / arms.RUN_DIR / "partial").is_dir() and (target / arms.LOG_NAME).read_bytes() == (source / arms.LOG_NAME).read_bytes()
+    record = json.loads((target / cli.RETIRED_RECORD).read_text(encoding="utf-8"))
+    assert record["previous_reasons"] == ["status.json missing"] and record["previous_job"] == receipt["slurm_job_id"] and record["retired_by_job"] == "27341"
+    assert cli.retire_unaccepted_arms(scratch_tmp_root, planned, "27342") == []
 
 
 def test_livestream_worker_ports_normalize_equal_on_a_real_manifest(v13_arm_roots, monkeypatch):
@@ -1272,6 +1330,53 @@ def test_result_shape_and_value_rendering():
     assert validate._shown(None) == "null" and validate._shown(True) == "true" and validate._shown("a") == '"a"'
     assert validate.manifest_differences({"a": {"b": 1}}, {"a": {"b": 1, "c": None}}) == [("a.c", validate.ABSENT, None)]
     assert validate.manifest_differences({"a": {"b": 1}}, {"a": None}) == [("a", {"b": 1}, None)]
+
+
+def test_scene_flags_name_in_place_versions_and_retired_references():
+    # a version read in place is flagged only when the base pins no such version, a retired composed reference is flagged once per version unless it is a scene target's own, and a current one is not flagged
+    v3 = "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3"
+    pinned = {"pointer_path": f"{v3}/jwst_inspect_scene_v3.usda", "version_path": v3, "resolution_method": base.METHOD_LOCK_CHAIN, "chain": [], "resolved_is_current": True, "current_version_path": v3, "manifest_sha256": "a" * 64, "base_published_pin": "jwst_v3"}
+    assert validate._scene_flags([pinned]) == []
+    unpinned = {**pinned, "base_published_pin": ""}
+    flags = validate._scene_flags([unpinned])
+    assert len(flags) == 1 and f"in place from the published version {v3}, which the base's published-asset pins do not name" in flags[0] and "a" * 64 in flags[0]
+    # an identity written before the base pin existed carries no pin key, so it raises no in-place flag
+    assert validate._scene_flags([{key: value for key, value in pinned.items() if key != "base_published_pin"}]) == []
+    inspector_v2 = "/data/shared/assets/digital_twin/inspector_microsat/versions/v2"
+    retired = {"resolved_is_current": False, "version_path": inspector_v2, "current_version_path": inspector_v2.replace("/v2", "/v3")}
+    references = [
+        {"path": "/snapshot/inspector_microsat_v2.usd", "from": "/base/inspector.usda", "provenance": retired},
+        {"path": "/snapshot/other_copy.usd", "from": "/base/inspector.usda", "provenance": retired},
+        {"path": f"{v3}/layers/physics_v1.usda", "from": pinned["pointer_path"], "provenance": {"resolved_is_current": False, "version_path": v3}},
+        {"path": f"{v3}/layers/a.usda", "from": pinned["pointer_path"], "provenance": {"resolved_is_current": True, "version_path": v3}},
+        {"path": "/data/shared/raw/mesh.usdc", "from": pinned["pointer_path"], "provenance": {"resolved_is_current": "", "version_path": ""}},
+        {"path": "OmniPBR.mdl", "from": pinned["pointer_path"]},
+    ]
+    flags = validate._reference_flags(references, [pinned])
+    assert flags == [f"flag: the run composed /snapshot/inspector_microsat_v2.usd (referenced from /base/inspector.usda), which resolves to {inspector_v2} while the current version is {retired['current_version_path']}; a composed reference other than the scene target, whose version is reported above (README section 12)"]
+    assert all("retired asset version" not in flag for flag in flags)
+
+
+def test_published_pin_problems_hold_each_arm_to_the_identitys_pin():
+    # an arm of a scene read in place must record the identity's pinned version, manifest digest and pin document; a missing record, a missing entry, another version or another pin document is named
+    v3 = "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3"
+    pointer = {"version_path": v3, "manifest_sha256": "a" * 64, "base_published_pin": "jwst_v3", "base_published_pins_sha256": "b" * 64}
+    flown = {"schema": "jwst-published-assets-v1", "pins_sha256": "b" * 64, "entries": {"jwst_v3": {"path": f"{v3}/jwst_inspect_scene_v3.usda", "version": v3, "manifest_sha256": "a" * 64, "publication_sha256": "c" * 64}}}
+    manifest = {"scene": {"source_contract": {"published_assets": flown}}}
+    field = ".".join(base.MANIFEST_FIELDS["published_assets"])
+    assert field == "scene.source_contract.published_assets"
+    assert validate._published_pin_problems(manifest, {"jwst_v3": pointer}) == []
+    assert "absent" in validate._published_pin_problems({"scene": {"source_contract": {}}}, {"jwst_v3": pointer})[0]
+    other = {"scene": {"source_contract": {"published_assets": {**flown, "entries": {}}}}}
+    assert "records no 'jwst_v3'" in validate._published_pin_problems(other, {"jwst_v3": pointer})[0]
+    v4 = copy.deepcopy(manifest)
+    v4["scene"]["source_contract"]["published_assets"]["entries"]["jwst_v3"].update(version=v3.replace("/v3", "/v4"), manifest_sha256="d" * 64)
+    assert [line.split(" expected")[0] for line in validate._published_pin_problems(v4, {"jwst_v3": pointer})] == [f"manifest {field}.entries.jwst_v3 detected version '{v3.replace('/v3', '/v4')}' manifest_sha256 '{'d' * 64}'"]
+    repinned = copy.deepcopy(manifest)
+    repinned["scene"]["source_contract"]["published_assets"]["pins_sha256"] = "e" * 64
+    assert validate._published_pin_problems(repinned, {"jwst_v3": pointer}) == [f"manifest {field}.pins_sha256 detected '{'e' * 64}' expected the base's pin document {'b' * 64} the identity recorded for jwst_v3"]
+    # an identity written before the pin document digest existed holds the version and manifest only
+    assert validate._published_pin_problems(repinned, {"jwst_v3": {key: value for key, value in pointer.items() if key != "base_published_pins_sha256"}}) == []
 
 
 def _clean_ecc_snapshot(job_id: str, phase: str) -> dict:
