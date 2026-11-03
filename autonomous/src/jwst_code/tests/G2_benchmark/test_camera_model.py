@@ -6,7 +6,10 @@ import numpy as np
 import pytest
 
 from G2_benchmark.dataset.build import build_dataset, load_split_spec, write_dataset
+from G2_benchmark.dataset.images import decode_rgb
+from G2_benchmark.dataset.tables import read_dataset, roots
 from G2_benchmark.eval import camera_model as C, score
+from G2_benchmark.models.taxonomy import class_table
 from tests.G2_benchmark.dataset_fixtures import write_g2_root
 from tests.G2_benchmark.test_eval_score import _checkpoint
 
@@ -75,20 +78,32 @@ def test_each_camera_effect_acts():
     assert (bloomed >= glint).all() and bloomed[22:26, 16:21].mean() > 45 and bloomed[:5, :5].max() == 40
 
 
-def test_scoring_through_a_camera_changes_the_images_and_records_the_camera(dataset, tmp_path):
+def test_the_scorer_feeds_every_image_through_the_camera(dataset):
+    rows, meta = read_dataset(dataset)
+    members, data_roots = [row for row in rows if row["eval_set"] == "val"], roots(meta)
+    inspector = class_table(meta["classes"])["inspector_id"]
+    camera = C.load({"name": "t", "seed": 2, "exposure": 0.5, "read_noise": 0.02})
+    plain = score.FrameDataset(members, data_roots, ["native"], {}, inspector)
+    through = score.FrameDataset(members, data_roots, ["native"], {}, inspector, camera)
+    assert {row["renderer"] for row in members} == {"raster", "rt", "pt"}
+    for index, row in enumerate(members):
+        decoded = decode_rgb(data_roots[row["image_root"]] / row["image_path"])
+        assert np.array_equal(plain[index]["inputs"]["native"], decoded)
+        assert np.array_equal(through[index]["inputs"]["native"], C.apply(decoded, row["row_id"], camera))
+        assert not np.array_equal(through[index]["inputs"]["native"], decoded)
+        assert np.array_equal(through[index]["gt"], plain[index]["gt"])        # targets never change
+
+
+def test_scoring_through_a_camera_records_it_and_repeats(dataset, tmp_path):
     spec = score.contender_spec("unet_ft", _checkpoint(tmp_path / "best.pt", 1, dataset))
     plain = score.score(dataset, "val", [spec], tmp_path / "plain", "cpu", workers=0, n_boot=50,
                         write_pred=False)["unet_ft"]
     camera = C.load({"name": "harsh-test", "seed": 3, "exposure": 0.4, "read_noise": 0.05, "shot_noise": 0.1,
                      "jpeg_quality": 50})
-    stressed = score.score(dataset, "val", [spec], tmp_path / "stressed", "cpu", workers=0, n_boot=50,
-                           write_pred=False, camera=camera)["unet_ft"]
+    stressed, again = (score.score(dataset, "val", [spec], tmp_path / label, "cpu", workers=0, n_boot=50,
+                                   write_pred=False, camera=camera)["unet_ft"] for label in ("stressed", "again"))
     assert json.loads((stressed / score.CAMERA_NAME).read_text(encoding="utf-8")) == camera
     assert not (plain / score.CAMERA_NAME).exists()
-    before, after = (score.read_per_frame(folder / score.PER_FRAME_NAME) for folder in (plain, stressed))
-    assert [row["row_id"] for row in before] == [row["row_id"] for row in after]
-    assert any(not np.array_equal(a["matrix"], b["matrix"]) for a, b in zip(before, after))
-    again = score.score(dataset, "val", [spec], tmp_path / "again", "cpu", workers=0, n_boot=50, write_pred=False,
-                        camera=camera)["unet_ft"]
-    repeat = score.read_per_frame(again / score.PER_FRAME_NAME)
+    before, after, repeat = (score.read_per_frame(folder / score.PER_FRAME_NAME) for folder in (plain, stressed, again))
+    assert [row["row_id"] for row in before] == [row["row_id"] for row in after] == [row["row_id"] for row in repeat]
     assert all(np.array_equal(a["matrix"], b["matrix"]) for a, b in zip(after, repeat))       # reproducible
