@@ -54,7 +54,7 @@ def workload_source_fingerprint(project, workload):
                    'interface/isaac', 'interface/group1', 'gpu']
     files = ['launchers/run_gpu_task.py', 'launchers/run_autonomous.py', 'sbatch/run_gpu.sh',
              'interface/policy_registry.py', 'interface/task_storage.py',
-             'interface/runtime_assets.py',
+             'interface/runtime_assets.py', 'interface/published_assets.json',
              'interface/run_config.py', 'interface/flight_control.py', 'autonomous/environment/flight_loop.py',
              'autonomous/evaluation/recorder.py', 'autonomous/evaluation/metrics.py',
              'autonomous/evaluation/artifact_io.py']

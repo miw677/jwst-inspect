@@ -12,7 +12,8 @@ from typing import Any, Mapping
 
 from autonomous.environment.definitions import FreeFlyerConfig
 from interface.group1.group1_inspector import configure_inspector, inspector_metadata
-from interface.runtime_assets import runtime_assets_metadata
+from interface.runtime_assets import published_assets_metadata, runtime_assets_metadata
+from interface.group1.asset_baseline import published_scene_assets
 from interface.group1.group1_adapter import (
     DEFAULT_GROUP1_SCENE_MODE, mission_config_from_group1, mount_group1_scene,
 )
@@ -123,21 +124,26 @@ def load_scene(
         survey_geometry = read_surface_survey(stage, MOUNT_PRIM, group1.mission_origin_m,
                                               scene_mode=group1_scene_mode, inspection_mode="total_nbv")
         regional_geometry_factory = None
-        if enable_region_inspection and group1_scene_mode in {"jwst", "solar"}:
+        if enable_region_inspection and group1_scene_mode in {"jwst", "jwst_eval", "solar"}:
             def regional_geometry_factory():
                 """Read optional labelled samples in this stage only when the core explicitly requests them."""
                 return read_surface_survey(stage, MOUNT_PRIM, group1.mission_origin_m,
                                            scene_mode=group1_scene_mode, enable_region_inspection=True,
                                            standoff_m=configured_mission.standoff_m)
+        source_metadata = {**group1.as_metadata(), "inspector": inspector_metadata(configured_mission),
+                           "surface_survey": survey_geometry.provenance,
+                           "runtime_assets": runtime_assets_metadata()}
+        published = published_scene_assets(group1.source_usd)
+        if published:
+            # Only a composition that reads a published version in place records its pin; snapshot modes keep their metadata.
+            source_metadata["published_assets"] = published_assets_metadata(published)
         return LoadedScene(
             scene_source="group1",
             source_usd=group1.source_usd,
             mission=configured_mission,
             mission_origin_m=group1.mission_origin_m,
             visual_target_center_m=group1.visual_target_center_m,
-            source_metadata={**group1.as_metadata(), "inspector": inspector_metadata(configured_mission),
-                             "surface_survey": survey_geometry.provenance,
-                             "runtime_assets": runtime_assets_metadata()},
+            source_metadata=source_metadata,
             group1_scene_mode=group1_scene_mode,
             survey_geometry=survey_geometry,
             regional_geometry_factory=regional_geometry_factory,

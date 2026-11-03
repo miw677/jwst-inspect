@@ -40,6 +40,8 @@ NATIVE_DIAGNOSTICS = {
     "require_green", "control_dir",
     # Segmentation collection jobs only (G2_benchmark/capture/collect_flight.py).
     "exit_after_flight", "group2_source_export",
+    # The perception-gated dwell pilot; the R2P harness passes them to run_autonomous.
+    "perception_gate", "perception_stream",
 }
 RESULT_OPERATIONS = {
     "list", "capabilities", "import_artifact", "learning_log", "playback", "telemetry", "archives", "images", "artifact",

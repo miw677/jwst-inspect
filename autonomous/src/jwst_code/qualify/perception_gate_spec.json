@@ -1,0 +1,60 @@
+{
+  "batch_size": 1,
+  "calibration_sha256": "fd9382b65807643d2ea4354bfa6f388b51410e4574368fa899ce7a23666937c3",
+  "class_names": [
+    "background",
+    "mirror",
+    "structure",
+    "sunshield",
+    "bus",
+    "solar_array",
+    "antenna",
+    "sensor",
+    "mli",
+    "inspector"
+  ],
+  "counterfactual": true,
+  "cudnn_deterministic": true,
+  "device": "cuda",
+  "enforce": false,
+  "excluded_families": [
+    "background",
+    "inspector",
+    "antenna",
+    "sensor",
+    "solar_array"
+  ],
+  "mask_png_compress": 1,
+  "max_dwell_captures": 1,
+  "model": {
+    "checkpoint": "/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/frozen/seed_1_checkpoint/unet_best.pt",
+    "checkpoint_sha256": "034e6b1383906b4770b97f2937642941eb551e41e7ab234bcba43ab5877cbaf9",
+    "classes": {
+      "antenna": 6,
+      "background": 0,
+      "bus": 4,
+      "inspector": 9,
+      "mirror": 1,
+      "mli": 8,
+      "sensor": 7,
+      "solar_array": 5,
+      "structure": 2,
+      "sunshield": 3
+    },
+    "input_mode": "g2_squash",
+    "kind": "deeplabv3_r50",
+    "model": "deeplabv3_r50",
+    "model_id": "deeplabv3_r50_s1_g2_squash",
+    "variant": "deeplabv3_r50_s1"
+  },
+  "policy_id": "scripted_gated_dwell",
+  "schema": "group3-perception-gate-spec-v1",
+  "target_families": [
+    "mirror",
+    "structure",
+    "sunshield",
+    "bus",
+    "mli"
+  ],
+  "theta": 0.26770889919904994
+}

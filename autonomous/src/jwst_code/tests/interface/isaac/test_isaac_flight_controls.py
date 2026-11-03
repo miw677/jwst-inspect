@@ -92,6 +92,25 @@ def test_bc_panel_keeps_maneuvers_of_any_model_and_shows_launch_history(monkeypa
         control.close()
 
 
+def test_panel_builds_for_every_group1_scene_mode(monkeypatch, tmp_path):
+    """A scripted flight with a viewport builds the panel from its run config, so every mode must be listed there."""
+    from interface.group1.group1_adapter import GROUP1_SCENE_MODES
+    from interface.run_config import defaults, validate_config
+
+    install_kit(monkeypatch)
+    for mode in GROUP1_SCENE_MODES:
+        control = FlightControl(tmp_path / mode)
+        panel = IsaacFlightControls(control, config=validate_config({**defaults(), "scene": "group1",
+                                                                     "group1_scene_mode": mode}))
+        try:
+            panel._on_frame(None)
+            panel._change_scene(mode)
+            assert validate_config(panel.config)["group1_scene_mode"] == mode
+        finally:
+            panel.close()
+            control.close()
+
+
 @pytest.mark.parametrize("scenario", ["normal", "close_up", "manual", "unsupported", "empty_permissions", "history_only",
                                       "bc_unchecked", "bc_launch_only", "bc_region_checked"])
 def test_native_region_controls_follow_worker_permissions_without_loading_geometry(scenario, tmp_path):

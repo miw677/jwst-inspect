@@ -26,7 +26,7 @@ import uuid
 import numpy as np
 
 SCHEMA = "jwst-viewpoint-table-v1"
-TABLE_MODES = ("jwst", "solar")       # scene modes with the eight labelled families; Roman has none
+TABLE_MODES = ("jwst", "jwst_eval", "solar")   # scene modes with the eight labelled families; Roman has none
 TABLE_DIRECTORY = Path(__file__).resolve().parent
 FRAME = "mission-origin target-local metres (SurveyGeometry.points and the vehicle position_m)"
 # Camera entries (unit-free / metres) and triangle summaries (metres) of the loaded scene must match the table
@@ -45,7 +45,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 def table_path(scene_mode):
     """The repository table for one scene mode; only JWST and Solar have the labelled component families."""
     if scene_mode not in TABLE_MODES:
-        raise ValueError(f"Viewpoint goals need the JWST or Solar scene; {scene_mode} has no viewpoint table")
+        raise ValueError(f"Viewpoint goals need the JWST, JWST evaluation or Solar scene; {scene_mode} has no viewpoint table")
     return TABLE_DIRECTORY / f"viewpoint_table_{scene_mode}.json"
 
 
@@ -117,10 +117,10 @@ def export_viewpoint_table(scene_mode):
     """Compose the pinned scene in memory (pxr only, the flights' load_scene path) and build its table."""
     from pxr import Usd, UsdGeom
     from autonomous.environment.definitions import FreeFlyerConfig
-    from interface.group1.asset_baseline import baseline_metadata
+    from interface.group1.asset_baseline import baseline_metadata, published_scene_assets
     from interface.group1.group1_adapter import GROUP1_SCENE_FILES
     from interface.isaac.isaac_scene_loader import DEFAULT_SIMPLE_SCENE_USD, load_scene
-    from interface.runtime_assets import runtime_assets_metadata
+    from interface.runtime_assets import published_assets_metadata, runtime_assets_metadata
 
     table_path(scene_mode)      # refuses scene modes without the eight labelled families
     stage = Usd.Stage.CreateInMemory()
@@ -132,8 +132,10 @@ def export_viewpoint_table(scene_mode):
     table = build_viewpoint_table(loaded.regional_geometry_factory(), loaded.mission, scene_mode=scene_mode)
     profile = Path(GROUP1_SCENE_FILES[scene_mode]).with_name("inspector_profile.json")
     files = [Path(GROUP1_SCENE_FILES[scene_mode]), profile.with_name("inspector.usda"), profile]
+    published = published_scene_assets(GROUP1_SCENE_FILES[scene_mode])
     table["provenance"] = {
         "runtime_assets": runtime_assets_metadata(), "group1_baseline": baseline_metadata(),
+        **({"published_assets": published_assets_metadata(published)} if published else {}),
         "scene_usd": {path.name: _file_sha256(path) for path in files},
         "source_sha256": {name: _file_sha256(PROJECT_ROOT / name) for name in SOURCE_FILES},
         "generator": {"module": __name__, "pxr": ".".join(map(str, Usd.GetVersion())),
@@ -248,6 +250,12 @@ def verify_viewpoint_table(table, *, survey_geometry, standoff_m):
 
         if recorded != runtime_assets_metadata()["manifest_sha256"]:
             problems.append("runtime asset snapshot")
+    published = table.get("provenance", {}).get("published_assets")
+    if published is not None:
+        from interface.runtime_assets import published_assets_metadata
+
+        if published.get("entries") != published_assets_metadata(tuple(published.get("entries", ())))["entries"]:
+            problems.append("published asset pins")
     if problems:
         raise ValueError("Viewpoint table does not match the loaded scene (" + ", ".join(problems)
                          + "); regenerate it with python -m interface.group1.viewpoint_table")

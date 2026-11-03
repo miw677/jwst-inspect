@@ -120,7 +120,7 @@ class IsaacFlightControls:
         """Keep common configuration in a compact group; actual validation remains in run_config."""
         with ui.CollapsableFrame(name, collapsed=not expanded), ui.VStack(spacing=4):
             if name == "Scene & mission" and self.config:
-                scenes = ["simple", "jwst", "roman", "solar"]
+                scenes = ["simple", "jwst", "jwst_eval", "roman", "solar"]
                 current = self.config["group1_scene_mode"] if self.config["scene"] == "group1" else "simple"
                 ui.Label("Scene", height=20)
                 widget = ui.ComboBox(scenes.index(current), *scenes, height=24)
@@ -538,7 +538,7 @@ class IsaacFlightControls:
             self._resume_total.enabled = can_apply and state.get("inspection_mode") == "segment_total_nbv"
         if hasattr(self, "_region_history_field"):
             supported = (self.config.get("controller") == "scripted" and self.config.get("scene") == "group1"
-                         and self.config.get("group1_scene_mode") in {"jwst", "solar"})
+                         and self.config.get("group1_scene_mode") in {"jwst", "jwst_eval", "solar"})
             self._region_history_field.enabled = (idle and supported) or "region_history" in commands
             if not idle:
                 self._syncing = True

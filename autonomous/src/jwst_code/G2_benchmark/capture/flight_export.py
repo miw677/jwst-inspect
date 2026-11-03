@@ -49,7 +49,8 @@ HISTOGRAM_KEY = "/rtx/post/histogram/enabled"
 # manifest.tone_settings: the six keys every source records and hashes into lighting_state_sha256, in this order.
 TONE_SETTINGS = (TONEMAP_OP_KEY, TONEMAP_EXPOSURE_TIME_KEY, TONEMAP_FILM_ISO_KEY, TONEMAP_FNUMBER_KEY,
                  TONEMAP_WHITEPOINT_KEY, HISTOGRAM_KEY)
-# Two more tone keys capture never changes; new sources record them under render_settings, outside the hash.
+# Two more tone keys a legacy-profile capture never changes; new sources record them under render_settings, outside
+# the hash. A non-legacy capture.render_profile writes them per capture, so require_export_settings refuses one.
 UNHASHED_TONE_KEYS = (TONEMAP_RESPONSIVITY_KEY, TONEMAP_SRGB_KEY)
 CAMERA_EXPOSURE_ATTRIBUTES = ("exposure", "exposure:time", "exposure:iso", "exposure:fStop", "exposure:responsivity")
 RENDER_PRODUCT_PREFIX = "omni:rtx:"
@@ -64,8 +65,8 @@ def require_export_settings(args, run_config) -> None:
 
     run_autonomous calls this for --group2-source-export right after resolving the run configuration. A source needs a
     visualized flight with automatic Option B capture archived at its capture cadence, on JWST, by Scripted, in one
-    episode, with images written straight into <captures>/raw/<run id>/captures. FlightSourceExport checks the same
-    facts again on the capture objects the flight created.
+    episode, under the legacy render profile, with images written straight into <captures>/raw/<run id>/captures.
+    FlightSourceExport checks the other facts again on the capture objects the flight created.
     """
     capture = (run_config or {}).get("capture") or {}
     problems = [problem for problem, failed in (
@@ -77,6 +78,8 @@ def require_export_settings(args, run_config) -> None:
          or (run_config or {}).get("group1_scene_mode") != "jwst"),
         ("--controller scripted", args.controller != "scripted"),
         ("--episodes 1", args.episodes != 1),
+        # a profile rewrites the tone keys and the denoiser per capture, which this source reads from carb and the Factory
+        ("capture.render_profile legacy", capture.get("render_profile", "legacy") != "legacy"),
     ) if failed]
     try:
         _require_raw_layout(args.group2_storage_root, args.group2_retention_root, args.run_id)
@@ -273,8 +276,9 @@ class FlightSourceExport:
         """Record the capture's renderer settings from the Factory and the sensor render product, outside the hash.
 
         At this boundary the capture guard has already restored the overview's render mode and path-tracing
-        settings, so those come from the Factory that set them; only the tone keys capture never touches are read
-        from carb.
+        settings, so those come from the Factory that set them; only the tone keys a legacy-profile capture never
+        touches are read from carb. That holds only under the legacy render profile, which require_export_settings
+        demands.
         """
         factory, settings = self.capture.factory, self.capture.settings
         product = self.stage.GetPrimAtPath(str(factory.render_product_path))

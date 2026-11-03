@@ -516,6 +516,23 @@ def _digest_values(values: list) -> str:
     return streams.digest16("|".join(str(v) for v in values))
 
 
+def relabel_frame_rows(rows: list[dict], mode: str) -> list[dict]:
+    """We return copies of one arm's frame records under another mode label, every other field kept, because frame_records reads the mode only to label its rows."""
+    if not rows:
+        raise ValueError(f"relabel_frame_rows: no frame rows given to relabel as mode {mode!r}; a run with capture on never yields zero frames")
+    for index, row in enumerate(rows):
+        _check_labels(row.get("pair_id"), row.get("arm"), row.get("mode"), f"relabel_frame_rows row {index}")
+    _check_labels(rows[0]["pair_id"], rows[0]["arm"], mode, "relabel_frame_rows")
+    sources = sorted({(row["pair_id"], row["arm"], row["mode"]) for row in rows})
+    if len(sources) != 1:
+        raise ValueError(f"relabel_frame_rows: rows of one arm and one mode expected, detected (pair_id, arm, mode) {sources}")
+    started = time.monotonic()
+    relabelled = [{**row, "mode": mode} for row in rows]
+    schema.validate_table("frame_records", relabelled)
+    print(f"relabel_frame_rows pair_id={sources[0][0]} arm={sources[0][1]} from_mode={sources[0][2]} to_mode={mode} rows={len(relabelled)} images={len({row['image_sha256'] for row in relabelled})} elapsed_s={time.monotonic() - started:.2f}", flush=True)
+    return relabelled
+
+
 def _check_labels(pair_id: str, arm: str, mode: str, name: str) -> None:
     """We refuse a malformed pair id, an unknown arm or an unknown mode before reading any file."""
     if not isinstance(pair_id, str) or not _HEX16.match(pair_id):

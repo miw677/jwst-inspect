@@ -18,12 +18,14 @@ HARNESS_REPO = Path(identity.__file__).resolve().parents[3]
 # change plan W05 acceptance values per base; the GitLab base values not listed here come from the v1 proof attempt's own identity.json
 EXPECTED = {
     "in_tree": {
-        "modes": ["jwst", "roman", "solar"],
+        "modes": ["jwst", "jwst_eval", "roman", "solar"],
         "method": identity.METHOD_LOCK_CHAIN,
         "version": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2",
         "manifest_prefix": "9724a2b0c4fb",
         "mode_versions": {
             "jwst": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2",
+            # read in place from its version folder, pinned by interface/published_assets.json
+            "jwst_eval": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3",
             "roman": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3",
             "solar": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2",
         },
@@ -363,6 +365,84 @@ def test_every_discovered_scene_mode_builds(case):
             else:
                 # the GitLab base names the raw file directly and holds no lock document that lists it
                 assert provenance["method"] == identity.METHOD_UNRESOLVED and provenance["hops"] == 0, provenance
+
+
+def test_jwst_eval_reads_the_published_version_in_place_with_every_file_pinned(case):
+    # the in-tree jwst_eval entry composes JWST v3 from its own version folder: no lock hop, the base's published pin holds the manifest, every composed file of the version is held to its manifest row, every raw input to its lock document's external entry and the Inspector to its snapshot lock entry; a base pin that names other bytes is named by pin_check; the GitLab base offers no such mode
+    profile = case["profile"]
+    if not (profile.get("runtime_assets") or {}).get("published"):
+        assert "jwst_eval" not in profile["scene_files"]
+        return
+    pins = profile["runtime_assets"]["published"]["entries"]
+    settings = {**case["settings"], "group1_scene_mode": "jwst_eval"}
+    ident = identity.input_identity(case["root"], profile, settings, case["effective"], case["requested"])
+    assert _pin_names(identity.pin_check(ident)) == case["drift"]
+    pointer = ident["scene"]["pointers"][0]
+    pin = pins[pointer["base_published_pin"]]
+    assert pointer["base_published_pins_sha256"] == profile["runtime_assets"]["published"]["pins_sha256"]
+    assert pointer["reference_form"] == identity.FORM_LOCKED and pointer["pointer_path"] == pin["path"]
+    assert pointer["resolution_method"] == identity.METHOD_LOCK_CHAIN and pointer["chain"] == [] and pointer["links"] == []
+    assert pointer["version_path"] == pin["version"] == ident["scene_resolved_version_path"]
+    assert pointer["manifest_sha256"] == pin["manifest_sha256"] == ident["scene_resolved_manifest_sha256"]
+    assert pointer["resolved_is_current"] is _is_current(pointer["version_path"])
+    by_path = {record["path"]: record for record in ident["records"]}
+    manifest = by_path[pointer["manifest_path"]]
+    assert manifest["expected_sha256"] == pin["manifest_sha256"] and manifest["matches_expected"] is True and identity.BASE_PIN_SOURCE in manifest["source"]
+    composed = ident["scene"]["composed_files"]
+    in_version = [path for path in composed if Path(path).is_relative_to(pin["version"])]
+    assert pin["path"] in in_version and len(in_version) > len(pointer["sublayers"])
+    assert all(identity.PUBLICATION_PIN_SOURCE in by_path[path]["source"] and by_path[path]["matches_expected"] is True for path in in_version)
+    raw = [path for path in composed if identity.EXTERNAL_PIN_SOURCE in by_path[path]["source"]]
+    assert raw and all(by_path[path]["matches_expected"] is True and not Path(path).is_relative_to(pin["version"]) for path in raw)
+    inspector = by_path[profile["inspector"]["asset_usd"]]
+    assert identity.LOCK_PIN_SOURCE in inspector["source"] and inspector["matches_expected"] is True
+    assert all(by_path[path]["expected_sha256"] for path in composed), [path for path in composed if not by_path[path]["expected_sha256"]]
+    altered = copy.deepcopy(profile)
+    altered["runtime_assets"]["published"]["entries"][pointer["base_published_pin"]]["manifest_sha256"] = "0" * 64
+    other = identity.input_identity(case["root"], altered, settings, case["effective"], case["requested"])
+    assert sorted(_pin_names(identity.pin_check(other))) == sorted([*case["drift"], identity.RECORD_SCENE_RESOLVED_MANIFEST])
+
+
+def test_in_place_pins_hold_manifest_rows_and_external_entries(tmp_path):
+    # a file read in place with no lock hop from a version the base pins is held to its version's manifest row, an unlisted file is refused, a version the base does not pin leaves the record as it was, a raw file takes its lock document's external sha256, documents that disagree are refused, and a file with lock hops gains neither pin
+    version = tmp_path / "assets" / "group" / "deliverable" / "versions" / "v1"
+    (version / "layers").mkdir(parents=True)
+    layer = version / "layers" / "a.usda"
+    layer.write_bytes(b"#usda 1.0\n")
+    listed = hashlib.sha256(layer.read_bytes()).hexdigest()
+    (version / identity.PUBLICATION_MANIFEST).write_text(f"path,bytes,sha256\nlayers/a.usda,{layer.stat().st_size},{listed}\n", encoding="utf-8")
+    record = {"path": layer.as_posix(), "sha256": listed, "expected_sha256": "", "matches_expected": "", "source": "scene_layer:root.usda"}
+    in_place = {"chain": [], "resolution_method": identity.METHOD_LOCK_CHAIN, "version_path": version.as_posix()}
+    profile = {"runtime_assets": {"published": {"schema": "jwst-published-assets-v1", "entries": {"scene_v1": {"version": version.as_posix(), "manifest_sha256": "0" * 64}}}}}
+    # a base without published pins, as the GitLab base, and a base pinning another version leave the record unpinned
+    for unpinned in ({}, {"runtime_assets": {"locked_paths": {}}}, {"runtime_assets": {"published": {"entries": {"scene_v1": {"version": (tmp_path / "other").as_posix()}}}}}):
+        untouched = dict(record)
+        identity._pin_to_publication(untouched, in_place, {}, unpinned)
+        assert untouched == record
+    identity._pin_to_publication(record, in_place, {}, profile)
+    assert record["expected_sha256"] == listed and record["matches_expected"] is True and f"{identity.PUBLICATION_PIN_SOURCE}:v1 layers/a.usda" in record["source"]
+    stray = version / "layers" / "b.usda"
+    stray.write_bytes(b"#usda 1.0\n")
+    with pytest.raises(ValueError, match="lists no row 'layers/b.usda'"):
+        identity._pin_to_publication({**record, "path": stray.as_posix(), "expected_sha256": ""}, in_place, {}, profile)
+    copied = dict(record, expected_sha256="", matches_expected="")
+    identity._pin_to_publication(copied, {**in_place, "chain": [{"sha256": listed}]}, {}, profile)
+    assert copied["expected_sha256"] == ""
+    raw = tmp_path / "raw" / "mesh.usdc"
+    raw.parent.mkdir()
+    raw.write_bytes(b"PXR-USDC")
+    digest = hashlib.sha256(raw.read_bytes()).hexdigest()
+    external = {"chain": [], "resolution_method": identity.METHOD_EXTERNAL_SOURCE, "resolved_path": raw.as_posix()}
+    maps = [{"document": "interface/group1/asset_lock.json", "root": (tmp_path / "baseline").as_posix(), "external_sha256": {raw.as_posix(): digest}}]
+    held = {"path": raw.as_posix(), "sha256": digest, "expected_sha256": "", "matches_expected": "", "source": "scene_reference:root.usda:absolute"}
+    identity._pin_to_external(held, external, maps)
+    assert held["expected_sha256"] == digest and held["matches_expected"] is True and identity.EXTERNAL_PIN_SOURCE in held["source"]
+    with pytest.raises(ValueError, match="different sha256"):
+        identity._pin_to_external(dict(held, expected_sha256=""), external, [*maps, {**maps[0], "document": "other.json", "external_sha256": {raw.as_posix(): "0" * 64}}])
+    # a raw file reached through lock hops keeps only its lock pin, even when a lock document lists it as an external source
+    hopped = dict(held, expected_sha256="", matches_expected="", source="scene_reference:root.usda:absolute")
+    identity._pin_to_external(hopped, {**external, "chain": [{"document": "interface/runtime_assets.json", "path": "raw/mesh.usdc", "sha256": digest}]}, maps)
+    assert hopped["expected_sha256"] == "" and identity.EXTERNAL_PIN_SOURCE not in hopped["source"]
 
 
 def test_input_identity_refuses_bad_settings_profiles_and_roots(case, tmp_path):
@@ -985,3 +1065,84 @@ def test_write_identity_honors_the_umask(tmp_path, umask_bits, expected_mode):
     assert path.stat().st_mode & 0o777 == expected_mode, oct(path.stat().st_mode & 0o777)
     assert identity.load_identity(path) == ident
     assert not list(tmp_path.glob(".identity.json.*"))
+
+
+def test_renderer_settings_digest_capture_dimensions_only_off_neutral(tmp_path):
+    # the path-traced wait and render profile join the digest only when the plan departs from neutral, so every plan at the neutral pins keeps its digest; a plan that predates them records them as not planned, and a base that resolved another value is refused
+    factory_root = tmp_path / "factory_root"
+    (factory_root / identity.FACTORY_REPLICATOR).parent.mkdir(parents=True)
+    (factory_root / identity.FACTORY_REPLICATOR).write_text("x = 1\n", encoding="utf-8")
+    capture = tmp_path / "capture_module.py"
+    capture.write_text("y = 2\n", encoding="utf-8")
+    # an off-neutral render profile reads its switches from the base's render_profiles.py beside the capture module
+    shutil.copyfile(Path(__file__).resolve().parents[2] / "jwst_code" / "interface" / "group2" / base.RENDER_PROFILE_MODULE, tmp_path / base.RENDER_PROFILE_MODULE)
+    profile = {"files": {"capture": capture.as_posix()}}
+    settings = {"pt_spp": 128, "resolution_w": 2464, "resolution_h": 2056}
+    defaults = {key: {"offered": True, "value": neutral} for key, _path, neutral in base.CONFIG_DIMENSIONS}
+    neutral, _ = base.resolve_dimensions(defaults, [], "test")
+    bare = identity.renderer_settings(settings, factory_root, profile)
+    pinned = identity.renderer_settings(settings, factory_root, profile, dimensions=neutral)
+    assert pinned["digest"] == bare["digest"] and all(key not in pinned["settings"] for key in base.RENDER_DIMENSION_KEYS)
+    assert {key: entry["source"] for key, entry in bare["capture_dimensions"].items()} == {key: identity.SOURCE_NOT_PLANNED for key in base.RENDER_DIMENSION_KEYS}
+    assert {key: (entry["value"], entry["planned"]) for key, entry in pinned["capture_dimensions"].items()} == {"capture_pt_wait": ("frames", True), "capture_render_profile": ("legacy", True)}
+    edits = [["capture.pt_wait", "converged"], ["capture.render_profile", "production_v1"]]
+    asked, problems = base.resolve_dimensions(defaults, edits, "test")
+    assert problems == {} and asked["non_neutral"] == ["capture_pt_wait", "capture_render_profile"]
+    resolved = {"capture": {"pt_spp": 128, "resolution": [2464, 2056], "pt_wait": "converged", "render_profile": "production_v1"}}
+    departed = identity.renderer_settings(settings, factory_root, profile, config=resolved, dimensions=asked)
+    assert departed["digest"] != bare["digest"]
+    assert departed["settings"]["capture_render_profile"]["value"] == "production_v1" and departed["settings"]["capture_pt_wait"]["source"] == base.DIMENSION_SOURCE_CONFIG_SET
+    with pytest.raises(ValueError, match=r"config\.capture\.render_profile='legacy'.*planned 'production_v1'"):
+        identity.renderer_settings(settings, factory_root, profile, config={"capture": {**resolved["capture"], "render_profile": "legacy"}}, dimensions=asked)
+
+
+def test_renderer_settings_take_a_render_profiles_switches_over_the_factory_default(tmp_path):
+    # production_v1 writes the OptiX denoiser on, the firefly filter off and auto exposure off after the Factory's settings, so the identity records the values the base's render_profiles.py declares, keeps the Factory denoiser as superseded and digests them; legacy leaves the Factory's value, and a profile without patterns records its denoiser unknown
+    in_tree = Path(__file__).resolve().parents[2] / "jwst_code" / "interface" / "group2" / base.RENDER_PROFILE_MODULE
+    factory_root = tmp_path / "factory_root"
+    (factory_root / identity.FACTORY_REPLICATOR).parent.mkdir(parents=True)
+    (factory_root / identity.FACTORY_REPLICATOR).write_text('denoise = pathtraced_cfg.get("denoiser", False)\n', encoding="utf-8")
+    capture = tmp_path / "capture_module.py"
+    capture.write_text("y = 2\n", encoding="utf-8")
+    profile = {"files": {"capture": capture.as_posix()}}
+    settings = {"pt_spp": 128, "resolution_w": 2464, "resolution_h": 2056}
+    defaults = {key: {"offered": True, "value": neutral} for key, _path, neutral in base.CONFIG_DIMENSIONS}
+    asked, problems = base.resolve_dimensions(defaults, [["capture.render_profile", "production_v1"]], "test")
+    assert problems == {}
+    with pytest.raises(FileNotFoundError, match="beside the capture module is not a file"):
+        identity.renderer_settings(settings, factory_root, profile, dimensions=asked)
+    shutil.copyfile(in_tree, tmp_path / base.RENDER_PROFILE_MODULE)
+    legacy = identity.renderer_settings(settings, factory_root, profile)
+    assert legacy["settings"]["pt_denoiser"]["value"] is False and legacy["superseded"] == {}
+    chosen = identity.renderer_settings(settings, factory_root, profile, dimensions=asked)
+    values = chosen["settings"]
+    assert values["pt_denoiser"]["value"] is True and values["pt_denoiser"]["evidence"].startswith(f"{tmp_path / base.RENDER_PROFILE_MODULE}:")
+    assert chosen["superseded"]["pt_denoiser"]["value"] is False and chosen["superseded"]["pt_denoiser"]["source"] == identity.SOURCE_CODE
+    assert values["pt_firefly_filter"]["value"] is False and values["auto_exposure"]["value"] is False
+    assert len(values["exposure_manifest_sha256"]["value"]) == 64 and values["exposure_manifest_sha256"]["value"] in in_tree.read_text(encoding="utf-8")
+    assert not set(base.RENDER_PROFILE_PATTERNS["production_v1"]) & set(chosen["unknown"]) and chosen["digest"] != legacy["digest"]
+    other, _ = base.resolve_dimensions(defaults, [["capture.render_profile", "production_v9"]], "test")
+    unknown = identity.renderer_settings(settings, factory_root, profile, dimensions=other)
+    assert unknown["settings"]["pt_denoiser"]["source"] == identity.SOURCE_UNKNOWN and "pt_denoiser" in unknown["unknown"]
+
+
+def test_only_a_profile_that_reads_an_exposure_record_adds_identity_inputs(tmp_path):
+    # the planned profile comes from the resolved config when given and from an exact R2P_CONFIG_SET edit otherwise; legacy adds no record, production_v1 names the version folder, record and pinned manifest digest the base declares
+    in_tree = Path(__file__).resolve().parents[2] / "jwst_code" / "interface" / "group2" / base.RENDER_PROFILE_MODULE
+    capture = tmp_path / "capture_module.py"
+    capture.write_text("y = 2\n", encoding="utf-8")
+    assert identity.planned_render_profile({}, None) == base.RENDER_PROFILE_NEUTRAL
+    assert identity.planned_render_profile({"config_set": [["capture.render_profile", "production_v1"]]}, None) == "production_v1"
+    assert identity.planned_render_profile({"config_set": [["capture.render_profile", "production_v1"]]}, {"capture": {"render_profile": "legacy"}}) == "legacy"
+    assert identity.planned_render_profile({}, {"capture": {}}) == base.RENDER_PROFILE_NEUTRAL
+    assert identity.render_profile_exposure(capture, base.RENDER_PROFILE_NEUTRAL) is None
+    with pytest.raises(FileNotFoundError, match="beside the capture module is not a file"):
+        identity.render_profile_exposure(capture, "production_v1")
+    shutil.copyfile(in_tree, tmp_path / base.RENDER_PROFILE_MODULE)
+    found = identity.render_profile_exposure(capture, "production_v1")
+    text = in_tree.read_text(encoding="utf-8")
+    assert found["record"].name == found["record_name"] == "lighting_exposure_v1.json" and found["manifest"].name == "PUBLICATION_MANIFEST.csv"
+    assert f'"{found["record"].parent.as_posix()}"' in text and found["manifest_sha256"] in text
+    (tmp_path / base.RENDER_PROFILE_MODULE).write_text("EXPOSURE_FILE = \"x.json\"\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="names no \\['version_dir', 'manifest', 'manifest_sha256'\\]"):
+        identity.render_profile_exposure(capture, "production_v1")
