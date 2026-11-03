@@ -584,7 +584,9 @@ Complete start/stop commands are in HOW_TO_USE.md.
 | **Live WebRTC disabled** | Prepare/reuse measured resources, then submit a headless Slurm job → run `launchers/run_autonomous.py` → run the shared simulation adapter. |
 
 **User and resource ownership:** Each member starts the API under their own workstation account.
-New batch tasks use a CPU coordinator, bounded GPU preparation and recorded production jobs.
+New batch tasks use a CPU coordinator, bounded GPU preparation and recorded production jobs. The operator may move the BC
+pipeline's coordinator and stage jobs to other Slurm lanes, or send its long stages to the granted admin pool as whole-card
+jobs, through environment settings (HOW_TO_USE, "Which Slurm lane the pipeline's jobs use").
 Live workers reserve their stream ports and publish connection metadata;
 the page connects after overview frames are ready. Stop saves the Live flight; Close session releases its allocation.
 New results use `/data/scratch/<user>/jwst_output/`: numerical Scripted flights are separated by entrypoint/mode;

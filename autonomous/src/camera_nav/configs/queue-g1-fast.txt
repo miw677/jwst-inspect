@@ -1,0 +1,6 @@
+# FAST camera arm, detector-dr-v2, clearance guard on (k 2, margin 0.25 m, 2 back-offs; loop defaults). DEV starts.
+fast-dev000-g1 --arm camera --start dev000 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts
+fast-dev001-g1 --arm camera --start dev001 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts
+fast-dev002-g1 --arm camera --start dev002 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts
+fast-dev003-g1 --arm camera --start dev003 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts
+fast-dev004-g1 --arm camera --start dev004 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts

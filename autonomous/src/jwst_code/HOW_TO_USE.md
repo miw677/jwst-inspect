@@ -625,6 +625,27 @@ optimize; `--run-remaining` starts at the selected stage. Later stages inherit t
 BC playback restores and verifies the trained dynamics/planning contract; changing arbitrary flight
 parameters does not retrain a model.
 
+**Which Slurm lane the pipeline's jobs use (operator setting, 2026-10-28).** By default the pipeline's
+coordinator (`jwst-gpu-prepare`) runs on `cpu` and each GPU stage job on `batch` with a measured plan. Three
+environment variables in the shell that runs `run_cli` (the CLI passes its environment to the jobs it submits)
+move them: `JWST_BC_COORDINATOR_PARTITION` (the coordinator's lane; a lane named in
+`JWST_CPU_ONLY_PARTITIONS` accepts a zero-slice job), `JWST_BC_STAGE_PARTITION` (the stage jobs' lane) and
+`JWST_BC_STAGE_MAX_MINUTES` (a cap on each stage job's wall when the lane is not `batch`; a stage that needs
+longer times out with its receipts and checkpoints kept and continues on the next `--resume-learning`).
+Unset, nothing changes. The site's policy on what each lane is for applies to the operator who sets them.
+
+**Whole-card stages on the admin card (operator setting, 2026-10-30).** Since 2026-10-29 the workstation's second
+card is open to every member for a job that takes all of its 32 slices for more than 24 hours on `batch` or `long`,
+with an explicit time and a measured plan naming the pool (policy section 25). `JWST_BC_ADMIN_STAGES` (a comma list,
+e.g. `dagger`) sends those stages there as one job each: partition `JWST_BC_ADMIN_PARTITION` (default `long`), pool
+`JWST_BC_ADMIN_POOL` (default `admin`), `JWST_BC_ADMIN_SLICES` (default 32), the time from the plan's expected wall,
+no `JWST_BC_STAGE_MAX_MINUTES` cap. The measurement still runs on the shared card with the task's own slices; the plan
+is sized for the pool and the site checker verifies it against the account's published grant
+(`/data/shared/docs/slurm-policy.json`, `grants`). Stages not named keep their lane. Since 2026-10-31 the site refuses
+an admin-card job whose plan is under 24 hours, lacks `expected_wall_s` over 24 hours, or whose workers' summed measured
+GPU use is under 70 percent while their VRAM fits in 12 shared slices, so name only a stage that needs the whole card for
+more than a day.
+
 | CLI option | Meaning / default |
 | --- | --- |
 | `--trials` | Teacher configurations, 1–500; default 200. |
