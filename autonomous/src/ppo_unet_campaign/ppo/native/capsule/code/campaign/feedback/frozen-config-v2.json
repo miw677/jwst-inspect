@@ -1,0 +1,11 @@
+{
+  "schema": "jwst-rgb-center-depth-v2-candidate",
+  "reference_fx_px": 4637.68115942029,
+  "central_radius_px": 3,
+  "minimum_central_contrast_code": 4.0,
+  "minimum_highpass_contrast_code": 2.0,
+  "minimum_depth_supported_fraction": 0.8,
+  "minimum_supported_residual_pixels": 9,
+  "depth_tolerance_pixel_footprints": 2.0,
+  "geometric_ray_tolerance_m": 0.003
+}

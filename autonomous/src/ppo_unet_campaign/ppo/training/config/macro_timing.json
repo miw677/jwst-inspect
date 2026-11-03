@@ -1,0 +1,8 @@
+{
+  "calibration_sha256": "11a9e1c741e193a6c90ef90de219bb5604155d7c636f6007746a7c815b342a58",
+  "travel_settle_s": 9.755533765491386,
+  "capture_pointing_total_s": 12.199999999988904,
+  "capture_stable_total_s": 4.1,
+  "position_epsilon_m": 1e-06,
+  "aim_epsilon_rad": 1e-06
+}

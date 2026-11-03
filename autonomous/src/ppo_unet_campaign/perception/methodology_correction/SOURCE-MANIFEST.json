@@ -1,0 +1,660 @@
+{
+  "schema": "methodology-correction-source-capsule-v1",
+  "finalized_utc": "2026-10-19T20:41:01.760564+00:00",
+  "state": "FINAL_ACTUAL_SOURCE_DATA_MODELS_RESULTS_BOUND",
+  "prepared_source_manifest_sha256": "7a8f38a17e3e9fb3ab54b6e030b72a50c9be76e685249c08bb3d9e7bebbb5797",
+  "files": [
+    {
+      "path": "frozen/render_PT_data117.remote.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/frozen/render_PT_data117.remote.py",
+      "bytes": 11080,
+      "sha256": "1c24339dfa954186f3b729c7c49f7b77bdf1c6973f4c838e11cd874b529d6da5",
+      "purpose": "Exact renderer/training/inference/scoring/quality implementation",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/render_raster_data071.remote.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/frozen/render_raster_data071.remote.py",
+      "bytes": 6989,
+      "sha256": "498bfd689e930f6126cee2e611ebab1bd54e912199356937f97556916c3b4243",
+      "purpose": "Exact renderer/training/inference/scoring/quality implementation",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/render_raster_FINAL121.remote.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/frozen/render_raster_FINAL121.remote.py",
+      "bytes": 6989,
+      "sha256": "f1eb5872cc5fd3fac96a48871f5d2532570e794ae4f83d1a05a719ba1b2f1c7d",
+      "purpose": "Exact renderer/training/inference/scoring/quality implementation",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/render_mission_PT134.remote.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/frozen/render_mission_PT134.remote.py",
+      "bytes": 11101,
+      "sha256": "4bc60e8ad68d240b139adf8de1ab0c30041ba52b412b4e8bdc0706d208b31f15",
+      "purpose": "Exact renderer/training/inference/scoring/quality implementation",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/render_mission_resume160.remote.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/frozen/render_mission_resume160.remote.py",
+      "bytes": 12775,
+      "sha256": "7991690da4ce8e3c76f65cf4f685d3c40827e35b441f99354ce31705cbe18990",
+      "purpose": "Exact renderer/training/inference/scoring/quality implementation",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/render_mission_raster134.remote.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/frozen/render_mission_raster134.remote.py",
+      "bytes": 7011,
+      "sha256": "f0c8d9d82f0133acc114568cb1e0835e156e1ba5f45f77703c842d7e8bb938a3",
+      "purpose": "Exact renderer/training/inference/scoring/quality implementation",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/train_matched120.remote.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/frozen/train_matched120.remote.py",
+      "bytes": 13564,
+      "sha256": "e7ce209b3495c7bca7ce66c48fd2967afbcfbae976239c7e1316910d6bd31dbe",
+      "purpose": "Exact renderer/training/inference/scoring/quality implementation",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/inference126.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/frozen/inference126.py",
+      "bytes": 3131,
+      "sha256": "8a7de9b72c84cb7d44ce792b085da16c2a81b0fb074a294b320fd1b544511552",
+      "purpose": "Exact renderer/training/inference/scoring/quality implementation",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/package_selected126.remote.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/frozen/package_selected126.remote.py",
+      "bytes": 5053,
+      "sha256": "c9d19a652c53cc3ff1e805fe3c3111d55c7e8109c20cdf29e1a247c7fb11ffe2",
+      "purpose": "Exact renderer/training/inference/scoring/quality implementation",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/score_final127.remote.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/frozen/score_final127.remote.py",
+      "bytes": 6871,
+      "sha256": "d62599c109fd5ecc2143d47b672b4a712d61363ceb19af79bbead2db62c879b9",
+      "purpose": "Exact renderer/training/inference/scoring/quality implementation",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/predict_mission140.remote.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/frozen/predict_mission140.remote.py",
+      "bytes": 10135,
+      "sha256": "edd9229ae26c9761c296c3592f001196373a968f9173f23ad69864046d8c3ca5",
+      "purpose": "Exact renderer/training/inference/scoring/quality implementation",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/data_QA119.remote.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/frozen/data_QA119.remote.py",
+      "bytes": 5877,
+      "sha256": "5e94faa7f46faf74a31cd07c43d44309503f12f4285ca4c0c711422885c93ea7",
+      "purpose": "Exact renderer/training/inference/scoring/quality implementation",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/final_QA129.remote.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/frozen/final_QA129.remote.py",
+      "bytes": 4962,
+      "sha256": "1eccdcf34224297d68baa7fa8103287af8c5c87e9f371dac1790ff18b638bd5f",
+      "purpose": "Exact renderer/training/inference/scoring/quality implementation",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/analyze_input114.remote.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/frozen/analyze_input114.remote.py",
+      "bytes": 9181,
+      "sha256": "aa2ce838dc27ece637a2c632740076640f4661ca17b441e22e1c04469a6fbc36",
+      "purpose": "Exact renderer/training/inference/scoring/quality implementation",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/render_pt_recovery087.remote.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/frozen/render_pt_recovery087.remote.py",
+      "bytes": 10482,
+      "sha256": "e4df909cd0a4e6396614197cbd5254423a3ee035a17f825318d10235a0024253",
+      "purpose": "Exact renderer/training/inference/scoring/quality implementation",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/code001/camera_checks.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/frozen/code001/camera_checks.py",
+      "bytes": 2206,
+      "sha256": "43d460f2b9a01096fc962ce703f7d09170375e266b7ca5134e668f7694be5026",
+      "purpose": "Pinned camera/GT/published raster dependency",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/code001/gt_tools.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/frozen/code001/gt_tools.py",
+      "bytes": 3751,
+      "sha256": "1a70c087f7f479aedcc108111a8b7edc2b1dceb4f4403ba982c9ca6144656b31",
+      "purpose": "Pinned camera/GT/published raster dependency",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/code001/published_nvdiffrast_capture.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/frozen/code001/published_nvdiffrast_capture.py",
+      "bytes": 48398,
+      "sha256": "8735ba74582ee9d867039f0b5d3256dc9720df219e5d2f54a9b12623d79ca7b6",
+      "purpose": "Pinned camera/GT/published raster dependency",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/unet_model.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/frozen/unet_model.py",
+      "bytes": 2615,
+      "sha256": "312507c07ed59252aeb048c46c65e96a74a13fc5199c11b9b8fb385abb0ff6b0",
+      "purpose": "Constructor code only; never historical weight initialization",
+      "byte_preserved": true
+    },
+    {
+      "path": "protocols/SPLIT.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/protocols/SPLIT.json",
+      "bytes": 185691,
+      "sha256": "8bdc13d05c6899167b1db81a0144a20652613955fcd87427453c5be0f187c707",
+      "purpose": "Immutable prospective/source binding; execution status is separate",
+      "byte_preserved": true
+    },
+    {
+      "path": "protocols/PROTOCOL.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/protocols/PROTOCOL.json",
+      "bytes": 2266,
+      "sha256": "e229d12b1593417dd40b971c81761c2978bca9c6939d10ac962a3121c0c4dd66",
+      "purpose": "Immutable prospective/source binding; execution status is separate",
+      "byte_preserved": true
+    },
+    {
+      "path": "protocols/SPLIT-PROTOCOL-SCOPE-AMENDMENT-056.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/protocols/SPLIT-PROTOCOL-SCOPE-AMENDMENT-056.json",
+      "bytes": 53049,
+      "sha256": "edcb498e658ef4db770e0ca4e231070cff220c9accf1440abd3511fcbd793f29",
+      "purpose": "Immutable prospective/source binding; execution status is separate",
+      "byte_preserved": true
+    },
+    {
+      "path": "protocols/TRAINING-TIME-PREFIX-AMENDMENT-120.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/protocols/TRAINING-TIME-PREFIX-AMENDMENT-120.json",
+      "bytes": 977,
+      "sha256": "af83551fa9b8d66e8de45e2f6b70ea3666c8ca291120091e26b38c733b77b06e",
+      "purpose": "Immutable prospective/source binding; execution status is separate",
+      "byte_preserved": true
+    },
+    {
+      "path": "protocols/ANALYSIS-PREDECLARATION-131.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/protocols/ANALYSIS-PREDECLARATION-131.json",
+      "bytes": 2259,
+      "sha256": "89aaca5b8f92133c4cf06478b05db682764221004a9029f53ffef348a8381075",
+      "purpose": "Immutable prospective/source binding; execution status is separate",
+      "byte_preserved": true
+    },
+    {
+      "path": "protocols/MISSION-COHORT-134.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/protocols/MISSION-COHORT-134.json",
+      "bytes": 105640,
+      "sha256": "355c3bfe3de4899b9435a3725b5c989f055879dcf0c25cd9533665a22cf73825",
+      "purpose": "Immutable prospective/source binding; execution status is separate",
+      "byte_preserved": true
+    },
+    {
+      "path": "protocols/MISSION-SOURCE-PINS-134.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/protocols/MISSION-SOURCE-PINS-134.json",
+      "bytes": 1033,
+      "sha256": "19abd8fe62a3ce93eb50c9e72536a7fd84851c4067c65776ce52aca8b193612f",
+      "purpose": "Immutable prospective/source binding; execution status is separate",
+      "byte_preserved": true
+    },
+    {
+      "path": "protocols/PT-DATA-PRODUCER-117.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/protocols/PT-DATA-PRODUCER-117.json",
+      "bytes": 2742,
+      "sha256": "96b5a77eda4bfe4280f54cc93df635978e2b635442b3c83872a2b06d567d13a3",
+      "purpose": "Immutable prospective/source binding; execution status is separate",
+      "byte_preserved": true
+    },
+    {
+      "path": "protocols/RENDERER-ACCEPTED-117.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/protocols/RENDERER-ACCEPTED-117.json",
+      "bytes": 5989,
+      "sha256": "c7146bf9c01de112900d9c929cacecd421329164bd5eb6f0458005586f5d30db",
+      "purpose": "Immutable prospective/source binding; execution status is separate",
+      "byte_preserved": true
+    },
+    {
+      "path": "protocols/MISSION-PT-PRODUCER-160.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/protocols/MISSION-PT-PRODUCER-160.json",
+      "bytes": 3988,
+      "sha256": "1ded9eace42a54e633139d90b8e277eb645d06c78f05f947a6803ca12ef635f4",
+      "purpose": "Immutable prospective/source binding; execution status is separate",
+      "byte_preserved": true
+    },
+    {
+      "path": "protocols/MISSION-RASTER-PRODUCER-134.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/protocols/MISSION-RASTER-PRODUCER-134.json",
+      "bytes": 1939,
+      "sha256": "c4ce45a28c6773749677ecf90d2c5f97fd1d34ebf4d68e8faf926d7a1f01297b",
+      "purpose": "Immutable prospective/source binding; execution status is separate",
+      "byte_preserved": true
+    },
+    {
+      "path": "protocols/MODEL-INPUT-ACCEPTANCE-012.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/protocols/MODEL-INPUT-ACCEPTANCE-012.json",
+      "bytes": 6230,
+      "sha256": "feac38ad5bb89cacd48f5ac5c2b1959309771782892e6e8e582b1682b81d3764",
+      "purpose": "Prospective accepted scope/control definition",
+      "byte_preserved": true
+    },
+    {
+      "path": "protocols/AMENDMENT-012.md",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/protocols/AMENDMENT-012.md",
+      "bytes": 2195,
+      "sha256": "846086331a99c19532511ab89762ae2d01baf2ec7153b4209671c26300e8022e",
+      "purpose": "Prospective accepted scope/control definition",
+      "byte_preserved": true
+    },
+    {
+      "path": "protocols/TRAINING-PREFIX-REVIEW-015.md",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/protocols/TRAINING-PREFIX-REVIEW-015.md",
+      "bytes": 2058,
+      "sha256": "be86762370f85859a1d8bebb0bcd0c270c6685d11339c03df1d57e281b1ceced",
+      "purpose": "Prospective accepted scope/control definition",
+      "byte_preserved": true
+    },
+    {
+      "path": "protocols/MISSION-RUNTIME-CHECK-021.md",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/protocols/MISSION-RUNTIME-CHECK-021.md",
+      "bytes": 2352,
+      "sha256": "b0aed99ca7db07d7154f0c6d7a4ba9a037b1ecfdc049ec82eb1e0490dd9bfac9",
+      "purpose": "Prospective accepted scope/control definition",
+      "byte_preserved": true
+    },
+    {
+      "path": "control/prepare_fit124.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/control/prepare_fit124.py",
+      "bytes": 8251,
+      "sha256": "f34bba05f9027232d10f07dcedfe95a81a2904ada6707e818360d373af647b35",
+      "purpose": "Historical operator binding/one-launch control; deployment client is external",
+      "byte_preserved": true
+    },
+    {
+      "path": "control/FIT-CARRIER-OWNERSHIP-FIX-173.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/control/FIT-CARRIER-OWNERSHIP-FIX-173.json",
+      "bytes": 726,
+      "sha256": "80c80b94e25cf875b9cf7440f63f0b6fcb79b7f49ed87a63ddf51494d1095e65",
+      "purpose": "Pre-fit job ownership static verification; no training result",
+      "byte_preserved": true
+    },
+    {
+      "path": "verify_source181.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/verify_source181.py",
+      "bytes": 883,
+      "sha256": "57ec5fac788861e1aed229f66c9a7689a994060e67c9c89c36131c088e9ed07b",
+      "purpose": "CPU source verifier",
+      "byte_preserved": true
+    },
+    {
+      "path": "verify_final_predictions181.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/verify_final_predictions181.py",
+      "bytes": 4169,
+      "sha256": "bc80075905fd6a0f5a733f2b6cd5c3477c1189557b22a1f5c6ca912975a1ab60",
+      "purpose": "Saved-mask/GT integer recount; no model execution",
+      "byte_preserved": true
+    },
+    {
+      "path": ".gitattributes",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/.gitattributes",
+      "bytes": 9,
+      "sha256": "8b9c3028d6467ff3be7c793141927841d70f47f52d0590677438f488ca154992",
+      "purpose": "Preserve source bytes across Git line-ending settings",
+      "byte_preserved": true
+    },
+    {
+      "path": "frozen/.gitattributes",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/frozen/.gitattributes",
+      "bytes": 9,
+      "sha256": "8b9c3028d6467ff3be7c793141927841d70f47f52d0590677438f488ca154992",
+      "purpose": "Preserve source bytes across Git line-ending settings",
+      "byte_preserved": true
+    },
+    {
+      "path": "protocols/.gitattributes",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/protocols/.gitattributes",
+      "bytes": 9,
+      "sha256": "8b9c3028d6467ff3be7c793141927841d70f47f52d0590677438f488ca154992",
+      "purpose": "Preserve source bytes across Git line-ending settings",
+      "byte_preserved": true
+    },
+    {
+      "path": "control/.gitattributes",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/control/.gitattributes",
+      "bytes": 9,
+      "sha256": "8b9c3028d6467ff3be7c793141927841d70f47f52d0590677438f488ca154992",
+      "purpose": "Preserve source bytes across Git line-ending settings",
+      "byte_preserved": true
+    },
+    {
+      "path": "requirements-runtime.txt",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/requirements-runtime.txt",
+      "bytes": 108,
+      "sha256": "dcaad4c4bfa17f0c921d3d323aebcbbb625a7ae103aaf9681f7bb110c6eb76e8",
+      "purpose": "Exact recorded model runtime versions; choose CPU device in CLI",
+      "byte_preserved": true
+    },
+    {
+      "path": "requirements-verify.txt",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/requirements-verify.txt",
+      "bytes": 30,
+      "sha256": "6910f32feb45ee5767141ee8dd71418219c56d0d0427d5ee34f6493e09d888cb",
+      "purpose": "Integer-evidence verifier dependencies; no torch required",
+      "byte_preserved": true
+    },
+    {
+      "path": "RUNTIME-STAGING-MAP.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/reproduction181/source/RUNTIME-STAGING-MAP.json",
+      "bytes": 1736,
+      "sha256": "abb4df4ea4d19c63cdcd224628dd0aa07635960117514c46b544e4efdb93d5e8",
+      "purpose": "Historical filesystem layout; not a runnable cloud launcher",
+      "byte_preserved": true
+    },
+    {
+      "path": "README.md",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/REPRODUCTION-GUIDE-212.md",
+      "bytes": 6186,
+      "sha256": "17748636e31910d580998873a8522fabb91ae4a16241ef8a01c08b7028a39419",
+      "purpose": "Actual testedPython3.11.13; original generated README preserved; standalone inference/reproduction instructions",
+      "byte_preserved": true
+    },
+    {
+      "path": "control/bridge_replay145.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/bridge_replay145.py",
+      "bytes": 4617,
+      "sha256": "58aca1cc6e924ffbc2d7be413169ee2a6d81a31b79cc7218ff38d31fc2322ecc",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "control/freeze_to_root147.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/freeze_to_root147.py",
+      "bytes": 2033,
+      "sha256": "594e7adea9574498e6a1d0c23765da9bc4ee8dbf615e2a85c8432e60750ba65e",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "control/final_permit148.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/final_permit148.py",
+      "bytes": 3316,
+      "sha256": "772c77275199408d6dabe121d71601964c142ea6a9936658e15faf87307a1db7",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "control/seal_training132.remote.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/seal_training132.remote.py",
+      "bytes": 3252,
+      "sha256": "3091a4dafcf7f2b5725eaa9b4093840ce28d5f26b93d4d847d2a6d15353f4d6b",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "control/seal_prediction144.remote.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/seal_prediction144.remote.py",
+      "bytes": 1328,
+      "sha256": "a52aa2c79609ec638afd3fe4ce274349d0a92452fa04f9ffa9b89a9c377c72c1",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "make_training_curves193.py",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/make_training_curves193.py",
+      "bytes": 5292,
+      "sha256": "1c9773657600c5fd814ebb72a6ba0df84081e9d23ae5d573a0b608b65ff7b268",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "bindings/PROTOCOL-FROZEN033.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/PROTOCOL-FROZEN033.json",
+      "bytes": 2348,
+      "sha256": "c25ace87435923e69c720ecaa203f5027033d21a859af21dc0bc0e1a99a04238",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "bindings/TRAINING-ACCEPTED-124.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/TRAINING-ACCEPTED-124.json",
+      "bytes": 95975,
+      "sha256": "664dede1a4b8a12760ee6cc185f9aef75f6837a2813a52dcbeb56ef5a8afe1d8",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "bindings/ALL-MODELS-FROZEN120.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/ALL-MODELS-FROZEN120.json",
+      "bytes": 5620,
+      "sha256": "d83aaa20fbe885026ec377e08e7558092e7c893e3cb5ecc852d1137692f716a3",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "bindings/FINAL-PERMIT033.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/FINAL-PERMIT033.json",
+      "bytes": 1127,
+      "sha256": "6d70466a74098a5702762a51d21319655b81f6b1bfbb3b2c9b79497901691473",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "bindings/RASTER-FINAL-PRODUCER-121.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/RASTER-FINAL-PRODUCER-121.json",
+      "bytes": 2041,
+      "sha256": "0c7e41f4ebaede3d3e612d7217a01e1f144c06b7aa4db83b070f3587d1f2f29e",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "bindings/PORTABLE-INDEX.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/final-permit148/portable-INDEX.json",
+      "bytes": 10112,
+      "sha256": "5b331b0919e729e0709b03acbbb25a1c8bd4566072f5739bfa790acd6a5cdaa2",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "bindings/ACTUAL-TRAINING-RUNTIME.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/training132-retained/retained/matched-training120/run-manifest.json",
+      "bytes": 1004,
+      "sha256": "f42e9c470b677c868ec05ae7ec4b0851446e500be957268445eb41e082fea982",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "bindings/MODEL-TRAINING-BUDGET-AND-SELECTION-209.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/MODEL-TRAINING-BUDGET-AND-SELECTION-209.json",
+      "bytes": 4428,
+      "sha256": "1990100b4405d4ce28272f13234cc6dd27e1e6fe5d8b4231fe111ec3a5c88c28",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "bindings/NODE-OWNER-QA119-RECONCILIATION-200.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/NODE-OWNER-QA119-RECONCILIATION-200.json",
+      "bytes": 96755,
+      "sha256": "4a138dad287732f8c581dbe98d06d5cffa0f941094852b0282b293e9a856e05f",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "bindings/RUNTIME-DOCUMENTATION-CORRECTION-216.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/RUNTIME-DOCUMENTATION-CORRECTION-216.json",
+      "bytes": 1831,
+      "sha256": "eccd98de335cc8b52a786198bea6343d17e4ccb10a33ecb81c3e594d0d600deb",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "results/FINAL-REPORT.md",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/FINAL-SCIENTIFIC-REPORT-226.md",
+      "bytes": 13159,
+      "sha256": "90fca53b38d36df3cff2260cc5b3acf1a3c15bd240665b7afee28bf4e44ba5fc",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "results/NATIVE63-RECOGNITION-215.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/NATIVE63-RECOGNITION-215.json",
+      "bytes": 20112,
+      "sha256": "702bcafc75b3cef27bb6633c7a438688810dbc47cad24c2bf90eac2b6cb1d5a9",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "results/NODE-NATIVE63-ACTOR-RESULT-BINDING-220.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/NODE-NATIVE63-ACTOR-RESULT-BINDING-220.json",
+      "bytes": 4065,
+      "sha256": "e16215ecd88c5403ea2b8c415391fb734693df93c136998b13d4cad9d1c7fc66",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "results/NODE-NATIVE63-PAIRWISE-ACTOR-221.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/NODE-NATIVE63-PAIRWISE-ACTOR-221.json",
+      "bytes": 3640,
+      "sha256": "b048729d50ce9fe303a31f600bc0bba2323c71a2ec28b7a26d9b3fcce103cf9e",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "results/LATE11-30-STATISTICS.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/training-curves193-retained/retained/LATE11-30-STATISTICS.json",
+      "bytes": 3801,
+      "sha256": "89a07d4dbcc55cea267fe37de55ff3f6da1c8b1acacaba98b4e70ea029303699",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "verification/FINAL-PREDICTION-RECOUNT-VERIFIED.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/FINAL-PREDICTION-RECOUNT-VERIFIED.json",
+      "bytes": 287,
+      "sha256": "723ec968a1eef17086aa64a57881057ae02089c91fa8d8c8899dc101adbbac7a",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "verification/LEARNING-CURVES-VISUAL-QA-214.json",
+      "original": "work/ppo-unet-integration-20h/perception/methodology-correction-001/LEARNING-CURVES-VISUAL-QA-214.json",
+      "bytes": 1227,
+      "sha256": "d9f55e6469c22df4bb265f6fefe8cd0bdcbde47554f5d34839b5b640fa9272df",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "verification/I4-NATIVE63-REPLAY-RECOUNT.json",
+      "original": "work/ppo-unet-integration-20h/ppo/methodology-correction-001/NATIVE63-REPLAY-RECOUNT-014.json",
+      "bytes": 3952,
+      "sha256": "7056e824866713c88aea1c59c16db557c6508772acee88a9f3430980dd42db1e",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "verification/I4-TRAINING-AUDIT.json",
+      "original": "work/ppo-unet-integration-20h/ppo/methodology-correction-001/TRAINING120-AUDIT-014.json",
+      "bytes": 16189,
+      "sha256": "3c2f056ea9995442bfa0bfa777a69ee34e7b82629f28590c7004d4e48f9a448f",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "verification/I4-TRAINING-ATTEMPTS.json",
+      "original": "work/ppo-unet-integration-20h/ppo/methodology-correction-001/TRAINING120-ATTEMPTS-014.json",
+      "bytes": 8871,
+      "sha256": "22d794eb29101eae66b0bb25fce2f562b2a5ce3421cd82843d0fc312e1c6d5dd",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "verification/I4-FINAL-PIXEL-AUDIT.json",
+      "original": "work/ppo-unet-integration-20h/ppo/methodology-correction-001/FINAL20-PIXEL-AUDIT-014.json",
+      "bytes": 778776,
+      "sha256": "0e2f353385a05c7a40b81a44f91dfd687e43d462cb65567012897e4b258f5e3e",
+      "purpose": "Actual immutable execution/result or independent verification binding; no model/data rerun",
+      "byte_preserved": true
+    },
+    {
+      "path": "ARTIFACT-REFERENCES.json",
+      "bytes": 31880,
+      "sha256": "1372d757edca5654679026f60ce9e9f46c381044d7e345b8b8b4752d30668b73",
+      "purpose": "External verified scientific/archive custody references, not a bulk-data Git export"
+    },
+    {
+      "path": "results/FINAL-POOLED-RESULTS.json",
+      "bytes": 26081,
+      "sha256": "93354f42e65262fad5a5f1e8993ff31cb0d4373b50e5174c75b368080cc974d5",
+      "purpose": "Actual pooled all8cells/2pairedseeds; full per-frame data stays in verified external archive"
+    },
+    {
+      "path": "bindings/.gitattributes",
+      "bytes": 9,
+      "sha256": "8b9c3028d6467ff3be7c793141927841d70f47f52d0590677438f488ca154992",
+      "purpose": "Preserve exact research evidence bytes"
+    },
+    {
+      "path": "results/.gitattributes",
+      "bytes": 9,
+      "sha256": "8b9c3028d6467ff3be7c793141927841d70f47f52d0590677438f488ca154992",
+      "purpose": "Preserve exact research evidence bytes"
+    },
+    {
+      "path": "verification/.gitattributes",
+      "bytes": 9,
+      "sha256": "8b9c3028d6467ff3be7c793141927841d70f47f52d0590677438f488ca154992",
+      "purpose": "Preserve exact research evidence bytes"
+    }
+  ],
+  "source_files": 78,
+  "no_binary_or_bulk_data_or_log_commit": true,
+  "actual_selected_weights_and_scores_not_yet_available": false,
+  "actual_complete_seed_prefix": [
+    50,
+    51
+  ],
+  "selected_model_count": 4,
+  "selected_weights": [
+    {
+      "seed": 50,
+      "domain": "raster",
+      "sha256": "8cf7723d18143b41270be662bf7428b7c726a8e8edcf137e7e6132172cda69f8"
+    },
+    {
+      "seed": 50,
+      "domain": "PT",
+      "sha256": "ae8521e16c6b1003f9817d5f007940a3d82de3b90d8e661480fa325e014456d0"
+    },
+    {
+      "seed": 51,
+      "domain": "raster",
+      "sha256": "9312c06b04ba5ed894d792218f4f1cb5f7a9945cd7f6063fa5fa028996ad1fc6"
+    },
+    {
+      "seed": 51,
+      "domain": "PT",
+      "sha256": "20afd7b8377598c58ee1695aea39e2126f9e58df40e9e716c11155c8962da1f1"
+    }
+  ],
+  "all_models_freeze_sha256": "d83aaa20fbe885026ec377e08e7558092e7c893e3cb5ecc852d1137692f716a3",
+  "actual_result_sha256": "d1a065dcd52848c171fc95675e493198750d75173dc2806f9d8f5ce1f76051df",
+  "tested_python": "3.11.13",
+  "Python312_compatibility_not_tested": true,
+  "team_repository_of_record_updated": false,
+  "publication": "Scoped sponsor-copy branch only; external GITLAB-BINDING.json records actual resulting commit after push; no merge",
+  "original_archives_sources_and_scientific_math_preserved": true,
+  "overall_public_report_acceptance_and_canonical_deposition_separate": true
+}

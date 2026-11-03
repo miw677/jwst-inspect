@@ -1,0 +1,13 @@
+{
+  "utc": "2026-10-19T17:36:26.588244+00:00",
+  "launcher_sha256": "f34bba05f9027232d10f07dcedfe95a81a2904ada6707e818360d373af647b35",
+  "review026_sha256": "97f44d0a01f42739b21fdc363b11739beb44a124a0a7113f83d5c89fcbe21554",
+  "generated_carrier_parses": true,
+  "training_job_path_assigned_once": "matched-training120-job.json",
+  "producer_loop_uses_distinct_producer_job": true,
+  "only_write_targets_training_job": true,
+  "no_job_or_output_or_remote_call_executed": true,
+  "structured_actual_all85_schema_booleans_and_manifest_hash_guards_retained": true,
+  "training_source_sha256": "e7ce209b3495c7bca7ce66c48fd2967afbcfbae976239c7e1316910d6bd31dbe",
+  "actual_acceptance_still_required_before_fit": true
+}

@@ -1,0 +1,21 @@
+{
+  "utc": "2026-10-19T16:44:16.877199+00:00",
+  "cohort_sha256": "355c3bfe3de4899b9435a3725b5c989f055879dcf0c25cd9533665a22cf73825",
+  "sources": {
+    "render_mission_PT134.remote.py": {
+      "sha256": "4bc60e8ad68d240b139adf8de1ab0c30041ba52b412b4e8bdc0706d208b31f15",
+      "parent": "render_PT_data117.remote.py",
+      "parent_sha256": "1c24339dfa954186f3b729c7c49f7b77bdf1c6973f4c838e11cd874b529d6da5",
+      "change": "Metadataandoutputguardsforactual63posesonly; rendering/encoding/camera math unchanged"
+    },
+    "render_mission_raster134.remote.py": {
+      "sha256": "f0c8d9d82f0133acc114568cb1e0835e156e1ba5f45f77703c842d7e8bb938a3",
+      "parent": "render_raster_FINAL121.remote.py",
+      "parent_sha256": "f1eb5872cc5fd3fac96a48871f5d2532570e794ae4f83d1a05a719ba1b2f1c7d",
+      "change": "Metadataandoutputguardsforactual63posesonly; rendering/encoding/camera math unchanged"
+    }
+  },
+  "all63_no_convenient_subset": true,
+  "FINAL20unchanged": true,
+  "training_protocol_unchanged": true
+}

@@ -1,0 +1,38 @@
+{
+  "schema": "raster-only-fixed-source-data-producer-v1",
+  "frozen_utc": "2026-10-19T13:21:27.825317+00:00",
+  "renderer_source_sha256": "f0c8d9d82f0133acc114568cb1e0835e156e1ba5f45f77703c842d7e8bb938a3",
+  "published_source_sha256": "8735ba74582ee9d867039f0b5d3256dc9720df219e5d2f54a9b12623d79ca7b6",
+  "split_sha256": "8bdc13d05c6899167b1db81a0144a20652613955fcd87427453c5be0f187c707",
+  "scene_variant": "space_supported",
+  "scene_sha256": "a44706f0ae58f3e7805562fa604cde6b3665d92e7a84e597fda8d84d7a7072a2",
+  "scene_units": {
+    "metres_per_unit": 1.0,
+    "up_axis": "Z"
+  },
+  "raster_branch_evidence": {
+    "path": "ppo\\methodology-correction-001\\CORRECTED004-RASTER-CHECK-005.json",
+    "sha256": "a77d2fbdd7a6cd09775c30333cc84c5d1df97be20a28ab3ac855dd1f40d49e2e"
+  },
+  "raster_equivalence": "Native and supported derive identical geometry/lights/universalPreviewvalues; publishedrasterignoresMDLterminaloutputs. FourfixedcorrectedviewRGBsidentical; GPUalgorithmunchanged.",
+  "purpose": "Samefrozenrasteralgorithm/scene/gain/units;FINALonlyafterallselectedmodelandsettingsfreezes;modelcountmaybefixedclock-prefixofpairedseeds",
+  "no_model_loading": true,
+  "FINAL_requires_separate_all_model_freeze_permit": true,
+  "data_QA_every_row_and_I4_pair_acceptance_required_before_fit": true,
+  "counts": {
+    "TRAIN": 65,
+    "DEV": 20,
+    "FINAL": 20
+  },
+  "gain": 0.0027699804183519082,
+  "encoding": "FixedHDRgain thenReinhard+sRGB, no perimagefit",
+  "SSAA": 2,
+  "shadow_map": 8192,
+  "no_material_fallback": true,
+  "no_dark_view_exclusions": true,
+  "science_freeze_latest_utc": "2026-10-19T22:00:00Z",
+  "no_rental_or_lease_extension": true,
+  "parent_TRAIN_DEV_producer_sha256": "da25cb280a7895c459827b4c16d27644927ef27f865a12c56acf82f9e48f1e7b",
+  "no_pixel_pipeline_change": true,
+  "mission_cohort_sha256": "355c3bfe3de4899b9435a3725b5c989f055879dcf0c25cd9533665a22cf73825"
+}

@@ -1,0 +1,12 @@
+{
+  "all_frame_and_pooled_integer_confusions_exact": true,
+  "frames": 160,
+  "all20_FINAL_included_per_cell": true,
+  "cells": 8,
+  "paired_seed_prefix": [
+    50,
+    51
+  ],
+  "core_bus_per_class_and_primary_contrasts_match": true,
+  "no_new_inference_or_selection": true
+}

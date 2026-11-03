@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "root-accepted-full-study-report-inputs-v1"
+    },
+    "normalized_input_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "accepted_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "independent_scientific_review": {
+      "const": "accepted"
+    },
+    "active_protocol_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "active_qualification_contract_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "all_expected_seed_pairs_complete": {
+      "const": true
+    },
+    "all_attempts_disclosed": {
+      "const": true
+    },
+    "all_2x2_cells_and_class_supports_recounted": {
+      "const": true
+    },
+    "all_class_and_input_failures_retained": {
+      "const": true
+    },
+    "actual_example_pixels_and_predictions_verified": {
+      "const": true
+    },
+    "descriptive_example_rule_and_ties_verified": {
+      "const": true
+    },
+    "all_FINAL_views_retained_in_aggregates": {
+      "const": true
+    },
+    "source_freeze_and_selection_chronology_verified": {
+      "const": true
+    },
+    "required_native63_replay_completed": {
+      "const": true
+    },
+    "not_old_GN_or_adaptation_results": {
+      "const": true
+    },
+    "source_review_receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "bytes"
+      ]
+    }
+  },
+  "required": [
+    "schema",
+    "normalized_input_sha256",
+    "accepted_utc",
+    "independent_scientific_review",
+    "active_protocol_sha256",
+    "active_qualification_contract_sha256",
+    "all_expected_seed_pairs_complete",
+    "all_attempts_disclosed",
+    "all_2x2_cells_and_class_supports_recounted",
+    "all_class_and_input_failures_retained",
+    "actual_example_pixels_and_predictions_verified",
+    "descriptive_example_rule_and_ties_verified",
+    "all_FINAL_views_retained_in_aggregates",
+    "source_freeze_and_selection_chronology_verified",
+    "required_native63_replay_completed",
+    "not_old_GN_or_adaptation_results",
+    "source_review_receipt"
+  ]
+}

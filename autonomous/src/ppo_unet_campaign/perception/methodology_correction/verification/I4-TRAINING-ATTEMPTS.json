@@ -1,0 +1,170 @@
+{
+  "utc": "2026-10-19T20:03:05.661367+00:00",
+  "selected_seed_prefix": [
+    50,
+    51
+  ],
+  "all_planned_seed_ids": [
+    50,
+    51,
+    52
+  ],
+  "attempts": [
+    {
+      "seed": 50,
+      "training_domain": "raster",
+      "status": "complete",
+      "reason": "Actual full30epoch1950update model; own-domain DEV selection independently audited.",
+      "started_utc": null,
+      "receipt": {
+        "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\perception\\methodology-correction-001\\training132-retained\\retained\\matched-training120\\seed50-raster\\MODEL-FREEZE.json",
+        "sha256": "15d1f66f19e5960474d4f3fd0af21ece310d5bb50deffc1da0c6dbe7a1d4d4dd",
+        "bytes": 1105
+      },
+      "available_results": [
+        {
+          "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\perception\\methodology-correction-001\\training132-retained\\retained\\matched-training120\\seed50-raster\\epoch-metrics.jsonl",
+          "sha256": "019c0806b4ba7a7429edfd188bc09403e4bc335a7fb5f6eba1a5871478ce50ef",
+          "bytes": 299104
+        },
+        {
+          "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\perception\\methodology-correction-001\\training132-retained\\retained\\matched-training120\\seed50-raster\\SELECTED-DEV-REPLAY.json",
+          "sha256": "faa31dc9d9dc2d5aed36f4b8b767f964c87e4aa0313419abe81bfc7860460566",
+          "bytes": 37876
+        }
+      ],
+      "updates_completed": 1950,
+      "wall_s": 282.6464198079775
+    },
+    {
+      "seed": 50,
+      "training_domain": "pt",
+      "status": "complete",
+      "reason": "Actual full30epoch1950update model; own-domain DEV selection independently audited.",
+      "started_utc": null,
+      "receipt": {
+        "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\perception\\methodology-correction-001\\training132-retained\\retained\\matched-training120\\seed50-PT\\MODEL-FREEZE.json",
+        "sha256": "cfa88f94c6391ab92c1d3953246e330fdea73f67a7061559393979e49b117831",
+        "bytes": 1108
+      },
+      "available_results": [
+        {
+          "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\perception\\methodology-correction-001\\training132-retained\\retained\\matched-training120\\seed50-PT\\epoch-metrics.jsonl",
+          "sha256": "f37e133b513c6ccbbbfe15fa56f0ae4dbbdd6e6a479190c0e8b964c48faf7010",
+          "bytes": 312337
+        },
+        {
+          "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\perception\\methodology-correction-001\\training132-retained\\retained\\matched-training120\\seed50-PT\\SELECTED-DEV-REPLAY.json",
+          "sha256": "bfdc8ac86cae7dd4b272d45a5c37f3802fb94af23384234afb652f3db0ffd8eb",
+          "bytes": 38181
+        }
+      ],
+      "updates_completed": 1950,
+      "wall_s": 282.2372963069938
+    },
+    {
+      "seed": 51,
+      "training_domain": "raster",
+      "status": "complete",
+      "reason": "Actual full30epoch1950update model; own-domain DEV selection independently audited.",
+      "started_utc": null,
+      "receipt": {
+        "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\perception\\methodology-correction-001\\training132-retained\\retained\\matched-training120\\seed51-raster\\MODEL-FREEZE.json",
+        "sha256": "a304c92a69a0c660d8d54248b2ea91bdc4bb82e5241eb15173f1e7092322e45b",
+        "bytes": 1105
+      },
+      "available_results": [
+        {
+          "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\perception\\methodology-correction-001\\training132-retained\\retained\\matched-training120\\seed51-raster\\epoch-metrics.jsonl",
+          "sha256": "f195f54a9b47f11d72de83db5992eaf1c4a6afcd483eaee0fc76dc3a73d1f022",
+          "bytes": 298417
+        },
+        {
+          "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\perception\\methodology-correction-001\\training132-retained\\retained\\matched-training120\\seed51-raster\\SELECTED-DEV-REPLAY.json",
+          "sha256": "734fd12279fb4e6943aa621d9ccacb60105e7ddfe75454671b0c6097d8407710",
+          "bytes": 37764
+        }
+      ],
+      "updates_completed": 1950,
+      "wall_s": 281.66192051998223
+    },
+    {
+      "seed": 51,
+      "training_domain": "pt",
+      "status": "complete",
+      "reason": "Actual full30epoch1950update model; own-domain DEV selection independently audited.",
+      "started_utc": null,
+      "receipt": {
+        "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\perception\\methodology-correction-001\\training132-retained\\retained\\matched-training120\\seed51-PT\\MODEL-FREEZE.json",
+        "sha256": "3f2de6d2c4cae41182c00c1436704bfaed8be9bc5eb98e02192121af19108075",
+        "bytes": 1110
+      },
+      "available_results": [
+        {
+          "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\perception\\methodology-correction-001\\training132-retained\\retained\\matched-training120\\seed51-PT\\epoch-metrics.jsonl",
+          "sha256": "b9eb749587be8ca18b122f6c7262ec6f96716122e2cd83a12405f34c331ca342",
+          "bytes": 313823
+        },
+        {
+          "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\perception\\methodology-correction-001\\training132-retained\\retained\\matched-training120\\seed51-PT\\SELECTED-DEV-REPLAY.json",
+          "sha256": "b8ef759ea0cce3f519bec0b1b392624873391dbcb9f0b79abc64ec98868efe4c",
+          "bytes": 38123
+        }
+      ],
+      "updates_completed": 1950,
+      "wall_s": 281.7993442239822
+    },
+    {
+      "seed": 52,
+      "training_domain": "raster",
+      "status": "not_started",
+      "reason": "Excluded before initialization by the prospective fixed-prefix clock estimate; no accuracy comparison or partial computation.",
+      "started_utc": null,
+      "receipt": {
+        "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\perception\\methodology-correction-001\\training132-retained\\retained\\matched-training120\\SEED-BUDGET-STOP.json",
+        "sha256": "2ee0982e6170b34bc3788f3bf095af5665cebcc464ca2c35d520a477d663f494",
+        "bytes": 279
+      },
+      "available_results": [],
+      "updates_completed": 0,
+      "wall_s": 0
+    },
+    {
+      "seed": 52,
+      "training_domain": "pt",
+      "status": "not_started",
+      "reason": "Excluded before initialization by the prospective fixed-prefix clock estimate; no accuracy comparison or partial computation.",
+      "started_utc": null,
+      "receipt": {
+        "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\perception\\methodology-correction-001\\training132-retained\\retained\\matched-training120\\SEED-BUDGET-STOP.json",
+        "sha256": "2ee0982e6170b34bc3788f3bf095af5665cebcc464ca2c35d520a477d663f494",
+        "bytes": 279
+      },
+      "available_results": [],
+      "updates_completed": 0,
+      "wall_s": 0
+    }
+  ],
+  "all_started_failed_incomplete_attempts_reconciled": true,
+  "no_started_model_omitted": true,
+  "all30checkpoints_per_complete_model_bound": true,
+  "no_winner_seed_selection": true,
+  "actual_start_times_not_logged": true,
+  "zero_not_started_wall_definition": "No model initialization or fit was started; zero is operation absence, not an imputed measured duration.",
+  "complete_status": {
+    "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\perception\\methodology-correction-001\\training132-retained\\retained\\matched-training120\\status.json",
+    "sha256": "fba6f227867d201c5ce9854687a3dbcb46493212fa456292185180a9a76189ce",
+    "bytes": 154
+  },
+  "training_audit": {
+    "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\ppo\\methodology-correction-001\\TRAINING120-AUDIT-014.json",
+    "sha256": "3c2f056ea9995442bfa0bfa777a69ee34e7b82629f28590c7004d4e48f9a448f",
+    "bytes": 16189
+  },
+  "archive_members": {
+    "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\ppo\\methodology-correction-001\\training132-independent014\\ARCHIVE-MEMBERS.json",
+    "sha256": "a532b617478a3fce689320d2c4b85ef2801e21bf194011d12c468a332985bc82",
+    "bytes": 52164
+  },
+  "FINAL_pixels_or_models_inferred": false
+}
