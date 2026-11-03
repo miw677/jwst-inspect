@@ -58,13 +58,15 @@ SENSOR_RANDOMIZATION = {"gain": [0.5, 2.0], "white_balance": 0.1, "gamma": [0.8,
                         "blur_sigma_px": [0.3, 1.2], "read_noise": [0.0, 0.02], "shot_noise": [0.0, 0.05]}
 # Camera effects after that model (dataset.camera_effects), present only when a sensor configuration names one of
 # them: motion blur with probability motion_blur_p over motion_blur_px; vignetting, the corner darkening drawn from
-# vignetting; stray light, a veil drawn from haze; blooming with probability bloom_p around light above
+# vignetting; a black level drawn from black_level (shadows crushed to black, as path-traced shadows are); stray light
+# with probability haze_p, a veil drawn from haze; blooming with probability bloom_p around light above
 # bloom_threshold, radius bloom_radius_px, strength bloom_strength; readout banding, row_noise; hot pixels and
 # radiation hits, the pixel share impulse_density; a JPEG round trip with probability jpeg_p at a quality from
 # jpeg_quality. Ranges are uniform. They draw from a child generator made only when they are present.
-SENSOR_EXTRAS = {"motion_blur_p": 0.0, "motion_blur_px": [2.0, 8.0], "vignetting": [0.0, 0.0], "haze": [0.0, 0.0],
-                 "bloom_p": 0.0, "bloom_threshold": 0.9, "bloom_radius_px": [2.0, 12.0], "bloom_strength": [0.3, 1.0],
-                 "row_noise": [0.0, 0.0], "impulse_density": [0.0, 0.0], "jpeg_p": 0.0, "jpeg_quality": [40.0, 95.0]}
+SENSOR_EXTRAS = {"motion_blur_p": 0.0, "motion_blur_px": [2.0, 8.0], "vignetting": [0.0, 0.0],
+                 "black_level": [0.0, 0.0], "haze_p": 1.0, "haze": [0.0, 0.0], "bloom_p": 0.0, "bloom_threshold": 0.9,
+                 "bloom_radius_px": [2.0, 12.0], "bloom_strength": [0.3, 1.0], "row_noise": [0.0, 0.0],
+                 "impulse_density": [0.0, 0.0], "jpeg_p": 0.0, "jpeg_quality": [40.0, 95.0]}
 # Per-part randomization (aug "sensor" with a part configuration): for each component present in the crop, a
 # brightness factor log-uniform from <part>_brightness, a contrast factor log-uniform from <part>_contrast applied to
 # the log luminance about the part's geometric mean, and with probability <part>_shadow_p a soft shadow over a share
@@ -147,12 +149,13 @@ def load_sensor(config=None) -> dict:
     extras = any(key in config for key in SENSOR_EXTRAS)
     values = {**SENSOR_RANDOMIZATION, **(SENSOR_EXTRAS if extras else {}), **config}
     if extras:
-        for key, positive, top in (("motion_blur_px", True, None), ("vignetting", False, 1.0), ("haze", False, None),
+        for key, positive, top in (("motion_blur_px", True, None), ("vignetting", False, 1.0),
+                                   ("black_level", False, 0.5), ("haze", False, None),
                                    ("bloom_radius_px", True, None), ("bloom_strength", False, None),
                                    ("row_noise", False, None), ("impulse_density", False, 0.1),
                                    ("jpeg_quality", True, 95.0)):
             values[key] = _pair(values[key], key, positive, top)
-        for key in ("motion_blur_p", "bloom_p", "jpeg_p"):
+        for key in ("motion_blur_p", "haze_p", "bloom_p", "jpeg_p"):
             values[key] = _probability(values[key], key)
         threshold = values["bloom_threshold"]
         if not isinstance(threshold, (int, float)) or not math.isfinite(threshold) or not 0 < threshold < 1:
@@ -500,11 +503,14 @@ def _sensor(image: np.ndarray, rng: np.random.Generator, config: dict) -> np.nda
 
 def _sensor_extras(value: np.ndarray, noise: np.ndarray, read: float, shot: float, rng: np.random.Generator,
                    config: dict) -> np.ndarray:
-    """SENSOR_EXTRAS around the base model's noise: every parameter drawn first, in one order. Optics (motion blur,
-    vignetting, stray light, blooming) act before the sensor noise; banding and hot pixels after it; JPEG last."""
+    """SENSOR_EXTRAS around the base model's noise: every parameter drawn first, in one order. Optics and exposure
+    (motion blur, vignetting, black level, stray light, blooming) act before the sensor noise; banding and hot pixels
+    after it; JPEG last."""
     moved = rng.random() < config["motion_blur_p"]
     length, angle = rng.uniform(*config["motion_blur_px"]), rng.uniform(0.0, math.pi)
     vignette, centre = rng.uniform(*config["vignetting"]), (rng.uniform(0.3, 0.7), rng.uniform(0.3, 0.7))
+    black = rng.uniform(*config["black_level"])
+    hazed = rng.random() < config["haze_p"]
     veil, direction, slope = rng.uniform(*config["haze"]), rng.uniform(0.0, 2.0 * math.pi), rng.random()
     bloomed = rng.random() < config["bloom_p"]
     radius, strength = rng.uniform(*config["bloom_radius_px"]), rng.uniform(*config["bloom_strength"])
@@ -512,7 +518,9 @@ def _sensor_extras(value: np.ndarray, noise: np.ndarray, read: float, shot: floa
     compressed, quality = rng.random() < config["jpeg_p"], rng.uniform(*config["jpeg_quality"])
     if moved:
         value = E.motion_blur(value, length, angle)
-    value = E.haze(E.vignetting(value, vignette, centre), veil, direction, slope)
+    value = E.black_level(E.vignetting(value, vignette, centre), black)
+    if hazed:
+        value = E.haze(value, veil, direction, slope)
     if bloomed:
         value = E.bloom(value, config["bloom_threshold"], radius, strength)
     value = E.impulses(E.row_noise(E.shot_read_noise(value, read, shot, noise), banding, rng), density, rng)

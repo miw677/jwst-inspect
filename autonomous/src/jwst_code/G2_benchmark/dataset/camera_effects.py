@@ -46,6 +46,14 @@ def vignetting(value: np.ndarray, strength: float, centre: tuple[float, float] =
     return value * (1.0 - np.float32(strength) * r2 / np.float32(max(r2_max, 1.0)))[..., None]
 
 
+def black_level(value: np.ndarray, level: float) -> np.ndarray:
+    """A camera black level: everything at or below level goes to black and the rest is stretched back to the full
+    range, (value - level) / (1 - level), clipped at zero. Deep shadows stay black instead of grey."""
+    if level <= 0:
+        return value
+    return np.clip((value - np.float32(level)) / np.float32(1.0 - level), 0.0, None)
+
+
 def haze(value: np.ndarray, level: float, direction: float = 0.0, slope: float = 0.0) -> np.ndarray:
     """Stray light: a veil added to every pixel, level at the image centre, changing linearly across the image along
     direction (radians) by up to slope x level at the edges (never below zero)."""

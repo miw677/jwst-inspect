@@ -282,8 +282,8 @@ RASTER_PYTHON=<raster-nvdiffrast venv>/bin/python LIST=<file> VARIANTS=4 SEED=50
 - `--aug sensor` (optionally with `--sensor-config JSON`) randomizes the camera per image: gain, white balance,
   gamma, blur, read and shot noise (`SENSOR_RANDOMIZATION`).
 - A `--sensor-config` may also name camera effects past what the renders show (`SENSOR_EXTRAS`, from
-  `dataset/camera_effects.py`): motion blur, vignetting, stray light, blooming around glints, readout banding, hot
-  pixels and radiation hits, and a JPEG round trip. They join only when named and draw from their own generator, so a
+  `dataset/camera_effects.py`): motion blur, vignetting, a black level (shadows crushed to black), occasional stray
+  light, blooming around glints, readout banding, hot pixels and radiation hits, and a JPEG round trip. They join only when named and draw from their own generator, so a
   configuration without them gives the same images as before.
 - `--part-config JSON` (with `--aug sensor`) randomizes each component's brightness, contrast and a soft shadow from
   the crop's masks (`PART_RANDOMIZATION`, keys `<part>_brightness`, `<part>_contrast`, `<part>_shadow_p`,

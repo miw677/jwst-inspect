@@ -306,7 +306,8 @@ def test_sensor_without_extras_is_the_earlier_model_and_extras_load_only_when_na
     assert set(D.SENSOR_EXTRAS) <= set(extras) and extras["jpeg_p"] == 0.0 and extras["haze"] == [0.0, 0.1]
     for bad, match in (({"vignetting": [0.0, 1.5]}, "<= 1.0"), ({"jpeg_quality": [0.5, 90]}, r"\[1, 95\]"),
                        ({"bloom_threshold": 1.0}, r"\(0, 1\)"), ({"motion_blur_p": 2}, r"\[0, 1\]"),
-                       ({"impulse_density": [0.0, 0.5]}, "<= 0.1"), ({"glow": 1}, "unknown")):
+                       ({"impulse_density": [0.0, 0.5]}, "<= 0.1"), ({"glow": 1}, "unknown"),
+                       ({"black_level": [0.0, 0.6]}, "<= 0.5"), ({"haze_p": 1.5}, r"\[0, 1\]")):
         with pytest.raises(ValueError, match=match):
             D.load_sensor(bad)
 
@@ -326,6 +327,12 @@ def test_sensor_extras_off_keep_the_image_and_each_extra_acts():
     assert (vignetted <= src).all() and vignetted[:8, :8].mean() < src[:8, :8].mean() - 5
     hazy = one(haze=[0.1, 0.1])
     assert (hazy >= src).all() and hazy.mean() > src.mean() + 10 and np.array_equal(one(haze=[0.1, 0.1]), hazy)
+    assert np.array_equal(one(haze=[0.1, 0.1], haze_p=0.0), src)                 # drawn, not applied
+    crushed = one(black_level=[0.1, 0.1])
+    assert (crushed <= src).all() and crushed.mean() < src.mean() - 5
+    dark = np.full((16, 16, 3), 20, dtype=np.uint8)                              # 0.078: below the black level
+    config = D.load_sensor({**SENSOR_IDENTITY, **EXTRAS_OFF, "black_level": [0.1, 0.1]})
+    assert not D._sensor(dark, np.random.default_rng(6), config).any()
     hot = one(impulse_density=[0.05, 0.05])
     changed = (hot != src).any(2)
     assert 0.02 < changed.mean() < 0.08 and (hot[changed] >= 170).all()
