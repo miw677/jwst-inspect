@@ -899,7 +899,10 @@ def test_plan_names_its_sources_and_refuses_unmeasured_numbers(tmp_path):
         slurm.write_plan(tmp_path / "bad.json", scene="jwst", wall_s=0, vram_mib=666, source_job="x")
 
 
-def test_tests_job_runs_pytest_from_the_tree_on_the_cpu_lane(tmp_path):
+def test_tests_job_runs_pytest_from_the_tree_on_the_cpu_lane(tmp_path, monkeypatch):
+    # The default lane, whatever the shell running this suite exports (a qualification run that sets
+    # JWST_QUALIFY_TESTS_PARTITION hands it to its own tests job; chain18 of 2026-11-04 failed here on that).
+    monkeypatch.delenv("JWST_QUALIFY_TESTS_PARTITION", raising=False)
     argv = slurm.tests_job_argv(tmp_path, tmp_path / "tests.log")
     assert argv[:4] == ["sbatch", "--parsable", "-p", "cpu"] and "python -B -m pytest" in argv[-1]
     assert str(tmp_path / "autonomous/src/jwst_code") in argv[-1]
@@ -1626,3 +1629,47 @@ def test_jobs_carry_the_operator_note_in_extra(tmp_path, monkeypatch):
         assert argv.count(note) == 1
         assert argv.index(note) < len(argv) - 1, "the note comes before the script or wrapper, like every sbatch option"
     assert "--comment=gpu_plan:v1 fixture" in argvs()[1], "the plan comment stays as it was"
+
+
+def test_jobs_carry_the_operator_qos(tmp_path, monkeypatch):
+    """JWST_JOB_QOS rides along as --qos on the tests job, every flight and every CPU step; unset, nothing is added."""
+    wrapper = slurm.write_flight_wrapper(tmp_path / "flight.sbatch")
+
+    def argvs():
+        flight, _ = slurm.flight_job(wrapper, tmp_path, recipe.SMOKES[3], tmp_path / "s", log_path=tmp_path / "l.log",
+                                     partition="interactive", time_limit="01:00:00", comment="gpu_plan:v1 fixture")
+        return [slurm.tests_job_argv(tmp_path, tmp_path / "t.log"), flight, slurm.cpu_step_argv("true", tmp_path / "c.log")]
+
+    monkeypatch.delenv("JWST_JOB_QOS", raising=False)
+    assert all(not any(argument.startswith("--qos=") for argument in argv) for argv in argvs())
+    monkeypatch.setenv("JWST_JOB_QOS", " interactive ")
+    for argv in argvs():
+        assert argv.count("--qos=interactive") == 1
+        assert argv.index("--qos=interactive") < len(argv) - 1, "the QOS comes before the script or wrapper, like every sbatch option"
+    assert "--comment=gpu_plan:v1 fixture" in argvs()[1], "the plan comment stays as it was"
+
+
+def test_lane_overrides_move_the_tests_job_and_the_gate_flights(tmp_path, monkeypatch):
+    """JWST_QUALIFY_TESTS_PARTITION and JWST_QUALIFY_BATCH_PARTITION replace the tool's default lanes; unset, the defaults hold."""
+    import inspect
+    for name in ("JWST_QUALIFY_TESTS_PARTITION", "JWST_QUALIFY_BATCH_PARTITION"):
+        monkeypatch.delenv(name, raising=False)
+    assert (slurm.lane("TESTS"), slurm.lane("BATCH")) == (slurm.TESTS_PARTITION, slurm.BATCH_PARTITION) == ("cpu", "batch")
+
+    def partitions():
+        tests, step = slurm.tests_job_argv(tmp_path, tmp_path / "t.log"), slurm.cpu_step_argv("true", tmp_path / "c.log")
+        return tests[tests.index("-p") + 1], step[step.index("-p") + 1]
+
+    assert partitions() == ("cpu", "cpu")
+    monkeypatch.setenv("JWST_QUALIFY_TESTS_PARTITION", " interactive ")
+    monkeypatch.setenv("JWST_QUALIFY_BATCH_PARTITION", "interactive")
+    assert (slurm.lane("TESTS"), slurm.lane("BATCH")) == ("interactive", "interactive")
+    assert partitions() == ("interactive", "interactive")
+    monkeypatch.setenv("JWST_QUALIFY_BATCH_PARTITION", "   ")
+    assert slurm.lane("BATCH") == "batch", "blank means unset"
+    with pytest.raises(KeyError):
+        slurm.lane("MEASURE")                     # the measure flights and smokes keep their exempt lane
+    # The gate flights are flown by run_qualify, which asks the lane at flight time rather than reading the constant.
+    for method in (run_qualify.Qualifier.fly_gate_set, run_qualify.Qualifier.run_flights):
+        source = inspect.getsource(method)
+        assert 'partition=lane("BATCH")' in source and "BATCH_PARTITION" not in source, method.__name__

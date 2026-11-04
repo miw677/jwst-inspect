@@ -37,7 +37,7 @@ from qualify.cli_check import run_cli_checks  # noqa: E402
 from interface.test_output import TestOutput  # noqa: E402
 from qualify.slurm import (  # noqa: E402
     TERMINAL_STATES,
-    BATCH_PARTITION, BATCH_TIME, DEFAULT_ACTIVATE, MEASURE_PARTITION, MEASURE_TIME, Slurm, cpu_step_argv,
+    BATCH_TIME, DEFAULT_ACTIVATE, MEASURE_PARTITION, MEASURE_TIME, Slurm, cpu_step_argv, lane,
     flight_job, read_measure, run_command, startup_abort, tests_job_argv, write_flight_wrapper, write_plan,
 )
 
@@ -296,13 +296,13 @@ class Qualifier:
         block = self.read_flights(reach, jobs)
         comments = self.plans_from(reach, block, jobs)
         rest = [f for f in rest if f.scene in comments]
-        rest_jobs = self.fly(rest, partition=BATCH_PARTITION, time_limit=BATCH_TIME, comments=comments,
+        rest_jobs = self.fly(rest, partition=lane("BATCH"), time_limit=BATCH_TIME, comments=comments,
                              window=self.args.window, timeout_s=timeout_h * 3600)
         self.say(f"submitted {len(rest_jobs)} {label} flights (window {self.args.window})")
         self.status["levels"]["flights"]["runs"].update({k: {"job_id": v} for k, v in rest_jobs.items()})
         self.checkpoint()
         self.wait(list(rest_jobs.values()), timeout_s=timeout_h * 3600)
-        self.refly_startup_aborts(rest, rest_jobs, partition=BATCH_PARTITION, time_limit=BATCH_TIME, comments=comments,
+        self.refly_startup_aborts(rest, rest_jobs, partition=lane("BATCH"), time_limit=BATCH_TIME, comments=comments,
                                   timeout_s=timeout_h * 3600)
         all_jobs = {**jobs, **rest_jobs}
         self.status["levels"]["flights"] = self.read_flights(reach + rest, all_jobs)
@@ -414,7 +414,7 @@ class Qualifier:
         # (b) plans from the measured walls, then the rest on batch, and the smokes on interactive
         comments = self.plans_from(reach, block, jobs)
         rest = [f for f in rest if f.scene in comments]
-        rest_jobs = self.fly(rest, partition=BATCH_PARTITION, time_limit=BATCH_TIME, comments=comments,
+        rest_jobs = self.fly(rest, partition=lane("BATCH"), time_limit=BATCH_TIME, comments=comments,
                              window=self.args.window, timeout_s=(12 if self.args.full else 3) * 3600)
         smoke_jobs = self.fly(smokes, partition=MEASURE_PARTITION, time_limit=MEASURE_TIME)
         self.say(f"submitted {len(rest_jobs)} batch flights (window {self.args.window}) and {len(smoke_jobs)} smokes")
@@ -422,7 +422,7 @@ class Qualifier:
         self.status["levels"]["smokes"] = {"state": "incomplete", "runs": {k: {"job_id": v} for k, v in smoke_jobs.items()}}
         self.checkpoint()
         self.wait(list(rest_jobs.values()) + list(smoke_jobs.values()), timeout_s=(12 if self.args.full else 3) * 3600)
-        self.refly_startup_aborts(rest, rest_jobs, partition=BATCH_PARTITION, time_limit=BATCH_TIME, comments=comments,
+        self.refly_startup_aborts(rest, rest_jobs, partition=lane("BATCH"), time_limit=BATCH_TIME, comments=comments,
                                   timeout_s=(12 if self.args.full else 3) * 3600)
         self.refly_startup_aborts(smokes, smoke_jobs, partition=MEASURE_PARTITION, time_limit=MEASURE_TIME,
                                   timeout_s=3 * 3600)

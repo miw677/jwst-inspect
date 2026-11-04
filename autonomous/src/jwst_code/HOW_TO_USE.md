@@ -630,6 +630,15 @@ qualification tool, is stored verbatim in each submitted job's `Extra` field (`s
 whoever reads a job's record before acting on it: an administrator, another member, an agent. Our text names the
 account's notice file and asks for a suspension rather than a requeue. Unset, nothing is added.
 
+**The QOS of every job, and the qualification tool's lanes (operator settings, 2026-11-04).** `JWST_JOB_QOS`, when set
+in the shell that runs the CLI or the qualification tool, is the QOS every submitted job runs under (`--qos`); on this box
+`interactive` is weighted above `normal` in the queue. The CLI strips `SBATCH_*` from the environment it hands the
+scheduler, so the shell's own `SBATCH_QOS` cannot do this. `JWST_QUALIFY_BATCH_PARTITION` and `JWST_QUALIFY_TESTS_PARTITION`
+move the qualification tool's gate flights (default `batch`) and its tests job and CPU steps (default `cpu`) to another
+lane; the lead's runs since 2026-11-02 set both to `interactive` (an interactive job of any account requeues `batch`
+flights, administrator-QOS jobs requeue `cpu` jobs, and the site plugin routes a CPU-only interactive job to `session`,
+which nothing preempts), which until this setting took a hand-edited checkout of the tool. Unset, the defaults apply.
+
 **Which Slurm lane the pipeline's jobs use (operator setting, 2026-10-28).** By default the pipeline's
 coordinator (`jwst-gpu-prepare`) runs on `cpu` and each GPU stage job on `batch` with a measured plan. Three
 environment variables in the shell that runs `run_cli` (the CLI passes its environment to the jobs it submits)

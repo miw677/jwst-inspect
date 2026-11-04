@@ -242,6 +242,13 @@ class SlurmJobs:
         note = os.environ.get('JWST_JOB_NOTE', '').strip()
         if note:
             command.append('--extra=' + note)
+        # JWST_JOB_QOS (operator setting, 2026-11-04): the QOS every job is submitted under (`--qos`), e.g. `interactive`,
+        # which the site weights above `normal`. The CLI strips SBATCH_* from the environment it hands the scheduler, so
+        # the shell's own SBATCH_QOS cannot do this. Unset, the partition's default QOS applies as before. The
+        # qualification tool reads the same setting (`qualify/slurm.py` `job_qos`).
+        qos = os.environ.get('JWST_JOB_QOS', '').strip()
+        if qos:
+            command.append('--qos=' + qos)
         return [*command, str(script), *map(str, arguments)]
 
     def submit_recorded(self, command, env, path):

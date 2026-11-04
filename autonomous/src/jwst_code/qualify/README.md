@@ -53,3 +53,11 @@ The historical two-region `regions` campaign remains retired; its saved results 
 **Tests of the tool.** `tests/qualify/` runs the whole flow against a fake scheduler whose flights are real recorder outputs; nothing touches Slurm or Isaac. Two tests read real launch surfaces: one runs the generated wrapper and the real `sbatch/run_batch.sbatch` with `srun` recording its argv and holds `slurm.launcher_arguments` to it, and one builds the launcher's parser with Isaac Lab's real AppLauncher arguments (skipped by name where `isaaclab.app` does not import). `QUALIFY_TEST_GATE_SESSION=<a level 3 session folder in scratch>` lets one more test judge that session's real gate smoke and twin with nothing replaced; it skips by name until then.
 
 **A note on every job (2026-11-03).** With `JWST_JOB_NOTE` set in the shell that runs the tool, every job it submits (the tests job, each flight and smoke, each CPU step) carries the text in its `Extra` field (`scontrol show job <id>`), for whoever reads a job's record before acting on it; unset, nothing is added.
+
+**Lanes and QOS (2026-11-04).** The tool's defaults are `batch` for the gate flights (`BATCH_PARTITION`), `interactive` for
+the measure flights and smokes, and `cpu` for the tests job and the CPU steps (`TESTS_PARTITION`). `JWST_QUALIFY_BATCH_PARTITION`
+and `JWST_QUALIFY_TESTS_PARTITION`, set in the shell that runs the tool, replace the first and the last (`slurm.lane`);
+`JWST_JOB_QOS` puts every job under the named QOS (`--qos`; the BC pipeline reads the same setting). The lead's qualification
+runs since 2026-11-02 use `interactive` for both lanes and the `interactive` QOS: an interactive job of any account requeues a
+`batch` flight, administrator-QOS jobs requeue `cpu` jobs, and the site plugin routes a CPU-only interactive job to `session`,
+which nothing preempts. Unset, the defaults apply.

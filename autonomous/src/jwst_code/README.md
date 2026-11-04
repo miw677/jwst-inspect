@@ -214,7 +214,8 @@ flies the Group 2 image path once under an output root of its own, so a running 
 writes `latest.json` and a summary; the small files are published to
 `/data/groups/autonomous/runs/qualify/<head>/`. A merge request links that folder. `--campaign <name>` measures one
 capability at the gate's scale and `--u2-export <scene>` assembles a trajectory dataset for Group 2.
-See `qualify/README.md` and HOW_TO_USE.md section 2.10.
+See `qualify/README.md` and HOW_TO_USE.md section 2.10. The lanes and QOS of the tool's jobs are operator settings
+(`JWST_QUALIFY_BATCH_PARTITION`, `JWST_QUALIFY_TESTS_PARTITION`, `JWST_JOB_QOS`, 2026-11-04; `qualify/README.md` "Lanes and QOS").
 
 ## Qualification and the Group 2 path (2026-10-16 to 2026-10-19)
 
