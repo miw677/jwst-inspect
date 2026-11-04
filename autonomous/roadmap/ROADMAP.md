@@ -225,12 +225,12 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 - *Have:* the loader, on main since 2026-10-25: `G2_benchmark/models/checkpoints.py` loads Group 2's six original checkpoints by kind and seed, with their network definitions and scorer vendored and listed in `G2_benchmark/VENDORED.md`, and the package can score any of them on our views (`G2_benchmark/eval/score.py`). Group 2's own package, its weights and manifests, all readable (`/data/groups/benchmark/records/g2_v2_deeplab_package_20261015/`). The interface the live path needs is spelled out by Group 2's first adapter, readable at `/data/groups/benchmark/runs/csiu-pr144-component-recognition-jpskrzsn/source/benchmark/src/perception/observation_adapter.py`: one RGB frame in; a status, per-component hypotheses and a mask out; never the simulator's truth. Think of a vending machine: we now hold the key to every can inside (the loader); what is missing is the slot on the front that takes one coin and hands back one can (the wrapper).
 - *Missing:* the live wrapper, ours to build: that interface on top of our loader, a five-line load-and-predict check on one of Group 2's own delivery-format-B frames (`/data/groups/benchmark/runs/option_b_updated_lighting_seeds_50_54_20261017/group2/optionB/auto_capture/<run>/episode_<key>/step_<n>/rgb_rt.png` against `semantic_segmentation.png`), and a qualification smoke. Nothing is needed from Group 2 for this card any more.
 - *Iterate:* wrapper → check → smoke → card 2.3 wires it behind the observation socket.
-- *Who:*
+- *Who:* Jonathan
 ### Card 2.3 — Wire the chosen model behind the observation socket · blocked by 2.1 and 2.2
 - *Have:* the adapter and reader scaffolding, `interface/group2/group2_adapter.py`, `interface/group2/group2_reader.py`; the capture path that already writes fast-render and path-traced frames with ground-truth masks at a cadence (`interface/group2/capture_delivery.py`); the R2P harness's truth-firewall check that will catch a leak of oracle state (`autonomous/src/r2p_harness/README.md` section 8).
 - *Missing:* a new observation source value, the call to Group 2's model at capture cadence, the predicted mask stored beside the ground-truth mask in the capture archive, a qualification smoke that flies it, and guide updates.
 - *Iterate:* a stub first (ground-truth masks with noise, no model) so the plumbing is tested → Group 2's frozen checkpoint → the R2P harness's `closed_loop` mode can be switched on.
-- *Who:*
+- *Who:* Jonathan
 
 ### Card 2.4 — Score Group 2's model on our flight views, rasterized against path-traced · done 2026-10-19 by Group 2 · the first open-loop R2P evidence
 - *Have:* Group 2 flew five delivery-format-B flights with our CLI (`/data/groups/benchmark/runs/option_b_updated_lighting_seeds_50_54_20261017/`, 1,100 pairs of fast-render and path-traced frames with masks) and scored all six frozen checkpoints on them the same morning: `/data/groups/benchmark/records/g2_flight_captures_optionB_22900/flight_eval/report.md` (frames resized to 1920×1080) and `/data/groups/benchmark/records/g2_flight_captures_optionB_aspect_23062/flight_eval_aspect/report.md` (1920×1600, closer to our 2464×2056 aspect). Per-capture statistics in `per_capture_stats.npz` beside each report.
@@ -264,7 +264,7 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 - *Have:* Group 2's scoring of our 1,100 saved pictures with per-capture counts keyed by our capture ids (`/data/groups/benchmark/records/g2_flight_captures_optionB_aspect_23062/flight_eval_aspect/per_capture_stats.npz`: twelve arrays, 1,100 captures by ten classes, true positives, false positives and false negatives per capture, checked 2026-10-25); our pairs tables with the control step and simulation time of every capture id (`/data/groups/benchmark/runs/option_b_updated_lighting_seeds_50_54_20261017/group2/optionB/auto_capture/<run>/episode_<key>/pairs.csv`, all 1,100 ids match); each flight's telemetry with position and attitude per step (`/data/groups/benchmark/runs/option_b_updated_lighting_seeds_50_54_20261017/scripted/cli/webrtc/<run>/metrics/telemetry.csv`); our own fine-tuned DeepLabV3+ scored on the same pairs (section 01, fourth tile; `/data/scratch/hzhang/jwst_output/G2_model_output/eval/comparison.csv`).
 - *Missing:* the figure itself: for each flight, the core score per capture in flight order under both renderers, the gap per capture, and the running sum from take-off; one small script in the team repository that reads the three files and writes the figure and a table beside it to `/data/groups/autonomous/runs/`; the same figure for the fine-tuned copy. Group 2's predicted masks per capture (section 06, question 1) are not needed for this; they are for looking at the failures afterwards (card 3.2).
 - *Iterate:* script → figure published → the first open-loop R2P result on the page (section 05) → the failures by component, renderer and view go back to Group 2 (card 3.2) → when we are satisfied with Option B's performance, the step after it (card 2.1).
-- *Who:*
+- *Who:* Jonathan
 
 ### Card 3.1 — The R2P pilot (activity I) · 1.2 done 2026-11-04 and the pilot code on main since 2026-11-03; the scripted perception-replay part can start
 - *Have:* the proposed matrix (`autonomous/evaluation/sweeps/r2p_pilot_v1.json`), the campaign runner, 100-seed scripted evidence from the gate.
@@ -274,7 +274,7 @@ Every mission needs a brain: the policy that looks at what the robot knows and p
 ### Card 3.2 — Failures back to Group 2, and through them to Group 1, as a routine · pickable today (2.4 delivered the scores) · next up
 - *Have:* capture archives that hold fast-render and path-traced frames and ground-truth masks per step; Group 2's own view-angle diagnostics (`g2_v2_coverage_report_14891`) showing where recognition drops in rear-low views.
 - *Missing:* a small script that, from a flight archive plus predicted masks, lists the frames where the prediction and the ground truth disagree by component, renderer and view bin, and writes them to a folder Group 2 can read. Then a cadence (weekly) for sending it.
-- *Who:*
+- *Who:* Jonathan
 
 ### Card 3.3 — Learned policies on perception (PPO estimated-state track, G3-19 adaptive inspection) · blocked by 1.2 or 2.3
 - *Have:* PPO and BC on main that read oracle state, the PPO viewpoint chooser among them since 2026-11-04; the fork study whose decisions take image-derived inputs from its own recogniser, on main as a research package since 2026-11-03 (cards 1.2 and 2.5).
