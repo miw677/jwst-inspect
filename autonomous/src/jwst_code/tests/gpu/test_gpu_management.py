@@ -595,6 +595,86 @@ def test_coordinator_passes_artifacts_between_stages_and_retains_prior_success(t
     assert read_json(gpu / 'status.json')['state'] == ('failed' if fail_second else 'completed')
 
 
+@pytest.mark.parametrize('earlier', ['running', 'completed', 'cancelled'])
+def test_requeued_coordinator_continues_in_its_stage_folder(tmp_path, monkeypatch, earlier):
+    """A coordinator restarted by Slurm finds the stage folder of its earlier attempt and continues there.
+
+    A still-running or completed stage job is re-attached to instead of a second worker; a job that ended without
+    success is submitted again as an explicit resume of the stage's committed checkpoints (jwst-ws, 2026-11-03).
+    """
+    from launchers import run_gpu_task as launcher
+    task = tmp_path / 'task'
+    gpu = task / 'gpu'
+    stage_folder = gpu / 'optimize'
+    stage_folder.mkdir(parents=True)
+    atomic_json(task / 'request.json', {'stages': ['optimize'], 'settings': {'wall_time_override': False},
+                                      'inputs': {}, 'time_budget': {'wall_minutes': 100}})
+    atomic_json(gpu / 'request.json', {'kind': 'learning', 'root': str(tmp_path), 'project': str(tmp_path),
+        'slices': 4, 'minutes': 100, 'request_path': str(task / 'request.json')})
+    done = {'state': 'completed', 'completed_stages': ['optimize'], 'artifacts': {'teacher': {'path': 'optimize'}},
+            'stage_artifacts': {'optimize': {'teacher': {'path': 'optimize'}}}}
+    # The earlier attempt recorded its measurement and stage jobs; a completed one also left its receipt and progress.
+    atomic_json(stage_folder / 'measurement_job.json', {'state': 'queued', 'job_id': '40'})
+    atomic_json(stage_folder / 'production_job.json', {'state': 'queued', 'job_id': '41', 'command': ['sbatch'], 'created_at': 1.0})
+    if earlier == 'completed':
+        atomic_json(stage_folder / 'worker_receipt.json', {'state': 'completed', 'elapsed_seconds': 7})
+        atomic_json(task / 'progress.json', done)
+    submitted, queried, stage_requests = [], [], []
+
+    class Scheduler:
+        """A scheduler fixture whose earlier stage job 41 is running, completed or cancelled when the coordinator restarts."""
+        def __init__(self, root, project):
+            self.project = Path(project)
+        def job_command(self, name, **kwargs):
+            return [name, *map(str, kwargs['arguments'])]
+        def submit_recorded(self, command, environment, receipt):
+            assert not Path(receipt).exists(), 'the earlier attempt record must be moved aside before a new submission'
+            payload = read_json(command[-1])
+            submitted.append(payload)
+            stage_requests.append(read_json(payload['request_path']))
+            atomic_json(stage_folder / 'worker_receipt.json', {'state': 'completed', 'elapsed_seconds': 3})
+            atomic_json(task / 'progress.json', done)
+            atomic_json(Path(receipt), {'state': 'queued', 'job_id': '42'})
+            return '42'
+        def query_job(self, job_id):
+            queried.append(job_id)
+            if job_id == '41' and earlier == 'running':
+                if queried.count('41') < 2:
+                    return 'RUNNING'
+                # The earlier worker finishes while the restarted coordinator waits for it.
+                atomic_json(stage_folder / 'worker_receipt.json', {'state': 'completed', 'elapsed_seconds': 7})
+                atomic_json(task / 'progress.json', done)
+                return 'COMPLETED'
+            if job_id == '41' and earlier == 'cancelled':
+                return 'CANCELLED'
+            return 'COMPLETED'
+        def cancel_job(self, job_id):
+            pytest.fail('No active child should remain after terminal accounting')
+
+    monkeypatch.setattr(launcher, 'SlurmJobs', Scheduler)
+    monkeypatch.setattr(launcher, 'check_learning_dependencies', lambda stages, **kwargs: {'test_only': True})
+    monkeypatch.setattr(launcher, 'describe_workload', lambda request, *, stage, inputs: {})
+    monkeypatch.setattr(launcher.signal, 'signal', lambda *args: None)
+    monkeypatch.setattr(launcher.time, 'sleep', lambda seconds: None)
+    monkeypatch.setattr(launcher, 'prepare_plan', lambda *args, **kwargs:
+                        {'expected_seconds': 100, 'workers': 2, 'comment': 'fixture', 'path': 'fixture'})
+    launcher.coordinate(gpu / 'request.json')
+    status = read_json(gpu / 'status.json')
+    assert status['state'] == 'completed'
+    if earlier == 'cancelled':
+        assert [payload['stage'] for payload in submitted] == ['optimize']
+        assert stage_requests[0]['resume'] is True
+        assert (stage_folder / 'production_job_41.json').is_file()
+        assert (stage_folder / 'measurement_job_41.json').is_file()
+        assert read_json(stage_folder / 'production_job.json')['job_id'] == '42'
+        assert status['stages'] == [{'stage': 'optimize', 'job_id': '42', 'elapsed_seconds': 3}]
+    else:
+        assert submitted == []
+        assert status['reattached'] is True
+        assert status['stages'] == [{'stage': 'optimize', 'job_id': '41', 'elapsed_seconds': 7}]
+    assert read_json(task / 'progress.json')['completed_stages'] == ['optimize']
+
+
 @pytest.mark.parametrize('invalid', [None, 'expired', 'changed_evidence'])
 def test_profile_reuse_preserves_measurement_time_and_remeasures_invalid_evidence(tmp_path, monkeypatch, invalid):
     from gpu import gpu_plan as module

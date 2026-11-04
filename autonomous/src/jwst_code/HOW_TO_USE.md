@@ -639,6 +639,14 @@ move them: `JWST_BC_COORDINATOR_PARTITION` (the coordinator's lane; a lane named
 longer times out with its receipts and checkpoints kept and continues on the next `--resume-learning`).
 Unset, nothing changes. The site's policy on what each lane is for applies to the operator who sets them.
 
+**A requeued coordinator continues (2026-11-03).** Slurm can requeue the coordinator itself (a preemption of its
+lane, an administrator's requeue). The restarted coordinator runs the same request in the same folder, finds the
+stage folder of its earlier attempt and continues there: a stage job that is still running or has completed is
+re-attached to, not duplicated; a stage job that ended without success is submitted again as an explicit resume of
+the stage's committed checkpoints, and the earlier attempt's job records stay beside the new ones as
+`production_job_<id>.json` and `measurement_job_<id>.json`. Before this the restarted coordinator died on its own
+stage folder (`FileExistsError`) and the pipeline needed a human `--resume-learning`.
+
 **Whole-card stages on the admin card (operator setting, 2026-10-30).** Since 2026-10-29 the workstation's second
 card is open to every member for a job that takes all of its 32 slices for more than 24 hours on `batch` or `long`,
 with an explicit time and a measured plan naming the pool (policy section 25). `JWST_BC_ADMIN_STAGES` (a comma list,
