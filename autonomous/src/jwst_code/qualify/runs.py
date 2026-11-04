@@ -29,13 +29,15 @@ EPISODE_FIELDS = (
     "p95_pointing_error_deg", "max_speed_mps", "abort_injected", "abort_success", "abort_response_time_s",
     "episode_id", "termination_reason", "safety_failed", "hover_completed_count", "abort_completed_count",
     "path_length_m", "inspection_task_count", "completed_task_count", "region_visit_count",
-    "completed_region_visit_count", *EVENT_FIELDS, *SEGMENT_TELEMETRY_DEFAULTS,
+    "completed_region_visit_count", *EVENT_FIELDS, *SEGMENT_TELEMETRY_DEFAULTS, "task_success", "duration_s",
 )
 MISSION_FIELDS = (
     "mass_kg", "max_thrust_n", "max_torque_nm", "velocity_limit_mps", "latency_steps", "survey_mode",
     "observation_delay_steps", "command_delay_steps", "relative_motion_model", "cw_mean_motion_radps",
-    "close_up_trigger_step", "inspection_mode", "segment_regions", "segment_coverage_target",
+    "close_up_trigger_step", "inspection_mode", "segment_regions", "segment_coverage_target", "stop_on_coverage_target",
 )
+# The only telemetry columns the stop step may change on its row: the recorder's end-of-episode rewrite.
+STOP_ROW_FIELDS = ("episode_status", "termination_reason")
 
 
 def _read_json(path: Path) -> dict[str, Any] | None:
@@ -71,6 +73,7 @@ class RunReading:
     mission: dict[str, Any] = field(default_factory=dict)
     thruster_model: bool = False
     scene_mode: str | None = None
+    published_assets: dict[str, Any] | None = None
     u2_path: str | None = None
     u2_validation: dict[str, Any] | None = None
     source_table_entries: int = 0
@@ -135,6 +138,7 @@ def read_run(directory: Path) -> RunReading:
         reading.mission = {k: mission.get(k) for k in MISSION_FIELDS}
         reading.thruster_model = mission.get("thruster_model") is not None
         reading.scene_mode = (manifest.get("scene") or {}).get("group1_scene_mode")
+        reading.published_assets = ((manifest.get("scene") or {}).get("source_contract") or {}).get("published_assets")
         reading.u2_path = ((manifest.get("runtime") or {}).get("u2_handoff") or {}).get("path")
         if reading.u2_path:
             reading.u2_validation = validate_u2_package(Path(reading.u2_path))
@@ -212,6 +216,29 @@ def u2_reasons(reading: RunReading) -> list[str]:
     return []
 
 
+def published_pin_reasons(reading: RunReading) -> list[str]:
+    """Why a scene read in place from a published version did not record this checkout's pin of every version its wrapper names."""
+    from interface.group1.asset_baseline import published_scene_assets
+    from interface.group1.group1_adapter import GROUP1_SCENE_FILES
+    from interface.runtime_assets import published_assets_metadata
+
+    if reading.scene_mode not in GROUP1_SCENE_FILES:
+        return [f"manifest scene.group1_scene_mode = {reading.scene_mode!r} names no Group 1 wrapper"]
+    names = published_scene_assets(GROUP1_SCENE_FILES[reading.scene_mode])
+    if not names:
+        return [f"the {reading.scene_mode} wrapper composes no pinned published version"]
+    if not isinstance(reading.published_assets, dict):
+        return ["manifest scene.source_contract.published_assets missing (the published version was not recorded)"]
+    expected = published_assets_metadata(names)
+    recorded = reading.published_assets.get("entries") or {}
+    reasons = [f"manifest scene.source_contract.published_assets.entries.{name} = {recorded.get(name)!r}, expected {expected['entries'][name]!r}"
+               for name in names if recorded.get(name) != expected["entries"][name]]
+    if reading.published_assets.get("pins_sha256") != expected["pins_sha256"]:
+        reasons.append(f"manifest scene.source_contract.published_assets.pins_sha256 = {reading.published_assets.get('pins_sha256')!r}, "
+                       f"expected {expected['pins_sha256']!r}")
+    return reasons
+
+
 def judge_flight(reading: RunReading, flight: recipe.Flight, baseline: dict[str, Any] | None) -> dict[str, Any]:
     """Judge a gate flight at the recorded bar and report byte identity separately from additive-schema equality."""
     reasons: list[str] = []
@@ -266,19 +293,32 @@ def judge_flight(reading: RunReading, flight: recipe.Flight, baseline: dict[str,
             "gate_sections": reading.gate_sections}
 
 
-def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
-    """Judge a capability smoke: it completed, and the output records what the capability claims."""
+def judge_smoke(reading: RunReading, flight: recipe.Flight, *, tree: Path | None = None,
+                gate: dict[str, Any] | None = None, runs_root: Path | None = None) -> dict[str, Any]:
+    """Judge a capability smoke: it completed, and the output records what the capability claims.
+
+    ``tree``, ``gate`` and ``runs_root`` serve the perception-gate smoke: the qualified checkout, its preflight
+    record and the session's runs folder (its ungated twin, judged byte for byte, and the reported jwst-050 prefix).
+    ``runs_root`` also holds the stop-on-target smoke's reference flight.
+    """
     reasons: list[str] = []
     if not reading.completed:
         reasons.append(f"not completed (state {reading.state}{': ' + reading.error if reading.error else ''})")
         return {"green": False, "reasons": reasons}
-    if _as_float(reading.episode.get("steps")) != recipe.MAX_STEPS:
-        reasons.append(f"steps {reading.episode.get('steps')} != {recipe.MAX_STEPS}")
+    expectation = recipe.SMOKE_EXPECTATIONS.get(flight.name, {})
+    gated: dict[str, Any] = {}
+    steps = flight.max_steps or recipe.MAX_STEPS
+    if "stop_on_target" in expectation:
+        # Ends before the budget by design; where it ends is judged against its unstopped reference flight.
+        stop_reasons, gated["stop_on_target"] = stop_on_target_reasons(
+            reading, steps, expectation["stop_on_target"]["reference"], runs_root)
+        reasons += stop_reasons
+    elif _as_float(reading.episode.get("steps")) != steps:
+        reasons.append(f"steps {reading.episode.get('steps')} != {steps}")
     if reading.events:
         reasons.append(f"{reading.events} safety event(s)")
     if _as_bool(reading.episode.get("safety_failed")):
         reasons.append("safety_failed")
-    expectation = recipe.SMOKE_EXPECTATIONS.get(flight.name, {})
     for key, value in expectation.get("mission", {}).items():
         if key == "thruster_model":
             if not reading.thruster_model:
@@ -325,8 +365,97 @@ def judge_smoke(reading: RunReading, flight: recipe.Flight) -> dict[str, Any]:
                 reasons.append("regional gate has missing or invalid visit evidence")
     if expectation.get("u2_package"):
         reasons += u2_reasons(reading)
+    if expectation.get("published_pins"):
+        reasons += published_pin_reasons(reading)
+    if "perception_gate" in expectation:
+        # it reads the archive through qualify.capture, which imports this module
+        from qualify import perception_gate_smoke
+
+        gate_reasons, record = perception_gate_smoke.gate_reasons(
+            reading, flight, expectation["perception_gate"], tree=tree, gate=gate, runs_root=runs_root)
+        reasons += gate_reasons
+        gated["perception_gate"] = record
+    if "ungated_twin_of" in expectation:
+        from qualify import perception_gate_smoke
+
+        twin_reasons, record = perception_gate_smoke.twin_reasons(reading, flight)
+        reasons += twin_reasons
+        gated["ungated_twin"] = record
     return {"green": not reasons, "reasons": reasons,
-            "regional_completion_passed": reading.gate_sections.get("regional", {}).get("passed")}
+            "regional_completion_passed": reading.gate_sections.get("regional", {}).get("passed"), **gated}
+
+
+def _telemetry_lines(path: Path) -> list[str]:
+    """A telemetry file's lines, header first; empty when it cannot be read."""
+    try:
+        return path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+
+
+def _line_row(lines: list[str], index: int) -> dict[str, str]:
+    """Telemetry line ``index`` (1 = the first step) by column name; empty when the file has no such line."""
+    if not lines or index >= len(lines):
+        return {}
+    return dict(zip(next(csv.reader([lines[0]])), next(csv.reader([lines[index]]))))
+
+
+def stop_on_target_reasons(reading: RunReading, max_steps: int, reference: str,
+                           runs_root: Path | None) -> tuple[list[str], dict[str, Any]]:
+    """Why the stop-on-target smoke did not end where its unstopped reference flight (same seed, same session) succeeds.
+
+    The stopped flight ends as mission_success before the budget, with task_success and a time to the target equal to its
+    duration (the stop falls on the crossing step). Its telemetry rows before the stop equal the reference's line for
+    line, its last row differs only in STOP_ROW_FIELDS, and the reference reached the target at that same duration.
+    """
+    from qualify.perception_gate_smoke import _prefix   # it imports this module through qualify.capture
+
+    episode = reading.episode
+    steps, duration = _as_float(episode.get("steps")), _as_float(episode.get("duration_s"))
+    record: dict[str, Any] = {"reference": reference, "stop_step": episode.get("steps"), "max_steps": max_steps}
+    reasons: list[str] = []
+    if episode.get("termination_reason") != "mission_success":
+        reasons.append(f"termination_reason {episode.get('termination_reason')!r}, expected 'mission_success'")
+    within = 1 <= steps < max_steps
+    if not within:
+        reasons.append(f"steps {episode.get('steps')} not below the {max_steps}-step budget")
+    if not _as_bool(episode.get("task_success")):
+        reasons.append(f"task_success {episode.get('task_success')!r}, expected True")
+    if _as_float(episode.get("time_to_coverage_target_s")) != duration:
+        reasons.append(f"time_to_coverage_target_s {episode.get('time_to_coverage_target_s')} != duration_s "
+                       f"{episode.get('duration_s')}: the flight did not stop on the step it reached the target")
+    other = Path(runs_root) / reference if runs_root is not None else None
+    if other is None or not all((other / name).is_file() for name in HASHED_FILES):
+        reasons.append(f"the reference flight {reference} left no {' and '.join(HASHED_FILES)} in this session; "
+                       "the stop step is unjudged")
+        return reasons, record
+    with (other / "episodes.csv").open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    reached = rows[-1].get("time_to_coverage_target_s") if rows else None
+    record["reference_time_to_coverage_target_s"] = reached
+    if _as_float(reached) != duration:
+        reasons.append(f"{reference} reached the target at {reached} s, the stop came at duration_s "
+                       f"{episode.get('duration_s')}")
+    if not within:
+        return reasons, record
+    stop = int(steps)
+    ours, theirs = _telemetry_lines(reading.directory / "telemetry.csv"), _telemetry_lines(other / "telemetry.csv")
+    if len(ours) - 1 != stop:
+        reasons.append(f"telemetry.csv holds {len(ours) - 1} rows for a {stop}-step flight")
+    prefix = _prefix(reading.directory / "telemetry.csv", other / "telemetry.csv", stop - 1)
+    record["prefix"] = prefix
+    if not prefix["header_equal"] or prefix["identical"] != stop - 1:
+        first = prefix["first_difference"]
+        where = f" (first at step {first['step']} in {first['columns']})" if first else ""
+        reasons.append(f"telemetry rows 1..{stop - 1}: {prefix['identical']} equal {reference}'s{where}")
+    mine, theirs_last = _line_row(ours, stop), _line_row(theirs, stop)
+    differing = sorted(name for name in set(mine) | set(theirs_last)
+                       if mine.get(name) != theirs_last.get(name) and name not in STOP_ROW_FIELDS)
+    record["stop_row_differing"] = differing
+    if not mine or not theirs_last or differing:
+        reasons.append(f"telemetry row {stop} differs from {reference}'s beyond {', '.join(STOP_ROW_FIELDS)}: "
+                       + (", ".join(differing[:12]) if differing else "a row is missing"))
+    return reasons, record
 
 
 # Metrics a campaign compares with the reference runs: (episodes.csv column, label, decimals).

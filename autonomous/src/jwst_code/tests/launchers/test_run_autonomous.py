@@ -183,6 +183,23 @@ def test_native_rejects_invalid_continuous(value):
         build_parser().parse_args(["--continuous", value])
 
 
+@pytest.mark.parametrize("saved", [None, False, True])
+@pytest.mark.parametrize("flag", [None, "--stop-on-coverage-target", "--no-stop-on-coverage-target"])
+def test_stop_on_coverage_target_reaches_the_mission_and_the_flag_overrides_a_saved_config(tmp_path, saved, flag):
+    import json
+    from interface.run_config import mission_config
+    options = [flag] if flag else []
+    if saved is not None:
+        (tmp_path / "saved.json").write_text(json.dumps({"stop_on_coverage_target": saved}))
+        options += ["--run-config", str(tmp_path / "saved.json")]
+    args = build_parser().parse_args(options)
+    assert args.stop_on_coverage_target is (None if flag is None else flag == "--stop-on-coverage-target")
+    config = runner.prepare_run_arguments(args)
+    expected = (saved is True) if flag is None else flag == "--stop-on-coverage-target"
+    assert config["stop_on_coverage_target"] is expected
+    assert mission_config(FreeFlyerConfig(), config).stop_on_coverage_target is expected
+
+
 def test_saved_json_preserves_omissions_and_honors_explicit_gate_inputs(tmp_path):
     """Jon's campaign settings reach execution; neither parser defaults nor JSON erase explicit inputs."""
     import json
@@ -721,11 +738,55 @@ def test_source_export_needs_exit_after_flight_and_a_usable_capture_before_the_a
 
 
 def test_unified_cli_hides_and_refuses_the_collection_flags():
-    """The collection flags stay launcher-only: run_cli neither lists nor forwards them."""
+    """The collection and perception-gate flags stay launcher-only: run_cli neither lists nor forwards them."""
     from interface import cli_runtime
 
     help_text = cli_runtime.build_parser().format_help()
     assert "--exit-after-flight" not in help_text and "--group2-source-export" not in help_text
-    for option in ({"exit_after_flight": True}, {"group2_source_export": "export"}):
+    assert "--perception-gate" not in help_text and "--perception-stream" not in help_text
+    for option in ({"exit_after_flight": True}, {"group2_source_export": "export"},
+                   {"perception_gate": "spec.json"}, {"perception_stream": "realtime"}):
         with pytest.raises(ValueError, match="Native diagnostics use run_autonomous"):
             cli_runtime.flight_config({"controller": "scripted", **option}, {})
+
+
+# Perception-gated dwell pilot: two launcher-only flags, argparse.SUPPRESS, refused before Kit when unusable.
+def test_perception_gate_flags_are_absent_from_default_arguments_and_the_run_configuration():
+    import json
+    from interface.run_config import apply_to_args
+
+    args = build_parser().parse_args([])
+    assert not [key for key in vars(args) if key.startswith("perception")]
+    assert "perception" not in json.dumps(apply_to_args(args))
+    gated = build_parser().parse_args(["--perception-gate", "spec.json", "--perception-stream", "pathtraced"])
+    assert (gated.perception_gate, gated.perception_stream) == ("spec.json", "pathtraced")
+    from interface.group2.perception_gate import STREAMS
+    action = next(action for action in build_parser()._actions if "--perception-stream" in action.option_strings)
+    assert tuple(action.choices) == STREAMS
+
+
+@pytest.mark.parametrize("controller,extra,problem", [
+    ("scripted", ["--perception-gate", "spec.json"], "given together"),
+    ("bc", ["--perception-gate", "spec.json", "--perception-stream", "realtime"], "Scripted law only"),
+    ("scripted", ["--perception-gate", "spec.json", "--perception-stream", "realtime", "--command-delay-steps", "1"],
+     "command-delay-steps"),
+    ("scripted", ["--perception-gate", "absent_spec.json", "--perception-stream", "realtime"], "no spec file"),
+])
+def test_perception_gate_refusals_stop_before_the_app_starts(application_lifecycle, monkeypatch, capsys,
+                                                             controller, extra, problem):
+    from interface import run_config
+
+    def resolve(args):
+        args.controller, args.max_steps, args.group2_factory_root = controller, 600, "/snapshot/factory"
+        args.group2_capture_every, args.group2_save_mode, args.legacy_capture_storage = 50, 2, True
+        args.u2_handoff = False
+        return {"stream": True, "scene": "group1", "capture": {"enabled": True, "archive": True, "option": "optionA",
+                                                               "semantic_gt": False}}
+
+    monkeypatch.setattr(run_config, "apply_to_args", resolve)
+    monkeypatch.setattr(sys, "argv", ["run_autonomous", "--livestream", "2", *extra])
+    with pytest.raises(SystemExit) as stopped:
+        launcher.main()
+    assert stopped.value.code == 2 and problem in capsys.readouterr().err
+    assert not any(isinstance(event, tuple) and event[0] == "start" for event in application_lifecycle.events)
+    application_lifecycle.simulate.assert_not_called()

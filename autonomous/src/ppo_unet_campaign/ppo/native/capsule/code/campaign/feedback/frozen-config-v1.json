@@ -1,0 +1,17 @@
+{
+  "schema": "jwst-rgb-local-structure-v1-candidate",
+  "reference_fx_px": 4637.68115942029,
+  "reference_patch_radius_px": 8,
+  "floor_code": 2.0,
+  "white_code": 253.0,
+  "irrecoverable_fraction": 0.98,
+  "minimum_coarse_contrast_code": 4.0,
+  "minimum_relative_contrast": 0.08,
+  "minimum_edge_strength_code": 1.0,
+  "minimum_edge_coherence": 0.2,
+  "minimum_texture_coarse_contrast_code": 10.0,
+  "minimum_texture_retention": 0.55,
+  "minimum_plane_residual_code": 2.5,
+  "minimum_plane_residual_fraction": 0.15,
+  "maximum_white_fraction": 0.1
+}

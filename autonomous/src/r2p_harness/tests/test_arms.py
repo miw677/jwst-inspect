@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -30,7 +31,7 @@ SCENARIO_KNOBS = [
 LAUNCH_KNOBS = [
     "R2P_BASE_ROOT", "R2P_ISAACLAB_ROOT", "R2P_FACTORY_ROOT", "R2P_LAUNCH_MODE", "R2P_STREAM_PUBLIC_IP",
     "R2P_STREAM_SIGNAL_PORT", "R2P_STREAM_UDP_PORT", "R2P_STREAM_WIDTH", "R2P_STREAM_HEIGHT", "KIT_PORTABLE_ROOT",
-    "R2P_SKIP_COMPLETED", "R2P_POLL_S", "R2P_STALL_WINDOW_S", slurm.KILL_GRACE_KNOB, "R2P_LOG_TAIL_LINES",
+    "R2P_SKIP_COMPLETED", "R2P_POLL_S", "R2P_PROGRESS_PRINT_S", "R2P_STALL_WINDOW_S", slurm.KILL_GRACE_KNOB, "R2P_LOG_TAIL_LINES",
     "R2P_PROBE_STALL_S", "R2P_SESSION_CLOSE_STALL_S",
 ]
 # a scratch-shaped attempt root; argv construction and the base validator create nothing under it
@@ -48,6 +49,13 @@ OTHER_DEVICE = "cuda:1"
 PLANNED_MODE = "livestream"
 OTHER_SIGNAL_PORT = "49101"
 FLAG = re.compile(r"^--[A-Za-z]")
+# supervision cadence cases: a poll short against a print cadence and a stall window the healthy cases never reach, and the moment a stall or a stop arrives after the first poll
+CADENCE_POLL_S = 0.1
+CADENCE_PRINT_S = 60.0
+CADENCE_STALL_S = 60.0
+CADENCE_EVENT_S = 1.2
+CADENCE_GRACE_S = 5.0
+PROGRESS_IDLE = re.compile(r" idle_s=(\d+) ")
 # a member shell that set Isaac Lab and scene variables must not reach the launcher (base.SCRUBBED_ENV)
 MEMBER_SHELL = {"ENABLE_CAMERAS": "1", "LIVESTREAM": "2", "HEADLESS": "1", "GROUP1_SCENE_MODE": "solar"}
 # an R2P_CONFIG_SET edit of a field the harness neither pins nor passes by flag; the survey field is pinned through R2P_SURVEY_MODE and refused as an edit
@@ -1027,3 +1035,134 @@ def test_abandon_arm_ends_the_launcher_and_writes_a_rejecting_receipt(use_case_b
     assert arms.load_receipt(arm_root) == json.loads(json.dumps(receipt, default=str)) and receipt["argv_sha256"] == spec["argv_sha256"]
     assert receipt["launcher_log_tail"] == [f"no launcher log at {paths['launcher_log']}"]
     assert set(arms.RECEIPT_REQUIRED) <= set(receipt) and not ATTEMPT.exists()
+
+
+def _cadence_lines(out: str, pair_id: str) -> list[str]:
+    """We keep the supervision lines one cadence case printed, in order."""
+    return [line for line in out.splitlines() if line.startswith("arm ") and f"pair_id={pair_id} " in line]
+
+
+def test_supervise_paces_the_progress_line_and_prints_it_on_exit(scratch_tmp_root, monkeypatch, capsys):
+    # a real short process with no arm files yet: the first poll prints, the paced polls stay silent, the exit prints a progress line before the exited line, and a cadence of zero prints at every poll
+    paths = arms.arm_paths(scratch_tmp_root / "arm", "cadence_run")
+    proc = subprocess.Popen(["sleep", "1.5"], stdin=subprocess.DEVNULL, start_new_session=True)
+    outcome = arms._supervise(proc, paths, time.time(), CADENCE_POLL_S, CADENCE_STALL_S, CADENCE_GRACE_S, "cadence_paced", "rasterized", print_s=CADENCE_PRINT_S)
+    paced = _cadence_lines(capsys.readouterr().out, "cadence_paced")
+    # print_s omitted reads R2P_PROGRESS_PRINT_S, the value run_arm passes from supervision_knobs
+    monkeypatch.setenv(base.PROGRESS_PRINT_KNOB, "0")
+    assert arms.supervision_knobs()["progress_print_s"] == 0.0
+    proc_every = subprocess.Popen(["sleep", "1.5"], stdin=subprocess.DEVNULL, start_new_session=True)
+    arms._supervise(proc_every, paths, time.time(), CADENCE_POLL_S, CADENCE_STALL_S, CADENCE_GRACE_S, "cadence_every", "rasterized")
+    every = _cadence_lines(capsys.readouterr().out, "cadence_every")
+    print(f"supervise cadence paced_lines={len(paced)} every_progress={sum(line.startswith('arm progress') for line in every)} poll_s={CADENCE_POLL_S} print_s={CADENCE_PRINT_S}", flush=True)
+    assert outcome == {"termination": None, "session_close": None} and proc.returncode == 0 == proc_every.returncode
+    assert [line.split(" pair_id=")[0] for line in paced] == ["arm progress", "arm progress", "arm exited"], paced
+    assert sum(line.startswith("arm progress") for line in every) >= 5 and every[-1].startswith("arm exited")
+
+
+def test_supervise_prints_progress_before_raising_on_a_stop(scratch_tmp_root, capsys):
+    # the stop event set between paced prints still gets its progress line before ArmInterrupted leaves the loop
+    paths = arms.arm_paths(scratch_tmp_root / "arm", "cadence_run")
+    stop = threading.Event()
+    timer = threading.Timer(CADENCE_EVENT_S, stop.set)
+    proc = subprocess.Popen(["sleep", "30"], stdin=subprocess.DEVNULL, start_new_session=True)
+    timer.start()
+    try:
+        with pytest.raises(arms.ArmInterrupted, match="cli run was interrupted while pair_id=cadence_stop arm=path_traced"):
+            arms._supervise(proc, paths, time.time(), CADENCE_POLL_S, CADENCE_STALL_S, CADENCE_GRACE_S, "cadence_stop", "path_traced", stop=stop, print_s=CADENCE_PRINT_S)
+    finally:
+        timer.cancel()
+        proc.kill()
+        proc.wait()
+    lines = _cadence_lines(capsys.readouterr().out, "cadence_stop")
+    print(f"supervise stop lines={len(lines)} last={lines[-1][:80] if lines else None}", flush=True)
+    assert len(lines) == 2 and all(line.startswith("arm progress") for line in lines), lines
+    assert "elapsed=0s" in lines[0] and "elapsed=0s" not in lines[1]
+
+
+def test_supervise_prints_progress_before_judging_a_stall(scratch_tmp_root, capsys):
+    # a live process that writes nothing passes the stall window between paced prints; the stall poll prints its progress line, then the liveness line, and the process is ended
+    paths = arms.arm_paths(scratch_tmp_root / "arm", "cadence_run")
+    proc = subprocess.Popen(["sleep", "30"], stdin=subprocess.DEVNULL, start_new_session=True)
+    try:
+        outcome = arms._supervise(proc, paths, time.time(), CADENCE_POLL_S, CADENCE_EVENT_S, CADENCE_GRACE_S, "cadence_stall", "rasterized", print_s=CADENCE_PRINT_S)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+    lines = _cadence_lines(capsys.readouterr().out, "cadence_stall")
+    print(f"supervise stall lines={[line.split(' pair_id=')[0] for line in lines]}", flush=True)
+    kinds = [line.split(" pair_id=")[0] for line in lines]
+    assert kinds[:3] == ["arm progress", "arm progress", "arm liveness"], kinds
+    assert int(PROGRESS_IDLE.search(lines[0]).group(1)) == 0 and int(PROGRESS_IDLE.search(lines[1]).group(1)) >= 1
+    assert outcome["termination"]["signals"] == ["SIGTERM"] and outcome["termination"]["probe"]["alive"] is True and proc.returncode == -15
+
+
+def _stop_only(value: bool) -> dict:
+    """We plan the one stop_on_coverage_target dimension at VALUE on a base that does not offer it, the record a plan of that base would carry for it."""
+    record, _problems = base.resolve_dimensions({}, [] if value is False else [[base.STOP_DIMENSION_KEY, value]], "test")
+    return {"items": {base.STOP_DIMENSION_KEY: record["items"][base.STOP_DIMENSION_KEY]}, "non_neutral": [base.STOP_DIMENSION_KEY] if value else []}
+
+
+def test_verify_arm_counts_each_episodes_flown_steps_only_under_a_stop_on_plan(probe_arm_roots, in_tree_intervals):
+    # the livestream arm of job 11103 flew its whole 300 steps to the timeout before the stop existed: held to a stop-on plan it keeps its counts, reads its flown steps from its own
+    # episodes.csv and is refused by name for the stop its base did not offer; held to the stop off it is accepted with the counts and receipt keys of every earlier version
+    arm_root = probe_arm_roots["livestream"]
+    settings = _attempt_settings(arm_root)
+    off = arms.verify_arm(arm_root, settings, in_tree_intervals, dimensions=_stop_only(False))
+    assert off["accepted"] is True and off["reasons"] == [] and "flown_steps" not in off["counts"]
+    assert off["conditions"]["dimension_checks"][base.STOP_DIMENSION_KEY]["status"] == base.CONDITION_MATCHED
+    on = arms.verify_arm(arm_root, settings, in_tree_intervals, dimensions=_stop_only(True))
+    assert on["reasons"] == ["planned dimension stop_on_coverage_target: manifest config.stop_on_coverage_target is absent and the base does not offer it, so it flew the inherent False, expected the planned True"]
+    assert on["counts"]["flown_steps"] == {"1": 300} and {key: on["counts"][key] for key in ("expected_rows", "expected_frame_pairs", "saved_rows", "frame_pairs")} == {key: off["counts"][key] for key in ("expected_rows", "expected_frame_pairs", "saved_rows", "frame_pairs")}
+    # the reason texts of the planned budget hold when the stop is off, and name the flown steps when it is on
+    longer = dict(settings, max_steps=settings["max_steps"] + settings["capture_every"])
+    short_off = arms.verify_arm(arm_root, longer, in_tree_intervals, dimensions=_stop_only(False))
+    assert [reason.split(" (")[0] for reason in short_off["reasons"]] == ["saved_rows detected 300 expected 400", "frame pairs detected 3 expected 4"]
+    assert "(episodes 1 x max_steps 400)" in short_off["reasons"][0] and "(episodes 1 x archived steps 4 at capture_every " in short_off["reasons"][1]
+    short_on = arms.verify_arm(arm_root, longer, in_tree_intervals, dimensions=_stop_only(True))
+    assert short_on["counts"]["flown_steps"] == {"1": 400}
+    assert any(reason.startswith("saved_rows detected 300 expected 400 (the flown steps {'1': 400} of 1 episodes under stop_on_coverage_target, each at most max_steps 400)") for reason in short_on["reasons"])
+    assert any(reason.startswith("telemetry episode 1 rows detected 300 ending at step 300, expected 400 rows ending at step 400") for reason in short_on["reasons"])
+    assert any(reason.startswith("frame pairs detected 3 expected 4 (the archived steps below each episode's flown steps {'1': 400} under stop_on_coverage_target") for reason in short_on["reasons"])
+
+
+def test_flown_telemetry_and_stop_columns_are_read_from_real_tables(probe_arm_roots):
+    # the real job 11103 tables: its episodes.csv carries every stop column, an episode flown to step 300 holds 300 telemetry rows ending at 300, and a flown step the rows do not reach is named
+    outputs = base.output_map(probe_arm_roots["livestream"] / "run" / arms.arm_run_id(probe_arm_roots["livestream"]) / "metrics")
+    header, rows = arms._read_table(outputs["episodes"])
+    reasons: list[str] = []
+    assert arms._stop_flown_steps(header, rows, 300, reasons) == {1: 300} and reasons == []
+    stripped = [column for column in header if column != "time_to_coverage_target_s"]
+    assert arms._stop_flown_steps(stripped, rows, 300, reasons) == {} and len(reasons) == 1 and reasons[0].startswith("episodes table stop columns unresolved under stop_on_coverage_target: resolve_roles: missing roles [('time_to_coverage_target_s'")
+    keep = tuple(alias for role in base.TELEMETRY_KEY_ROLES for alias in base.TELEMETRY_ROLES[role])
+    telemetry_header, telemetry_rows = arms._read_table(outputs["telemetry"], keep)
+    reasons = []
+    arms._check_flown_telemetry(telemetry_header, telemetry_rows, {1: 300}, 1, 300, reasons)
+    assert reasons == []
+    arms._check_flown_telemetry(telemetry_header, telemetry_rows, {1: 250}, 1, 300, reasons)
+    assert reasons == ["telemetry episode 1 rows detected 300 ending at step 300, expected 250 rows ending at step 250, its flown steps under stop_on_coverage_target"]
+    reasons = []
+    arms._check_flown_telemetry(telemetry_header, telemetry_rows, {}, 2, 300, reasons)
+    assert reasons == ["telemetry episode 2 rows detected 0 ending at step None, expected 300 rows ending at step 300, its flown steps under stop_on_coverage_target"]
+
+
+def test_verify_arm_accepts_the_real_arms_of_a_stop_on_attempt(stop_attempt):
+    # design item 3: every arm of the collected stop-on attempt is accepted again from its own outputs, each episode that ended mission_success counted to its own flown step below max_steps with its frame pairs at 0..N-1, and every other episode to max_steps
+    plan = pairs.load_plan(stop_attempt / "plan.json")
+    block = plan[pairs.BASE_KEY]
+    assert base.stop_on_target(block[pairs.DIMENSIONS_KEY]) is True
+    max_steps = int(plan["settings"]["max_steps"])
+    stopped = 0
+    for pair in plan["pairs"]:
+        for arm in pair["arms"]:
+            verdict = arms.verify_arm(Path(arm["arm_root"]), plan["settings"], block["save_intervals"], block[pairs.CONDITIONS_KEY], block[pairs.DIMENSIONS_KEY])
+            assert verdict["accepted"] is True, (arm["run_id"], verdict["reasons"])
+            ends = {int(item["episode_id"]): item["termination_reason"] for item in verdict["conditions"]["episode_termination"]}
+            flown = {int(episode): steps for episode, steps in verdict["counts"]["flown_steps"].items()}
+            for episode, reason in ends.items():
+                assert (flown[episode] < max_steps) is (reason == base.STOP_END_REASON), (arm["run_id"], episode, reason, flown[episode])
+            stopped += sum(1 for reason in ends.values() if reason == base.STOP_END_REASON)
+            counts = verdict["counts"]
+            assert counts["saved_rows"] == counts["telemetry_rows"] == counts["expected_rows"] == sum(flown.values()) and counts["frame_pairs"] == counts["expected_frame_pairs"]
+    assert stopped >= 1, "the stop-on attempt holds no episode that ended at its coverage target"

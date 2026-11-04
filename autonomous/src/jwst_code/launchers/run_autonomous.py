@@ -248,6 +248,12 @@ def main() -> int:
             from G2_benchmark.capture.flight_export import require_export_settings
 
             require_export_settings(args, run_config)
+        if hasattr(args, "perception_gate") or hasattr(args, "perception_stream"):
+            # The perception gate refuses in seconds what it would otherwise refuse only after Kit started.
+            from interface.group2.group2_storage import SAVE_INTERVALS
+            from interface.group2.perception_gate import require_gate_settings
+
+            require_gate_settings(args, run_config, SAVE_INTERVALS)
         _prepare_isaac_runtime(args)
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
@@ -369,6 +375,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--run-id", default="", help="Manager-assigned identity; use a fresh output directory.")
     parser.add_argument("--u2-handoff", action=argparse.BooleanOptionalAction, default=None,
                         help="Save passive U2 records for Scripted/BC flights (default off); no controller changes.")
+    parser.add_argument("--stop-on-coverage-target", action=argparse.BooleanOptionalAction, default=None,
+                        help="End the flight at the step the whole-target mission succeeds (coverage above the "
+                             "target, no violation, every abort completed) instead of flying the full step budget "
+                             "(default off).")
     parser.add_argument("--u2-handoff-root", default="",
                         help="Native U2 output override; managers assign the shared Group 2 run directory.")
     parser.add_argument("--u2-context", default="", help=argparse.SUPPRESS)
@@ -513,6 +523,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--group2-source-export", default="", metavar="DIR",
                         help="Write the scene, lights and per-frame rows of automatic Option B frames to "
                              "DIR/<capture run>; requires --exit-after-flight.")
+    # Perception-gated dwell pilot (G3-08/G3-09); off by default, launcher-only, absent from vars(args) unless given.
+    # The stream names are interface/group2/perception_gate.py STREAMS, kept literal so a default flight never imports it.
+    parser.add_argument("--perception-gate", default=argparse.SUPPRESS, metavar="SPEC_JSON",
+                        help="Let the frozen Group 2 model's reading of this flight's own capture image gate one "
+                             "Scripted dwell decision (spec written by the R2P harness); navigation stays truth.")
+    parser.add_argument("--perception-stream", choices=("realtime", "pathtraced"), default=argparse.SUPPRESS,
+                        help="The capture image the perception gate acts on; required with --perception-gate.")
     return parser
 
 

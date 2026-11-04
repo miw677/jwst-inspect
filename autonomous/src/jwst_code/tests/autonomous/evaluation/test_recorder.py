@@ -345,6 +345,42 @@ def test_finish_saves_unfinished_episode_without_applying_gate(tmp_path, state, 
     assert json.loads((tmp_path / "status.json").read_text(encoding="utf-8")) == status
 
 
+def test_stop_on_coverage_target_episode_is_completed_and_not_partial(tmp_path):
+    """An environment-initiated end at the target closes a completed episode measured over its own steps."""
+    from dataclasses import replace
+    import torch
+    from autonomous.environment.definitions import TargetRelativeState
+    from autonomous.environment.inspection_environment import InspectionEnvironment
+
+    cfg = replace(FreeFlyerConfig(), hold_min_steps=1, episode_length_steps=50, stop_on_coverage_target=True)
+    env = InspectionEnvironment(cfg)
+    env.reset(seed=7)
+    station = TargetRelativeState(torch.tensor([[25., 0., 0.]]), torch.tensor([[0., 0., 0., 1.]]),
+                                  torch.zeros(1, 3), torch.zeros(1, 3))
+    saved = recorder(tmp_path, cfg)
+    saved.begin_episode()
+    for step in range(1, cfg.episode_length_steps + 1):
+        if step == 4:
+            env._unique_covered[:] = True   # the whole surface seen on step 4
+        _, terminated, time_out = env.step(station, torch.tensor([step]), step_id=step)
+        values = build_telemetry_row(env.get_last_telemetry(), backend="test")
+        values.update(episode_id=1, seed=7, control_mode="automatic", manual_assisted=False)
+        saved.append(values)
+        if bool(terminated[0]) or bool(time_out[0]):
+            break
+    saved.end_episode()
+    saved.finish()
+    with (tmp_path / "episodes.csv").open(newline='') as stream:
+        summary = next(csv.DictReader(stream))
+    assert (summary["termination_reason"], summary["steps"], summary["episode_status"]) == ("mission_success", "4", "completed")
+    assert summary["partial"] == "False" and summary["task_success"] == "True"
+    assert float(summary["time_to_coverage_target_s"]) == float(summary["duration_s"])
+    with (tmp_path / "telemetry.csv").open(newline='') as stream:
+        rows = list(csv.DictReader(stream))
+    assert [r["episode_status"] for r in rows] == ["running"] * 3 + ["completed"]
+    assert rows[-1]["termination_reason"] == "mission_success" and rows[-1]["time_out"] == "False"
+
+
 def test_episode_quantiles_and_jsonl_offsets_stay_separate(tmp_path):
     samples = ([1.0, 3.0, 8.0, 8.0], [80.0], [math.nan])
     saved = recorder(tmp_path)

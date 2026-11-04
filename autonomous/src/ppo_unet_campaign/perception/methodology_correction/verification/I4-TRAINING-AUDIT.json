@@ -1,0 +1,441 @@
+{
+  "utc": "2026-10-19T20:02:58.602986+00:00",
+  "executed_auditor_source_sha256": "2cc8121da2493c11439d43eab34d80eae543ecde080c6b931fcf584886f38250",
+  "local_torch_version": "2.7.1+cpu",
+  "CPU_only_no_inference": true,
+  "training_manifest_sha256": "f42e9c470b677c868ec05ae7ec4b0851446e500be957268445eb41e082fea982",
+  "all_model_freeze_sha256": "d83aaa20fbe885026ec377e08e7558092e7c893e3cb5ecc852d1137692f716a3",
+  "protocol_sha256": "c25ace87435923e69c720ecaa203f5027033d21a859af21dc0bc0e1a99a04238",
+  "data_sha256": "761a890faa38b5ea1162e68b8d1077754c9957b8b9ab1b5931e3460f175d1b80",
+  "selected_seed_prefix": [
+    50,
+    51
+  ],
+  "models": [
+    {
+      "seed": 50,
+      "domain": "raster",
+      "MODEL_FREEZE_sha256": "15d1f66f19e5960474d4f3fd0af21ece310d5bb50deffc1da0c6dbe7a1d4d4dd",
+      "weights_sha256": "8cf7723d18143b41270be662bf7428b7c726a8e8edcf137e7e6132172cda69f8",
+      "initial_tensor_sha256": "c9389ddcc84c526d499ba60359aa3e1e56cc1abbe12f675c131bee95f4b5f946",
+      "sample_order_sha256": "1c66dd48b5f67bce2a879d5a660d13f0eb10c728276e140ff6f6fa2abe67e89e",
+      "architecture_sha256": "18ec7f384d879649e5879bffea67dbeddf1dcceb26598909502730c98ab0ef4b",
+      "selected_epoch": 4,
+      "selection_audit": {
+        "all_epoch_metrics_recomputed": true,
+        "epochs": 30,
+        "updates": 1950,
+        "selected_epoch": 4,
+        "own_domain_core_bus_earliest_selection_match": true
+      },
+      "all30_epoch_frame_and_pooled_confusions_consistent": true,
+      "all20_actual_selected_DEV_prediction_confusions_recounted": true,
+      "fresh_initial_and_selected_tensors_finite": true,
+      "initial_verification_method": "Actual saved initial tensors streamed from independently hash-bound retained archive; no duplicate extraction or cross-runtime RNG reconstruction",
+      "initial_provenance": {
+        "archive": {
+          "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\perception\\methodology-correction-001\\matched120-models-portable-source132.tar.gz",
+          "sha256": "622510dbbc56960d7ef21e5d85d829449ddacba737da23d7fd934fd0755fc754",
+          "bytes": 1024560819
+        },
+        "member": "matched-training120/seed50-initial.pt",
+        "member_sha256": "778bb81769cfef818733390541893458dde867997667592f1985a07a77d39ecf",
+        "member_bytes": 7734093
+      },
+      "changed_initial_tensors": 64,
+      "selected_DEV_recount": {
+        "core": 0.41910073916717455,
+        "bus": 0.02091772518712809,
+        "IoU_per_class": [
+          0.46393672532459984,
+          0.8714316959920215,
+          0.1343910666477246,
+          0.3649527963223741,
+          0.02091772518712809,
+          0.0,
+          0.0,
+          0.0,
+          0.006207754070300063,
+          null
+        ],
+        "recall_per_class": [
+          0.6982825329810632,
+          0.8966949954415299,
+          0.2685161617481871,
+          0.6312399240501555,
+          0.024933349975673313,
+          0.0,
+          0.0,
+          0.0,
+          0.006337961763128757,
+          null
+        ],
+        "precision_per_class": [
+          0.5802546539003056,
+          0.9686820571575783,
+          0.21200813383058467,
+          0.46384411941971365,
+          0.1149501851527375,
+          null,
+          null,
+          null,
+          0.23204952666990564,
+          null
+        ],
+        "GT_support": [
+          28245375,
+          12747698,
+          6105342,
+          33357277,
+          9814325,
+          1012646,
+          53337,
+          36318,
+          9947362,
+          0
+        ],
+        "prediction_support": [
+          33990683,
+          11800360,
+          7732642,
+          45395520,
+          2128783,
+          0,
+          0,
+          0,
+          271692,
+          0
+        ],
+        "valid_pixels": 101319680,
+        "pixel_accuracy": 0.5345222862922583,
+        "background_predicted_nonbackground_fraction": 0.3017174670189367,
+        "background_predicted_sunshield_fraction": 0.26197641206746236,
+        "target_predicted_background_fraction": 0.1952455244014979
+      },
+      "fit_wall_seconds": 282.6464198079775,
+      "epoch_training_wall_seconds": 238.77425069990568,
+      "epoch_other_wall_seconds": 40.78132634804933,
+      "frozen_utc": "2026-10-19T19:36:59.237748+00:00"
+    },
+    {
+      "seed": 50,
+      "domain": "PT",
+      "MODEL_FREEZE_sha256": "cfa88f94c6391ab92c1d3953246e330fdea73f67a7061559393979e49b117831",
+      "weights_sha256": "ae8521e16c6b1003f9817d5f007940a3d82de3b90d8e661480fa325e014456d0",
+      "initial_tensor_sha256": "c9389ddcc84c526d499ba60359aa3e1e56cc1abbe12f675c131bee95f4b5f946",
+      "sample_order_sha256": "1c66dd48b5f67bce2a879d5a660d13f0eb10c728276e140ff6f6fa2abe67e89e",
+      "architecture_sha256": "18ec7f384d879649e5879bffea67dbeddf1dcceb26598909502730c98ab0ef4b",
+      "selected_epoch": 28,
+      "selection_audit": {
+        "all_epoch_metrics_recomputed": true,
+        "epochs": 30,
+        "updates": 1950,
+        "selected_epoch": 28,
+        "own_domain_core_bus_earliest_selection_match": true
+      },
+      "all30_epoch_frame_and_pooled_confusions_consistent": true,
+      "all20_actual_selected_DEV_prediction_confusions_recounted": true,
+      "fresh_initial_and_selected_tensors_finite": true,
+      "initial_verification_method": "Actual saved initial tensors streamed from independently hash-bound retained archive; no duplicate extraction or cross-runtime RNG reconstruction",
+      "initial_provenance": {
+        "archive": {
+          "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\perception\\methodology-correction-001\\matched120-models-portable-source132.tar.gz",
+          "sha256": "622510dbbc56960d7ef21e5d85d829449ddacba737da23d7fd934fd0755fc754",
+          "bytes": 1024560819
+        },
+        "member": "matched-training120/seed50-initial.pt",
+        "member_sha256": "778bb81769cfef818733390541893458dde867997667592f1985a07a77d39ecf",
+        "member_bytes": 7734093
+      },
+      "changed_initial_tensors": 64,
+      "selected_DEV_recount": {
+        "core": 0.5464215728690949,
+        "bus": 0.2619302212184807,
+        "IoU_per_class": [
+          0.8493959071602685,
+          0.9175586599997628,
+          0.428041526106601,
+          0.4597758373890412,
+          0.2619302212184807,
+          0.21696191574337648,
+          0.0,
+          0.0,
+          0.15908601491956217,
+          null
+        ],
+        "recall_per_class": [
+          0.979615246743936,
+          0.9529742546458192,
+          0.6731735912582784,
+          0.5231755277866356,
+          0.5492003780188652,
+          0.7044169433345908,
+          0.0,
+          0.0,
+          0.2459702381395188,
+          null
+        ],
+        "precision_per_class": [
+          0.8646791342471106,
+          0.9610742944428591,
+          0.5403299598494947,
+          0.7914093836894863,
+          0.3336690433175451,
+          0.23869253410108457,
+          null,
+          null,
+          0.3105228283784098,
+          null
+        ],
+        "GT_support": [
+          28245375,
+          12747698,
+          6105342,
+          33357277,
+          9814325,
+          1012646,
+          53337,
+          36318,
+          9947362,
+          0
+        ],
+        "prediction_support": [
+          31999847,
+          12640259,
+          7606380,
+          22051433,
+          16153824,
+          2988468,
+          0,
+          0,
+          7879469,
+          0
+        ],
+        "valid_pixels": 101319680,
+        "pixel_accuracy": 0.6901877799061347,
+        "background_predicted_nonbackground_fraction": 0.020384753256064047,
+        "background_predicted_sunshield_fraction": 0.01003279297938158,
+        "target_predicted_background_fraction": 0.059258134579589915
+      },
+      "fit_wall_seconds": 282.2372963069938,
+      "epoch_training_wall_seconds": 238.46994425394223,
+      "epoch_other_wall_seconds": 40.66517356006079,
+      "frozen_utc": "2026-10-19T19:41:41.502917+00:00"
+    },
+    {
+      "seed": 51,
+      "domain": "raster",
+      "MODEL_FREEZE_sha256": "a304c92a69a0c660d8d54248b2ea91bdc4bb82e5241eb15173f1e7092322e45b",
+      "weights_sha256": "9312c06b04ba5ed894d792218f4f1cb5f7a9945cd7f6063fa5fa028996ad1fc6",
+      "initial_tensor_sha256": "efe9e9dfb218859afdf3423be047c905156613687b32e0ace720c2326b618ecb",
+      "sample_order_sha256": "e91ddd3a0dd19b9167d72d0303ed33b21fa1bc68b857554803d6f6b9ec72cc00",
+      "architecture_sha256": "18ec7f384d879649e5879bffea67dbeddf1dcceb26598909502730c98ab0ef4b",
+      "selected_epoch": 10,
+      "selection_audit": {
+        "all_epoch_metrics_recomputed": true,
+        "epochs": 30,
+        "updates": 1950,
+        "selected_epoch": 10,
+        "own_domain_core_bus_earliest_selection_match": true
+      },
+      "all30_epoch_frame_and_pooled_confusions_consistent": true,
+      "all20_actual_selected_DEV_prediction_confusions_recounted": true,
+      "fresh_initial_and_selected_tensors_finite": true,
+      "initial_verification_method": "Actual saved initial tensors streamed from independently hash-bound retained archive; no duplicate extraction or cross-runtime RNG reconstruction",
+      "initial_provenance": {
+        "archive": {
+          "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\perception\\methodology-correction-001\\matched120-models-portable-source132.tar.gz",
+          "sha256": "622510dbbc56960d7ef21e5d85d829449ddacba737da23d7fd934fd0755fc754",
+          "bytes": 1024560819
+        },
+        "member": "matched-training120/seed51-initial.pt",
+        "member_sha256": "368754e30c05316992f34a644cb2a866ed6d570758133faa255f5121ef0537e2",
+        "member_bytes": 7734093
+      },
+      "changed_initial_tensors": 64,
+      "selected_DEV_recount": {
+        "core": 0.438313539875292,
+        "bus": 0.25359727964115086,
+        "IoU_per_class": [
+          0.5276693367867058,
+          0.8649809617699947,
+          0.13864458239437022,
+          0.19636237821473032,
+          0.25359727964115086,
+          0.0,
+          0.0,
+          0.0,
+          0.04581125764494408,
+          null
+        ],
+        "recall_per_class": [
+          0.8888599283953568,
+          0.8847131458558243,
+          0.30235161273520794,
+          0.21590593260954724,
+          0.7094895471670237,
+          0.0,
+          0.0,
+          0.0,
+          0.04876860819984233,
+          null
+        ],
+        "precision_per_class": [
+          0.5649431614729109,
+          0.9748632103768219,
+          0.20386197604625095,
+          0.6844727584074423,
+          0.2829818189502808,
+          null,
+          null,
+          null,
+          0.4303477776437275,
+          null
+        ],
+        "GT_support": [
+          28245375,
+          12747698,
+          6105342,
+          33357277,
+          9814325,
+          1012646,
+          53337,
+          36318,
+          9947362,
+          0
+        ],
+        "prediction_support": [
+          44440191,
+          11568860,
+          9054950,
+          10522017,
+          24606390,
+          0,
+          0,
+          0,
+          1127272,
+          0
+        ],
+        "valid_pixels": 101319680,
+        "pixel_accuracy": 0.5219174794077518,
+        "background_predicted_nonbackground_fraction": 0.11114007160464323,
+        "background_predicted_sunshield_fraction": 0.0076288595920571065,
+        "target_predicted_background_fraction": 0.26458012840491607
+      },
+      "fit_wall_seconds": 281.66192051998223,
+      "epoch_training_wall_seconds": 237.83403034205548,
+      "epoch_other_wall_seconds": 40.681308798957616,
+      "frozen_utc": "2026-10-19T19:46:23.215142+00:00"
+    },
+    {
+      "seed": 51,
+      "domain": "PT",
+      "MODEL_FREEZE_sha256": "3f2de6d2c4cae41182c00c1436704bfaed8be9bc5eb98e02192121af19108075",
+      "weights_sha256": "20afd7b8377598c58ee1695aea39e2126f9e58df40e9e716c11155c8962da1f1",
+      "initial_tensor_sha256": "efe9e9dfb218859afdf3423be047c905156613687b32e0ace720c2326b618ecb",
+      "sample_order_sha256": "e91ddd3a0dd19b9167d72d0303ed33b21fa1bc68b857554803d6f6b9ec72cc00",
+      "architecture_sha256": "18ec7f384d879649e5879bffea67dbeddf1dcceb26598909502730c98ab0ef4b",
+      "selected_epoch": 30,
+      "selection_audit": {
+        "all_epoch_metrics_recomputed": true,
+        "epochs": 30,
+        "updates": 1950,
+        "selected_epoch": 30,
+        "own_domain_core_bus_earliest_selection_match": true
+      },
+      "all30_epoch_frame_and_pooled_confusions_consistent": true,
+      "all20_actual_selected_DEV_prediction_confusions_recounted": true,
+      "fresh_initial_and_selected_tensors_finite": true,
+      "initial_verification_method": "Actual saved initial tensors streamed from independently hash-bound retained archive; no duplicate extraction or cross-runtime RNG reconstruction",
+      "initial_provenance": {
+        "archive": {
+          "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\perception\\methodology-correction-001\\matched120-models-portable-source132.tar.gz",
+          "sha256": "622510dbbc56960d7ef21e5d85d829449ddacba737da23d7fd934fd0755fc754",
+          "bytes": 1024560819
+        },
+        "member": "matched-training120/seed51-initial.pt",
+        "member_sha256": "368754e30c05316992f34a644cb2a866ed6d570758133faa255f5121ef0537e2",
+        "member_bytes": 7734093
+      },
+      "changed_initial_tensors": 64,
+      "selected_DEV_recount": {
+        "core": 0.5377584855282099,
+        "bus": 0.2857958831645643,
+        "IoU_per_class": [
+          0.8327388025639387,
+          0.8552660578240241,
+          0.36307360255358745,
+          0.4722135155960413,
+          0.2857958831645643,
+          0.24125454596503002,
+          0.0,
+          0.0,
+          0.20918990314803754,
+          null
+        ],
+        "recall_per_class": [
+          0.9904038094732324,
+          0.8986380913636328,
+          0.6674926646205896,
+          0.5164539359732511,
+          0.5522421562359102,
+          0.704288566784444,
+          0.0,
+          0.0,
+          0.331647827836164,
+          null
+        ],
+        "precision_per_class": [
+          0.8395124486560891,
+          0.9465826586872859,
+          0.443239095547837,
+          0.8464497818981911,
+          0.3719960078895041,
+          0.26844721843521124,
+          null,
+          null,
+          0.36165073049364954,
+          null
+        ],
+        "GT_support": [
+          28245375,
+          12747698,
+          6105342,
+          33357277,
+          9814325,
+          1012646,
+          53337,
+          36318,
+          9947362,
+          0
+        ],
+        "prediction_support": [
+          33322111,
+          12102025,
+          9194295,
+          20352651,
+          14569737,
+          2656742,
+          0,
+          0,
+          9122119,
+          0
+        ],
+        "valid_pixels": 101319680,
+        "pixel_accuracy": 0.6925087209118702,
+        "background_predicted_nonbackground_fraction": 0.009596190526767657,
+        "background_predicted_sunshield_fraction": 0.002698070038015073,
+        "target_predicted_background_fraction": 0.07318282397622529
+      },
+      "fit_wall_seconds": 281.7993442239822,
+      "epoch_training_wall_seconds": 237.99074317794293,
+      "epoch_other_wall_seconds": 40.61766583201825,
+      "frozen_utc": "2026-10-19T19:51:05.042143+00:00"
+    }
+  ],
+  "shared_TRAIN_counts_and_median_frequency_weights_recomputed": true,
+  "all_selected_models_frozen_before_model_deadline": true,
+  "all_started_failed_incomplete_attempts_require_separate_status_reconciliation": true,
+  "FINAL_access_by_checker": false,
+  "new_flight_or_navigation_gain_claim": false
+}

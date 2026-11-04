@@ -16,6 +16,7 @@ from autonomous.evaluation.artifact_io import atomic_json, read_json
 from autonomous.environment.definitions import TERMINATION_NAMES, TerminationCode
 from autonomous.behavior_cloning.runtime_dependencies import check_learning_dependencies
 from gpu.gpu_plan import measure_workload, prepare_plan
+from gpu.gpu_limits import cpu_only_partitions
 from gpu.slurm_jobs import SlurmJobs, TERMINAL, clean_job_environment
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -282,41 +283,81 @@ def coordinate(request_path):
                     update(stage=stage, message='Recovered verified completed stage')
                     continue
             stage_folder = folder / stage
-            stage_folder.mkdir()
-            update(stage=stage, state='preparing', active_job_id=None, message='Preparing GPU resources')
-            workload = describe_workload(request, stage=stage, inputs=inputs)
-            plan = prepare_plan(workload, request, stage_folder, jobs, update=update, wait_job=wait_job)
-            if cancelled():
-                raise InterruptedError('Task cancelled after GPU preparation')
-            manual_time = (task['settings']['wall_time_override'] if task else
-                           request['wall_time_override'] if request['kind'] == 'ppo' else
-                           request['config']['wall_time_override'])
-            minutes = (max(1, math.ceil(remaining_seconds / 60)) if manual_time
-                       else max(15, math.ceil((plan['expected_seconds'] * 1.75 + 600) / 60)))
-            if manual_time and remaining_seconds <= 0:
-                raise TimeoutError('The requested GPU task time budget has been exhausted')
-            payload = {**request, 'stage': stage, 'workers': plan['workers'], 'wall_minutes': minutes}
-            if task:
-                previous_progress = read_json(task_folder / 'progress.json', {})
-                prior_progress = {key: deepcopy(previous_progress[key])
-                    for key in ('completed_stages', 'artifacts', 'stage_timings', 'stage_artifacts')
-                    if key in previous_progress}
-                stage_request = {**task, 'stages': [stage], 'inputs': inputs,
-                    'prior_workflow_progress': prior_progress,
-                    'time_budget': {**task['time_budget'], 'wall_minutes': minutes}}
-                # Same output root; completed artifacts remain in their independent stage directories.
-                stage_path = task_folder / 'gpu_stage_request.json'
-                atomic_json(stage_path, stage_request)
-                payload['request_path'] = str(stage_path)
-            payload_path = stage_folder / 'worker_request.json'
-            atomic_json(payload_path, payload)
-            command = jobs.job_command('jwst-' + stage, partition='batch', slices=request['slices'], minutes=minutes,
-                log_path=stage_folder / 'worker.log', script=jobs.project / 'sbatch/run_gpu.sh',
-                arguments=('work', payload_path), comment=plan['comment'], cpus=32, memory_gib=64)
-            job_id = jobs.submit_recorded(command, {**clean_job_environment(), 'INSPECTION_ROOT': str(jobs.project)},
-                                          stage_folder / 'production_job.json')
-            update(state='queued', active_job_id=job_id, selected_workers=plan['workers'],
-                   requested_slices=request['slices'], wall_minutes=minutes, plan=plan['path'])
+            # Slurm may requeue the coordinator itself (a preemption of its lane, an administrator's requeue). The restarted
+            # coordinator runs the same request in the same folder and finds the stage folder of its earlier attempt. It
+            # continues there: a stage job that is still running or has completed is re-attached to instead of submitting
+            # a second worker (the stage's workflow lock would refuse one anyway); a stage job that ended without success
+            # is submitted again as an explicit resume, so the worker reuses the stage's committed checkpoints instead of
+            # refusing the existing plan. The earlier attempt's job records stay beside the new ones (jwst-ws, 2026-11-03).
+            stage_folder.mkdir(exist_ok=True)
+            earlier = read_json(stage_folder / 'production_job.json', {})
+            earlier_job = str(earlier.get('job_id') or '')
+            earlier_state = jobs.query_job(earlier_job) if earlier_job else None
+            if earlier_job and (earlier_state not in TERMINAL or earlier_state == 'COMPLETED'):
+                job_id = earlier_job
+                update(stage=stage, state='queued', active_job_id=job_id, reattached=True,
+                       message='Re-attached to the stage job of an earlier coordinator attempt')
+            else:
+                if earlier_job:
+                    for record in (stage_folder / 'production_job.json', stage_folder / 'measurement_job.json'):
+                        if record.is_file():
+                            record.rename(record.with_name(f'{record.stem}_{earlier_job}{record.suffix}'))
+                update(stage=stage, state='preparing', active_job_id=None, message='Preparing GPU resources')
+                workload = describe_workload(request, stage=stage, inputs=inputs)
+                # Stage jobs run on `batch` unless the operator names another lane with JWST_BC_STAGE_PARTITION. A lane
+                # outside the plan gate accepts GPU jobs only up to a site cap (JWST_BC_STAGE_MAX_MINUTES); a stage that
+                # needs longer times out with its receipts and checkpoints kept and continues on the next resume.
+                # Stages named in JWST_BC_ADMIN_STAGES instead run as whole-card jobs on a reserved pool the account holds
+                # a grant for (the site's admin card: `batch` or `long`, every slice, an explicit time, a plan naming the
+                # pool); JWST_BC_ADMIN_PARTITION (default `long`), JWST_BC_ADMIN_POOL (`admin`) and JWST_BC_ADMIN_SLICES
+                # (32) shape that job, and no cap applies, so a multi-day stage runs as one job.
+                stage_partition = os.environ.get('JWST_BC_STAGE_PARTITION', 'batch')
+                stage_cap = os.environ.get('JWST_BC_STAGE_MAX_MINUTES')
+                admin_stages = {name.strip() for name in os.environ.get('JWST_BC_ADMIN_STAGES', '').split(',') if name.strip()}
+                stage_pool, stage_slices = None, request['slices']
+                stage_request = request
+                if stage in admin_stages:
+                    stage_partition = os.environ.get('JWST_BC_ADMIN_PARTITION', 'long')
+                    stage_pool = os.environ.get('JWST_BC_ADMIN_POOL', 'admin')
+                    stage_slices = int(os.environ.get('JWST_BC_ADMIN_SLICES', '32'))
+                    stage_request = {**request, 'pool': stage_pool, 'pool_slices': stage_slices}
+                plan = prepare_plan(workload, stage_request, stage_folder, jobs, update=update, wait_job=wait_job)
+                if cancelled():
+                    raise InterruptedError('Task cancelled after GPU preparation')
+                manual_time = (task['settings']['wall_time_override'] if task else
+                               request['wall_time_override'] if request['kind'] == 'ppo' else
+                               request['config']['wall_time_override'])
+                minutes = (max(1, math.ceil(remaining_seconds / 60)) if manual_time
+                           else max(15, math.ceil((plan['expected_seconds'] * 1.75 + 600) / 60)))
+                if stage_partition != 'batch' and stage_cap and not stage_pool:
+                    minutes = max(15, min(minutes, int(stage_cap)))
+                if manual_time and remaining_seconds <= 0:
+                    raise TimeoutError('The requested GPU task time budget has been exhausted')
+                payload = {**stage_request, 'stage': stage, 'workers': plan['workers'], 'wall_minutes': minutes}
+                if task:
+                    previous_progress = read_json(task_folder / 'progress.json', {})
+                    prior_progress = {key: deepcopy(previous_progress[key])
+                        for key in ('completed_stages', 'artifacts', 'stage_timings', 'stage_artifacts')
+                        if key in previous_progress}
+                    stage_request = {**task, 'stages': [stage], 'inputs': inputs,
+                        'prior_workflow_progress': prior_progress,
+                        'time_budget': {**task['time_budget'], 'wall_minutes': minutes},
+                        # A stage submitted again after an earlier attempt resumes that attempt's committed checkpoints.
+                        **({'resume': True} if earlier_job else {})}
+                    # Same output root; completed artifacts remain in their independent stage directories.
+                    stage_path = task_folder / 'gpu_stage_request.json'
+                    atomic_json(stage_path, stage_request)
+                    payload['request_path'] = str(stage_path)
+                payload_path = stage_folder / 'worker_request.json'
+                atomic_json(payload_path, payload)
+                command = jobs.job_command('jwst-' + stage, partition=stage_partition, slices=stage_slices, minutes=minutes,
+                    log_path=stage_folder / 'worker.log', script=jobs.project / 'sbatch/run_gpu.sh',
+                    arguments=('work', payload_path), comment=plan['comment'], cpus=32, memory_gib=64,
+                    pool=stage_pool)
+                job_id = jobs.submit_recorded(command, {**clean_job_environment(), 'INSPECTION_ROOT': str(jobs.project)},
+                                              stage_folder / 'production_job.json')
+                update(state='queued', active_job_id=job_id, selected_workers=plan['workers'],
+                       requested_slices=stage_slices, requested_pool=stage_pool, wall_minutes=minutes, plan=plan['path'])
             wait_job(job_id)
             receipt = read_json(stage_folder / 'worker_receipt.json', {})
             if receipt.get('state') != 'completed':
@@ -426,8 +467,8 @@ def main(argv=None):
     parser.add_argument('--output')
     args = parser.parse_args(argv)
     if args.mode == 'coordinate':
-        if os.environ.get('SLURM_JOB_PARTITION') != 'cpu':
-            parser.error('Resource coordination must run in its CPU Slurm job')
+        if os.environ.get('SLURM_JOB_PARTITION') not in cpu_only_partitions():
+            parser.error('Resource coordination must run in its CPU-only Slurm job')
         coordinate(args.request)
     elif args.mode == 'measure':
         def unit_command(workload, output):

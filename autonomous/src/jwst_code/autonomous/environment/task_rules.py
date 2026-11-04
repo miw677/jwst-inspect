@@ -206,7 +206,7 @@ def evaluate_safety_and_outcome(
         & (abs(radial_velocity_mps) <= cfg.settled_speed_tolerance_mps) & ~velocity_violation
     )
 
-    # The environment supplies cumulative history; success never ends a flight.
+    # The environment supplies cumulative history; success ends a flight only under stop_on_coverage_target.
     task_success = _constant_bool_mask(keepout_violation, False)
     terminated = keepout_violation | outside_range
     phase = _copy_array(phase)
@@ -250,7 +250,8 @@ def compute_termination_codes(step_count: Any, evaluation: MissionEvaluation, tr
     """Return (N,) numeric termination codes with the step counter's backend/type.
 
     Outside-range takes priority over keepout. Timeout applies only when no safety termination occurred.
-    Successful coverage or retreat never produces a termination code.
+    Successful coverage or retreat never produces a code here; under stop_on_coverage_target the environment
+    writes MISSION_SUCCESS itself on the row where the qualified success ends the flight.
     """
     # Start with NONE; keep assignment order to preserve the reason priority.
     codes = step_count * 0

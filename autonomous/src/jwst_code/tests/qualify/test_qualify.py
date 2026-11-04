@@ -15,17 +15,22 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from autonomous.environment.definitions import FreeFlyerConfig
-from autonomous.evaluation.recorder import FlightRunRecorder
+from autonomous.evaluation.recorder import VECTOR_TELEMETRY_COLUMNS, FlightRunRecorder
 from interface import run_config
+from interface.group2 import perception_gate as gate_module
+from interface.group2 import perception_gate_rule as rule
+from interface.group2.perception_gated_controller import INPUT_PROVENANCE
 from launchers import run_qualify
-from qualify import capture, recipe, report, runs, slurm, u2_dataset
+from qualify import capture, perception_gate_smoke, recipe, report, runs, slurm, u2_dataset
 from qualify.baseline import BASELINE_PATH, HASHED_FILES, build_pointer, expected_hashes, load_baseline, sha256_of
-from tests.helpers import row
+from tests.helpers import perception_gate_spec, row
 
 STEPS = 30  # flights in these tests are short; the recipe's step count is patched to match
+SHORT_CADENCE = 10  # the gate smoke captures every 10 of those steps: three captures
 
 
 # =============================================================================
@@ -37,7 +42,9 @@ def test_recipe_levels_and_abort_rule():
     three = recipe.level(3)
     assert [f.name for f in three.flights] == ["jwst-050", "simple-050", "jwst-062", "jwst-065", "jwst-075",
                                                 "simple-075", "simple-096", "simple-107", "simple-136"]
-    assert [f.name for f in three.smokes] == ["smoke-valves", "smoke-delays", "smoke-cw", "smoke-segment", "smoke-roman", "smoke-u2", "smoke-propellant-saver", "smoke-close-up"]
+    assert [f.name for f in three.smokes] == ["smoke-valves", "smoke-delays", "smoke-cw", "smoke-segment", "smoke-roman", "smoke-u2", "smoke-propellant-saver", "smoke-close-up", "smoke-jwst_eval", "smoke-stop-on-target", "smoke-perception-gate-ungated", "smoke-perception-gate"]
+    evaluation = next(f for f in recipe.SMOKES if f.name == "smoke-jwst_eval")
+    assert evaluation.scene == "jwst_eval" and recipe.SCENES["jwst_eval"]["group1_scene_mode"] == "jwst_eval"
     assert all(f.scene in recipe.GATE_SCENES for f in three.flights) and recipe.SMOKES[4].scene == "roman"
     assert recipe.SMOKES[3].survey_mode == "directional" and three.flights[0].survey_mode == "directional"
     full = recipe.level(3, full=True)
@@ -84,8 +91,20 @@ def _patch_episode(path: Path, **fields) -> None:
         writer = csv.DictWriter(handle, fieldnames=names); writer.writeheader(); writer.writerows(rows)
 
 
-def fly(root: Path, *, seed: int, abort: bool = False, degraded: bool = False) -> Path:
-    """Write a real recorder output: a short flight that reaches the coverage target (or not when degraded)."""
+def _jwst_eval_pins() -> dict:
+    """The pins a jwst_eval flight of this checkout records, as interface/isaac/isaac_scene_loader.py writes them."""
+    from interface.group1.asset_baseline import published_scene_assets
+    from interface.group1.group1_adapter import GROUP1_SCENE_FILES
+    from interface.runtime_assets import published_assets_metadata
+
+    return published_assets_metadata(published_scene_assets(GROUP1_SCENE_FILES["jwst_eval"]))
+
+
+def fly(root: Path, *, seed: int, abort: bool = False, degraded: bool = False, stop_on_target: bool = False) -> Path:
+    """Write a real recorder output: a short flight that reaches the coverage target (or not when degraded).
+
+    ``stop_on_target`` ends it as the environment does under --stop-on-coverage-target: on the first row above the target.
+    """
     # Bounded mode with an explicit budget, as the gate flights fly (CONTINUOUS=0, MAX_STEPS); the gate is not
     # applicable to continuous or incomplete runs.
     cfg = FreeFlyerConfig(standoff_m=15, keepout_m=10, continuous_inspection=False, episode_length_steps=STEPS)
@@ -99,18 +118,32 @@ def fly(root: Path, *, seed: int, abort: bool = False, degraded: bool = False) -
             changes = {"phase": "abort", "abort_requested": True, "abort_id": 1, "abort_trigger_event": step == 10,
                        "abort_completed_event": step == 14, "abort_success": step == 14}
         coverage = min(0.99, step / STEPS * 1.1) if not degraded else min(0.5, step / STEPS)
-        if step == STEPS:
+        stop = stop_on_target and coverage > recipe.COVERAGE_TARGET
+        if stop:
+            changes.update(termination_reason="mission_success")
+        elif step == STEPS:
             changes.update(time_out=True, termination_reason="timeout", episode_status="completed")
         recorder.append(row(step, episode_id=1, seed=seed, range_m=15.2, position_x_m=15.2, standoff_error_m=0.2,
                             coverage_fraction=coverage, unique_coverage_fraction=coverage, speed_mps=0.2, **changes))
+        if stop:
+            break
     recorder.end_episode()
     recorder.finish()
     return root
 
 
+def _short_gate(cadence: int = SHORT_CADENCE, flight: recipe.Flight = recipe.GATE_SMOKE) -> recipe.Flight:
+    """The gate smoke (or its ungated twin) at the tests' step budget and a cadence that fits it."""
+    arguments = list(flight.extra_args)
+    arguments[arguments.index("--group2-capture-every") + 1] = str(cadence)
+    return replace(flight, extra_args=tuple(arguments), max_steps=STEPS)
+
+
 @pytest.fixture
 def short_recipe(monkeypatch):
     monkeypatch.setattr(recipe, "MAX_STEPS", STEPS)
+    short = {flight.name: _short_gate(flight=flight) for flight in (recipe.GATE_SMOKE, recipe.GATE_TWIN)}
+    monkeypatch.setattr(recipe, "SMOKES", tuple(short.get(f.name, f) for f in recipe.SMOKES))
 
 
 def test_read_and_judge_a_nominal_flight_against_a_baseline(tmp_path, short_recipe):
@@ -185,6 +218,591 @@ def test_smoke_judgement_reads_what_each_capability_claims(tmp_path, short_recip
     assert "hover_completed_count" in reasons and "abort_completed_count" in reasons   # a flight that never closed up
     _patch_episode(run_dir / "episodes.csv", hover_completed_count="1", abort_completed_count="1", abort_success="True")
     assert runs.judge_smoke(runs.read_run(run_dir), close_up)["green"]
+    # the evaluation scene must record this checkout's pin of the version its wrapper composes
+    evaluation = next(f for f in recipe.SMOKES if f.name == "smoke-jwst_eval")
+    run_dir = fly(tmp_path / "smoke-jwst_eval", seed=50)
+    manifest = json.loads((run_dir / "manifest.json").read_text()); manifest.setdefault("scene", {})["group1_scene_mode"] = "jwst_eval"
+    (run_dir / "manifest.json").write_text(json.dumps(manifest))
+    assert "published_assets missing" in " ".join(runs.judge_smoke(runs.read_run(run_dir), evaluation)["reasons"])
+    pins = _jwst_eval_pins()
+    name = next(iter(pins["entries"]))
+    other = {**pins, "entries": {name: {**pins["entries"][name], "manifest_sha256": "0" * 64}}}
+    manifest["scene"]["source_contract"] = {"published_assets": other}
+    (run_dir / "manifest.json").write_text(json.dumps(manifest))
+    assert f"entries.{name}" in " ".join(runs.judge_smoke(runs.read_run(run_dir), evaluation)["reasons"])
+    manifest["scene"]["source_contract"] = {"published_assets": pins}
+    (run_dir / "manifest.json").write_text(json.dumps(manifest))
+    assert runs.judge_smoke(runs.read_run(run_dir), evaluation)["green"]
+
+
+def _stop_smoke(root: Path, **fly_options) -> Path:
+    """The stop-on-target smoke as the launcher records it: the option in the manifest's mission."""
+    run_dir = fly(root, seed=recipe.REACHABILITY_SEED, **fly_options)
+    manifest = json.loads((run_dir / "manifest.json").read_text())
+    manifest["mission"]["stop_on_coverage_target"] = True
+    (run_dir / "manifest.json").write_text(json.dumps(manifest))
+    return run_dir
+
+
+def test_stop_on_target_smoke_ends_on_the_reference_flights_success_row(tmp_path, short_recipe):
+    smoke = next(f for f in recipe.SMOKES if f.name == "smoke-stop-on-target")
+    assert smoke.extra_args == ("--stop-on-coverage-target",) and smoke.seed == recipe.REACHABILITY_SEED
+    assert recipe.SMOKE_EXPECTATIONS[smoke.name]["stop_on_target"]["reference"] == "jwst-050"
+    runs_root = tmp_path / "runs"
+    run_dir = _stop_smoke(runs_root / smoke.name, stop_on_target=True)
+    reading = runs.read_run(run_dir)
+    # without its reference the stop step is unjudged, which is red
+    judgement = runs.judge_smoke(reading, smoke, runs_root=runs_root)
+    assert not judgement["green"] and "reference flight jwst-050" in " ".join(judgement["reasons"])
+    fly(runs_root / "jwst-050", seed=recipe.REACHABILITY_SEED)
+    judgement = runs.judge_smoke(reading, smoke, runs_root=runs_root)
+    assert judgement["green"], judgement["reasons"]
+    record = judgement["stop_on_target"]
+    assert reading.episode["termination_reason"] == "mission_success" and int(record["stop_step"]) < STEPS
+    assert record["prefix"]["identical"] == int(record["stop_step"]) - 1 and record["stop_row_differing"] == []
+    # a flight that flew the whole budget, or whose rows before the stop differ from the reference, is red
+    full = runs.read_run(_stop_smoke(tmp_path / "full"))
+    reasons = " ".join(runs.judge_smoke(full, smoke, runs_root=runs_root)["reasons"])
+    assert "expected 'mission_success'" in reasons and "not below the" in reasons
+    other = runs.read_run(_stop_smoke(tmp_path / "other", stop_on_target=True, abort=True))
+    reasons = " ".join(runs.judge_smoke(other, smoke, runs_root=runs_root)["reasons"])
+    assert "telemetry rows 1.." in reasons
+    # the manifest must record the option
+    manifest = json.loads((run_dir / "manifest.json").read_text())
+    manifest["mission"]["stop_on_coverage_target"] = False
+    (run_dir / "manifest.json").write_text(json.dumps(manifest))
+    assert "stop_on_coverage_target" in " ".join(runs.judge_smoke(runs.read_run(run_dir), smoke, runs_root=runs_root)["reasons"])
+
+
+# =============================================================================
+# THE PERCEPTION-GATE SMOKE
+# =============================================================================
+J2_SPEC_SHA256 = "1f7b7aee846b28e4c91e90b1ac698dcc5399ffba7cdc12081e66a2cdede1a0b5"   # J2 r2p_20261027T182657Z_ca72d709 gate_spec.json
+GATE_TREE_FILES = (*gate_module.MODULE_FILES, "autonomous/controllers/scripted_controller.py", recipe.GATE_SPEC)
+PINNED_SPEC = json.loads((run_qualify.PROJECT_ROOT / recipe.GATE_SPEC).read_text(encoding="utf-8"))
+
+
+def _sha(data: bytes) -> str:
+    import hashlib
+    return hashlib.sha256(data).hexdigest()
+
+
+def _shadow_spec(root: Path, **changes) -> Path:
+    """A test spec the preflight accepts as --gate-spec: shadow, with the pinned spec's calibration and theta."""
+    fields = {"enforce": False, **{key: PINNED_SPEC[key] for key in perception_gate_smoke.CALIBRATION_FIELDS}, **changes}
+    return perception_gate_spec(root, **fields)
+
+
+def _gate_tree(tree: Path) -> Path:
+    """A qualified tree holding what the gate judge hashes or parses: the gate modules, the Scripted law and G2_benchmark."""
+    package = tree / "autonomous/src/jwst_code"
+    sources = [*GATE_TREE_FILES, *(path.relative_to(run_qualify.PROJECT_ROOT).as_posix()
+                                   for folder in gate_module.G2_CODE_FOLDERS
+                                   for path in (run_qualify.PROJECT_ROOT / "G2_benchmark" / folder).glob("*.py"))]
+    for relative in sources:
+        target = package / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(run_qualify.PROJECT_ROOT / relative, target)
+    return tree
+
+
+def _jsonl(path: Path, rows) -> None:
+    path.write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in rows), encoding="utf-8")
+
+
+def _edit_jsonl(path: Path, index: int, edit) -> None:
+    """Change one row of a ledger in place, as a hand edit would."""
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    edit(rows[index])
+    _jsonl(path, rows)
+
+
+def _assessment(run: Path, image: Path, stream: str, step: int, mask, spec: dict) -> dict:
+    """One ledger assessment as PerceptionGate._assess records it, from a constructed mask and a real PNG."""
+    from PIL import Image
+    relative = Path(gate_module.MASKS_DIR) / "episode_1" / f"step_{step:08d}" / f"{stream}.png"
+    (run / relative).parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(mask).save(run / relative, format="PNG", compress_level=spec["mask_png_compress"])
+    counts = np.bincount(mask.reshape(-1), minlength=len(spec["model"]["classes"])).tolist()
+    data = image.read_bytes()
+    return {"stream": stream, "image_path": str(image), "image_sha256": _sha(data), "image_bytes": len(data),
+            "width": int(mask.shape[1]), "height": int(mask.shape[0]), "class_px": counts, "pixels": int(mask.size),
+            "mask_sha256": _sha(mask.tobytes()), "mask_file": relative.as_posix(),
+            "mask_file_sha256": _sha((run / relative).read_bytes()),
+            "target_fraction": rule.target_fraction(counts, spec["model"]["classes"], spec["target_families"]),
+            "inference_s": 0.02}
+
+
+def _write_capture(run: Path, *, steps: int, cadence: int, output_root: Path | None = None) -> Path:
+    """Add to a fly() run what a visualized capturing flight writes: the archived episode and the manifest's capture blocks."""
+    from PIL import Image
+    storage = Path(output_root or run) / "group2/optionA/auto_capture" / run.name
+    episode = storage / "episode_0001"
+    at = datetime(2026, 10, 27, 19, 0, tzinfo=timezone.utc)
+    captures = list(range(0, steps, cadence))
+    for frame_id, step in enumerate(captures):
+        folder = episode / f"step_{step:08d}"
+        folder.mkdir(parents=True)
+        Image.new("RGB", (4, 3), (step % 256, 10, 20)).save(folder / "rgb_rt.png")
+        Image.new("RGB", (4, 3), (30, step % 256, 40)).save(folder / "rgb_pt.png")
+        (folder / "frame.json").write_text(json.dumps({
+            "frame_id": frame_id, "control_step": step, "captured_at": (at + timedelta(seconds=8 * frame_id)).isoformat(),
+            "render_cost": {"realtime_s": 1.0, "pathtraced_s": 5.0},
+            "realtime": {"rgb": f"step_{step:08d}/rgb_rt.png"}, "pathtraced": {"rgb": f"step_{step:08d}/rgb_pt.png"}}))
+    (episode / "episode.json").write_text(json.dumps({"status": "completed", "pairs": len(captures)}))
+    manifest = json.loads((run / "manifest.json").read_text())
+    runtime = manifest.setdefault("runtime", {})
+    runtime["group2_capture"] = {**(runtime.get("group2_capture") or {}), "image_storage_root": str(storage)}
+    manifest["config"] = manifest.get("config") or {}
+    manifest["config"]["capture"] = {**(manifest["config"].get("capture") or {}), "option": "optionA",
+                                     "semantic_gt": False, "archive": True, "cadence_steps": cadence}
+    (run / "manifest.json").write_text(json.dumps(manifest))
+    return episode
+
+
+def _write_gated_run(run: Path, token: str, *, steps: int, cadence: int, tree: Path, dwell: bool = True,
+                     output_root: Path | None = None) -> Path:
+    """Add to a fly() run what a gated shadow flight writes: the archive, the masks, both ledgers and the manifest blocks.
+
+    ``token`` is the --perception-gate value (relative to the tree's package root or absolute); the policy rows are tied
+    to the run's own telemetry, and ``dwell`` false gives masks that never reach theta.
+    """
+    package = tree / "autonomous/src/jwst_code"
+    spec_path = (Path(token) if Path(token).is_absolute() else package / token).resolve()
+    spec, digest = gate_module.load_spec(spec_path)
+    model = spec["model"]
+    episode = _write_capture(run, steps=steps, cadence=cadence, output_root=output_root)
+    header = {
+        "type": "header", "schema": gate_module.LEDGER_SCHEMA, "spec_path": str(spec_path), "spec_sha256": digest,
+        "stream": "realtime", "image_key": "realtime_rgb", "counterfactual_key": "pathtraced_rgb",
+        "enforce": spec["enforce"], "counterfactual": spec["counterfactual"], "theta": float(spec["theta"]),
+        "max_dwell_captures": spec["max_dwell_captures"], "model_id": model["model_id"], "input_mode": model["input_mode"],
+        "checkpoint_sha256": model["checkpoint_sha256"], "classes": dict(model["classes"]),
+        "target_families": spec["target_families"], "excluded_families": spec["excluded_families"],
+        "frameworks": {"python": "test"}, "device": {"type": "cpu", "name": "test", "total_memory_mib": None},
+        "batch_size": 1, "precision": "fp32_tf32", "cudnn_deterministic": spec["cudnn_deterministic"],
+        "g2_code_sha256": {f"{folder}/{path.name}": sha256_of(path) for folder in gate_module.G2_CODE_FOLDERS
+                           for path in sorted((package / "G2_benchmark" / folder).glob("*.py"))},
+        "module_sha256": {name: sha256_of(package / name) for name in gate_module.MODULE_FILES},
+        "navigation_source": "truth", "decision_inputs": gate_module.DECISION_INPUTS,
+        "ledger_path": str(run / gate_module.LEDGER_FILE), "masks_dir": str(run / gate_module.MASKS_DIR),
+    }
+    rich = np.ones((3, 4), np.uint8)               # mirror pixels: a view the gate dwells on
+    rich[0, 0] = 0
+    sparse = np.zeros((3, 4), np.uint8)            # background with two structure pixels: below theta
+    sparse[0, :2] = 2
+    rows, streak = [], 0
+    for frame_id, step in enumerate(range(0, steps, cadence)):
+        folder = episode / f"step_{step:08d}"
+        mask = rich if dwell else sparse
+        shadow = mask.copy()
+        shadow[2, 3] = 9                           # the other renderer sees one inspector pixel more
+        acting = _assessment(run, folder / "rgb_rt.png", "realtime", step, mask, spec)
+        counterfactual = _assessment(run, folder / "rgb_pt.png", "pathtraced", step, shadow, spec)
+        acting["decision"], after = rule.gate_decision(acting["target_fraction"], spec["theta"], streak,
+                                                       spec["max_dwell_captures"])
+        counterfactual["decision"] = rule.gate_decision(counterfactual["target_fraction"], spec["theta"], streak,
+                                                        spec["max_dwell_captures"])[0]
+        rows.append({"type": "capture", "episode_id": 1, "control_step": step, "frame_id": frame_id, "acting": acting,
+                     "counterfactual": counterfactual, "theta": spec["theta"], "streak_before": streak,
+                     "streak_after": after, "enforce": spec["enforce"], "cuda_max_reserved_mib": None})
+        streak = after
+    _jsonl(run / gate_module.LEDGER_FILE, [header, *rows])
+    with (run / "telemetry.csv").open(newline="", encoding="utf-8") as handle:
+        telemetry = {int(r["step"]): r for r in csv.DictReader(handle)}
+    columns = dict(VECTOR_TELEMETRY_COLUMNS)["commanded_action"]
+    law = perception_gate_smoke._law_inputs(tree)
+    captures, policy, current = {r["control_step"]: r["acting"] for r in rows}, [], None
+    for step in range(steps):
+        current = captures.get(step, current)
+        flags = [step >= 1 and telemetry[step]["phase"] == "inspect"]   # step 0 acts on the reset state
+        overrides = [rule.override(flag, current["decision"], spec["enforce"]) for flag in flags]
+        policy.append({"episode_id": 1, "step": step, "input_keys": law, "provenance": {k: INPUT_PROVENANCE for k in law},
+                       "inspection_enabled_in": flags, "decision": current["decision"],
+                       "evidence_step": step - step % cadence, "evidence_image_sha256": current["image_sha256"],
+                       "enforce": spec["enforce"], "override": overrides,
+                       "inspection_enabled_out": [f and not o for f, o in zip(flags, overrides)],
+                       "action": [[float(telemetry[step + 1][c]) for c in columns]]})
+    _jsonl(run / gate_module.POLICY_INPUTS_FILE, policy)
+    manifest = json.loads((run / "manifest.json").read_text())
+    runtime = manifest.setdefault("runtime", {})
+    runtime["perception_gate"] = {**{k: v for k, v in header.items() if k != "type"},
+                                  "policy_inputs_path": str(run.resolve() / gate_module.POLICY_INPUTS_FILE)}
+    runtime["group2_capture"] = {**(runtime.get("group2_capture") or {}), "model_inference": True}
+    manifest["arguments"] = {**(manifest.get("arguments") or {}), "perception_gate": token, "perception_stream": "realtime"}
+    (run / "manifest.json").write_text(json.dumps(manifest))
+    return run
+
+
+def test_gate_smoke_recipe_and_submission(tmp_path):
+    gate = recipe.GATE_SMOKE
+    assert gate.extra_args == ("--viz", "kit", "--exit-after-flight", "--group2-capture-every", "50",
+                               "--perception-gate", "qualify/perception_gate_spec.json", "--perception-stream", "realtime")
+    assert recipe.SMOKES[-1] is gate and gate.images and not gate.compare_with_baseline and not gate.abort
+    assert (gate.scene, gate.seed, gate.max_steps, gate.gpu_slices) == ("jwst", 50, 600, 4)
+    assert perception_gate_smoke.gated(gate) and not any(perception_gate_smoke.gated(f) for f in recipe.SMOKES[:-1])
+    wrapper = slurm.write_flight_wrapper(tmp_path / "flight.sbatch")
+    argv, env = slurm.flight_job(wrapper, tmp_path, gate, tmp_path / "g", log_path=tmp_path / "l.log",
+                                 partition="interactive", time_limit="01:00:00")
+    assert "--gres=shard:4" in argv and env["MAX_STEPS"] == "600" and env["JWST_OUTPUT_ROOT"] == str(tmp_path / "g")
+    assert env["EXTRA_ARGS"] == ("--viz kit --exit-after-flight --group2-capture-every 50 "
+                                 "--perception-gate qualify/perception_gate_spec.json --perception-stream realtime")
+    assert "U2_HANDOFF_ROOT" not in env and env["CONTINUOUS"] == "0" and env["SEED"] == "50"
+    # A member's HEADLESS=1 would cancel the trailing --viz kit in AppLauncher; the job's environment overrides it.
+    assert {key: env[key] for key in ("HEADLESS", "ENABLE_CAMERAS", "XR")} == {"HEADLESS": "0", "ENABLE_CAMERAS": "0", "XR": "0"}
+    submitted = []
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("HEADLESS", "1")
+        slurm.Slurm(execute=lambda argv, **kwargs: submitted.append(kwargs["env"])
+                    or subprocess.CompletedProcess(argv, 0, "7\n", "")).submit(argv, env=env)
+    assert submitted[0]["HEADLESS"] == "0"
+    # The ungated twin is the same flight without the two gate flags, on the same slices, budget and image root.
+    twin = recipe.GATE_TWIN
+    assert recipe.SMOKES[-2] is twin and twin.extra_args == gate.extra_args[:5] == recipe.GATE_CAPTURE_ARGS
+    assert (twin.scene, twin.seed, twin.max_steps, twin.gpu_slices, twin.images, twin.abort, twin.compare_with_baseline) == (
+        gate.scene, gate.seed, gate.max_steps, gate.gpu_slices, gate.images, gate.abort, gate.compare_with_baseline)
+    assert recipe.SMOKE_EXPECTATIONS[twin.name] == {"ungated_twin_of": gate.name}
+    assert recipe.SMOKE_EXPECTATIONS[gate.name]["perception_gate"]["ungated_twin"] == twin.name
+    argv_twin, env_twin = slurm.flight_job(wrapper, tmp_path, twin, tmp_path / "g", log_path=tmp_path / "l.log",
+                                           partition="interactive", time_limit="01:00:00")
+    assert argv_twin == [a.replace("smoke-perception-gate", twin.name) for a in argv]
+    assert {**env_twin, "EXTRA_ARGS": env["EXTRA_ARGS"]} == env and env_twin["EXTRA_ARGS"] == " ".join(recipe.GATE_CAPTURE_ARGS)
+    # Every other flight and smoke is submitted exactly as before: two slices, the gate budget, no image root, no new key.
+    known = {*recipe.FLIGHT_ENVIRONMENT, "TREE", "SCENE_SOURCE", "SEED", "ABORT_EVERY", "OUT_DIR", "SURVEY_MODE",
+             "EXTRA_ARGS", "U2_HANDOFF_ROOT", "GROUP1_SCENE_MODE"}
+    for flight in (*recipe.level(3).flights, *recipe.SMOKES[:-2]):
+        argv, env = slurm.flight_job(wrapper, tmp_path, flight, tmp_path / flight.name, log_path=tmp_path / "l.log",
+                                     partition="interactive", time_limit="01:00:00")
+        assert "--gres=shard:2" in argv and env["MAX_STEPS"] == "8000" and "JWST_OUTPUT_ROOT" not in env, flight.name
+        assert set(env) <= known and (flight.max_steps, flight.gpu_slices, flight.images) == (None, None, False), flight.name
+
+
+def test_pinned_gate_spec_is_the_j2_shadow_spec():
+    path = run_qualify.PROJECT_ROOT / recipe.GATE_SPEC
+    data = path.read_bytes()
+    assert _sha(data) == J2_SPEC_SHA256
+    spec, digest = gate_module.load_spec(path)
+    assert digest == J2_SPEC_SHA256 and spec["enforce"] is False and spec["counterfactual"] is True
+    assert perception_gate_smoke.SHA256_HEX.fullmatch(spec["calibration_sha256"])
+    assert data == (json.dumps(spec, indent=2, sort_keys=True) + "\n").encode("utf-8")   # LF, as the harness writes it
+    gate_module.check_class_table(spec)
+    if not Path(spec["model"]["checkpoint"]).is_file():
+        pytest.skip(f"Group 2 checkpoint {spec['model']['checkpoint']} is not readable here")
+    gate_module.check_checkpoint(spec)
+
+
+def test_law_inputs_are_the_scripted_act_arguments():
+    import inspect
+    pytest.importorskip("torch")
+    from autonomous.controllers.scripted_controller import ScriptedFlightController
+
+    expected = sorted(name for name in inspect.signature(ScriptedFlightController.act).parameters if name != "self")
+    assert perception_gate_smoke._law_inputs(run_qualify.PROJECT_ROOT.parents[2]) == expected
+
+
+REPO = run_qualify.PROJECT_ROOT.parents[2]
+
+
+def _isaaclab_parser() -> bool:
+    """True when Isaac Lab's AppLauncher imports here, so the launcher's real parser can be built."""
+    try:
+        import isaaclab.app  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def test_launcher_arguments_are_what_the_real_wrapper_and_run_batch_pass(tmp_path):
+    """Run the generated wrapper and the real sbatch/run_batch.sbatch with srun recording its argv; slurm agrees."""
+    shims = tmp_path / "bin"
+    shims.mkdir()
+    (shims / "srun").write_text('#!/bin/bash\nprintf "%s\\n" "$@" > "$OUT_DIR/srun_argv.txt"\n'
+                                'echo \'{"state": "completed"}\' > "$OUT_DIR/status.json"\n', encoding="utf-8")
+    (shims / "nvidia-smi").write_text("#!/bin/bash\nexit 1\n", encoding="utf-8")
+    for shim in shims.iterdir():
+        shim.chmod(0o755)
+    isaaclab = tmp_path / "isaaclab"
+    (isaaclab / "env_isaaclab/bin").mkdir(parents=True)
+    (isaaclab / "env_isaaclab/bin/activate").write_text("# the activate run_batch.sbatch sources\n", encoding="utf-8")
+    wrapper = slurm.write_flight_wrapper(tmp_path / "flight.sbatch")
+    outside = {"BC_WORKFLOW_REQUEST", "POLICY_CHECKPOINT", "PPO_CHECKPOINT", "GROUP2_OPTION", "TARGET_USD", "SCENE_USD",
+               "GROUP2_STORAGE_ROOT", "GROUP2_RETENTION_ROOT", "DISPLAY_SPEED", "CONTROLLER", "OBSERVATION_SOURCE",
+               "GROUP1_SCENE_USD", "RUN_ID"}
+    simple = recipe.Flight("simple-054", "simple", 54, abort=True)
+    for flight in (recipe.GATE_SMOKE, simple, recipe.SMOKES[5]):
+        out = tmp_path / flight.name
+        argv, env = slurm.flight_job(wrapper, REPO, flight, out, log_path=tmp_path / "l.log",
+                                     partition="interactive", time_limit="01:00:00")
+        environ = {**{k: v for k, v in os.environ.items() if k not in outside}, **env,
+                   "PATH": f"{shims}:{os.environ['PATH']}", "ISAACLAB_ROOT": str(isaaclab), "RUN_ID": f"run_{flight.seed}",
+                   "SLURM_JOB_ID": "77", "SLURM_JOB_PARTITION": "interactive", "SLURM_JOB_QOS": "normal"}
+        completed = subprocess.run(["bash", str(wrapper)], env=environ, capture_output=True, text=True, timeout=120)
+        assert completed.returncode == 0, completed.stdout + completed.stderr
+        recorded = (out / "srun_argv.txt").read_text(encoding="utf-8").splitlines()
+        assert recorded[:5] == ["python", "-u", "-B", "-m", "launchers.run_autonomous"], recorded
+        assert slurm.launcher_arguments(environ, run_id="unused") == recorded[5:], flight.name
+        # The flight's own tokens come last: the gate smoke's --viz kit follows the wrapper's --viz none.
+        assert recorded[5:9] == ["--livestream", "0", "--viz", "none"]
+        assert recorded[len(recorded) - len(flight.extra_args):] == list(flight.extra_args), flight.name
+    with pytest.raises(ValueError, match="BC workflow"):
+        slurm.launcher_arguments({**environ, "BC_WORKFLOW_REQUEST": "x"}, run_id="r")
+
+
+def test_gate_preflight_runs_the_launchers_own_settings_checks(tmp_path, monkeypatch):
+    """The gate smoke's job arguments through run_autonomous's parser with Isaac Lab's real AppLauncher arguments."""
+    pytest.importorskip("isaaclab.app", reason="the launcher's parser needs Isaac Lab's AppLauncher arguments")
+    from isaaclab.app import AppLauncher
+    from launchers import run_autonomous
+
+    for name in ("GROUP2_OPTION", "CONTROLLER", "OBSERVATION_SOURCE", "BC_WORKFLOW_REQUEST"):
+        monkeypatch.delenv(name, raising=False)
+    gate = perception_gate_smoke.prepare(recipe.GATE_SMOKE, REPO, override=_shadow_spec(tmp_path / "spec"))
+    assert gate["refusal"] is None
+    flight = perception_gate_smoke.with_spec(recipe.GATE_SMOKE, gate["token"])
+    out = tmp_path / "runs" / flight.directory
+    assert perception_gate_smoke.launcher_refusal(flight, REPO, gate, out) is None
+    # D-jwei-058's premise on the real parser: the trailing --viz kit wins over the wrapper's --viz none.
+    parser = run_autonomous.build_parser()
+    AppLauncher.add_app_launcher_args(parser)
+    environment = {**os.environ, **slurm.flight_environment(REPO, flight, out)}
+    args = parser.parse_args(slurm.launcher_arguments(environment, run_id="r"))
+    assert args.visualizer == ["kit"] and args.livestream == 0 and args.exit_after_flight is True
+    assert args.max_steps == recipe.GATE_STEPS and args.perception_stream == recipe.GATE_STREAM
+    # Without the trailing --viz kit the wrapper's flight never captures, and the launcher refuses it.
+    arguments = list(flight.extra_args)
+    headless = replace(flight, extra_args=tuple(arguments[2:]))
+    assert "needs automatic capture" in perception_gate_smoke.launcher_refusal(headless, REPO, gate, out)
+    # A member's exported GROUP2_OPTION reaches the job through sbatch; the preflight reads the same environment.
+    monkeypatch.setenv("GROUP2_OPTION", "both")
+    assert "needs capture.option 'optionA'" in perception_gate_smoke.launcher_refusal(flight, REPO, gate, out)
+    monkeypatch.delenv("GROUP2_OPTION")
+    # A folder that already holds a ledger is refused, as the launcher refuses it once the run id fixes the folder.
+    out.mkdir(parents=True)
+    (out / gate_module.LEDGER_FILE).write_text("{}\n", encoding="utf-8")
+    assert "already holds" in perception_gate_smoke.launcher_refusal(flight, REPO, gate, out)
+
+
+def test_launcher_exit_refusal_reads_the_flight_log(tmp_path):
+    log = tmp_path / "smoke-perception-gate.log"
+    log.write_text("Autonomous Isaac/PhysX output: x\nusage: run_autonomous.py [-h]\n"
+                   "run_autonomous.py: error: --perception-gate needs capture.option 'optionA', detected 'both'\n", encoding="utf-8")
+    refusal = perception_gate_smoke.launcher_exit_refusal({"launcher_exit": 2, "state": "missing"}, log)
+    assert refusal == ("the launcher refused the flight (exit 2, no status.json): run_autonomous.py: error: "
+                       "--perception-gate needs capture.option 'optionA', detected 'both'")
+    for measure in (None, {"launcher_exit": 134, "state": "missing"}, {"launcher_exit": 2, "state": "completed"},
+                    {"launcher_exit": 0, "state": "missing"}):
+        assert perception_gate_smoke.launcher_exit_refusal(measure, log) is None, measure
+    assert "no log at" in perception_gate_smoke.launcher_exit_refusal({"launcher_exit": 2, "state": "missing"}, tmp_path / "x")
+
+
+def test_gate_smoke_preflight_refuses_before_submission(tmp_path):
+    tree = _gate_tree(tmp_path / "tree")
+    flight = recipe.GATE_SMOKE
+    refused = perception_gate_smoke.prepare(flight, tree, override=perception_gate_spec(tmp_path / "enforced"))
+    assert "shadow spec" in refused["refusal"] and refused["spec"] is None and refused["enforce"] is True
+    good = _shadow_spec(tmp_path / "good")
+    accepted = perception_gate_smoke.prepare(flight, tree, override=good)
+    assert accepted["refusal"] is None and accepted["token"] == str(good.resolve()) and accepted["path"] == str(good.resolve())
+    assert accepted["sha256"] == _sha(good.read_bytes()) and accepted["calibration_sha256"] == PINNED_SPEC["calibration_sha256"]
+    record = perception_gate_smoke.refused_record(refused)
+    assert record["job_id"] is None and record["summary"]["state"] == "refused" and not record["judgement"]["green"]
+    assert record["judgement"]["reasons"][0].startswith("refused before submission: ")
+    status = {"levels": {"smokes": {"runs": {flight.name: record}}}}
+    assert report.verdict(status)[0] == "RED"
+    # Without an override the tree's own pinned file is read: absent from an empty tree.
+    pinned = perception_gate_smoke.prepare(flight, tmp_path / "empty")
+    assert pinned["token"] == recipe.GATE_SPEC and "no spec file" in pinned["refusal"]
+    assert "no spec file" in perception_gate_smoke.prepare(flight, tree, override=tmp_path / "absent.json")["refusal"]
+    moved = _shadow_spec(tmp_path / "moved")
+    (tmp_path / "moved" / "checkpoint.pt").write_bytes(b"another file")
+    assert "hashes to" in perception_gate_smoke.prepare(flight, tree, override=moved)["refusal"]
+    uncalibrated = perception_gate_spec(tmp_path / "uncalibrated", enforce=False)
+    assert "names no calibration" in perception_gate_smoke.prepare(flight, tree, override=uncalibrated)["refusal"]
+    # A hand-set theta under any well-formed hash is not a calibrated spec: an override flies the pinned calibration only.
+    hand_set = _shadow_spec(tmp_path / "hand_set", theta=0.5, calibration_sha256="a" * 64)
+    refusal = perception_gate_smoke.prepare(flight, tree, override=hand_set)["refusal"]
+    assert "calibration_sha256 'aaaa" in refusal and "theta 0.5" in refusal and "pinned calibration" in refusal, refusal
+    assert "theta 0.5 differ" in perception_gate_smoke.prepare(flight, tree, override=_shadow_spec(tmp_path / "theta", theta=0.5))["refusal"]
+    assert "pinned spec to compare" in perception_gate_smoke.prepare(flight, tmp_path / "empty", override=good)["refusal"]
+    # Paths the wrapper would split or flight_job would refuse after the other jobs were submitted.
+    for folder in ("with space", "q'dir", 'd"q'):
+        refusal = perception_gate_smoke.prepare(flight, tree, override=_shadow_spec(tmp_path / folder))["refusal"]
+        assert "whitespace or a quote" in refusal and "EXTRA_ARGS" in refusal, (folder, refusal)
+    # A value of the wrong type is a refusal, never a traceback out of the driver.
+    for name, change in (("classes_list", {"model": {**json.loads(good.read_text())["model"], "classes": ["background"]}}),
+                         ("targets_int", {"target_families": 5})):
+        refusal = perception_gate_smoke.prepare(flight, tree, override=_shadow_spec(tmp_path / name, **change))["refusal"]
+        assert refusal and "is malformed" in refusal, (name, refusal)
+    swapped = perception_gate_smoke.with_spec(flight, "/elsewhere/spec.json")
+    assert swapped.extra_args[swapped.extra_args.index("--perception-gate") + 1] == "/elsewhere/spec.json"
+    assert swapped.max_steps == flight.max_steps and swapped.extra_args[:5] == flight.extra_args[:5]
+
+
+def test_gate_smoke_judge_replays_its_own_ledgers(tmp_path, short_recipe):
+    tree = _gate_tree(tmp_path / "tree")
+    spec = _shadow_spec(tmp_path / "spec")
+    flight, twin_flight = _short_gate(), _short_gate(flight=recipe.GATE_TWIN)
+    gate = perception_gate_smoke.prepare(flight, tree, override=spec)
+    assert gate["refusal"] is None
+
+    def make(name: str, *, dwell: bool = True) -> Path:
+        twin = fly(tmp_path / name / twin_flight.name, seed=50)
+        _write_capture(twin, steps=STEPS, cadence=SHORT_CADENCE)
+        run = fly(tmp_path / name / flight.name, seed=50)
+        return _write_gated_run(run, gate["token"], steps=STEPS, cadence=SHORT_CADENCE, tree=tree, dwell=dwell)
+
+    def judge(run: Path, gate_record=gate, **kwargs) -> dict:
+        return runs.judge_smoke(runs.read_run(run), flight, tree=tree, gate=gate_record,
+                                **{"runs_root": run.parent, **kwargs})
+
+    green = judge(make("green"))
+    assert green["green"], green["reasons"]
+    record = green["perception_gate"]
+    assert (record["captures"], record["masks"], record["policy_rows"]) == (3, 6, STEPS)
+    assert record["decisions"] == {"dwell": 2, "proceed_forced": 1} and record["would_override_rows"] == 19
+    assert record["decision_agreement"] == {"agree": 3, "compared": 3} and "prefix_vs_reference" not in record
+    assert record["ungated_twin"]["differing"] == [] and record["ungated_twin"]["telemetry"]["identical"] == STEPS
+    # The twin is judged as a reference: it flew ungated and archived the same captures.
+    twin_judgement = runs.judge_smoke(runs.read_run(tmp_path / "green" / twin_flight.name), twin_flight)
+    assert twin_judgement["green"], twin_judgement["reasons"]
+    assert twin_judgement["ungated_twin"]["archive"]["pairs"] == 3
+    # The session's headless flight of the same scene and seed is compared row by row and reported, never judged.
+    fly(tmp_path / "green" / "jwst-050", seed=50)
+    prefix = judge(tmp_path / "green" / flight.name)["perception_gate"]["prefix_vs_reference"]
+    assert prefix["header_equal"] and prefix["compared"] == STEPS - 1 and prefix["identical"] == STEPS - 1
+
+    def drop(path: Path, index: int) -> None:
+        rows = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        path.write_text("".join(rows[:index] + rows[index + 1:]), encoding="utf-8")
+
+    def duplicate_last(path: Path) -> None:
+        rows = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        path.write_text("".join(rows + rows[-1:]), encoding="utf-8")
+
+    def without_gate_block(run: Path) -> None:
+        manifest = json.loads((run / "manifest.json").read_text())
+        del manifest["runtime"]["perception_gate"]
+        (run / "manifest.json").write_text(json.dumps(manifest))
+
+    def steered(run: Path) -> None:
+        # The wrapper or the gate's presence moved the vehicle: one commanded action differs from the ungated flight's.
+        import io
+        path = run / "telemetry.csv"
+        lines = path.read_bytes().decode("utf-8").splitlines(keepends=True)   # the recorder's own line endings
+        names, cells = next(csv.reader([lines[0]])), next(csv.reader([lines[6]]))   # line 6 is step 6
+        index = names.index(dict(VECTOR_TELEMETRY_COLUMNS)["commanded_action"][0])
+        cells[index] = repr(float(cells[index]) + 1.0)
+        buffer = io.StringIO()
+        csv.writer(buffer, lineterminator=lines[6][len(lines[6].rstrip("\r\n")):]).writerow(cells)
+        lines[6] = buffer.getvalue()
+        path.write_bytes("".join(lines).encode("utf-8"))
+
+    # Each defect alone is RED with a reason that names it.
+    defects = {
+        "ledger": (lambda run: (run / gate_module.LEDGER_FILE).unlink(), "perception_gate.jsonl missing"),
+        "image": (lambda run: _flip(next(run.rglob("step_00000010/rgb_rt.png"))),
+                  "the acting (realtime) image is not the flight's own archived image at step(s) 10"),
+        "counterfactual": (lambda run: _flip(next(run.rglob("step_00000010/rgb_pt.png"))),
+                           "the counterfactual (pathtraced) image is not the flight's own archived image at step(s) 10"),
+        "mask": (lambda run: _flip(run / gate_module.MASKS_DIR / "episode_1/step_00000020/pathtraced.png"),
+                 "a mask does not decode to its recorded hash and class pixels at step(s) 20/pathtraced"),
+        "decision": (lambda run: _edit_jsonl(run / gate_module.LEDGER_FILE, 2,
+                                             lambda r: r["acting"].update(decision="dwell")),
+                     "the recorded decision does not replay through the base rule at step(s) 10"),
+        "capture_dropped": (lambda run: drop(run / gate_module.LEDGER_FILE, 2),
+                            "2 ledger capture rows at steps [0, 20], expected 3 (episode 1, steps [0, 10, 20] ... every 10, "
+                            "frame ids 0..2)"),
+        "capture_extra": (lambda run: duplicate_last(run / gate_module.LEDGER_FILE),
+                          "4 ledger capture rows at steps [0, 10, 20, 20], expected 3 (episode 1, steps [0, 10, 20] ... "
+                          "every 10, frame ids 0..2)"),
+        "policy_dropped": (lambda run: drop(run / gate_module.POLICY_INPUTS_FILE, STEPS - 1),
+                           f"policy_inputs.jsonl holds {STEPS - 1} rows, expected episode 1 steps 0..{STEPS - 1}"),
+        "policy_missing": (lambda run: (run / gate_module.POLICY_INPUTS_FILE).unlink(), "policy_inputs.jsonl missing"),
+        "manifest_block": (without_gate_block, "manifest runtime.perception_gate missing"),
+        "override": (lambda run: _edit_jsonl(run / gate_module.POLICY_INPUTS_FILE, 5, lambda r: r.update(override=[True])),
+                     "the policy row's override does not follow the rule at step(s) 5"),
+        "action": (lambda run: _edit_jsonl(run / gate_module.POLICY_INPUTS_FILE, 7,
+                                           lambda r: r.update(action=[[1.0, 0.0, 0.0, 0.0, 0.0, 0.0]])),
+                   "the policy row's action is not the telemetry's commanded action of the next row at step(s) 7"),
+        "label": (lambda run: (run / "group2" / "semantic_segmentation.png").write_bytes(b"label"),
+                  "label files reachable in the run: ['group2/semantic_segmentation.png']"),
+        "steps": (lambda run: _patch_episode(run / "episodes.csv", steps="29"), f"steps 29 != {STEPS}"),
+        "twin_missing": (lambda run: shutil.rmtree(run.parent / twin_flight.name),
+                         f"the ungated twin {twin_flight.name} left no telemetry.csv and episodes.csv in this session; the "
+                         "shadow flight's equality with the ungated flight is unjudged"),
+    }
+    for name, (edit, reason) in defects.items():
+        run = make(name)
+        edit(run)
+        judgement = judge(run)
+        assert not judgement["green"] and reason in judgement["reasons"], (name, judgement["reasons"])
+    # The self-consistency checks cannot see a trajectory the wrapper changed: the ungated twin can (review finding 1).
+    run = make("steered")
+    steered(run)
+    _write_policy_actions_from_telemetry(run)
+    judgement = judge(run)
+    assert not judgement["green"] and len(judgement["reasons"]) == 1, judgement["reasons"]
+    assert judgement["reasons"][0].startswith(f"telemetry.csv differs from the ungated twin {twin_flight.name}'s (telemetry "
+                                              "first differs at step 6 in 1 column(s)"), judgement["reasons"]
+    assert judgement["perception_gate"]["ungated_twin"]["telemetry"]["identical"] == STEPS - 1
+    other = judge(make("other_spec"), {**gate, "sha256": "f" * 64})
+    assert any(r.startswith("ledger header spec_sha256 = ") for r in other["reasons"]), other["reasons"]
+    vacuous = judge(make("vacuous", dwell=False))
+    assert not vacuous["green"] and any("the shadow equality is vacuous" in r for r in vacuous["reasons"])
+    assert vacuous["perception_gate"]["would_override_rows"] == 0
+    assert judge(make("unaccepted"), None)["reasons"] == ["gate spec not accepted"]
+    assert not judge(tmp_path / "nowhere")["green"]
+    # A twin that flew gated, or never captured, is no reference.
+    twin = tmp_path / "green" / twin_flight.name
+    (twin / gate_module.LEDGER_FILE).write_text("{}\n", encoding="utf-8")
+    assert "perception_gate.jsonl present: the ungated twin flew gated" in runs.judge_smoke(runs.read_run(twin), twin_flight)["reasons"]
+    bare = fly(tmp_path / "bare" / twin_flight.name, seed=50)
+    assert any("image_storage_root None is not inside the run" in r
+               for r in runs.judge_smoke(runs.read_run(bare), twin_flight)["reasons"])
+
+
+GATE_SESSION = os.environ.get("QUALIFY_TEST_GATE_SESSION", "")   # a level 3 session folder of this head, in scratch
+
+
+def test_gate_smoke_judges_a_real_session_unpatched():
+    """A real smoke-perception-gate and its twin, as the launcher wrote them, pass the judge with nothing replaced.
+
+    Every gated run above is hand-built; this one proves the in-run image layout (group2/optionA/auto_capture/<run id>
+    under the run's own JWST_OUTPUT_ROOT) and the image paths the ledger records are accepted by the real checks.
+    """
+    if not GATE_SESSION:
+        pytest.skip("QUALIFY_TEST_GATE_SESSION is unset: no level 3 session with smoke-perception-gate has been flown yet")
+    session = Path(GATE_SESSION)
+    runs_root = session / "runs" if (session / "runs").is_dir() else session
+    run = runs_root / recipe.GATE_SMOKE.directory
+    token = json.loads((run / "manifest.json").read_text(encoding="utf-8"))["arguments"]["perception_gate"]
+    gate = perception_gate_smoke.prepare(recipe.GATE_SMOKE, REPO, override=token if Path(token).is_absolute() else None)
+    assert gate["refusal"] is None, gate["refusal"]
+    flight = perception_gate_smoke.with_spec(recipe.GATE_SMOKE, gate["token"])
+    judgement = runs.judge_smoke(runs.read_run(run), flight, tree=REPO, gate=gate, runs_root=runs_root)
+    assert judgement["green"], judgement["reasons"]
+    assert judgement["perception_gate"]["captures"] == recipe.GATE_STEPS // recipe.GATE_CADENCE
+    twin = runs.judge_smoke(runs.read_run(runs_root / recipe.GATE_TWIN.directory), recipe.GATE_TWIN)
+    assert twin["green"], twin["reasons"]
+
+
+def _write_policy_actions_from_telemetry(run: Path) -> None:
+    """Re-tie every policy row's action to the run's own telemetry, as a wrapper that logs what it commanded would."""
+    with (run / "telemetry.csv").open(newline="", encoding="utf-8") as handle:
+        telemetry = {int(r["step"]): r for r in csv.DictReader(handle)}
+    columns = dict(VECTOR_TELEMETRY_COLUMNS)["commanded_action"]
+    path = run / gate_module.POLICY_INPUTS_FILE
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    for row in rows:
+        row["action"] = [[float(telemetry[row["step"] + 1][c]) for c in columns]]
+    _jsonl(path, rows)
+
+
+def _flip(path: Path) -> None:
+    """Change the last byte of a file, as a corrupted or replaced artifact would."""
+    data = bytearray(path.read_bytes())
+    data[-1] ^= 0xFF
+    path.write_bytes(bytes(data))
 
 
 # =============================================================================
@@ -233,9 +851,11 @@ def test_generated_wrapper_hands_the_launcher_the_exact_tokens(tmp_path):
     subprocess.run(["git", "init", "-q", str(tree)], check=True)
     wrapper = slurm.write_flight_wrapper(tmp_path / "flight.sbatch")
     flight = recipe.SMOKES[1]   # delays: two flags with values
+    # a requeued test job carries SLURM_RESTART_COUNT, which the first three wrapper runs must not inherit
+    inherited = {key: value for key, value in os.environ.items() if key != "SLURM_RESTART_COUNT"}
     argv, env = slurm.flight_job(wrapper, tree, flight, tmp_path / "out", log_path=tmp_path / "l.log",
                                  partition="interactive", time_limit="01:00:00")
-    env = {**dict(os.environ), **env, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"}
+    env = {**inherited, **env, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"}
     (tmp_path / "bin").mkdir(); (tmp_path / "bin" / "nvidia-smi").write_text("#!/bin/bash\nexit 1\n"); (tmp_path / "bin" / "nvidia-smi").chmod(0o755)
     completed = subprocess.run(["bash", str(wrapper)], env=env, capture_output=True, text=True, timeout=60)
     assert completed.returncode == 0, completed.stdout + completed.stderr
@@ -244,9 +864,15 @@ def test_generated_wrapper_hands_the_launcher_the_exact_tokens(tmp_path):
     # The regions smoke: the same wrapper, a different survey mode from the environment.
     argv, env = slurm.flight_job(wrapper, tree, recipe.SMOKES[3], tmp_path / "out2", log_path=tmp_path / "l2.log",
                                  partition="interactive", time_limit="01:00:00")
-    env = {**dict(os.environ), **env, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"}
+    env = {**inherited, **env, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"}
     assert subprocess.run(["bash", str(wrapper)], env=env, capture_output=True, text=True, timeout=60).returncode == 0
     assert (tmp_path / "out2" / "args.txt").read_text().splitlines() == ["--set", 'survey_mode="directional"', *recipe.SMOKES[3].extra_args]
+    # The gate smoke: its trailing --viz kit comes after the wrapper's --viz none, so the launcher keeps it.
+    argv, env = slurm.flight_job(wrapper, tree, recipe.GATE_SMOKE, tmp_path / "gate", log_path=tmp_path / "lg.log",
+                                 partition="interactive", time_limit="01:00:00")
+    env = {**inherited, **env, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"}
+    assert subprocess.run(["bash", str(wrapper)], env=env, capture_output=True, text=True, timeout=60).returncode == 0
+    assert (tmp_path / "gate" / "args.txt").read_text().splitlines() == ["--set", 'survey_mode="directional"', *recipe.GATE_SMOKE.extra_args]
     measure = json.loads((tmp_path / "out" / "qualify_measure.json").read_text())
     assert measure["state"] == "completed" and measure["launcher_exit"] == 0 and measure["restarts"] == 0
     # A requeued job (SLURM_RESTART_COUNT set) finds its first attempt's files and starts in an empty directory.
@@ -388,12 +1014,15 @@ class FakeSite:
                 Path(log).write_text(f"...\n{failed} failed, {passed} passed in 100.0s\n" if failed else f"...\n{passed} passed in 100.0s\n")
             else:                  # a flight: run the wrapper's effect, a recorder output in OUT_DIR
                 env = kwargs.get("env") or {}
-                out = Path(env["OUT_DIR"]); fly(out, seed=int(env["SEED"]), abort=env["ABORT_EVERY"] == "1")
+                extra = shlex.split(env.get("EXTRA_ARGS", ""))
+                out = Path(env["OUT_DIR"]); fly(out, seed=int(env["SEED"]), abort=env["ABORT_EVERY"] == "1",
+                                                stop_on_target="--stop-on-coverage-target" in extra)
                 (out / "qualify_measure.json").write_text(json.dumps({"wall_s": 92, "vram_mib": 666, "state": "completed", "job_id": job}))
                 # Mirror what the launcher records for the capability flags; the valve smoke is left without a
                 # thruster model or ledger on purpose, so the verdict exercises a RED smoke.
-                extra = shlex.split(env.get("EXTRA_ARGS", ""))
                 manifest = json.loads((out / "manifest.json").read_text())
+                if "--stop-on-coverage-target" in extra:
+                    manifest["mission"]["stop_on_coverage_target"] = True
                 if "--relative-motion" in extra:
                     manifest["mission"]["relative_motion_model"] = "cw"
                 if "--close-up-at-step" in extra:
@@ -404,6 +1033,8 @@ class FakeSite:
                     manifest["mission"]["command_delay_steps"] = int(extra[extra.index("--command-delay-steps") + 1])
                 manifest["mission"]["survey_mode"] = env.get("SURVEY_MODE", "directional")
                 manifest.setdefault("scene", {})["group1_scene_mode"] = env.get("GROUP1_SCENE_MODE")
+                if env.get("GROUP1_SCENE_MODE") == "jwst_eval":
+                    manifest["scene"].setdefault("source_contract", {})["published_assets"] = _jwst_eval_pins()
                 if "--u2-handoff" in extra:
                     package = Path(env["U2_HANDOFF_ROOT"]); (package / "tools").mkdir(parents=True, exist_ok=True)
                     (package / "manifest.json").write_text("{}")
@@ -415,6 +1046,13 @@ class FakeSite:
                     (package / "tools" / "u2_native_validation.py").write_text(FAKE_U2_VALIDATOR)
                     manifest.setdefault("runtime", {})["u2_handoff"] = {"path": str(package), "status": "completed"}
                 (out / "manifest.json").write_text(json.dumps(manifest))
+                if "--perception-gate" in extra:
+                    _write_gated_run(out, extra[extra.index("--perception-gate") + 1], steps=int(env["MAX_STEPS"]),
+                                     cadence=int(extra[extra.index("--group2-capture-every") + 1]), tree=Path(env["TREE"]),
+                                     output_root=Path(env["JWST_OUTPUT_ROOT"]))
+                elif "--group2-capture-every" in extra:
+                    _write_capture(out, steps=int(env["MAX_STEPS"]), cadence=int(extra[extra.index("--group2-capture-every") + 1]),
+                                   output_root=Path(env["JWST_OUTPUT_ROOT"]))
             return subprocess.CompletedProcess(argv, 0, f"{job}\n", "")
         if argv[0] == "sacct":
             ids = argv[2].split(","); return subprocess.CompletedProcess(argv, 0, "".join(f"{j}|COMPLETED|302|0:0\n" for j in ids), "")
@@ -473,6 +1111,7 @@ def test_launcher_dry_run_submits_nothing(tmp_path, capsys):
     assert not (tmp_path / "scratch").exists()
     out = capsys.readouterr().out
     assert "would run" in out and "sbatch" in out and "nothing was submitted" in out
+    assert "perception gate smoke refused before submission" in out and "qualify-smoke-perception-gate" not in out
 
 
 def test_qualifier_uses_shared_output_root_and_preserves_explicit_scratch(tmp_path, monkeypatch):
@@ -496,8 +1135,13 @@ def test_launcher_level_3_end_to_end_with_a_fake_site(tmp_path, short_recipe, mo
     monkeypatch.setattr(report, "TEAM_ROOT", tmp_path / "team")
     site = FakeSite(tmp_path)
     logs = []
-    code = run_qualify.main(["--tree", str(tmp_path), "--level", "3", "--scratch", str(tmp_path / "scratch"), "--poll", "0"],
-                            execute=site, sleep=lambda _: None, log=logs.append)
+    _gate_tree(tmp_path)
+    spec = _shadow_spec(tmp_path / "gate")
+    if not _isaaclab_parser():
+        # test_gate_preflight_runs_the_launchers_own_settings_checks skips by name here; this run keeps the driver's flow
+        monkeypatch.setattr(perception_gate_smoke, "launcher_refusal", lambda *args, **kwargs: None)
+    code = run_qualify.main(["--tree", str(tmp_path), "--level", "3", "--scratch", str(tmp_path / "scratch"), "--poll", "0",
+                             "--gate-spec", str(spec)], execute=site, sleep=lambda _: None, log=logs.append)
     assert code == 1, "\n".join(logs)   # the valve smoke cannot pass on a fake flight (no thruster model, no ledger)
     status_path = next((tmp_path / "scratch").glob("*/reports/latest.json"))
     status = json.loads(status_path.read_text())
@@ -514,19 +1158,65 @@ def test_launcher_level_3_end_to_end_with_a_fake_site(tmp_path, short_recipe, mo
     smokes = status["levels"]["smokes"]["runs"]
     assert smokes["smoke-cw"]["judgement"]["green"] and smokes["smoke-delays"]["judgement"]["green"]
     assert not smokes["smoke-segment"]["judgement"]["green"] and smokes["smoke-roman"]["judgement"]["green"] and smokes["smoke-u2"]["judgement"]["green"], smokes
-    assert smokes["smoke-close-up"]["judgement"]["green"]
+    assert smokes["smoke-close-up"]["judgement"]["green"] and smokes["smoke-jwst_eval"]["judgement"]["green"], smokes["smoke-jwst_eval"]
+    assert smokes["smoke-stop-on-target"]["judgement"]["green"], smokes["smoke-stop-on-target"]["judgement"]["reasons"]
+    assert int(smokes["smoke-stop-on-target"]["summary"]["steps"]) < STEPS
     assert not smokes["smoke-valves"]["judgement"]["green"]
     assert status["verdict"] == "RED" and any("smoke-valves" in r for r in status["reasons"])
     assert site.plan_checks == 2
+    # The gate smoke flew the --gate-spec shadow spec on four slices with its own budget and image root, and is green.
+    gated = smokes["smoke-perception-gate"]
+    assert gated["judgement"]["green"], gated["judgement"]["reasons"]
+    assert gated["judgement"]["perception_gate"]["captures"] == STEPS // SHORT_CADENCE
+    assert gated["judgement"]["perception_gate"]["ungated_twin"]["differing"] == []
+    twin = smokes[recipe.GATE_TWIN.name]
+    assert twin["judgement"]["green"] and twin["judgement"]["ungated_twin"]["archive"]["pairs"] == STEPS // SHORT_CADENCE, twin
+    submitted = next(argv for argv in site.jobs.values() if "--job-name=qualify-smoke-perception-gate" in argv)
+    assert "--gres=shard:4" in submitted and status["perception_gate_spec"]["path"] == str(spec.resolve())
+    assert "--gres=shard:4" in next(argv for argv in site.jobs.values() if f"--job-name=qualify-{recipe.GATE_TWIN.name}" in argv)
+    assert status["perception_gate_spec"]["refusal"] is None
+    assert not any("smoke-perception-gate" in r for r in status["reasons"])
+    assert any("perception gate smoke: spec" in line and "launcher settings accepted" in line for line in logs)
     published = tmp_path / "team" / "abc1234"
     assert (published / "latest.json").is_file() and (published / "jwst-050" / "episodes.csv").is_file()
     assert not (published / "jwst-050" / "telemetry.csv").exists()   # telemetry stays in scratch
+    assert (published / "smoke-perception-gate" / "perception_gate.jsonl").is_file()
+    assert not (published / "smoke-perception-gate" / "policy_inputs.jsonl").exists()
+    summary = (root / "reports/summary.md").read_text()
+    assert "**Perception gate smoke:** 3 captures" in summary
+    assert f"telemetry and episodes byte-identical to {recipe.GATE_TWIN.name}; telemetry prefix vs jwst-050" in summary
     # The capture smoke flew through the fake CLI, exported both options and validated them; its record is published.
     smoke = status["levels"]["capture"]
     assert smoke["state"] == "green" and smoke["run_id"].startswith("fake_capture_") and smoke["archive"]["optionA"]["pairs"] == 40, smoke.get("judgement")
     assert set(smoke["validators"]) == {"A", "B", "U2"} and (published / "smoke-capture" / "capture.json").is_file()
     assert "**Capture smoke:** green" in (root / "reports/summary.md").read_text()
     assert not any("capture smoke" in r for r in status["reasons"])
+
+
+def test_level_3_refuses_the_gate_smoke_without_its_spec(tmp_path, short_recipe, monkeypatch):
+    # The qualified tree lacks qualify/perception_gate_spec.json: the smoke is RED on the CPU and never submitted.
+    probe = tmp_path / "probe"
+    for f in recipe.level(3).flights:
+        fly(probe / f.name, seed=f.seed, abort=f.abort)
+    pointer = build_pointer(probe, tag="t", main="abc1234", evidence=str(probe))
+    monkeypatch.setattr(run_qualify, "load_baseline", lambda: pointer)
+    monkeypatch.setattr(report, "TEAM_ROOT", tmp_path / "team")
+    site, logs = FakeSite(tmp_path), []
+    code = run_qualify.main(["--tree", str(tmp_path), "--level", "3", "--scratch", str(tmp_path / "scratch"), "--poll", "0"],
+                            execute=site, sleep=lambda _: None, log=logs.append)
+    assert code == 1, "\n".join(logs)
+    assert not any("--job-name=qualify-smoke-perception-gate" in argv for argv in site.jobs.values())
+    assert not any(f"--job-name=qualify-{recipe.GATE_TWIN.name}" in argv for argv in site.jobs.values())   # nothing to compare
+    status = json.loads(next((tmp_path / "scratch").glob("*/reports/latest.json")).read_text())
+    gated = status["levels"]["smokes"]["runs"]["smoke-perception-gate"]
+    assert gated["summary"]["state"] == "refused" and gated["job_id"] is None and status["levels"]["smokes"]["state"] == "red"
+    twin = status["levels"]["smokes"]["runs"][recipe.GATE_TWIN.name]
+    assert twin["summary"]["state"] == "not flown" and twin["judgement"]["green"] is None and twin["job_id"] is None
+    assert not any(r.startswith(recipe.GATE_TWIN.name) for r in status["reasons"]), status["reasons"]
+    assert any(r.startswith("smoke-perception-gate: refused before submission: ") and "no spec file" in r
+               for r in status["reasons"]), status["reasons"]
+    assert status["perception_gate_spec"]["refusal"] and len(status["levels"]["smokes"]["runs"]) == len(recipe.SMOKES)
+    assert any("perception gate smoke refused before submission" in line for line in logs)
 
 
 def test_publish_failure_keeps_the_verdict_in_scratch(tmp_path, short_recipe, monkeypatch):
@@ -616,6 +1306,45 @@ class AbortingSite(FakeSite):
             (out / "qualify_measure.json").write_text(json.dumps({"launcher_exit": 134, "state": "missing", "wall_s": 1, "vram_mib": 0, "job_id": job}))
             return subprocess.CompletedProcess(argv, 0, f"{job}\n", "")
         return super().__call__(argv, **kwargs)
+
+
+class RefusingSite(FakeSite):
+    """The gate smoke's launcher refuses its settings with parser.error: exit 2, no status.json, the error in its log."""
+
+    def __call__(self, argv, **kwargs):
+        if argv[0] == "sbatch" and f"--job-name=qualify-{recipe.GATE_SMOKE.name}" in argv:
+            self.calls.append(argv)
+            job = str(5000 + len(self.jobs)); self.jobs[job] = argv
+            out = Path(kwargs["env"]["OUT_DIR"]); out.mkdir(parents=True, exist_ok=True)
+            (out / "qualify_measure.json").write_text(json.dumps({"launcher_exit": 2, "state": "missing", "wall_s": 31,
+                                                                  "vram_mib": 0, "job_id": job, "restarts": 0}))
+            log = Path(next(a for a in argv if a.startswith("--output=")).split("=", 1)[1])
+            log.write_text("run_autonomous.py: error: --perception-gate needs capture.option 'optionA', detected 'both'\n")
+            return subprocess.CompletedProcess(argv, 0, f"{job}\n", "")
+        return super().__call__(argv, **kwargs)
+
+
+def test_level_3_reads_a_launcher_refusal_of_the_gate_smoke_as_red(tmp_path, short_recipe, monkeypatch):
+    probe = tmp_path / "probe"
+    for f in recipe.level(3).flights:
+        fly(probe / f.name, seed=f.seed, abort=f.abort)
+    pointer = build_pointer(probe, tag="t", main="abc1234", evidence=str(probe))
+    monkeypatch.setattr(run_qualify, "load_baseline", lambda: pointer)
+    monkeypatch.setattr(report, "TEAM_ROOT", tmp_path / "team")
+    _gate_tree(tmp_path)
+    # A settings difference only the job sees (its own environment) passes the CPU preflight and is refused in the job.
+    monkeypatch.setattr(perception_gate_smoke, "launcher_refusal", lambda *args, **kwargs: None)
+    logs = []
+    code = run_qualify.main(["--tree", str(tmp_path), "--level", "3", "--scratch", str(tmp_path / "scratch"), "--poll", "0",
+                             "--gate-spec", str(_shadow_spec(tmp_path / "gate"))],
+                            execute=RefusingSite(tmp_path), sleep=lambda _: None, log=logs.append)
+    assert code == 1, "\n".join(logs)
+    status = json.loads(next((tmp_path / "scratch").glob("*/reports/latest.json")).read_text())
+    gated = status["levels"]["smokes"]["runs"][recipe.GATE_SMOKE.name]
+    assert gated["summary"]["state"] == "refused" and gated["measure"]["launcher_exit"] == 2
+    expected = ("smoke-perception-gate: the launcher refused the flight (exit 2, no status.json): run_autonomous.py: error: "
+                "--perception-gate needs capture.option 'optionA', detected 'both'")
+    assert expected in status["reasons"], status["reasons"]
 
 
 def test_level_3_re_flies_a_startup_aborted_measurement_flight_once(tmp_path, short_recipe, monkeypatch):
@@ -878,3 +1607,22 @@ def test_pytest_tail_parser():
     assert run_qualify.parse_pytest_tail("....\n1858 passed, 13 warnings in 141.99s (0:02:21)\n") == (1858, 0)
     assert run_qualify.parse_pytest_tail("3 failed, 1855 passed, 13 warnings in 142.69s\n") == (1855, 3)
     assert run_qualify.parse_pytest_tail("no summary here") == (None, None)
+
+
+def test_jobs_carry_the_operator_note_in_extra(tmp_path, monkeypatch):
+    """JWST_JOB_NOTE rides along as --extra on the tests job, every flight and every CPU step; unset, nothing is added."""
+    wrapper = slurm.write_flight_wrapper(tmp_path / "flight.sbatch")
+
+    def argvs():
+        flight, _ = slurm.flight_job(wrapper, tmp_path, recipe.SMOKES[3], tmp_path / "s", log_path=tmp_path / "l.log",
+                                     partition="interactive", time_limit="01:00:00", comment="gpu_plan:v1 fixture")
+        return [slurm.tests_job_argv(tmp_path, tmp_path / "t.log"), flight, slurm.cpu_step_argv("true", tmp_path / "c.log")]
+
+    monkeypatch.delenv("JWST_JOB_NOTE", raising=False)
+    assert all(not any(argument.startswith("--extra=") for argument in argv) for argv in argvs())
+    monkeypatch.setenv("JWST_JOB_NOTE", " read /data/scratch2/jcirone/AGENT_LOG.md before acting ")
+    note = "--extra=read /data/scratch2/jcirone/AGENT_LOG.md before acting"
+    for argv in argvs():
+        assert argv.count(note) == 1
+        assert argv.index(note) < len(argv) - 1, "the note comes before the script or wrapper, like every sbatch option"
+    assert "--comment=gpu_plan:v1 fixture" in argvs()[1], "the plan comment stays as it was"

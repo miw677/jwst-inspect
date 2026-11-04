@@ -1,0 +1,40 @@
+{
+  "predeclared_utc": "2026-10-19T16:40:43.839353+00:00",
+  "sources": {
+    "inference126.py": "8a7de9b72c84cb7d44ce792b085da16c2a81b0fb074a294b320fd1b544511552",
+    "package_selected126.remote.py": "c9d19a652c53cc3ff1e805fe3c3111d55c7e8109c20cdf29e1a247c7fb11ffe2",
+    "final_QA129.remote.py": "1eccdcf34224297d68baa7fa8103287af8c5c87e9f371dac1790ff18b638bd5f",
+    "score_final127.remote.py": "d62599c109fd5ecc2143d47b672b4a712d61363ceb19af79bbead2db62c879b9",
+    "render_raster_FINAL121.remote.py": "f1eb5872cc5fd3fac96a48871f5d2532570e794ae4f83d1a05a719ba1b2f1c7d",
+    "render_PT_data117.remote.py": "1c24339dfa954186f3b729c7c49f7b77bdf1c6973f4c838e11cd874b529d6da5"
+  },
+  "protocol_parent_sha256": "e229d12b1593417dd40b971c81761c2978bca9c6939d10ac962a3121c0c4dd66",
+  "fixed_examples": {
+    "seed": 50,
+    "FINAL_indices": [
+      85,
+      91,
+      98,
+      104
+    ],
+    "all_four_cells": true,
+    "no_outcome_selected_examples": true
+  },
+  "primary": "OnPTtarget pooledcoreIoU PTtrained-minus-rastertrained foreachcompletepairedseed;allfourcellsandallclassesandbackgrounderrors",
+  "seeds": [
+    50,
+    51,
+    52
+  ],
+  "prefix_policy_sha256": "af83551fa9b8d66e8de45e2f6b70ea3666c8ca291120091e26b38c733b77b06e",
+  "all_selected_complete_models_actual_count_frozen_before_FINAL": true,
+  "all20_FINAL_included": true,
+  "shared_GT": "Unmodified nativePT geometry component IDs,ignore255only;nativeRGTmismatchfullyreported",
+  "metric": "Pool integer10x10confusions;core meanIoU of mirror1/sunshield3/bus4;absentunion isnull",
+  "selection": "Own-domainDEV only;no winningseed orFINALretuning",
+  "inference": "Exactmatched120PILbicubic1920x1080letterbox,blackpad;cropnativebilinearlogits aligncornersFalse;argmax",
+  "planned_uncertainty": "Perseed pairedcontrasts and descriptivemean/range/populationSD;noindependentpixel/frameCI",
+  "portable": "Allactualselectedmodels;strictCPUload/full1080syntheticCPU+CUDA CLI;allselectedownDEVnativeIDCUDAparity",
+  "scope": "Postdiagnostic controlledsharedPreview/sourceSun OptiXactualAA3 syntheticsegmentation-inputengineering;notradiometric/rawMC convergence,nativeMDL,physicaltransfer,PPOimprovement",
+  "FINAL_images_GT_predictions_scores_opened": 0
+}

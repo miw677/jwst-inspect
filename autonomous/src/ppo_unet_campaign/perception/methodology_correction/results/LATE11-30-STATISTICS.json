@@ -1,0 +1,122 @@
+{
+  "source_archive": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/matched120-models-portable-source132.tar.gz",
+  "source_archive_sha256": "622510dbbc56960d7ef21e5d85d829449ddacba737da23d7fd934fd0755fc754",
+  "all_models_frozen_before_FINAL": true,
+  "complete_seed_prefix": [
+    50,
+    51
+  ],
+  "all_complete_models": [
+    {
+      "seed": 50,
+      "domain": "raster",
+      "epochs": 30,
+      "updates": 1950,
+      "selected_epoch": 4,
+      "weights_sha256": "8cf7723d18143b41270be662bf7428b7c726a8e8edcf137e7e6132172cda69f8",
+      "late_window": [
+        11,
+        30
+      ],
+      "scope": "Descriptive own-domain DEV on65TRAIN20DEV controlled study;not7038native stability benchmark",
+      "core": {
+        "minimum": 0.2999390980337221,
+        "maximum": 0.37791567357041794,
+        "range": 0.07797657553669585,
+        "population_SD": 0.021022239270974807,
+        "mean": 0.34746116165333624
+      },
+      "bus": {
+        "minimum": 0.0,
+        "maximum": 0.06876068147889935,
+        "range": 0.06876068147889935,
+        "population_SD": 0.01863235265054722,
+        "mean": 0.009954666533812608
+      }
+    },
+    {
+      "seed": 50,
+      "domain": "PT",
+      "epochs": 30,
+      "updates": 1950,
+      "selected_epoch": 28,
+      "weights_sha256": "ae8521e16c6b1003f9817d5f007940a3d82de3b90d8e661480fa325e014456d0",
+      "late_window": [
+        11,
+        30
+      ],
+      "scope": "Descriptive own-domain DEV on65TRAIN20DEV controlled study;not7038native stability benchmark",
+      "core": {
+        "minimum": 0.36127907741483317,
+        "maximum": 0.5464215728690949,
+        "range": 0.1851424954542617,
+        "population_SD": 0.055492086839761666,
+        "mean": 0.4694082355792264
+      },
+      "bus": {
+        "minimum": 0.00016365017072266877,
+        "maximum": 0.27602264294581413,
+        "range": 0.27585899277509146,
+        "population_SD": 0.08658447645440888,
+        "mean": 0.1881044014846561
+      }
+    },
+    {
+      "seed": 51,
+      "domain": "raster",
+      "epochs": 30,
+      "updates": 1950,
+      "selected_epoch": 10,
+      "weights_sha256": "9312c06b04ba5ed894d792218f4f1cb5f7a9945cd7f6063fa5fa028996ad1fc6",
+      "late_window": [
+        11,
+        30
+      ],
+      "scope": "Descriptive own-domain DEV on65TRAIN20DEV controlled study;not7038native stability benchmark",
+      "core": {
+        "minimum": 0.3019405425382835,
+        "maximum": 0.41317581614589766,
+        "range": 0.11123527360761415,
+        "population_SD": 0.024296492106193748,
+        "mean": 0.3512026142492029
+      },
+      "bus": {
+        "minimum": 0.0,
+        "maximum": 0.23991949595387946,
+        "range": 0.23991949595387946,
+        "population_SD": 0.06467664494359132,
+        "mean": 0.03506392052575843
+      }
+    },
+    {
+      "seed": 51,
+      "domain": "PT",
+      "epochs": 30,
+      "updates": 1950,
+      "selected_epoch": 30,
+      "weights_sha256": "20afd7b8377598c58ee1695aea39e2126f9e58df40e9e716c11155c8962da1f1",
+      "late_window": [
+        11,
+        30
+      ],
+      "scope": "Descriptive own-domain DEV on65TRAIN20DEV controlled study;not7038native stability benchmark",
+      "core": {
+        "minimum": 0.39358450853340377,
+        "maximum": 0.5377584855282099,
+        "range": 0.14417397699480616,
+        "population_SD": 0.04029998065838871,
+        "mean": 0.488192314299341
+      },
+      "bus": {
+        "minimum": 0.06762177363413945,
+        "maximum": 0.3043018937376513,
+        "range": 0.23668012010351186,
+        "population_SD": 0.049978275749005645,
+        "mean": 0.2385126000638238
+      }
+    }
+  ],
+  "model_selection_unchanged": true,
+  "uncertainty": "Descriptive epoch statistics;not independent repeated experiments",
+  "matplotlib": "3.10.9"
+}

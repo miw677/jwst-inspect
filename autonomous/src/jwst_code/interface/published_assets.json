@@ -1,0 +1,14 @@
+{
+  "schema": "jwst-published-assets-v1",
+  "assets_root": "/data/shared/assets",
+  "input_roots": ["/data/shared/assets", "/data/shared/raw"],
+  "entries": {
+    "jwst_v3": {
+      "version": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3",
+      "root": "jwst_inspect_scene_v3.usda",
+      "closure": ["jwst_inspect_scene_v3.usda", "layers/"],
+      "manifest_sha256": "24140f732b1d00246b3c2fb7c8c09f7d320b0d21d88c580bac9c07a0c783cd97",
+      "publication_sha256": "a2c141289a8beb6a3cb9ad3dd8be53661f652088a8299d51fa64a14e19376ed8"
+    }
+  }
+}

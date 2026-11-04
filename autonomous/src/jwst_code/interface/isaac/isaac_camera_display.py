@@ -40,6 +40,13 @@ RENDER_SETTINGS_TO_RESTORE = (
     "/rtx/pathtracing/totalSpp", "/rtx/pathtracing/maxBounces",
     "/app/renderer/resolution/width", "/app/renderer/resolution/height",
 )
+# Settings a capture render profile may write (interface/group2/render_profiles.py); saved and restored like the above,
+# and only written back when a capture changed them, so a legacy capture leaves them untouched.
+CAPTURE_PROFILE_SETTINGS_TO_RESTORE = (
+    "/rtx/pathtracing/fireflyFilter/enabled", "/rtx/post/histogram/enabled",
+    "/rtx/post/tonemap/op", "/rtx/post/tonemap/filmIso", "/rtx/post/tonemap/fNumber",
+    "/rtx/post/tonemap/responsivity", "/rtx/post/tonemap/enableSrgbToGamma", "/rtx/post/tonemap/exposureTime",
+)
 
 
 def _validate_vector3(value: Iterable[float], *, name: str) -> tuple[float, float, float]:
@@ -458,7 +465,9 @@ class PausedRenderState:
         self._camera_path = viewport.camera_path
         self._render_product = viewport.render_product_path
         self._resolution = tuple(viewport.get_texture_resolution())
-        self._render_settings = {key: settings.get(key) for key in RENDER_SETTINGS_TO_RESTORE}
+        self._render_settings = {
+            key: settings.get(key) for key in (*RENDER_SETTINGS_TO_RESTORE, *CAPTURE_PROFILE_SETTINGS_TO_RESTORE)
+        }
 
     def restore_display(self) -> None:
         """Restore changed display values only; safe to recheck during unconditional guard cleanup.

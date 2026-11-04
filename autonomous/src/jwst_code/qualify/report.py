@@ -15,7 +15,8 @@ STATUS_SCHEMA = "g3-qualification-status-v1"
 TEAM_ROOT = Path("/data/groups/autonomous/runs/qualify")
 TEAM_GROUP = "jwst-autonomous"
 SMALL_FILES = ("status.json", "gate.json", "episodes.csv", "manifest.json", "propellant_ledger.csv", "drift.json",
-               "qualify_measure.json", "inspection_tasks.json", "surface_samples.json", "surface_samples.npz", "capture.json")
+               "qualify_measure.json", "inspection_tasks.json", "surface_samples.json", "surface_samples.npz", "capture.json",
+               "perception_gate.jsonl")
 
 
 def utc_now() -> str:
@@ -207,6 +208,8 @@ def render_summary(status: dict[str, Any]) -> str:
         if not block:
             continue
         lines += [f"**{title}:** {block.get('state')}", ""] + _flights_table(block, compared=compared) + [""]
+        lines += [line for record in block.get("runs", {}).values()
+                  if (line := _gate_summary(record.get("judgement", {}).get("perception_gate")))]
     if levels.get("capture"):
         lines += [_capture_summary(levels["capture"]), ""]
     if status.get("retries"):
@@ -221,6 +224,25 @@ def render_summary(status: dict[str, Any]) -> str:
                   + (" Problems: " + "; ".join(export["problems"]) if export.get("problems") else ""), ""]
     lines += [f"Outputs: `{status.get('output_root')}`; published: `{status.get('published', '')}`", ""]
     return "\n".join(lines)
+
+
+def _gate_summary(gate: dict[str, Any] | None) -> str:
+    """One line for the perception-gate smoke's reported numbers; empty for every other smoke."""
+    if not gate:
+        return ""
+    decisions = ", ".join(f"{name} {count}" for name, count in sorted((gate.get("decisions") or {}).items())) or "none"
+    agreement = gate.get("decision_agreement") or {}
+    prefix = gate.get("prefix_vs_reference")
+    reference = (f"telemetry prefix vs {Path(prefix['reference']).parent.name} {prefix['identical']}/{prefix['compared']} "
+                 "rows identical" if prefix else "no headless flight of the same seed in this session")
+    twin = gate.get("ungated_twin")
+    twin_text = ("no ungated twin to compare with" if not twin else
+                 f"telemetry and episodes byte-identical to {Path(twin['run']).name}" if not twin.get("differing") else
+                 f"{', '.join(twin['differing'])} differ from {Path(twin['run']).name}")
+    return (f"**Perception gate smoke:** {gate.get('captures', 0)} captures, decisions {decisions}"
+            + (f" (acting and counterfactual agree on {agreement['agree']}/{agreement['compared']})" if agreement else "")
+            + f", would-override rows {gate.get('would_override_rows')}, mean inference {gate.get('inference_s_mean')} s, "
+            f"{twin_text}; {reference}.\n")
 
 
 def _capture_summary(capture: dict[str, Any]) -> str:

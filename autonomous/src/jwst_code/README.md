@@ -310,6 +310,30 @@ The integration has local tests and a read-only server CPU composition/visibilit
 flight, RT/PT brightness, WebRTC performance and closed-loop BC qualification remain unverified.
 Fuel accounting is unchanged.
 
+## JWST evaluation scene (2026-10-27)
+
+`--group1-scene-mode jwst_eval` (`run_cli --scene jwst_eval`, `R2P_GROUP1_SCENE_MODE=jwst_eval` in the R2P
+harness) flies [jwst_eval_scene.usda](interface/group1/group1_scene/jwst_eval_scene.usda): published JWST v3 read
+in place from its version folder under the lighting variant Group 1 names for JWST evaluation, with Inspector v2
+and the JWST overview camera. The version is pinned in `interface/published_assets.json` and verified before it
+binds; `jwst` and every other mode, `interface/runtime_assets.json` and the gate baseline are unchanged. Zones,
+geometry, labels and the Inspector compose equal to `jwst` (`python -m interface.group1.scene_composition`), so
+flight telemetry should match `jwst` for the same seed, but no Kit flight has shown it yet: the `smoke-jwst_eval`
+qualification smoke and a `cmp` of `jwst_eval-050` against `jwst-050` decide it. Only lighting and five normal-map
+inputs differ in images. The Dashboard launch form does not offer the mode; the in-flight Kit panel can switch the
+next flight to it. Details: [Group 1 interface](interface/group1/README.md).
+
+## Stop on the coverage target (2026-10-30)
+
+Every flight used to fly its full step budget after reaching the coverage target, because success never ended a
+flight. `--stop-on-coverage-target` (top-level `stop_on_coverage_target` in the run configuration, `--set` and
+`run_cli` too; off by default) ends it at the step where the whole-target mission succeeds, on station under
+automatic control with no request, component task, scheduled abort or close-up still to come, as `mission_success`; no retreat is
+flown. Segment NBV, a regional target and a scheduled close-up are refused with it; the Dashboard always flies it
+off; BC learning and PPO training refuse it. With it off the flight CSVs are byte-identical to before (the schema
+stays `jwst-run-config-v11`; the manifest records the new key). Qualification flies it as `smoke-stop-on-target`
+against the same session's `jwst-050`. Details: [HOW_TO_USE.md](HOW_TO_USE.md) section 2.5.
+
 ## 2. Code structure and responsibilities
 
 ### Native Flight controls (local implementation, 2026-10-02)
@@ -571,7 +595,11 @@ Complete start/stop commands are in HOW_TO_USE.md.
 | **Live WebRTC disabled** | Prepare/reuse measured resources, then submit a headless Slurm job → run `launchers/run_autonomous.py` → run the shared simulation adapter. |
 
 **User and resource ownership:** Each member starts the API under their own workstation account.
-New batch tasks use a CPU coordinator, bounded GPU preparation and recorded production jobs.
+New batch tasks use a CPU coordinator, bounded GPU preparation and recorded production jobs. The operator may move the BC
+pipeline's coordinator and stage jobs to other Slurm lanes, or send its long stages to the granted admin pool as whole-card
+jobs, through environment settings (HOW_TO_USE, "Which Slurm lane the pipeline's jobs use"). A coordinator that Slurm
+requeues continues in its stage folder and re-attaches to a stage job that is still running (HOW_TO_USE, "A requeued
+coordinator continues").
 Live workers reserve their stream ports and publish connection metadata;
 the page connects after overview frames are ready. Stop saves the Live flight; Close session releases its allocation.
 New results use `/data/scratch/<user>/jwst_output/`: numerical Scripted flights are separated by entrypoint/mode;

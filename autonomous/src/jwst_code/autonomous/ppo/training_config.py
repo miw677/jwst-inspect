@@ -35,7 +35,7 @@ ENV_NAMES = {
 
 def normalize_request(raw, *, environ=None):
     """Resolve explicit settings over legacy environment defaults and validate a headless training request."""
-    from interface.run_config import defaults, validate_config
+    from interface.run_config import defaults, refuse_stop_on_target, validate_config
 
     if not isinstance(raw, dict) or set(raw) - {*DEFAULTS, "run_config"}:
         raise ValueError("Unknown PPO training fields; use the documented training request keys")
@@ -96,6 +96,8 @@ def normalize_request(raw, *, environ=None):
     if config["solar_dynamics"]:
         raise ValueError("PPO vector training does not yet support Solar orbital dynamics; "
                          "use JWST/Roman or Solar background")
+    # Training episodes fly the full budget; refused here, so submission and the worker refuse it alike.
+    refuse_stop_on_target(config, "PPO training")
     request["run_config"] = config
     return request
 

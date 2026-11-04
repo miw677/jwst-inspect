@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from r2p_harness import arms, base, cli, slurm
+from r2p_harness import arms, base, cli, pairs, slurm
 
 SRC = Path(__file__).resolve().parents[2]
 JOB_SCRIPT = SRC.parent / "sbatch" / "r2p_pairs.sbatch"
@@ -34,6 +34,8 @@ EXIT_REFUSED = 3
 PRIVATE_PREFIXES = (f"/home/{getpass.getuser()}", f"/data/scratch/{getpass.getuser()}")
 # select_gres_entry flattens the newlines of free text it quotes with this joiner
 LINE_JOINER = ";"
+# the job knob that leaves cli collect and cli receipt to a cpu-partition job; read only by the job script, documented default 1
+COLLECT_KNOB = "R2P_COLLECT_IN_JOB"
 
 
 def _bash(function: str, *args: str, env: dict | None = None, stdin: str | None = None) -> subprocess.CompletedProcess:
@@ -276,3 +278,100 @@ def test_main_refuses_an_attempt_without_a_plan_inside_an_allocation(scratch_tmp
     assert result.returncode == EXIT_USAGE
     assert f"r2p_pairs expects an attempt root with plan.json as its first argument, detected '{scratch_tmp_root}'" in result.stdout
     assert _tree_listing(scratch_tmp_root) == []
+
+
+def test_collect_knob_defaults_to_the_in_job_collect_and_is_read_only_by_the_job_script():
+    # README section 3: one documented default of 1, refused outside 0 and 1, never exported, and the in-job collect runs only under 1, so a job submitted without the knob runs the commands it ran before
+    script = JOB_SCRIPT.read_text(encoding="utf-8")
+    assert script.count(f'{COLLECT_KNOB}="${{{COLLECT_KNOB}:-1}}"') == 1
+    assert not re.search(rf"^\s*export\b[^\n]*\b{COLLECT_KNOB}\b", script, re.MULTILINE)
+    assert f'if [[ "${{{COLLECT_KNOB}}}" != 0 && "${{{COLLECT_KNOB}}}" != 1 ]]; then' in script and "exit 64" in script
+    guarded = script.index(f'if [[ "${{{COLLECT_KNOB}}}" == 1 ]]; then')
+    collect = script.index('exec "${py}" -m r2p_harness.cli collect --attempt "${attempt_root}"')
+    deferred = script.index('collect_deferred_line "${SLURM_JOB_ID}" "${harness_src}" "${py}" "${attempt_root}"')
+    assert guarded < collect < deferred
+    assert script.count("r2p_harness.cli collect --attempt") == 2 and 'local collect_start collect_exit="deferred"' in script
+    # the knob shapes no plan, digest, snapshot or arm record: no harness module reads it and no plan or base knob list names it
+    package = Path(cli.__file__).resolve().parent
+    assert not [path.name for path in package.glob("*.py") if COLLECT_KNOB in path.read_text(encoding="utf-8")]
+    assert COLLECT_KNOB not in (*cli.PLAN_KNOBS, *cli.GATE_PLAN_KNOBS, *cli.SEED_GUARD_KNOBS, *base.BASE_READ_ENV, *arms.ARGV_KNOBS)
+
+
+@pytest.mark.parametrize(("run_exit", "collect_exit", "expected"), [("0", "deferred", "0"), ("1", "deferred", "1"), ("0", "0", "0"), ("0", "1", "1"), ("2", "0", "2"), ("1", "3", "1")])
+def test_job_exit_code_is_the_runs_own_when_the_collect_was_deferred(run_exit, collect_exit, expected):
+    # a deferred collect never reports a collect exit it did not have; with the collect in the job the code is the collect's unless the run failed, as before the knob
+    result = _bash("job_exit_code", run_exit, collect_exit)
+    assert result.returncode == 0 and result.stdout == f"{expected}\n", result.stdout
+
+
+def test_collect_deferred_line_names_the_exact_cpu_commands():
+    # the deferred line names the job, the harness source, the interpreter and the attempt of the collect and receipt that follow on the cpu partition
+    result = _bash("collect_deferred_line", "28200", "/clone/autonomous/src", "/env/bin/python", "/scratch/attempt")
+    assert result.returncode == 0 and len(result.stdout.splitlines()) == 1
+    line = result.stdout.strip()
+    assert line.startswith(f"r2p_pairs collect deferred {COLLECT_KNOB}=0:")
+    assert "cd /clone/autonomous/src && R2P_ATTEMPT_LOCK=1 /env/bin/python -m r2p_harness.cli collect --attempt /scratch/attempt; R2P_ATTEMPT_LOCK=1 /env/bin/python -m r2p_harness.cli receipt --attempt /scratch/attempt" in line
+    assert "after job 28200 has ended" in line and "--dependency=afterany:28200" in line and "no --gres" in line
+    # a submitter such as G01's step 7d may already have queued the collect, and the lock refuses a second one while the first holds the attempt
+    assert "may already have queued that job" in line and "check squeue first" in line and "a second collect refuses" in line
+
+
+@pytest.mark.parametrize(("collect_exit", "report", "expected"), [("deferred", "pass", "deferred"), ("deferred", "fail", "deferred"), ("deferred", None, "deferred"), ("0", "pass", "pass"), ("1", "fail", "fail"), ("0", None, "absent")])
+def test_report_overall_never_reads_a_stale_report_when_the_collect_was_deferred(tmp_path, collect_exit, report, expected):
+    # a report under exports/ left by an earlier collect belongs to other arms, so a deferred collect reports deferred whatever it says; an in-job collect reports its own report's overall, or absent without one, as before the knob
+    path = tmp_path / "validation_report.json"
+    if report is not None:
+        path.write_text(json.dumps({"overall": report}), encoding="utf-8")
+    result = _bash("report_overall", collect_exit, path.as_posix(), shutil.which("python3") or "python3")
+    assert result.returncode == 0 and result.stdout == f"{expected}\n", (result.stdout, result.stderr)
+
+
+def test_main_takes_the_done_lines_verdict_from_report_overall():
+    # the done line's validation_overall is report_overall's output, and the provisional line is printed only for an in-job collect, so the in-job job log reads as before
+    script = JOB_SCRIPT.read_text(encoding="utf-8")
+    assert script.count('overall="$(report_overall "${collect_exit}" "${report}" "${py}")"') == 1
+    assert 'if [[ "${collect_exit}" != deferred && ! -f "${job_dir}/sacct.json" ]]; then' in script
+    assert script.index("report_overall \"${collect_exit}\"") < script.index('echo "r2p_pairs done job_id=${SLURM_JOB_ID}')
+
+
+def test_main_refuses_a_malformed_collect_knob_inside_an_allocation_and_writes_nothing(planned_attempt):
+    # inside a real allocation, a value other than 0 or 1 is refused with exit 64 before the job folder is touched; on a login session this branch is unreachable
+    if not os.environ.get("SLURM_JOB_ID"):
+        pytest.skip("SLURM_JOB_ID is unset, so this session is not inside an allocation and the knob check is never reached")
+    root, _plan = planned_attempt
+    before = _tree_listing(root)
+    result = subprocess.run(["bash", JOB_SCRIPT.as_posix(), root.as_posix()], capture_output=True, text=True, check=False, env={**os.environ, COLLECT_KNOB: "no"})
+    print(f"job_script main exit={result.returncode} stdout={result.stdout.strip()!r}", flush=True)
+    assert result.returncode == EXIT_USAGE
+    assert f"r2p_pairs refuses {COLLECT_KNOB}='no': expected 1" in result.stdout
+    assert _tree_listing(root) == before
+
+
+def test_a_plan_made_with_the_collect_knob_set_equals_one_made_without(base_root, scratch_tmp_root, monkeypatch, capsys):
+    # cli plan never reads the knob: two plans of one scenario at one attempt root, the knob unset and then 0, agree in every field but the creation time, and neither snapshot names it
+    for name in cli.PLAN_KNOBS:
+        if name not in KEPT_KNOBS:
+            monkeypatch.delenv(name, raising=False)
+    run_root = scratch_tmp_root / "runs"
+    monkeypatch.setenv("R2P_RUN_ROOT", run_root.as_posix())
+    # every arm argv names the attempt root, so both plans are made at one attempt id, the first moved aside before the second is planned
+    attempt_id = pairs.new_attempt_id()
+    monkeypatch.setattr(pairs, "new_attempt_id", lambda now_utc=None: attempt_id)
+    plans, trees = {}, {}
+    for label, value in (("unset", None), ("deferred", "0")):
+        if value is None:
+            monkeypatch.delenv(COLLECT_KNOB, raising=False)
+        else:
+            monkeypatch.setenv(COLLECT_KNOB, value)
+        rc = cli.main(["plan", "--scenario", "jwst_nominal", "--pairs", "1"])
+        out = capsys.readouterr().out
+        assert rc == cli.EXIT_OK, out[-3000:]
+        root = run_root / attempt_id
+        doc = json.loads((root / cli.PLAN_FILE).read_text(encoding="utf-8"))
+        assert COLLECT_KNOB not in doc["knob_snapshot"] and doc["attempt_root"] == root.as_posix()
+        doc.pop("created_utc")
+        plans[label] = json.dumps(doc, sort_keys=True)
+        trees[label] = (root / cli.BASE_TREE_FILE).read_bytes()
+        shutil.move(root.as_posix(), (scratch_tmp_root / label).as_posix())
+    assert plans["unset"] == plans["deferred"]
+    assert trees["unset"] == trees["deferred"]

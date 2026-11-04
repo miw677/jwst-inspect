@@ -527,7 +527,7 @@ options. This is the same CLI entry, and GPU allocation checks still apply.
 
 The CLI uses the same automatic [GPU preparation](#gpu-plan-for-batch-submissions) as Dashboard.
 `--gpu-plan` is an optional expert override for an already measured, matching plan.
-Select scenes with `--scene jwst`, `roman`, `solar` or `simple`.
+Select scenes with `--scene jwst`, `jwst_eval`, `roman`, `solar` or `simple` (`jwst_eval` is JWST v3 read in place under Group 1's evaluation lighting, for R2P evaluation; [Group 1 interface](interface/group1/README.md)).
 `--wait` prints status and available connection details. WebRTC needs a compatible client using the
 reported host/signalling/media ports; the CLI does not open a browser or create an SSH tunnel. You can
 also view the run in a Dashboard using the same results root.
@@ -624,6 +624,40 @@ when none is saved. `--stage all` starts at
 optimize; `--run-remaining` starts at the selected stage. Later stages inherit teacher/model conditions.
 BC playback restores and verifies the trained dynamics/planning contract; changing arbitrary flight
 parameters does not retrain a model.
+
+**A note on every job (operator setting, 2026-11-03).** `JWST_JOB_NOTE`, when set in the shell that runs the CLI or the
+qualification tool, is stored verbatim in each submitted job's `Extra` field (`scontrol show job <id>` shows it), for
+whoever reads a job's record before acting on it: an administrator, another member, an agent. Our text names the
+account's notice file and asks for a suspension rather than a requeue. Unset, nothing is added.
+
+**Which Slurm lane the pipeline's jobs use (operator setting, 2026-10-28).** By default the pipeline's
+coordinator (`jwst-gpu-prepare`) runs on `cpu` and each GPU stage job on `batch` with a measured plan. Three
+environment variables in the shell that runs `run_cli` (the CLI passes its environment to the jobs it submits)
+move them: `JWST_BC_COORDINATOR_PARTITION` (the coordinator's lane; a lane named in
+`JWST_CPU_ONLY_PARTITIONS` accepts a zero-slice job), `JWST_BC_STAGE_PARTITION` (the stage jobs' lane) and
+`JWST_BC_STAGE_MAX_MINUTES` (a cap on each stage job's wall when the lane is not `batch`; a stage that needs
+longer times out with its receipts and checkpoints kept and continues on the next `--resume-learning`).
+Unset, nothing changes. The site's policy on what each lane is for applies to the operator who sets them.
+
+**A requeued coordinator continues (2026-11-03).** Slurm can requeue the coordinator itself (a preemption of its
+lane, an administrator's requeue). The restarted coordinator runs the same request in the same folder, finds the
+stage folder of its earlier attempt and continues there: a stage job that is still running or has completed is
+re-attached to, not duplicated; a stage job that ended without success is submitted again as an explicit resume of
+the stage's committed checkpoints, and the earlier attempt's job records stay beside the new ones as
+`production_job_<id>.json` and `measurement_job_<id>.json`. Before this the restarted coordinator died on its own
+stage folder (`FileExistsError`) and the pipeline needed a human `--resume-learning`.
+
+**Whole-card stages on the admin card (operator setting, 2026-10-30).** Since 2026-10-29 the workstation's second
+card is open to every member for a job that takes all of its 32 slices for more than 24 hours on `batch` or `long`,
+with an explicit time and a measured plan naming the pool (policy section 25). `JWST_BC_ADMIN_STAGES` (a comma list,
+e.g. `dagger`) sends those stages there as one job each: partition `JWST_BC_ADMIN_PARTITION` (default `long`), pool
+`JWST_BC_ADMIN_POOL` (default `admin`), `JWST_BC_ADMIN_SLICES` (default 32), the time from the plan's expected wall,
+no `JWST_BC_STAGE_MAX_MINUTES` cap. The measurement still runs on the shared card with the task's own slices; the plan
+is sized for the pool and the site checker verifies it against the account's published grant
+(`/data/shared/docs/slurm-policy.json`, `grants`). Stages not named keep their lane. Since 2026-10-31 the site refuses
+an admin-card job whose plan is under 24 hours, lacks `expected_wall_s` over 24 hours, or whose workers' summed measured
+GPU use is under 70 percent while their VRAM fits in 12 shared slices, so name only a stage that needs the whole card for
+more than a day.
 
 | CLI option | Meaning / default |
 | --- | --- |
@@ -941,6 +975,7 @@ within that ceiling. Inspection speed is optimized, with 0.50 m/s as its startin
 | Capture | `--capture` / `--no-capture`; `--capture-archive` / `--no-capture-archive` |
 | Image delivery | `--group2-option A\|B\|both`; default A; automatic and manual photos share this setting; B/both includes GT for JWST/Solar |
 | Passive U2 flight records | Default off; `--u2-handoff` enables and `--no-u2-handoff` disables; managed flight settings also accept `--set u2_handoff=true` / `false` |
+| Stop on the coverage target | Default off; `--stop-on-coverage-target` ends the flight at the step the mission succeeds, `--no-stop-on-coverage-target` flies the full budget; also `--set stop_on_coverage_target=true` / `false` |
 | Capture cadence / retention | `--group2-capture-every 100`; repeat `--keep-capture 100=5` for supported cadences 1, 10, 50, 100 |
 | Factory / image settings | `--group2-factory-root`, `--group2-resolution WIDTH HEIGHT`, `--group2-pt-spp` |
 
@@ -965,6 +1000,26 @@ New native packages use schema v2: valid observations have `receipt_time_s = acq
 the manifest says `sensor_latency_modelled=false`. These are simulation times, not measured network
 latency. Synthetic dropped-packet rows still have `obs_valid=0` and a blank receipt time; ordinary native
 recording does not inject drops. Existing native v1 packages remain readable without rewriting them.
+
+**Stop on the coverage target.** By default a flight flies its whole `--max-steps` budget even after it has met
+the coverage target. `--stop-on-coverage-target` (run configuration `stop_on_coverage_target`, schema still v11)
+ends it at the step its whole-target mission succeeds: unique coverage strictly above the 0.95 target, no safety
+violation in the episode, every accepted abort completed, the inspector on station (INSPECT or HOLD) under
+automatic control, and no Hover, Continue or Return request, component task (`inspection_task`, active until Total
+inspection is resumed), scheduled abort or close-up still to come. A gate-style
+abort at step 600 is therefore flown and completed first. That step's row records `termination_reason`
+`mission_success`, `time_out` false and `episode_status` `completed`; `episodes.csv` records `steps` below the
+budget, `task_success` true and, in the normal case, `time_to_coverage_target_s` equal to `duration_s`. Every
+cumulative metric covers the flown steps only. The flight ends on station: no retreat or holding-orbit transfer is
+flown (unlike the propellant reserve), and a success on the budget's last step still ends as `timeout`.
+Segment NBV, a regional (non-whole) target and a scheduled close-up (`--close-up-at-step`) are refused with it,
+because none of them ends in whole-target success. The Dashboard always flies with it off, even after loading a
+saved configuration that has it on; `run_cli` accepts the flag and `--set`. BC learning (teacher studies, stage
+flights and check flights) and PPO training refuse it: their episodes fly the full budget. With it off,
+`telemetry.csv` and `episodes.csv` are byte-identical to before; `manifest.json` records the key under `mission`
+and `config`. A PPO training run started before the key existed cannot be resumed after it, because resume compares
+the whole recorded mission. Qualification flies it as `smoke-stop-on-target` (seed 50 on JWST), whose rows must
+equal the same session's `jwst-050` up to the stop step (`qualify/README.md`).
 
 **Comms delay (D.3).** The native worker `launchers.run_autonomous` accepts `--observation-delay-steps N`
 (the policy's 18-value observation arrives N control steps late) and `--command-delay-steps N` (Hover, Abort,
@@ -1506,7 +1561,7 @@ inside the Isaac Lab environment; GPU work goes through Slurm.
 
 ```bash
 python -m launchers.run_qualify --level 1            # the package test suite on the CPU lane (3 min)
-python -m launchers.run_qualify --level 3            # + CLI checks, nine gate flights against baseline hashes, eight capability smokes, the capture smoke (about 25 min)
+python -m launchers.run_qualify --level 3            # + CLI checks, nine gate flights against baseline hashes, twelve capability smokes, the capture smoke (about 25 min)
 python -m launchers.run_qualify --level 3 --dry-run  # print every command, submit nothing
 python -m launchers.run_qualify --level 3 --full     # + the 100-seed gate on both scenes (about 2 h)
 python -m launchers.run_qualify --campaign valves    # one capability on the gate's 100 seeds against the reference runs (see qualify/README.md for the seventeen names)
@@ -1753,6 +1808,31 @@ capture source; usage, the step budget, the A/B check and the per-source QA are 
   exposure manifest. Refused in seconds, before Kit starts, unless capture is on and archived, Option B, JWST,
   Scripted, one episode, `--run-id` set and `--group2-storage-root <captures>/raw/<run id>/captures` with no retention
   root.
+
+## Perception-gated dwell flights (R2P harness)
+
+Two more launcher-only flags, off by default and absent from the Dashboard, `run_cli` and the run configuration, let a
+frozen Group 2 segmenter read the flight's own capture image and gate one Scripted dwell decision. They exist for the
+G3-08/G3-09 perception-gated dwell pilot; the R2P harness writes the spec and passes both flags to each arm
+(`autonomous/src/r2p_harness/README.md` sections 1, 8 and 9), so a member rarely types them:
+
+- `--perception-gate SPEC_JSON`: the `group3-perception-gate-spec-v1` file the harness writes as `gate_spec.json` (model,
+  checkpoint and its sha256, class table, target families, theta from a calibration, dwell cap, enforce, device).
+- `--perception-stream {realtime,pathtraced}`: the capture image the gate acts on; required with `--perception-gate`.
+
+Refused in seconds, before Kit starts, and again for every later flight of a streamed session: either flag without the
+other, a controller other than Scripted, no automatic capture (a visualized group1 flight), capture option other than
+A or `semantic_gt` on, a cadence the archive does not keep, observation or command delays, the U2 handoff, a spec whose
+class table breaks Group 2's taxonomy rules or whose checkpoint no longer hashes to its sha256, and, once `--run-id`
+fixes the folder, an output folder that already holds a gate ledger. Only the device and the model load fail after Kit.
+A gated flight writes `metrics/perception_gate.jsonl` (one header, then one row per capture with both images' digests,
+class pixels, mask digest and PNG under `metrics/perception_gate_masks/`, target fraction and decision) and
+`metrics/policy_inputs.jsonl` (one row per control step: the law's inputs by name, the decision in force, the
+inspection flag in and out, the action); the manifest records `runtime.perception_gate` and
+`runtime.group2_capture.model_inference` true. Navigation stays truth.
+Qualification level 3 flies one gated shadow flight (`smoke-perception-gate`) and the same flight ungated, whose
+`telemetry.csv` and `episodes.csv` the shadow flight must equal byte for byte (`qualify/README.md`); `run_cli` refuses
+both flags.
 
 ## One-shot photos and automatic image folders
 

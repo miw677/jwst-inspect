@@ -41,7 +41,10 @@ PAIR_MANIFEST_V12_COLUMNS = [
 PAIR_MANIFEST_V13_COLUMNS = [
     "capture_option", "capture_semantic_gt", "capture_archive", "inspection_mode", "region_history_enabled", "close_up_trigger_step", "solar_dynamics",
     "scripted_standoff_hold_band_m", "scripted_pointing_rate_feedforward", "scripted_velocity_deadband_mps", "scripted_attitude_deadband_deg", "scripted_angular_rate_deadband_radps",
+    "capture_pt_wait", "capture_render_profile",
 ]
+# version 1.5 appends the planned stop_on_coverage_target dimension of the plan base block
+PAIR_MANIFEST_V15_COLUMNS = ["stop_on_coverage_target"]
 
 
 def _metrics(attempt: Path, pair: str, arm: str) -> Path:
@@ -232,8 +235,9 @@ def test_pair_manifest_and_frame_records_extend_the_real_v1_exports():
     manifest = schema.columns("pair_manifest")
     v1_manifest = _header(V1_ATTEMPT / "exports" / "pair_manifest.csv")
     assert manifest[:len(v1_manifest)] == v1_manifest
-    assert manifest[len(v1_manifest):] == PAIR_MANIFEST_V2_COLUMNS + PAIR_MANIFEST_V12_COLUMNS + PAIR_MANIFEST_V13_COLUMNS
-    assert PAIR_MANIFEST_V12_COLUMNS[1:] == list(base.CONDITION_KEYS) and PAIR_MANIFEST_V13_COLUMNS == list(base.DIMENSION_KEYS)
+    assert manifest[len(v1_manifest):] == PAIR_MANIFEST_V2_COLUMNS + PAIR_MANIFEST_V12_COLUMNS + PAIR_MANIFEST_V13_COLUMNS + PAIR_MANIFEST_V15_COLUMNS
+    assert PAIR_MANIFEST_V12_COLUMNS[1:] == list(base.CONDITION_KEYS) and PAIR_MANIFEST_V13_COLUMNS + PAIR_MANIFEST_V15_COLUMNS == list(base.DIMENSION_KEYS)
+    assert schema.types("pair_manifest")["stop_on_coverage_target"] == "bool"
     frame = schema.columns("frame_records")
     v1_frame = _header(V1_ATTEMPT / "exports" / "frame_records.csv")
     assert frame[:len(v1_frame)] == v1_frame
@@ -511,7 +515,7 @@ def test_pair_manifest_v2_columns_and_real_v1_rows():
     rows = _rows(V1_ATTEMPT / "exports" / "pair_manifest.csv")
     with pytest.raises(ValueError, match="missing column 'base_root_source'"):
         schema.validate_table("pair_manifest", rows)
-    lifted = [dict(row, **{column: "" for column in PAIR_MANIFEST_V2_COLUMNS + PAIR_MANIFEST_V12_COLUMNS + PAIR_MANIFEST_V13_COLUMNS}) for row in rows]
+    lifted = [dict(row, **{column: "" for column in PAIR_MANIFEST_V2_COLUMNS + PAIR_MANIFEST_V12_COLUMNS + PAIR_MANIFEST_V13_COLUMNS + PAIR_MANIFEST_V15_COLUMNS}) for row in rows]
     assert schema.validate_table("pair_manifest", lifted) == len(rows)
     filled = dict(lifted[0], base_root_source="in_tree", base_tree_sha256=HEX64, base_profile_digest="c" * 16, config_schema="jwst-run-config-v8", continuous=True, telemetry_header_sha256=HEX64, episode_header_sha256=HEX64, effective_conditions_sha256=HEX64, runtime_assets_manifest_sha256=HEX64, lifecycle="session_closed_by_harness", control_ownership="automatic",
                   survey_mode_planned="directional", observation_delay_steps=0, command_delay_steps="5", relative_motion="cw", cw_mean_motion_radps="", cw_orbit_period_s="5554.0", published_thrusters=False,
@@ -519,7 +523,7 @@ def test_pair_manifest_v2_columns_and_real_v1_rows():
     assert schema.validate_table("pair_manifest", [filled]) == 1
     for lifecycle in schema.enum_values("lifecycle"):
         assert schema.validate_table("pair_manifest", [dict(filled, lifecycle=lifecycle)]) == 1
-    for column, value, message in (("lifecycle", "killed", "expects lifecycle"), ("control_ownership", "manual", "expects control_ownership"), ("base_root_source", "INSPECTION_ROOT", "expects base_root_source"), ("telemetry_header_sha256", "c" * 16, "expects hex64"), ("continuous", "yes", "expects bool"), ("observation_delay_steps", "two", "expects int"), ("cw_orbit_period_s", "long", "expects float"), ("published_thrusters", "yes", "expects bool")):
+    for column, value, message in (("lifecycle", "killed", "expects lifecycle"), ("control_ownership", "manual", "expects control_ownership"), ("base_root_source", "INSPECTION_ROOT", "expects base_root_source"), ("telemetry_header_sha256", "c" * 16, "expects hex64"), ("continuous", "yes", "expects bool"), ("observation_delay_steps", "two", "expects int"), ("cw_orbit_period_s", "long", "expects float"), ("published_thrusters", "yes", "expects bool"), ("stop_on_coverage_target", "yes", "expects bool")):
         with pytest.raises(ValueError, match=f"column '{column}' {message}"):
             schema.validate_table("pair_manifest", [dict(filled, **{column: value})])
 
@@ -608,7 +612,7 @@ def test_validate_document_plan_shape():
         schema.validate_document("plan", bad)
     bad = json.loads(json.dumps(plan))
     bad["policy"]["policy_id"] = "random"
-    with pytest.raises(ValueError, match="policy\\[0\\].policy_id is 'random', allowed \\['scripted', 'bc', 'ppo', 'ppo_nbv'\\]"):
+    with pytest.raises(ValueError, match="policy\\[0\\].policy_id is 'random', allowed \\['scripted', 'bc', 'ppo', 'scripted_gated_dwell', 'ppo_nbv'\\]"):
         schema.validate_document("plan", bad)
 
 

@@ -1,0 +1,22 @@
+{
+  "utc": "2026-10-20T13:03:49Z",
+  "files_removed": 13400,
+  "logical_bytes_removed": 126513205103,
+  "project_resident_before": 150491096132,
+  "project_resident_after": 34027255421,
+  "project_resident_reduction": 116463840711,
+  "disk_free_before": 55098732544,
+  "disk_free_after": 171289726976,
+  "protected_files_verified": 4780,
+  "all_planned_files_archived_and_removed": true,
+  "remote_objects_rechecked": 2521,
+  "full_restore_tests": [
+    "existing remote file",
+    "new tar.zst member"
+  ],
+  "workstation_gpu_used": false,
+  "new_cloud_spend": 0,
+  "archive_root": "/data/scratch/ccoffrant/capstone-local-archive-20261020",
+  "catalog_sha256": "15c43b67c5d066e1a05391ca803c0d9a6c0401500c9bf3d644059d22e8c95904",
+  "retention": "Private project-server scratch; published no-age-purge policy, 500GB personal limit. Not an independent disaster-recovery backup."
+}

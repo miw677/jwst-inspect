@@ -119,6 +119,34 @@ def test_teacher_needs_unchanged_lineage_and_a_current_setting_for_every_paramet
     assert not submitted(manager)
 
 
+def test_bc_learning_refuses_the_flight_only_stop_on_the_coverage_target(tmp_path):
+    """Every BC path flies the full budget: teacher studies, teacher and model check flights, and stage flight runners."""
+    from autonomous.behavior_cloning.p1_automl_search import validate_settings
+    from interface.isaac.native_flight_runner import NativeFlightRunner, live_check_flight_config
+
+    refused = "stop_on_coverage_target is a flight option; BC learning flies the full step budget"
+    study = optimization_settings(validate_learning_settings({"scene": "simple"}))
+    assert validate_settings(study)["base_config"]["stop_on_coverage_target"] is False
+    with pytest.raises(ValueError, match=refused):
+        validate_settings({**study, "base_config": {**study["base_config"], "stop_on_coverage_target": True}})
+    folder = teacher(tmp_path / "teacher")
+    saved = model(tmp_path / "model", folder)
+    flight = {"directory": str(tmp_path / "check"), "policy": "bc", "seed": 5, "steps": 300, "region_history": False}
+    assert live_check_flight_config({**flight, "model": str(saved)})["stop_on_coverage_target"] is False
+    NativeFlightRunner({"base_config": teacher_flight_config(folder)})
+    stop = {"stop_on_coverage_target": True}
+    atomic_json(saved / "bc_run_config.json", {**json.loads((saved / "bc_run_config.json").read_text()), **stop})
+    atomic_json(folder / "teacher_run_config.json", {**json.loads((folder / "teacher_run_config.json").read_text()), **stop})
+    for exact in (True, False):
+        with pytest.raises(ValueError, match=refused):
+            teacher_flight_config(folder, exact=exact)
+    for check in ({**flight, "model": str(saved)}, {**flight, "teacher": str(folder), "policy": "teacher"}):
+        with pytest.raises(ValueError, match=refused):
+            live_check_flight_config(check)
+    with pytest.raises(ValueError, match=refused):
+        NativeFlightRunner({"base_config": {**defaults(), **stop}})
+
+
 def test_teacher_lineage_falls_back_to_the_assessment_that_published_the_model(manager, tmp_path):
     folder = teacher(tmp_path / "teacher")
     saved = model(tmp_path / "model")

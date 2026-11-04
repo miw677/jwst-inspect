@@ -586,7 +586,7 @@ def test_linked_motion_uses_final_inputs_once_without_changing_defaults(monkeypa
     compute.assert_not_called()
 
 
-@pytest.mark.parametrize("mode", ["jwst", "solar"])
+@pytest.mark.parametrize("mode", ["jwst", "jwst_eval", "solar"])
 @pytest.mark.parametrize("stream", [False, True])
 def test_scene_selection_survives_config_and_overrides_cli(tmp_path, mode, stream):
     """The saved scene selection must reach either worker regardless of its CLI default."""
@@ -724,3 +724,65 @@ def test_shared_configuration_does_not_require_dashboard_forms(monkeypatch):
     resolved = run_config.validate_config({"capture": {"enabled": False}})
     assert resolved == run_config.validate_config(run_config.defaults() | {"capture": {"enabled": False}})
     assert run_config.native_form_fields(resolved)
+
+
+def test_capture_pt_wait_and_render_profile_default_to_the_existing_capture_and_validate_edits():
+    """The new capture fields default to the frames wait and the legacy profile; --set reaches them and bad values fail."""
+    from launchers.run_autonomous import build_parser
+    from interface.group2 import render_profiles
+
+    capture = defaults()['capture']
+    assert (capture['pt_wait'], capture['pt_wait_stall_s'], capture['render_profile']) == (
+        render_profiles.PT_WAIT_FRAMES, render_profiles.PT_WAIT_STALL_S_DEFAULT, render_profiles.LEGACY)
+    parser = build_parser()
+    edits = ['--set', 'capture.pt_wait="converged"', '--set', 'capture.render_profile="production_v1"',
+             '--set', 'capture.pt_wait_stall_s=45']
+    capture = apply_to_args(parser.parse_args(edits))['capture']
+    assert (capture['pt_wait'], capture['render_profile'], capture['pt_wait_stall_s']) == ('converged', 'production_v1', 45.0)
+    for extra, message in ((['--set', 'capture.pt_spp=64'], '128 samples per pixel'),
+                           (['--set', 'capture.pt_wait="samples"'], 'capture.pt_wait'),
+                           (['--set', 'capture.pt_wait_stall_s=0'], 'capture.pt_wait_stall_s')):
+        with pytest.raises(ValueError, match=message):
+            apply_to_args(parser.parse_args(edits + extra))
+    with pytest.raises(ValueError, match='capture.render_profile'):
+        validate_config({'capture': {'render_profile': 'fast'}})
+
+
+def test_stop_on_coverage_target_is_an_off_by_default_switch_without_a_schema_change():
+    from interface.run_config import VERSION, refuse_stop_on_target
+    from launchers.run_autonomous import build_parser
+
+    assert VERSION == 'jwst-run-config-v11' and defaults()['stop_on_coverage_target'] is False
+    saved = defaults()
+    saved.pop('stop_on_coverage_target')   # saved before the switch existed
+    for older in (saved, {'schema': 'jwst-run-config-v10'}):
+        config = validate_config(older)
+        assert config['stop_on_coverage_target'] is False and config['schema'] == VERSION
+        assert mission_config(FreeFlyerConfig(), config).stop_on_coverage_target is False
+    current = validate_config({'stop_on_coverage_target': True})
+    assert mission_config(FreeFlyerConfig(), current).stop_on_coverage_target is True
+    for invalid in (0, 1, None, 'true'):
+        with pytest.raises(ValueError, match='stop_on_coverage_target must be boolean'):
+            validate_config({'stop_on_coverage_target': invalid})
+    parser = build_parser()
+    assert apply_to_args(parser.parse_args(['--set', 'stop_on_coverage_target=true']))['stop_on_coverage_target'] is True
+    assert apply_to_args(parser.parse_args([]))['stop_on_coverage_target'] is False
+    for other, message in (({'inspection_mode': 'segment_total_nbv'}, 'requires Total NBV'),
+                           ({'inspection_target': 'mirror'}, 'requires Total NBV'),
+                           ({'close_up': {'trigger_step': 900}}, 'scheduled close-up')):
+        assert validate_config(other)['stop_on_coverage_target'] is False
+        with pytest.raises(ValueError, match=message):
+            validate_config({**other, 'stop_on_coverage_target': True})
+    refuse_stop_on_target(defaults(), 'PPO training')
+    with pytest.raises(ValueError, match='is a flight option; PPO training flies the full step budget'):
+        refuse_stop_on_target(current, 'PPO training')
+
+
+def test_render_profile_production_v1_is_refused_off_a_jwst_composition():
+    """production_v1 carries JWST v3's exposure, so the Roman, Solar and simple scenes are refused before any flight."""
+    production = {'capture': {'render_profile': 'production_v1'}}
+    assert validate_config(production)['capture']['render_profile'] == 'production_v1'
+    for scene in ({'group1_scene_mode': 'roman'}, {'group1_scene_mode': 'solar'}, {'scene': 'simple'}):
+        with pytest.raises(ValueError, match="needs scene 'group1' with group1_scene_mode 'jwst'"):
+            validate_config({**production, **scene})
+    assert validate_config({'group1_scene_mode': 'roman'})['capture']['render_profile'] == 'legacy'

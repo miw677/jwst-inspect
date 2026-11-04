@@ -135,9 +135,11 @@ def test_public_identity_tokenizes_every_private_root():
     doc = {"base_root": f"{home}/clone/autonomous/src/jwst_code", "factory_root_effective": factory, "harness_repo": f"{home}/gittemu"}
     tokens = cli.public_path_tokens(doc)
     names = [name for _, name in tokens]
-    assert set(names) == {cli.BASE_ROOT_TOKEN, cli.HARNESS_REPO_TOKEN, cli.HOME_TOKEN, cli.SCRATCH_TOKEN}
+    assert set(names) == {cli.BASE_ROOT_TOKEN, cli.HARNESS_REPO_TOKEN, cli.HOME_TOKEN, cli.SCRATCH_TOKEN, cli.SCRATCH2_TOKEN}
     assert names.index(cli.HOME_TOKEN) > names.index(cli.BASE_ROOT_TOKEN) and names.index(cli.HOME_TOKEN) > names.index(cli.HARNESS_REPO_TOKEN)
     assert (f"/data/scratch/{getpass.getuser()}", cli.SCRATCH_TOKEN) in tokens
+    assert (f"/data/scratch2/{getpass.getuser()}", cli.SCRATCH2_TOKEN) in tokens
+    assert cli.tokenize_path(f"/data/scratch2/{getpass.getuser()}/a/b", tokens) == f"${{{cli.SCRATCH2_TOKEN}}}/a/b"
     block = {"repo_dir": doc["base_root"], "toplevel": f"{home}/clone", "nested": {"package_dir": f"{home}/gittemu/autonomous/src/r2p_harness"}, "items": [factory, "relative/path"], "status_porcelain": " M x\n", "dirty": True}
     public = cli.public_identity(block, tokens)
     assert public == {"repo_dir": "${R2P_BASE_ROOT}", "toplevel": "${HOME}/clone", "nested": {"package_dir": "${HARNESS_REPO}/autonomous/src/r2p_harness"}, "items": [factory, "relative/path"], "status_porcelain": " M x\n", "dirty": True}

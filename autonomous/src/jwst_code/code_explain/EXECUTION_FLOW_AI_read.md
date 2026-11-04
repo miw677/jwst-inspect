@@ -334,6 +334,8 @@ NBV chooses **where to inspect next**. It does not compute force or torque. The 
 
 `flight_math.py` owns reusable vector/quaternion operations. Its `angular_braking_angle()` supplies the core configuration's braking-angle property used by the controller. Its `compute_torque_and_braking()` is called during Dashboard configuration conversion to derive linked actuator/braking parameters; it is not the controller's per-step torque command. `task_rules.py` independently evaluates observed safety limits; a desired safe command is not proof that the delayed physical state stayed within every limit.
 
+**Opt-in perception-gated dwell (G3-08/G3-09 pilot, off by default).** With `--perception-gate SPEC_JSON --perception-stream {realtime,pathtraced}` the adapter wraps the unchanged Scripted law in [perception_gated_controller.py](../interface/group2/perception_gated_controller.py) (`PerceptionGatedController`). While the gate's decision in force is `dwell` and the environment's own `inspection_enabled` row is set, the wrapper hands the law `inspection_enabled = False`, so `_compute_target_velocity()` drops the tangential NBV term and holds standoff through the braking branch while attitude keeps tracking the target; every other input passes through unchanged, and every call is ledgered in `metrics/policy_inputs.jsonl`. With `enforce` off (shadow) the law always sees its inputs unchanged. Navigation, pointing, phase and the hover point stay truth.
+
 For PPO, [ppo_controller.py](../autonomous/controllers/ppo_controller.py) performs compatible checkpoint inference during normal operation. Explicit manual maneuvers reuse Scripted control, after which normal policy execution resumes. Do not describe those maneuvers as learned PPO behavior or assume that every PPO action is generated from the Scripted NBV velocity law.
 
 ### 2.5 Apply the command, then evaluate the result
@@ -354,8 +356,10 @@ PhysX integration
            → task_rules.compute_maneuver_reward()  signed outcome score
            → task_rules.compute_reward()        total score for this step
         → task_rules.episode_success()           cumulative coverage, safety and abort history
+        → _coverage_target_stop()                stop_on_coverage_target only: MISSION_SUCCESS code on the success row
         → _build_step_telemetry()                 assemble one authoritative snapshot
         → _update_coverage_cycles()              prepare the next cycle after snapshot creation
+        → stop rows join terminated              after survey, viewpoint goals and cycles saw the row running
 ```
 
 The commanded action and delayed applied action are both recorded. Core step evaluation accumulates whole-episode violations and calls `task_rules.episode_success()`:
@@ -366,7 +370,7 @@ task_success = (unique coverage > coverage target)
                AND (accepted abort count == completed abort count)
 ```
 
-The default coverage target is `0.95`. Success is an assessment, not an end-of-flight trigger. A later violation or a newly accepted, unfinished abort can make it false again. Keep-out and outer-range breaches terminate the environment; the configured step limit produces timeout. Other safety flags still affect success even when they do not independently terminate flight.
+The default coverage target is `0.95`. Success is an assessment, not an end-of-flight trigger, unless the optional `stop_on_coverage_target` is on (off by default; `--stop-on-coverage-target`, refused for Segment NBV, a non-whole target and a scheduled close-up): then the first row where it holds on station (INSPECT or HOLD) under automatic control, with no request, component task (`inspection_task`, whose row reports regional success), scheduled abort or close-up outstanding and no other ending on that step, ends the flight as `mission_success`. No retreat follows, and a success on the budget's last step stays `timeout`. A later violation or a newly accepted, unfinished abort can make it false again. Keep-out and outer-range breaches terminate the environment; the configured step limit produces timeout. Other safety flags still affect success even when they do not independently terminate flight.
 
 ### 2.6 Hover, retreat, outer orbit, and return
 
@@ -439,9 +443,12 @@ actor or change Scripted actions. Totals from different scoring versions or manu
 [isaac_scene_loader.py](../interface/isaac/isaac_scene_loader.py): `load_scene()` chooses an independent Simple or Group 1 scene. For Group 1, [group1_adapter.py](../interface/group1/group1_adapter.py): `mount_group1_scene()` loads the selected JWST, Roman or Solar composition, validates metre/Z-up coordinates and checks its Inspector/cameras. `read_group1_scene_spec()` reads the zones; `mission_config_from_group1()` delegates distance rules to `task_rules.derive_config_from_scene_zones()`.
 
 Scene selection: Dashboard offers **Simple / JWST / Roman / Solar**. Its Group 1 choices save `scene=group1` and
-`group1_scene_mode=jwst|roman|solar`; configuration validation and `apply_to_args()` pass that choice through
+`group1_scene_mode=jwst|roman|solar`; the CLI, the R2P harness and the in-flight Kit panel also take `jwst_eval`.
+Configuration validation and `apply_to_args()` pass that choice through
 `build_environment_config()` and `load_scene()` to `mount_group1_scene()`. The adapter selects
-`jwst_scene.usda` (JWST), `roman_scene.usda` (Roman v3) or `solar_scene.usda` (JWST with Solar). Both shell
+`jwst_scene.usda` (JWST), `jwst_eval_scene.usda` (JWST v3 read in place from its pinned version under Group 1's
+evaluation lighting; `bind_scene_assets()` verifies the version before it binds and `load_scene()` records the pin
+under `source_contract.published_assets`), `roman_scene.usda` (Roman v3) or `solar_scene.usda` (JWST with Solar). Both shell
 launchers pass `GROUP1_SCENE_MODE`; an empty USD override lets the selected mode choose its own file.
 `_create_solar_scene()` constructs orbital playback only for Solar. JWST and Roman use the standard camera lifecycle.
 All three compositions reference `inspector.usda` for the same published Inspector visual and consumer-owned physics/camera.
@@ -507,6 +514,8 @@ The capture callback uses the **pre-action control index** `k`; the correspondin
 [group2_storage.py](../interface/group2/group2_storage.py): `Group2Storage.begin_episode()` establishes the archive and retention scope; `commit_pair()` publishes complete image pairs and appends `flight_data.csv`; `end_episode()` records completion/interruption. `export_episode()` can reconstruct the image table from a stopped archive.
 
 [group2_reader.py](../interface/group2/group2_reader.py) reads paired artifacts. [group2_adapter.py](../interface/group2/group2_adapter.py): `predict_frame_states()` / `prediction_to_policy_observation()` define prediction-to-core conversion. That conversion is an integration boundary, not evidence of an active image-to-policy feedback loop. Predictions must not overwrite the true PhysX body state.
+
+**Opt-in perception gate (G3-08/G3-09 pilot).** Only `--perception-gate SPEC_JSON --perception-stream {realtime,pathtraced}` (launcher-only, `argparse.SUPPRESS`, no run-config field) puts a Group 2 model into the flight loop; `require_gate_settings()` refuses before Kit a non-Scripted controller, no automatic capture, option B or semantic GT, an unarchived capture cadence, non-zero delays, the U2 handoff, a spec class table outside Group 2's taxonomy rules, a checkpoint whose sha256 differs from the spec and, once the run id fixes the folder, an output folder that already holds a ledger; `_start_perception_gate()` runs it again for every flight, because a streamed session keeps the two flags for its later flights. Only the device and the model's own load are refused after Kit starts. `_IsaacFlightRun._start_perception_gate()` builds [perception_gate.py](../interface/group2/perception_gate.py) (`PerceptionGate`, Group 2's frozen DeepLabV3-R50 loaded through `G2_benchmark` `score.ModelSpec` and `checkpoints.load_original` inside `torch.random.fork_rng`) before the recorder, so the manifest carries `runtime.perception_gate` and `runtime.group2_capture.model_inference` true. At a capture step the order is: `gate.begin_step(k)`, the frozen capture commits the pair, `gate.observe(episode, k, frame_id, acting PNG, other PNG)` scores the two image files (never the frame record and its truth) at batch 1 with G2's own decode, `prepare`, `to_tensor` and `logits_at`, decides with the pure rule [perception_gate_rule.py](../interface/group2/perception_gate_rule.py) (dwell when the target fraction is at or above theta, at most `max_dwell_captures` dwell decisions in a row; the streak counts decisions, not dwells that held, so a dwell decided outside INSPECT uses up the cap and can force the next rich INSPECT capture to proceed; a decision holds until the next capture whatever phase it was decided in, so an enforced dwell decided outside INSPECT changes nothing on rows the environment does not inspect and overrides the INSPECT rows that follow it before the next capture; the rule takes no phase input so that it reads no truth) and appends one row to `metrics/perception_gate.jsonl` with both masks under `metrics/perception_gate_masks/`; then the core chooses action `k`, whose command is telemetry row `k + 1`. Without the flags nothing of the gate is imported or created.
 
 ### 3.3.1 Native flight handoff and offline U2 fixtures
 
@@ -681,7 +690,7 @@ Each vector component is a separate CSV column. Pose/motion use the task-relativ
 | Episode and phase | `dt_s` | Simulated duration of this control step, in seconds. |
 | Episode and phase | `phase` | Resulting task phase, including `hover`, `abort`, `outer_orbit`, and `return`. |
 | Episode and phase | `episode_status` | Recording lifecycle; normally `running`, with the final row amended at completion/interruption. |
-| Episode and phase | `termination_reason` | Core termination/timeout or recorder finalization reason; not the task-success flag. |
+| Episode and phase | `termination_reason` | Core termination/timeout or recorder finalization reason; not the task-success flag. `mission_success` only on the row where `stop_on_coverage_target` ended the flight. |
 | Episode and phase | `time_out` | Whether this step reaches the configured episode step limit. |
 | Pose | `position_x_m` | Inspector X position relative to the task origin, m. |
 | Pose | `position_y_m` | Inspector Y position relative to the task origin, m. |
@@ -772,7 +781,7 @@ Unless stated otherwise, aggregation covers all recorded steps in the episode so
 | Episode and status | `steps` | Number of recorded real control-step rows. |
 | Episode and status | `duration_s` | Sum of `dt_s`; simulated flight time, not rendering/waiting wall-clock time. |
 | Episode and status | `episode_status` | Current recording outcome, e.g. running/completed/stopped/failed. |
-| Episode and status | `termination_reason` | Latest/final recorded lifecycle reason. |
+| Episode and status | `termination_reason` | Latest/final recorded lifecycle reason; `mission_success` when `stop_on_coverage_target` ended the flight before its budget (`steps` then below the budget, the episode completed and not partial). |
 | Episode and status | `partial` | Whether this is an interrupted/incomplete episode outcome; independent of success. |
 | Task result | `task_success` | Recomputed from latest unique coverage, all five violation counts, and accepted/completed abort counts. |
 | Task result | `episode_return` | Sum of step rewards. |
@@ -780,7 +789,7 @@ Unless stated otherwise, aggregation covers all recorded steps in the episode so
 | Coverage | `final_coverage` | Latest current-cycle `coverage_fraction`; not the maximum across cycles. |
 | Coverage | `unique_coverage_fraction` | Latest cumulative unique coverage for the whole episode. |
 | Coverage | `completed_cycles` | Count of `cycle_completed` events. |
-| Coverage | `time_to_coverage_target_s` | Cumulative simulated time at the first unique-coverage value strictly above the target; NaN if never reached. |
+| Coverage | `time_to_coverage_target_s` | Cumulative simulated time at the first unique-coverage value strictly above the target; NaN if never reached. Under `stop_on_coverage_target` it equals `duration_s` when the flight stopped on the crossing step, and is smaller only when success came later (an abort still open at the crossing). |
 | Navigation | `nbv_goals_reached` | Count of `nbv_goal_reached_event` events. |
 | Distance control | `min_range_m` | Minimum range across all phases, m. |
 | Distance control | `standoff_mae_m` | Mean absolute standoff error within the nominal-control window, m. |

@@ -1,0 +1,50 @@
+{
+  "schema": "jwst-first-iteration-delivery-v1",
+  "files": [
+    {
+      "path": "ARTIFACTS.json",
+      "bytes": 1861,
+      "sha256": "99a2b0d5c0789c542a57726b943f8d1d29e2fe1d3179a6dff6833f751c934d95"
+    },
+    {
+      "path": "assets/path-traced-view86.png",
+      "bytes": 969492,
+      "sha256": "d5eb2b3255451090c2484bc6a349d7be5183a03d2abd0726737b3ae15ce6e931"
+    },
+    {
+      "path": "assets/raster-view86.png",
+      "bytes": 777463,
+      "sha256": "216a1bea160aa2058f86707e5e9bbdfa807e275bdfc936765adb2867da25ff2b"
+    },
+    {
+      "path": "assets/recorded-flight.png",
+      "bytes": 482182,
+      "sha256": "cd9a657403d2f2884739cc097741a9c939b52836086193612a95c105d87aa46e"
+    },
+    {
+      "path": "assets/reference-view86.png",
+      "bytes": 36818,
+      "sha256": "a5abdf4cb06ce944b62b30c8c413ff327e6dc26e627d131698da8fe6818bd293"
+    },
+    {
+      "path": "briefing-data.json",
+      "bytes": 30462,
+      "sha256": "9e63b19a64c281a593ee3ec821abc1c6af3b9cf56c82985b5e6234c2c8dac9e3"
+    },
+    {
+      "path": "JWST-inspection-63-captures.mp4",
+      "bytes": 3348041,
+      "sha256": "140ea4b0807fad1347c7df9b3c65f9283e77c2fb7dc44d0e3537769813fe2ae1"
+    },
+    {
+      "path": "JWST-inspection-and-image-guided-flight.pdf",
+      "bytes": 3098067,
+      "sha256": "109fdf557e19d4b95f37048d44d02c9ad60b37d997027297ac04cedae1a03c39"
+    },
+    {
+      "path": "README.md",
+      "bytes": 2670,
+      "sha256": "3605151a6196a84d3884cd1173dd4db8518c140235c7fc1064c4052e43646511"
+    }
+  ]
+}

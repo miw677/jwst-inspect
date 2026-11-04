@@ -221,6 +221,18 @@ def test_native_lifecycle_preserves_results_and_closes_own_resources(tmp_path, m
     assert __import__("os").environ["XR"] == "1"
 
 
+def test_training_refuses_the_flight_only_stop_on_the_coverage_target(tmp_path, monkeypatch):
+    """Training episodes fly the full budget; the refusal comes before the allocation check, any output and Kit."""
+    from interface.run_config import defaults
+
+    monkeypatch.setattr(training, "_require_gpu_allocation", lambda *args: pytest.fail("allocation checked"))
+    with pytest.raises(ValueError, match="stop_on_coverage_target is a flight option; PPO training flies the full"):
+        training.run_training({"iterations": 2, "run_config": {**defaults(), "stop_on_coverage_target": True}},
+                              tmp_path / "run")
+    assert not (tmp_path / "run").exists()
+    assert normalize_request({}, environ={})["run_config"]["stop_on_coverage_target"] is False
+
+
 def test_training_bootstrap_does_not_import_torch_before_kit(tmp_path):
     """Fresh interpreter verifies the real pre-application import chain, including shared run configuration."""
     script = """

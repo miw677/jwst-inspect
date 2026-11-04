@@ -1,0 +1,1602 @@
+{
+  "schema": "matched-r2p-prospective-claim-amendment-v1",
+  "version": "056",
+  "frozen_utc": "2026-10-19T12:28:18.420241+00:00",
+  "reason": "Implement prospectively accepted reviewer/Planning distinction between new-model fitting leakage and global historical direction familiarity; preserve all20originalmetadatafixedposes.",
+  "parent_split_sha256": "8bdc13d05c6899167b1db81a0144a20652613955fcd87427453c5be0f187c707",
+  "parent_protocol_sha256": "e229d12b1593417dd40b971c81761c2978bca9c6939d10ac962a3121c0c4dd66",
+  "no_parent_split_protocol_bytes_modified": true,
+  "no_new_FINAL_RGB_GT_predictions_scores_opened": true,
+  "all20_FINAL_pose_rows": [
+    {
+      "capture_index": 85,
+      "split": "FINAL",
+      "location_group": "new-shell-7631",
+      "candidate_id": 7631,
+      "camera_position_m": [
+        0.825142672667619,
+        -23.091528603180773,
+        -35.074815186186086
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.9790544784918548,
+          0.17573786960941085,
+          0.10280335271861461
+        ],
+        [
+          0.20359844828741247,
+          -0.8450798605244025,
+          -0.4943558447019861
+        ],
+        [
+          -0.0,
+          0.5049319068163569,
+          -0.8631591796875
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          1.1544337348124245,
+          -23.1425795697844,
+          -35.324375674694224
+        ],
+        "actual_quaternion_wxyz": [
+          0.86289371159057,
+          0.4949158329891839,
+          0.05091527126946904,
+          0.08877159402437798
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 28.346348216747867,
+      "nearest_previous_body_m": 28.410402531208927,
+      "nearest_previous_axis_deg": 14.158087792184403,
+      "radius_from_target_center_m": 46.71033800986231
+    },
+    {
+      "capture_index": 86,
+      "split": "FINAL",
+      "location_group": "new-shell-1442",
+      "candidate_id": 1442,
+      "camera_position_m": [
+        7.334360241119446,
+        -38.94415154983398,
+        39.73054664588144
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.9603143281839396,
+          -0.18069197690877875,
+          0.21247776487300016
+        ],
+        [
+          0.27892004425037037,
+          0.6221176928310751,
+          -0.7315553192902854
+        ],
+        [
+          -0.0,
+          0.7617873625542348,
+          0.6478271484375
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          7.696820748275368,
+          -39.07349337244651,
+          39.88933051124434
+        ],
+        "actual_quaternion_wxyz": [
+          0.9292008676853003,
+          -0.3416766184345293,
+          -0.048614885971559274,
+          0.13220979074940872
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 35.10582692508086,
+      "nearest_previous_body_m": 35.027351516451894,
+      "nearest_previous_axis_deg": 14.683166991604432,
+      "radius_from_target_center_m": 53.23473225184864
+    },
+    {
+      "capture_index": 87,
+      "split": "FINAL",
+      "location_group": "new-shell-6275",
+      "candidate_id": 6275,
+      "camera_position_m": [
+        18.67136058382165,
+        -37.368037565903016,
+        -22.217376600126208
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.8551886838240399,
+          0.27579870273641854,
+          0.43884779893285886
+        ],
+        [
+          0.5183168095473137,
+          -0.45504974033068724,
+          -0.7240700371964495
+        ],
+        [
+          -0.0,
+          0.8466786931261956,
+          -0.5321044921875
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          19.051748197228992,
+          -37.39370370420224,
+          -22.38460624802129
+        ],
+        "actual_quaternion_wxyz": [
+          0.9254643988488541,
+          0.26666456152880286,
+          0.07450278559593226,
+          0.2585633249833134
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 33.362414953906814,
+      "nearest_previous_body_m": 33.22418982117432,
+      "nearest_previous_axis_deg": 7.726974447707591,
+      "radius_from_target_center_m": 51.608319149055724
+    },
+    {
+      "capture_index": 88,
+      "split": "FINAL",
+      "location_group": "new-shell-3922",
+      "candidate_id": 3922,
+      "camera_position_m": [
+        38.56459137737499,
+        20.246219110460746,
+        7.241087277796706
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.4297328014437528,
+          -0.038247774274982015,
+          0.9021456795475519
+        ],
+        [
+          0.902956100462976,
+          -0.018202793225217558,
+          0.4293471077758599
+        ],
+        [
+          0.0,
+          0.9991024802700721,
+          0.0423583984375
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          38.67910992626195,
+          20.64625225513013,
+          7.227737096120371
+        ],
+        "actual_quaternion_wxyz": [
+          0.5338591975068098,
+          -0.011311786574574427,
+          -0.017910984044858802,
+          0.8453079896537246
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 28.424283473397377,
+      "nearest_previous_body_m": 28.598258714608765,
+      "nearest_previous_axis_deg": 9.79053335613907,
+      "radius_from_target_center_m": 47.15582973259543
+    },
+    {
+      "capture_index": 89,
+      "split": "FINAL",
+      "location_group": "new-shell-1225",
+      "candidate_id": 1225,
+      "camera_position_m": [
+        31.872124586305787,
+        -23.270838228026157,
+        47.231604478180294
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.5444785783859796,
+          -0.5878180941859072,
+          0.5983418469624455
+        ],
+        [
+          0.8387747478785843,
+          0.38157367169359235,
+          -0.3884050146322623
+        ],
+        [
+          -0.0,
+          0.7133522420360914,
+          0.7008056640625
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          32.22094218470024,
+          -23.125297030279004,
+          47.40614182384789
+        ],
+        "actual_quaternion_wxyz": [
+          0.813362747341912,
+          -0.3326865347882396,
+          -0.1806752571675151,
+          0.4417206835257574
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 41.38631169346521,
+      "nearest_previous_body_m": 41.34424942746954,
+      "nearest_previous_axis_deg": 8.446063140712956,
+      "radius_from_target_center_m": 59.91384598898327
+    },
+    {
+      "capture_index": 90,
+      "split": "FINAL",
+      "location_group": "new-shell-2558",
+      "candidate_id": 2558,
+      "camera_position_m": [
+        45.89530578838407,
+        23.108037370979268,
+        27.50357542329613
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.42040944242443745,
+          -0.34058271452383837,
+          0.8409871076823634
+        ],
+        [
+          0.9073345032127752,
+          -0.15780749944520814,
+          0.38966766917269
+        ],
+        [
+          0.0,
+          0.9268765870850466,
+          0.3753662109375
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          46.003503570966664,
+          23.502034689187077,
+          27.58344153196123
+        ],
+        "actual_quaternion_wxyz": [
+          0.5283936684631826,
+          -0.10293400757670654,
+          -0.1611406110875684,
+          0.8271870554297518
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 40.75043670871298,
+      "nearest_previous_body_m": 40.84119368486596,
+      "nearest_previous_axis_deg": 9.635729892029103,
+      "radius_from_target_center_m": 59.30191083094046
+    },
+    {
+      "capture_index": 91,
+      "split": "FINAL",
+      "location_group": "new-shell-7906",
+      "candidate_id": 7906,
+      "camera_position_m": [
+        3.5194672493484607,
+        -15.112741970497158,
+        -37.541821613395776
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.8958469072065128,
+          0.41338977995310633,
+          0.1629945050572202
+        ],
+        [
+          0.44436282343207545,
+          -0.8334044531031292,
+          -0.32860112400804187
+        ],
+        [
+          -0.0,
+          0.3668049991183282,
+          -0.9302978515625
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          3.833378723278155,
+          -15.043466669197585,
+          -37.80635849435792
+        ],
+        "actual_quaternion_wxyz": [
+          0.8048684722258791,
+          0.5478231430124468,
+          0.1284028988021697,
+          0.1886511117803004
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 27.656769616971587,
+      "nearest_previous_body_m": 27.67906782975438,
+      "nearest_previous_axis_deg": 12.361639803180172,
+      "radius_from_target_center_m": 45.99114508849733
+    },
+    {
+      "capture_index": 92,
+      "split": "FINAL",
+      "location_group": "new-shell-7881",
+      "candidate_id": 7881,
+      "camera_position_m": [
+        -6.720199062449972,
+        17.952096567843313,
+        -38.70200298011556
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.9885242839758243,
+          -0.13961068193013684,
+          -0.05769399865745281
+        ],
+        [
+          -0.15106204020230896,
+          0.9135885441871295,
+          0.3775397090902588
+        ],
+        [
+          0.0,
+          0.3819225437455132,
+          -0.9241943359375
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          -7.040965366026694,
+          17.985760147547385,
+          -38.965242384679684
+        ],
+        "actual_quaternion_wxyz": [
+          0.06296536881379741,
+          0.0421096229172187,
+          -0.5543153504865378,
+          -0.8288526010111202
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 29.628794360418325,
+      "nearest_previous_body_m": 29.683602421620773,
+      "nearest_previous_axis_deg": 6.166228872657135,
+      "radius_from_target_center_m": 47.55022090550874
+    },
+    {
+      "capture_index": 93,
+      "split": "FINAL",
+      "location_group": "new-shell-7920",
+      "candidate_id": 7920,
+      "camera_position_m": [
+        3.6592416675987973,
+        14.058801725851204,
+        -36.481628497635604
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.8787444515741116,
+          0.4456556151640307,
+          0.17087791402192135
+        ],
+        [
+          0.4772925610437625,
+          0.8204975964465796,
+          0.31460372756480826
+        ],
+        [
+          0.0,
+          0.35801503725144734,
+          -0.9337158203125
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          3.4208380024585376,
+          14.27356328286153,
+          -36.7468838619588
+        ],
+        "actual_quaternion_wxyz": [
+          0.20289582185972155,
+          0.13950290206591515,
+          0.5491187682910357,
+          0.7986493624223285
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 25.93305382615078,
+      "nearest_previous_body_m": 26.027543399372888,
+      "nearest_previous_axis_deg": 15.685014390300726,
+      "radius_from_target_center_m": 44.68733360114144
+    },
+    {
+      "capture_index": 94,
+      "split": "FINAL",
+      "location_group": "new-shell-1140",
+      "candidate_id": 1140,
+      "camera_position_m": [
+        -41.68788168896875,
+        14.588533437544351,
+        47.38364518490505
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.36079427138755926,
+          0.6729574124627085,
+          -0.6457211586632549
+        ],
+        [
+          -0.9326454276593652,
+          -0.26033385475730747,
+          0.2497974986529707
+        ],
+        [
+          0.0,
+          0.6923543926911255,
+          0.7215576171875
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          -41.994523888925656,
+          14.372625830586612,
+          47.5644038878419
+        ],
+        "actual_quaternion_wxyz": [
+          0.5200390905140199,
+          -0.22172552546689683,
+          0.32351289775040803,
+          -0.758773049523317
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 40.0693460707741,
+      "nearest_previous_body_m": 40.087347377585054,
+      "nearest_previous_axis_deg": 10.898325860608145,
+      "radius_from_target_center_m": 58.40143923062801
+    },
+    {
+      "capture_index": 95,
+      "split": "FINAL",
+      "location_group": "new-shell-5172",
+      "candidate_id": 5172,
+      "camera_position_m": [
+        -56.1265260904568,
+        -9.341558220921044,
+        -9.187684305685256
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.17632315581490307,
+          -0.25869964796850564,
+          -0.9497287175106608
+        ],
+        [
+          -0.9843323344904775,
+          -0.046340790340513464,
+          -0.1701246202850815
+        ],
+        [
+          0.0,
+          0.9648455955703936,
+          -0.2628173828125
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          -56.325746304829316,
+          -9.69421058869692,
+          -9.283948815819977
+        ],
+        "actual_quaternion_wxyz": [
+          0.7601469219286456,
+          0.10167711143545022,
+          -0.08508212047748986,
+          -0.636081327243303
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 36.67296454814469,
+      "nearest_previous_body_m": 36.73623842373969,
+      "nearest_previous_axis_deg": 10.49310018853027,
+      "radius_from_target_center_m": 54.91009005790693
+    },
+    {
+      "capture_index": 96,
+      "split": "FINAL",
+      "location_group": "new-shell-3659",
+      "candidate_id": 3659,
+      "camera_position_m": [
+        -45.02563983555102,
+        -35.56844875318225,
+        11.064998638147362
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.65485503807393,
+          0.0805387801599738,
+          -0.7514508526840162
+        ],
+        [
+          -0.7557545098173029,
+          0.06978618752911876,
+          -0.6511259547283912
+        ],
+        [
+          0.0,
+          0.9943054826965876,
+          0.1065673828125
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          -45.02961179436409,
+          -35.98472288014969,
+          11.06939374732971
+        ],
+        "actual_quaternion_wxyz": [
+          0.9083345302666453,
+          -0.04853761595131956,
+          0.02216660753178956,
+          -0.41482661736388915
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 36.59192447591097,
+      "nearest_previous_body_m": 36.56250525684615,
+      "nearest_previous_axis_deg": 10.467139621719564,
+      "radius_from_target_center_m": 54.62606504146986
+    },
+    {
+      "capture_index": 97,
+      "split": "FINAL",
+      "location_group": "new-shell-6461",
+      "candidate_id": 6461,
+      "camera_position_m": [
+        32.06100720133964,
+        -32.83387389533616,
+        -29.244185304128564
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.6734832031961875,
+          0.4269002871488124,
+          0.6034703968256143
+        ],
+        [
+          0.7392025263840776,
+          -0.3889464153224076,
+          -0.5498184345720379
+        ],
+        [
+          -0.0,
+          0.8163803224233854,
+          -0.5775146484375
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          32.42611406911741,
+          -32.744444210836015,
+          -29.42312258044558
+        ],
+        "actual_quaternion_wxyz": [
+          0.8717341854303426,
+          0.27716621646620454,
+          0.1224284576318605,
+          0.38505801012807156
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 41.49792540428256,
+      "nearest_previous_body_m": 41.51591463629171,
+      "nearest_previous_axis_deg": 5.637567496167542,
+      "radius_from_target_center_m": 59.717666470919724
+    },
+    {
+      "capture_index": 98,
+      "split": "FINAL",
+      "location_group": "new-shell-5055",
+      "candidate_id": 5055,
+      "camera_position_m": [
+        18.573285593202563,
+        -36.444467939835114,
+        -5.083026909511691
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.8503772697911651,
+          0.12325767208335366,
+          0.5115330344123599
+        ],
+        [
+          0.5261734495606217,
+          -0.19920336678823802,
+          -0.8267161058293873
+        ],
+        [
+          -0.0,
+          0.9721756862485418,
+          -0.2342529296875
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          18.975937668025477,
+          -36.502255311191284,
+          -5.171633729658839
+        ],
+        "actual_quaternion_wxyz": [
+          0.9551530063122208,
+          0.11345205784078576,
+          0.03226123753702104,
+          0.2716073961750625
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 25.5590155890161,
+      "nearest_previous_body_m": 25.501899092945557,
+      "nearest_previous_axis_deg": 7.691781986671602,
+      "radius_from_target_center_m": 44.08341349933287
+    },
+    {
+      "capture_index": 99,
+      "split": "FINAL",
+      "location_group": "new-shell-1331",
+      "candidate_id": 1331,
+      "camera_position_m": [
+        -31.291870516788,
+        20.707739913869105,
+        36.59616969943234
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.6041270251372972,
+          0.5378410566047858,
+          -0.5880115095208657
+        ],
+        [
+          -0.796888033225973,
+          -0.4077414943828267,
+          0.44577610552798796
+        ],
+        [
+          0.0,
+          0.7378847278462314,
+          0.6749267578125
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          -31.655213326551124,
+          20.5916699304933,
+          36.76298997331
+        ],
+        "actual_quaternion_wxyz": [
+          0.41472328038734035,
+          -0.1610623734337565,
+          0.3242168224209987,
+          -0.8348334951521047
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 27.8535098186411,
+      "nearest_previous_body_m": 27.9338498565317,
+      "nearest_previous_axis_deg": 8.044914052345833,
+      "radius_from_target_center_m": 46.453229899665345
+    },
+    {
+      "capture_index": 100,
+      "split": "FINAL",
+      "location_group": "new-shell-1484",
+      "candidate_id": 1484,
+      "camera_position_m": [
+        14.758169715120747,
+        -30.546597238996263,
+        34.90002455484793
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.8524408428730906,
+          -0.33333839425782746,
+          0.40277800872866437
+        ],
+        [
+          0.5228236886387368,
+          0.5434934719636416,
+          -0.6567116844788826
+        ],
+        [
+          -0.0,
+          0.7703897460678715,
+          0.6375732421875
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          15.143027272259664,
+          -30.577330943697504,
+          35.05577866340512
+        ],
+        "actual_quaternion_wxyz": [
+          0.9054753273032683,
+          -0.3260902529693034,
+          -0.09203409088202097,
+          0.2555568521463953
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 27.963232085949084,
+      "nearest_previous_body_m": 27.858518940717627,
+      "nearest_previous_axis_deg": 12.436533154781026,
+      "radius_from_target_center_m": 46.5144719683734
+    },
+    {
+      "capture_index": 101,
+      "split": "FINAL",
+      "location_group": "new-shell-3777",
+      "candidate_id": 3777,
+      "camera_position_m": [
+        -27.172737419838366,
+        -54.18489685080887,
+        9.84074925850389
+      ],
+      "camera_to_world_rotation": [
+        [
+          0.919305884335052,
+          0.030601486219913803,
+          -0.39235218881520256
+        ],
+        [
+          -0.3935437599898491,
+          0.07148411234392434,
+          -0.9165224114310861
+        ],
+        [
+          0.0,
+          0.9969722015801311,
+          0.0777587890625
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          -26.99437970291001,
+          -54.561055001178616,
+          9.83716974086068
+        ],
+        "actual_quaternion_wxyz": [
+          0.9788769709910271,
+          -0.038115847504137566,
+          0.00781545769457992,
+          -0.20071366782931913
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 40.80711449604264,
+      "nearest_previous_body_m": 40.74789907844381,
+      "nearest_previous_axis_deg": 5.355969105873088,
+      "radius_from_target_center_m": 59.12010025614421
+    },
+    {
+      "capture_index": 102,
+      "split": "FINAL",
+      "location_group": "new-shell-6454",
+      "candidate_id": 6454,
+      "camera_position_m": [
+        5.27868655325598,
+        34.807253237389155,
+        -20.12208119835131
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.9664172603129034,
+          0.14796937279839,
+          0.21010174602547402
+        ],
+        [
+          0.2569779737045603,
+          0.5564685323359333,
+          0.7901297953821199
+        ],
+        [
+          0.0,
+          0.8175865931101998,
+          -0.5758056640625
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          5.03113807025265,
+          35.09040927503891,
+          -20.300579515232116
+        ],
+        "actual_quaternion_wxyz": [
+          0.12353090444821536,
+          0.03913419846827253,
+          0.29945820735980166,
+          0.9452689628890317
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 25.924221636668687,
+      "nearest_previous_body_m": 26.139999363433073,
+      "nearest_previous_axis_deg": 5.317738186640559,
+      "radius_from_target_center_m": 44.05257647644561
+    },
+    {
+      "capture_index": 103,
+      "split": "FINAL",
+      "location_group": "new-shell-2818",
+      "candidate_id": 2818,
+      "camera_position_m": [
+        -44.18190154663664,
+        37.65076129914257,
+        23.325080749476278
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.6835401613868981,
+          0.22765227909236174,
+          -0.6935036319985834
+        ],
+        [
+          -0.7299129042366448,
+          -0.21318910062787166,
+          0.6494440388534688
+        ],
+        [
+          0.0,
+          0.9501183332604064,
+          0.3118896484375
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          -44.591224121988894,
+          37.60663059240538,
+          23.386941498371808
+        ],
+        "actual_quaternion_wxyz": [
+          0.39278942609878126,
+          -0.06282026784041184,
+          0.14489460762311257,
+          -0.9059666844731065
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 40.10898394677963,
+      "nearest_previous_body_m": 40.230380253524864,
+      "nearest_previous_axis_deg": 13.346513517449754,
+      "radius_from_target_center_m": 57.9738346133893
+    },
+    {
+      "capture_index": 104,
+      "split": "FINAL",
+      "location_group": "new-shell-4174",
+      "candidate_id": 4174,
+      "camera_position_m": [
+        -28.53033337430339,
+        47.35404302966164,
+        4.2211686012008505
+      ],
+      "camera_to_world_rotation": [
+        [
+          -0.8877579907245081,
+          -0.008821868577951288,
+          -0.4602259494417687
+        ],
+        [
+          -0.4603104929336111,
+          0.01701391657028171,
+          0.8875949395631746
+        ],
+        [
+          0.0,
+          0.9998163337722248,
+          -0.0191650390625
+        ]
+      ],
+      "body_state": {
+        "actual_position_m": [
+          -28.933425334219425,
+          47.453645618740005,
+          4.190912389872018
+        ],
+        "actual_quaternion_wxyz": [
+          0.23688784449847897,
+          0.002270190875319587,
+          -0.009310174395639192,
+          -0.9714897405608446
+        ]
+      },
+      "intrinsics": {
+        "fx": 4637.68115942029,
+        "fy": 4637.68115942029,
+        "cx": 1232.0,
+        "cy": 1028.0,
+        "width": 2464,
+        "height": 2056
+      },
+      "aim_component": "fixed_geometry_center",
+      "nearest_previous_camera_m": 34.62499891771046,
+      "nearest_previous_body_m": 34.710762054531735,
+      "nearest_previous_axis_deg": 11.323907523161616,
+      "radius_from_target_center_m": 53.3509610284244
+    }
+  ],
+  "unchanged_FINAL_pose_rows_sha256": "256d9b4a8cb485d70a763d24e38c386657c8acf67375cc1347ffbc9e7ff0c44c",
+  "test_scope": "Heldout from actual current65TRAIN/20DEV fitting/selection, on knownJWSTCAD at fixed44\u201360m geometry-center shell; bothnewarms share targetposes. Not globallyneverimaged directions or representative originalflightperformance.",
+  "retained_numeric_rules": {
+    "min_camera_distance_m": 3,
+    "min_body_distance_m": 3,
+    "min_optical_axis_angle_deg": 5,
+    "mutual_final_camera_distance_m": 5,
+    "mutual_final_optical_axis_angle_deg": 10
+  },
+  "retained_rule_source_scope": "Enumerated campaign192atlas,63mission and105retiredsplit records (360audited records, not allgloballyuniqueviews); does not extend the5degree rule to all historicalGroup2.",
+  "exact_enumerated_source_records": [
+    {
+      "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\ppo\\raster-repair-001\\NOMINAL-CAMERA-GROUPS-001.json",
+      "sha256": "566b39b877e057776ad0f6b6e25738daac0314b842a4ca8c8faaf957e0c60883"
+    },
+    {
+      "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\perception\\methodology-correction-001\\code001\\POSES.json",
+      "sha256": "f38adfe07863a0c5582ee1bd18f5cbbc1e9bb9c0733bc9fc3e421f5e2388005e"
+    },
+    {
+      "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\perception\\raster-repair-001\\TRANSFER-SPLIT-001.json",
+      "sha256": "59cc41dbf22e732b8dbd19116b612015e115b79bc07cae1c2053147ccd21ac27"
+    }
+  ],
+  "historical_exposure": {
+    "path": "ppo\\methodology-correction-001\\GROUP2-POSE-EXPOSURE-CHECK-004.json",
+    "sha256": "ac30142f8010635011024444b0f065f13b02a342a56d785a2a07106bf561d276",
+    "metadata_records": 19973,
+    "groups_within5deg_historical_axis": 15,
+    "groups_within3m_historical_camera": 0,
+    "all40_release_group_comparisons": [
+      {
+        "version": "v1",
+        "new_group": "new-shell-7631",
+        "capture_index": 85,
+        "nearest_original_camera_m": 44.73869118616408,
+        "nearest_original_camera_frame": "3997",
+        "nearest_declared_axis_deg": 24.96568415699323,
+        "nearest_declared_axis_frame": "4404",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": true
+      },
+      {
+        "version": "v1",
+        "new_group": "new-shell-1442",
+        "capture_index": 86,
+        "nearest_original_camera_m": 29.000319166872885,
+        "nearest_original_camera_frame": "4688",
+        "nearest_declared_axis_deg": 1.0008769335807293,
+        "nearest_declared_axis_frame": "7953",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v1",
+        "new_group": "new-shell-6275",
+        "capture_index": 87,
+        "nearest_original_camera_m": 32.90761942094057,
+        "nearest_original_camera_frame": "1410",
+        "nearest_declared_axis_deg": 0.6268876463292381,
+        "nearest_declared_axis_frame": "9203",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v1",
+        "new_group": "new-shell-3922",
+        "capture_index": 88,
+        "nearest_original_camera_m": 19.078381473819377,
+        "nearest_original_camera_frame": "7130",
+        "nearest_declared_axis_deg": 0.22525241963378517,
+        "nearest_declared_axis_frame": "4958",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v1",
+        "new_group": "new-shell-1225",
+        "capture_index": 89,
+        "nearest_original_camera_m": 40.00300814831998,
+        "nearest_original_camera_frame": "8740",
+        "nearest_declared_axis_deg": 5.063176947120417,
+        "nearest_declared_axis_frame": "5983",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": true
+      },
+      {
+        "version": "v1",
+        "new_group": "new-shell-2558",
+        "capture_index": 90,
+        "nearest_original_camera_m": 21.389314744569134,
+        "nearest_original_camera_frame": "1519",
+        "nearest_declared_axis_deg": 0.3985154480250371,
+        "nearest_declared_axis_frame": "7521",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v1",
+        "new_group": "new-shell-7906",
+        "capture_index": 91,
+        "nearest_original_camera_m": 52.72051656316876,
+        "nearest_original_camera_frame": "3997",
+        "nearest_declared_axis_deg": 33.75911700011751,
+        "nearest_declared_axis_frame": "9532",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": true
+      },
+      {
+        "version": "v1",
+        "new_group": "new-shell-7881",
+        "capture_index": 92,
+        "nearest_original_camera_m": 48.407116148190006,
+        "nearest_original_camera_frame": "0111",
+        "nearest_declared_axis_deg": 33.10115272570484,
+        "nearest_declared_axis_frame": "1231",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": true
+      },
+      {
+        "version": "v1",
+        "new_group": "new-shell-7920",
+        "capture_index": 93,
+        "nearest_original_camera_m": 51.94545029694437,
+        "nearest_original_camera_frame": "0111",
+        "nearest_declared_axis_deg": 34.287388237387205,
+        "nearest_declared_axis_frame": "0813",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": true
+      },
+      {
+        "version": "v1",
+        "new_group": "new-shell-1140",
+        "capture_index": 94,
+        "nearest_original_camera_m": 42.30587103973904,
+        "nearest_original_camera_frame": "0451",
+        "nearest_declared_axis_deg": 3.663697239468413,
+        "nearest_declared_axis_frame": "9099",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v1",
+        "new_group": "new-shell-5172",
+        "capture_index": 95,
+        "nearest_original_camera_m": 15.126459223782554,
+        "nearest_original_camera_frame": "1414",
+        "nearest_declared_axis_deg": 0.6214997794832866,
+        "nearest_declared_axis_frame": "6279",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v1",
+        "new_group": "new-shell-3659",
+        "capture_index": 96,
+        "nearest_original_camera_m": 23.685200575836134,
+        "nearest_original_camera_frame": "0966",
+        "nearest_declared_axis_deg": 0.10079784329266264,
+        "nearest_declared_axis_frame": "3851",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v1",
+        "new_group": "new-shell-6461",
+        "capture_index": 97,
+        "nearest_original_camera_m": 30.47885991939434,
+        "nearest_original_camera_frame": "3809",
+        "nearest_declared_axis_deg": 1.983433864476562,
+        "nearest_declared_axis_frame": "7539",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v1",
+        "new_group": "new-shell-5055",
+        "capture_index": 98,
+        "nearest_original_camera_m": 35.03666525864591,
+        "nearest_original_camera_frame": "7633",
+        "nearest_declared_axis_deg": 0.21649332421759354,
+        "nearest_declared_axis_frame": "4323",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v1",
+        "new_group": "new-shell-1331",
+        "capture_index": 99,
+        "nearest_original_camera_m": 43.1435189100882,
+        "nearest_original_camera_frame": "2334",
+        "nearest_declared_axis_deg": 0.7026870473360547,
+        "nearest_declared_axis_frame": "2896",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v1",
+        "new_group": "new-shell-1484",
+        "capture_index": 100,
+        "nearest_original_camera_m": 38.73150230716291,
+        "nearest_original_camera_frame": "5962",
+        "nearest_declared_axis_deg": 0.9992166773562986,
+        "nearest_declared_axis_frame": "6751",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v1",
+        "new_group": "new-shell-3777",
+        "capture_index": 101,
+        "nearest_original_camera_m": 20.0746129539902,
+        "nearest_original_camera_frame": "0488",
+        "nearest_declared_axis_deg": 0.19991489095290063,
+        "nearest_declared_axis_frame": "6069",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v1",
+        "new_group": "new-shell-6454",
+        "capture_index": 102,
+        "nearest_original_camera_m": 36.33765312668457,
+        "nearest_original_camera_frame": "0111",
+        "nearest_declared_axis_deg": 1.1154239341571985,
+        "nearest_declared_axis_frame": "2835",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v1",
+        "new_group": "new-shell-2818",
+        "capture_index": 103,
+        "nearest_original_camera_m": 23.608667695277333,
+        "nearest_original_camera_frame": "2334",
+        "nearest_declared_axis_deg": 0.6145861896844668,
+        "nearest_declared_axis_frame": "5680",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v1",
+        "new_group": "new-shell-4174",
+        "capture_index": 104,
+        "nearest_original_camera_m": 25.378121088884864,
+        "nearest_original_camera_frame": "1072",
+        "nearest_declared_axis_deg": 0.7016590775445233,
+        "nearest_declared_axis_frame": "4042",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v2",
+        "new_group": "new-shell-7631",
+        "capture_index": 85,
+        "nearest_original_camera_m": 44.73869118616408,
+        "nearest_original_camera_frame": "3997",
+        "nearest_declared_axis_deg": 24.96568415699323,
+        "nearest_declared_axis_frame": "4404",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": true
+      },
+      {
+        "version": "v2",
+        "new_group": "new-shell-1442",
+        "capture_index": 86,
+        "nearest_original_camera_m": 29.000319166872885,
+        "nearest_original_camera_frame": "4688",
+        "nearest_declared_axis_deg": 1.0008769335807293,
+        "nearest_declared_axis_frame": "7953",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v2",
+        "new_group": "new-shell-6275",
+        "capture_index": 87,
+        "nearest_original_camera_m": 32.90761942094057,
+        "nearest_original_camera_frame": "1410",
+        "nearest_declared_axis_deg": 0.6268876463292381,
+        "nearest_declared_axis_frame": "9203",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v2",
+        "new_group": "new-shell-3922",
+        "capture_index": 88,
+        "nearest_original_camera_m": 19.078381473819377,
+        "nearest_original_camera_frame": "7130",
+        "nearest_declared_axis_deg": 0.22525241963378517,
+        "nearest_declared_axis_frame": "4958",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v2",
+        "new_group": "new-shell-1225",
+        "capture_index": 89,
+        "nearest_original_camera_m": 40.00300814831998,
+        "nearest_original_camera_frame": "8740",
+        "nearest_declared_axis_deg": 5.063176947120417,
+        "nearest_declared_axis_frame": "5983",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": true
+      },
+      {
+        "version": "v2",
+        "new_group": "new-shell-2558",
+        "capture_index": 90,
+        "nearest_original_camera_m": 21.389314744569134,
+        "nearest_original_camera_frame": "1519",
+        "nearest_declared_axis_deg": 0.3985154480250371,
+        "nearest_declared_axis_frame": "7521",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v2",
+        "new_group": "new-shell-7906",
+        "capture_index": 91,
+        "nearest_original_camera_m": 52.72051656316876,
+        "nearest_original_camera_frame": "3997",
+        "nearest_declared_axis_deg": 33.75911700011751,
+        "nearest_declared_axis_frame": "9532",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": true
+      },
+      {
+        "version": "v2",
+        "new_group": "new-shell-7881",
+        "capture_index": 92,
+        "nearest_original_camera_m": 48.407116148190006,
+        "nearest_original_camera_frame": "0111",
+        "nearest_declared_axis_deg": 33.10115272570484,
+        "nearest_declared_axis_frame": "1231",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": true
+      },
+      {
+        "version": "v2",
+        "new_group": "new-shell-7920",
+        "capture_index": 93,
+        "nearest_original_camera_m": 51.94545029694437,
+        "nearest_original_camera_frame": "0111",
+        "nearest_declared_axis_deg": 34.287388237387205,
+        "nearest_declared_axis_frame": "0813",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": true
+      },
+      {
+        "version": "v2",
+        "new_group": "new-shell-1140",
+        "capture_index": 94,
+        "nearest_original_camera_m": 42.30587103973904,
+        "nearest_original_camera_frame": "0451",
+        "nearest_declared_axis_deg": 3.663697239468413,
+        "nearest_declared_axis_frame": "9099",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v2",
+        "new_group": "new-shell-5172",
+        "capture_index": 95,
+        "nearest_original_camera_m": 15.126459223782554,
+        "nearest_original_camera_frame": "1414",
+        "nearest_declared_axis_deg": 0.6214997794832866,
+        "nearest_declared_axis_frame": "6279",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v2",
+        "new_group": "new-shell-3659",
+        "capture_index": 96,
+        "nearest_original_camera_m": 23.685200575836134,
+        "nearest_original_camera_frame": "0966",
+        "nearest_declared_axis_deg": 0.10079784329266264,
+        "nearest_declared_axis_frame": "3851",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v2",
+        "new_group": "new-shell-6461",
+        "capture_index": 97,
+        "nearest_original_camera_m": 30.47885991939434,
+        "nearest_original_camera_frame": "3809",
+        "nearest_declared_axis_deg": 1.983433864476562,
+        "nearest_declared_axis_frame": "7539",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v2",
+        "new_group": "new-shell-5055",
+        "capture_index": 98,
+        "nearest_original_camera_m": 35.03666525864591,
+        "nearest_original_camera_frame": "7633",
+        "nearest_declared_axis_deg": 0.21649332421759354,
+        "nearest_declared_axis_frame": "4323",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v2",
+        "new_group": "new-shell-1331",
+        "capture_index": 99,
+        "nearest_original_camera_m": 43.1435189100882,
+        "nearest_original_camera_frame": "2334",
+        "nearest_declared_axis_deg": 0.7026870473360547,
+        "nearest_declared_axis_frame": "2896",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v2",
+        "new_group": "new-shell-1484",
+        "capture_index": 100,
+        "nearest_original_camera_m": 38.73150230716291,
+        "nearest_original_camera_frame": "5962",
+        "nearest_declared_axis_deg": 0.9992166773562986,
+        "nearest_declared_axis_frame": "6751",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v2",
+        "new_group": "new-shell-3777",
+        "capture_index": 101,
+        "nearest_original_camera_m": 20.0746129539902,
+        "nearest_original_camera_frame": "0488",
+        "nearest_declared_axis_deg": 0.19991489095290063,
+        "nearest_declared_axis_frame": "6069",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v2",
+        "new_group": "new-shell-6454",
+        "capture_index": 102,
+        "nearest_original_camera_m": 36.33765312668457,
+        "nearest_original_camera_frame": "0111",
+        "nearest_declared_axis_deg": 1.1154239341571985,
+        "nearest_declared_axis_frame": "2835",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v2",
+        "new_group": "new-shell-2818",
+        "capture_index": 103,
+        "nearest_original_camera_m": 23.608667695277333,
+        "nearest_original_camera_frame": "2334",
+        "nearest_declared_axis_deg": 0.6145861896844668,
+        "nearest_declared_axis_frame": "5680",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      },
+      {
+        "version": "v2",
+        "new_group": "new-shell-4174",
+        "capture_index": 104,
+        "nearest_original_camera_m": 25.378121088884864,
+        "nearest_original_camera_frame": "1072",
+        "nearest_declared_axis_deg": 0.7016590775445233,
+        "nearest_declared_axis_frame": "4042",
+        "passes_3m_camera_rule_in_recorded_coordinates": true,
+        "passes_5degree_axis_rule_in_recorded_coordinates": false
+      }
+    ],
+    "source_census": {
+      "path": "C:\\Users\\chris\\OneDrive\\Documents\\Harvard Capstone\\work\\ppo-unet-integration-20h\\ppo\\methodology-correction-001\\GROUP2-CAMERA-METADATA-CENSUS-004.json",
+      "sha256": "b4e4980650a3321f33ce96455eb5b0e34dfc7f497e6513e5756621a549265f2b"
+    },
+    "limitations": [
+      "All available frame metadata enumerated; exact counts and missing IDs retained per release. Missing metadata does not certify missing exposure. No RGB/GT or outcomes read.",
+      "Axes derive from declared camera position/look_at; no new rendered calibration or real camera claim.",
+      "Reported coordinate comparison assumes the recorded world axes/metric frame correspondence; different source scene contracts require that correspondence to be documented.",
+      "No source body pose exists for these benchmark cameras; the3m body rule is not certified.",
+      "Separation failure is not proof of identical images, direct new-model training leakage or prediction contamination; it limits the stronger all-historical-groups novelty claim.",
+      "No automatic replacement/filtering/rule relaxation is performed. New FINAL images remain unopened."
+    ]
+  },
+  "withdrawn_claims": [
+    "Globallyunexposed directions",
+    "5degreeangularseparationfromallhistoricalGroup2",
+    "EverydesignchoiceindependentofallpriorJWSTevidence"
+  ],
+  "planned_model_lineage": {
+    "initialization": "FreshUNet perseed50/51/52, pairedCPUinitialtensorhash exact; no historicalweights load into primary models",
+    "RGB_selection": "Only current65TRAIN/20DEV newly qualified pairedrenders; no historicalGroup2RGB in fitting",
+    "constructor_source": "Sharedpinnedarchitecturecode is reused, never historical pretrainedweights",
+    "auxiliary_classifier": "Frozen6257raster model used only exposeddevelopment sampling stability, not primary initialization/selection",
+    "training_source": {
+      "path": "train_matched033.remote.py",
+      "sha256": "501267c7e242fcbeb8c88aeadef55fda9f09d9f998cf6fec90f1366ee75a48ae"
+    },
+    "executed_initial_data_freezes_pending": true
+  },
+  "symmetric_model_selection_rules": "Each model own-domain DEV pooled core IoU, then bus, then earliest epoch; same30candidate budget. No cross-domain or FINAL selection.",
+  "range_aim_shift": "FINAL44.05\u201359.91mgeometrycenteraim;TRAIN/DEV18.54\u201318.85mcomponentaim. Primarycontrast measures renderertrainingtransfer under this commongeometricshift, not isolatedpopulationrenderereffect.",
+  "planned_scene_scope": "NamedcommonPreview/sourceSuncontrolledexperiment; nativeMDLreadiness/results remain separate. Actualqualifiedscene/dataQA mustbindthisamendment before fitting andFINALpermit.",
+  "qualification_cleared_by_amendment": false,
+  "source_scope_review": {
+    "path": "r2p-methodology-correction\\review\\SPLIT-LINEAGE-DECISION-005.md",
+    "sha256": "03a7bfab22c7901612320419ee1d9488801954e5a4dfb2cd97344e2629630180"
+  },
+  "no_outcome_driven_pose_replacement_or_filtering": true
+}

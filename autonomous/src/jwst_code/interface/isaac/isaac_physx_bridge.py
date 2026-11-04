@@ -117,7 +117,7 @@ def build_environment_config(args: argparse.Namespace, run_config):
     # Component tasks and their eight-region geometry: Scripted and BC flights in the component scenes, whatever a
     # BC model's capability records say (they are verification labels), and the PPO viewpoint chooser, which Scripted
     # flies; the force/torque PPO never receives them.
-    regional_scene = args.scene_source == "group1" and args.group1_scene_mode in {"jwst", "solar"}
+    regional_scene = args.scene_source == "group1" and args.group1_scene_mode in {"jwst", "jwst_eval", "solar"}
     cfg.enable_region_commands = regional_scene and args.controller in {"scripted", "bc", "ppo_nbv"}
     cfg.enable_region_inspection = cfg.enable_region_commands
     cfg.episode_length_s = args.max_steps * cfg.mission.dt_s

@@ -36,7 +36,7 @@ On the workstation:
 /data/shared/checkpoints               WE PUBLISH HERE: policy checkpoints + R2P eval (read-only to others)
 /data/shared/assets                    Group 1's published scenes (we consume, never write)
 /data/shared/datasets                  Group 2's published dataset (we consume, never write)
-/data/scratch/<you>                    big temp output (raw rollouts); auto-cleaned after 14 days
+/data/scratch/<you>                    big temp output (raw rollouts); full since 2026-10-29, use /data/scratch2/<you>
 ```
 
 ## Where each thing goes
@@ -51,7 +51,7 @@ On the workstation:
   git; git carries the code that produced them.
 - In-progress training state, TensorBoard logs, rollouts: `~/team/runs/` (kept
   out of git by `.gitignore`); track every run in MLflow (`http://jwst-ws:5000`).
-- Raw rollout dumps and other large temporaries: `/data/scratch/<you>`.
+- Raw rollout dumps and other large temporaries: `/data/scratch/<you>` (full since 2026-10-29; the administrator opened `/data/scratch2/<you>`, set the output roots there).
 - Contract files other teams read (metric column definitions, eval seeds
   policy): `autonomous/interface/`; changes are an interface release the
   representative ships upstream the same week.
@@ -113,3 +113,9 @@ learned policy (BC + PPO) are trained and checkpointed; the paired R2P runner
 exports the metrics and the R2P gap under identical seeds; the report and
 failure taxonomy are published with every number traced to a stored artifact;
 the scripted credibility gate passes before any headline claim.
+
+## October 2026 PPO and R2P first iteration
+
+The completed mission, corrected raster/PT recognition study, final report and video
+are collected in the [campaign handoff](docs/ppo_unet_campaign/README.md).
+This research package preserves the shared runtime and baseline.

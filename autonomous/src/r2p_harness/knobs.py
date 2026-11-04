@@ -8,6 +8,7 @@ _TRUE = {"1", "true", "yes", "on"}
 _FALSE = {"0", "false", "no", "off"}
 _printed: set[str] = set()
 _resolved: dict[str, object] = {}
+_defaults: dict[str, object] = {}
 
 
 def knob(name: str, default, cast=None):
@@ -18,10 +19,18 @@ def knob(name: str, default, cast=None):
     else:
         value, source = _cast(name, raw, default if cast is None else cast), "env"
     _resolved[name] = value
+    _defaults[name] = default
     if name not in _printed:
         _printed.add(name)
         print(f"knob {name}={value!r} source={source}", flush=True)
     return value
+
+
+def default_of(name: str):
+    """We return the inline default the last read of knob NAME applied, refusing a knob not read yet."""
+    if name not in _defaults:
+        raise ValueError(f"knob {name} has not been read yet, so its documented default is unknown here")
+    return _defaults[name]
 
 
 def knob_int(name: str, default: int) -> int:

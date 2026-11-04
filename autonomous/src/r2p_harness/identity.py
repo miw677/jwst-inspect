@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import datetime
 import hashlib
 import json
@@ -25,7 +26,7 @@ LABELS_PIN = base.CAPTURE_PINS["factory_labels"]
 SCHEMA_PATH_PIN = base.CAPTURE_PINS["schema_path"]
 SCHEMA_PIN = base.CAPTURE_PINS["schema_sha256"]
 GROUP1_SCENE_SOURCE = base.GROUP1_SCENE_SOURCE
-# N interface/group1/asset_baseline.py:56,69,80 binds @locked:NAME@ through the runtime inventory; absent on O
+# N interface/group1/asset_baseline.py:84,97,115 binds @locked:NAME@ through the runtime inventory, and :109 through the published pins for a version read in place; absent on O
 LOCKED_SCHEME = "locked:"
 FORM_ABSOLUTE = "absolute"
 FORM_RELATIVE = "relative"
@@ -56,6 +57,11 @@ LINK_MISSING = "missing"
 LINK_UNPINNED = "unpinned"
 # the source tag a record gains when a lock entry pins it
 LOCK_PIN_SOURCE = "lock_entry"
+# the source tags of the pins a composition read in place from a published version gains (the jwst_eval mode): a file of the version held to its PUBLICATION_MANIFEST.csv row, a raw file held to the sha256 a lock document lists for it as an external source, and the version's manifest held to the base's own published pin
+PUBLICATION_PIN_SOURCE = "publication_manifest_row"
+EXTERNAL_PIN_SOURCE = "lock_external_entry"
+BASE_PIN_SOURCE = "base_published_pin"
+PIN_SOURCES = (LOCK_PIN_SOURCE, PUBLICATION_PIN_SOURCE, EXTERNAL_PIN_SOURCE, BASE_PIN_SOURCE)
 # after the --set edits the launcher takes these values from the resolved run config, not from the flags we pass; base.SETTING_CONFIG_PATHS names where the base records each
 CONFIG_PATHS = {name: tuple(base.SETTING_CONFIG_PATHS[key].split(".")) for name, key in (("scene_source", "scene_source"), ("group1_scene_mode", "group1_scene_mode"), ("pt_spp", "pt_spp"), ("resolution", "resolution_w resolution_h"))}
 SCENE_CONFIG_SETTINGS = ("scene_source", "group1_scene_mode")
@@ -63,6 +69,8 @@ RENDER_CONFIG_SETTINGS = ("pt_spp", "resolution")
 SOURCE_RESOLVED_CONFIG = "resolved_config"
 SOURCE_CONFIG_SET = "config_set"
 SOURCE_SETTINGS = "settings"
+# a capture dimension the plan predates: the plan pinned nothing, so the base flew its inherent neutral behaviour
+SOURCE_NOT_PLANNED = "not_planned"
 # autonomous/sbatch/r2p_pairs.sbatch:16-24 finds this package as <script dir>/../src, so the job script that launches a run sits at <package>/../../sbatch (README section 2)
 JOB_SCRIPT = Path("sbatch") / "r2p_pairs.sbatch"
 # the package files a run executes or reads, every top-level module and the record schemas; README.md and tests/ never shape a run
@@ -79,6 +87,9 @@ RECORD_INSPECTOR_ASSET = "inspector_asset"
 RECORD_INSPECTOR_ASSET_MANIFEST = "inspector_asset_manifest"
 RECORD_FACTORY_REPLICATOR = "factory_replicator"
 RECORD_FACTORY_LABELS = "factory_labels"
+# the published exposure record a non-legacy render profile reads at run time, and the manifest the base holds it to
+RECORD_RENDER_EXPOSURE_MANIFEST = "render_profile_exposure_manifest"
+RECORD_RENDER_EXPOSURE = "render_profile_exposure_record"
 RECORD_GROUP2_SCHEMA = "group2_schema"
 RECORD_BASE_TREE = "base_tree"
 RECORD_PROVENANCE_PREFIX = "provenance_"
@@ -388,6 +399,13 @@ def input_identity(base_root, profile: dict, settings: dict, factory_root_effect
     _add_record(records, RECORD_FACTORY_REPLICATOR, factory / FACTORY_REPLICATOR, pins[FACTORY_PIN], f"{capture_label} {FACTORY_PIN}")
     _add_record(records, RECORD_FACTORY_LABELS, factory / FACTORY_LABELS, pins[LABELS_PIN], f"{capture_label} {LABELS_PIN}")
     _add_record(records, RECORD_GROUP2_SCHEMA, Path(pins[SCHEMA_PATH_PIN]), pins[SCHEMA_PIN], f"{capture_label} {SCHEMA_PIN}")
+    # a render profile that reads a published exposure record at run time makes that record an input of every frame, held to the manifest digest the base pins
+    exposure = render_profile_exposure(capture_module, planned_render_profile(settings, config))
+    if exposure is not None:
+        module_label = _relative_label(exposure["module"], root)
+        _add_record(records, RECORD_RENDER_EXPOSURE_MANIFEST, exposure["manifest"], exposure["manifest_sha256"], f"{module_label}:{exposure['lines']['manifest_sha256']} EXPOSURE_MANIFEST_SHA256")
+        listed = _manifest_listed_sha256(exposure["manifest"], exposure["record_name"])
+        _add_record(records, RECORD_RENDER_EXPOSURE, exposure["record"], listed, f"{exposure['manifest'].name} row {exposure['record_name']}" if listed else f"{exposure['manifest'].name} lists no single row {exposure['record_name']}")
     records.append({"name": _unique_name(records, RECORD_BASE_TREE), "path": root.as_posix(), "sha256": tree["sha256"], "bytes": tree["bytes"], "expected_sha256": "", "matches_expected": "", "source": f"tree_digest:{tree['files']} files"})
     for document in maps:
         _add_record(records, f"{RECORD_PROVENANCE_PREFIX}{Path(document['document']).stem}", Path(document["path"]), "", f"lock_document:{document['schema'] or 'no schema'}")
@@ -434,7 +452,8 @@ def input_identity(base_root, profile: dict, settings: dict, factory_root_effect
     pinned = sum(1 for record in records if record["expected_sha256"])
     matched = sum(1 for record in records if record["matches_expected"] is True)
     lock_pinned = sum(1 for record in records if LOCK_PIN_SOURCE in record["source"])
-    print(f"input_identity done records={len(records)} pinned={pinned} lock_pinned={lock_pinned} matched={matched} provenance_documents={len(maps)} composed_files={len(scene['composed_files'])} base_tree={tree['sha256'][:16]} scene_version={summary['scene_resolved_version_path'] or 'none'}", flush=True)
+    in_place = {tag: sum(1 for record in records if tag in record["source"]) for tag in (PUBLICATION_PIN_SOURCE, EXTERNAL_PIN_SOURCE, BASE_PIN_SOURCE)}
+    print(f"input_identity done records={len(records)} pinned={pinned} lock_pinned={lock_pinned} in_place_pins={in_place} matched={matched} provenance_documents={len(maps)} composed_files={len(scene['composed_files'])} base_tree={tree['sha256'][:16]} scene_version={summary['scene_resolved_version_path'] or 'none'}", flush=True)
     return identity
 
 
@@ -511,14 +530,15 @@ def pin_check(identity: dict) -> list[str]:
                 mismatches.append(f"lock_link: {path} hop {link['hop']} source {link['source']} sha256 detected {link['detected_sha256']} expected {link['expected_sha256'] or 'none'} per {link['document']} entry {link['entry']}{listed}")
     pinned = sum(1 for record in records if record["expected_sha256"])
     lock_pinned = sum(1 for record in records if LOCK_PIN_SOURCE in record["source"])
-    print(f"pin_check records={len(records)} pinned={pinned} lock_pinned={lock_pinned} pointers={len(pointers)} lock_links={links} mismatches={len(mismatches)}", flush=True)
+    in_place = sum(1 for record in records if any(tag in record["source"] for tag in (PUBLICATION_PIN_SOURCE, EXTERNAL_PIN_SOURCE, BASE_PIN_SOURCE)))
+    print(f"pin_check records={len(records)} pinned={pinned} lock_pinned={lock_pinned} in_place_pinned={in_place} pointers={len(pointers)} lock_links={links} mismatches={len(mismatches)}", flush=True)
     for line in mismatches:
         print(f"pin_check mismatch {line}", flush=True)
     return mismatches
 
 
-def renderer_settings(settings: dict, factory_root, profile: dict, *, config: dict | None = None) -> dict:
-    """We record the renderer tokens, spp and resolution held to the base-resolved CONFIG when given, the Factory defaults for denoiser and max bounces at the effective Factory root, and the live capture module's strategy and multi-GPU flag, each tagged with its source and line."""
+def renderer_settings(settings: dict, factory_root, profile: dict, *, config: dict | None = None, dimensions: dict | None = None) -> dict:
+    """We record the renderer tokens, spp and resolution held to the base-resolved CONFIG when given, the Factory defaults for denoiser and max bounces at the effective Factory root, the live capture module's strategy and multi-GPU flag, each tagged with its source and line, and, from the plan's DIMENSIONS, the path-traced wait and render profile, digested only when they leave neutral."""
     replicator = Path(factory_root) / FACTORY_REPLICATOR
     if not replicator.is_file():
         raise FileNotFoundError(f"renderer_settings: factory root {factory_root} has no {FACTORY_REPLICATOR}")
@@ -548,6 +568,20 @@ def renderer_settings(settings: dict, factory_root, profile: dict, *, config: di
             value = (raw == "True") if cast is bool else cast(raw)
             line = text.count("\n", 0, match.start(1)) + 1
             values[name] = {"value": value, "source": SOURCE_CODE, "evidence": f"{source_path}:{line}", "line": line}
+    capture = capture_dimensions(dimensions, config)
+    for key, entry in capture.items():
+        if entry["planned"] and entry["value"] != entry["neutral"]:
+            values[key] = {"value": entry["value"], "source": entry["source"], "evidence": f"plan base.dimensions {entry['path']}", "line": None}
+    # a non-legacy render profile writes its own switches after the Factory's, so the Factory value it overrides is kept as superseded and the profile's value is what the frames rendered with
+    superseded = {}
+    chosen = capture["capture_render_profile"]
+    if chosen["planned"] and chosen["value"] != base.RENDER_PROFILE_NEUTRAL:
+        for name, entry in render_profile_switches(capture_module, chosen["value"]).items():
+            if name in values:
+                superseded[name] = values[name]
+            values[name] = entry
+            if entry["source"] == SOURCE_UNKNOWN:
+                unknown.append(name)
     tokens_match = values["realtime_renderer"]["value"] == pairs.RENDERER_CODE_NAMES["rasterized"] and values["pathtraced_renderer"]["value"] == pairs.RENDERER_CODE_NAMES["path_traced"]
     out = {
         "replicator_path": replicator.as_posix(),
@@ -558,11 +592,105 @@ def renderer_settings(settings: dict, factory_root, profile: dict, *, config: di
         "unknown": unknown,
         "tokens_match_arm_labels": tokens_match,
         "config_check": applied,
+        "capture_dimensions": capture,
+        "superseded": superseded,
     }
     out["digest"] = renderer_settings_digest(out)
     print(f"renderer_settings replicator={replicator} capture_module={capture_module} realtime={values['realtime_renderer']['value']!r} pathtraced={values['pathtraced_renderer']['value']!r} pt_spp={values['pt_spp']['value']} resolution={values['resolution_w']['value']}x{values['resolution_h']['value']} denoiser={values['pt_denoiser']['value']!r}@{values['pt_denoiser']['line']} max_bounces={values['pt_max_bounces']['value']!r}@{values['pt_max_bounces']['line']} capture_strategy={values['capture_strategy']['value']!r}@{values['capture_strategy']['line']} multi_gpu={values['multi_gpu']['value']!r}@{values['multi_gpu']['line']} unknown={unknown} tokens_match_arm_labels={tokens_match} digest={out['digest']}", flush=True)
     if unknown:
         print(f"renderer_settings could not find {unknown}; their values are recorded as unknown, never guessed", flush=True)
+    print(f"renderer_settings capture_dimensions { {key: (entry['value'], entry['source']) for key, entry in capture.items()} } digested={[key for key in capture if key in values]} superseded={ {name: (entry['value'], values[name]['value']) for name, entry in superseded.items()} }", flush=True)
+    return out
+
+
+def render_profile_module(capture_module) -> Path:
+    """We name the render profile module the capture module imports, the base.RENDER_PROFILE_MODULE beside it."""
+    return Path(capture_module).with_name(base.RENDER_PROFILE_MODULE)
+
+
+def render_profile_switches(capture_module, profile_name: str) -> dict:
+    """We read the fixed renderer switches render profile PROFILE_NAME declares in the base's render profile module, each tagged with its line, recording every switch of a profile this harness has no patterns for as unknown rather than guessing it."""
+    module = render_profile_module(capture_module)
+    if not module.is_file():
+        raise FileNotFoundError(f"renderer_settings: the plan selects render profile {profile_name!r}, but {module} beside the capture module is not a file; the base declares each profile's switches there")
+    patterns = base.RENDER_PROFILE_PATTERNS.get(profile_name)
+    if patterns is None:
+        print(f"renderer_settings render profile {profile_name!r} has no patterns in base.RENDER_PROFILE_PATTERNS (known {sorted(base.RENDER_PROFILE_PATTERNS)}); its denoiser is recorded unknown", flush=True)
+        return {"pt_denoiser": {"value": None, "source": SOURCE_UNKNOWN, "evidence": f"{module}: no patterns for profile {profile_name!r}", "line": None}}
+    text = module.read_text(encoding="utf-8")
+    out = {}
+    for name, (pattern, cast) in patterns.items():
+        match = pattern.search(text)
+        if match is None:
+            out[name] = {"value": None, "source": SOURCE_UNKNOWN, "evidence": f"{module}: no match for {pattern.pattern}", "line": None}
+            continue
+        raw = match.group(1)
+        line = text.count("\n", 0, match.start(1)) + 1
+        out[name] = {"value": (raw == "True") if cast is bool else cast(raw), "source": SOURCE_CODE, "evidence": f"{module}:{line} profile {profile_name}", "line": line}
+    print(f"renderer_settings render_profile={profile_name} module={module} switches={ {name: entry['value'] for name, entry in out.items()} }", flush=True)
+    return out
+
+
+def planned_render_profile(settings: dict, config: dict | None) -> str:
+    """We read the render profile a run flies from the base-resolved CONFIG when given, else from an R2P_CONFIG_SET edit of exactly capture.render_profile, else the neutral legacy."""
+    path = base.DIMENSION_PATHS["capture_render_profile"]
+    if isinstance(config, dict):
+        present, value = base.dimension_value(config, path)
+        return value if present else base.RENDER_PROFILE_NEUTRAL
+    chosen = base.RENDER_PROFILE_NEUTRAL
+    for edit in arms.config_set_edits(settings):
+        field, _sep, text = edit.partition("=")
+        if field == path:
+            chosen = json.loads(text)
+    return chosen
+
+
+def _manifest_listed_sha256(manifest: Path, name: str) -> str:
+    """We return the sha256 a publication MANIFEST lists for NAME when it lists it exactly once, else the empty string."""
+    if not manifest.is_file():
+        return ""
+    with open(manifest, newline="", encoding="utf-8") as fh:
+        rows = [row for row in csv.DictReader(fh) if row.get("path") == name]
+    return rows[0].get("sha256", "") if len(rows) == 1 else ""
+
+
+def render_profile_exposure(capture_module, profile_name: str) -> dict | None:
+    """We read where render profile PROFILE_NAME takes its exposure at run time, the published version folder, record and manifest names and the manifest digest the base pins, from the base's render profile module, or None for a profile that reads no exposure record."""
+    if profile_name not in base.RENDER_PROFILE_EXPOSURE_PROFILES:
+        return None
+    module = render_profile_module(capture_module)
+    if not module.is_file():
+        raise FileNotFoundError(f"input_identity: the plan selects render profile {profile_name!r}, but {module} beside the capture module is not a file; the base names the exposure record that profile reads there")
+    text = module.read_text(encoding="utf-8")
+    found, lines, missing = {}, {}, []
+    for name, pattern in base.RENDER_PROFILE_EXPOSURE_PATTERNS.items():
+        match = pattern.search(text)
+        if match is None:
+            missing.append(name)
+            continue
+        found[name], lines[name] = match.group(1), text.count("\n", 0, match.start(1)) + 1
+    if missing:
+        raise ValueError(f"input_identity: {module} names no {missing} for render profile {profile_name!r} (patterns {[base.RENDER_PROFILE_EXPOSURE_PATTERNS[name].pattern for name in missing]}); the exposure record that shapes every frame could not be pinned, so the identity would omit an input")
+    version = Path(found["version_dir"])
+    return {"module": module, "record": version / found["file"], "manifest": version / found["manifest"], "manifest_sha256": found["manifest_sha256"], "lines": lines, "record_name": found["file"]}
+
+
+def capture_dimensions(dimensions: dict | None, config: dict | None) -> dict:
+    """We read the planned value of every base.RENDER_DIMENSION_KEYS dimension from a plan's DIMENSIONS record, held to the base-resolved CONFIG when given, marking a dimension the plan predates as not planned at its neutral value."""
+    out = {}
+    items = (dimensions or {}).get("items") or {}
+    neutral = dict((key, value) for key, _path, value in base.CONFIG_DIMENSIONS)
+    paths = dict((key, path) for key, path, _value in base.CONFIG_DIMENSIONS)
+    for key in base.RENDER_DIMENSION_KEYS:
+        entry = items.get(key)
+        if entry is None:
+            out[key] = {"path": paths[key], "value": neutral[key], "neutral": neutral[key], "source": SOURCE_NOT_PLANNED, "offered": None, "planned": False}
+            continue
+        if config is not None and entry["offered"] is True:
+            present, resolved = base.dimension_value(config, entry["path"])
+            if not present or resolved != entry["value"]:
+                raise ValueError(f"renderer_settings: the base resolves config.{entry['path']}={resolved!r} (present {present}), detected against the planned {entry['value']!r}; the identity would describe a render that never happened")
+        out[key] = {"path": entry["path"], "value": entry["value"], "neutral": entry["neutral"], "source": entry["source"], "offered": entry["offered"], "planned": True}
     return out
 
 
@@ -829,6 +957,7 @@ def _scene_identity(root: Path, main_entry: Path | None, profile: dict, settings
     hashed = {record["path"]: record["name"] for record in records}
     by_name = {record["name"]: record for record in records}
     provenance_cache: dict[str, dict] = dict(known_provenance or {})
+    manifest_rows: dict[str, dict] = {}
     walked: set[str] = set()
     main_refs: list[dict] = []
 
@@ -857,7 +986,10 @@ def _scene_identity(root: Path, main_entry: Path | None, profile: dict, settings
         inside = _inside(path, root)
         scene["entry_files" if inside else "composed_files"].append(key)
         if not inside:
-            _pin_to_lock(by_name[name], provenance_of(key))
+            found = provenance_of(key)
+            _pin_to_lock(by_name[name], found)
+            _pin_to_publication(by_name[name], found, manifest_rows, profile)
+            _pin_to_external(by_name[name], found, maps)
         if path == main_entry:
             scene["main_entry_sha256"] = by_name[name]["sha256"]
         if not is_text_usd(path):
@@ -896,7 +1028,16 @@ def _scene_identity(root: Path, main_entry: Path | None, profile: dict, settings
             if layer["sha256"]:
                 record_for(Path(layer["path"]), RECORD_SCENE_RESOLVED_LAYER_PREFIX, f"scene_pointer_sublayer:{Path(ref['path']).name}")
         if pointer["manifest_path"] and pointer["manifest_path"] not in hashed:
-            hashed[pointer["manifest_path"]] = _add_record(records, RECORD_SCENE_RESOLVED_MANIFEST, Path(pointer["manifest_path"]), "", f"publication_manifest:{Path(pointer['version_path']).name}")["name"]
+            manifest_record = _add_record(records, RECORD_SCENE_RESOLVED_MANIFEST, Path(pointer["manifest_path"]), "", f"publication_manifest:{Path(pointer['version_path']).name}")
+            hashed[pointer["manifest_path"]], by_name[manifest_record["name"]] = manifest_record["name"], manifest_record
+        # a version the base pins by its own published-asset document holds its manifest to that pin, so a republished or edited version fails pin_check
+        pin_name, pin = _base_published_pin(profile, pointer["version_path"])
+        published = (profile.get("runtime_assets") or {}).get("published") or {}
+        pointer["base_published_pin"] = pin_name
+        # the digest of the base's pin document, which validate.check_inputs_pinned holds every arm's recorded pins to
+        pointer["base_published_pins_sha256"] = str(published.get("pins_sha256") or "") if pin is not None else ""
+        if pin is not None and pointer["manifest_path"]:
+            _hold(by_name[hashed[pointer["manifest_path"]]], pin["manifest_sha256"], f"{BASE_PIN_SOURCE}:{pin_name} {published.get('schema', '')}")
     if len(targets) > 1:
         print(f"input_identity main entry {main_entry} references {len(targets)} external USD targets; the flat summary names the first, every pointer is recorded", flush=True)
     search = sorted({ref["reference"] for ref in scene["references"] if ref["form"] == FORM_SEARCH_PATH})
@@ -910,9 +1051,20 @@ def _provenance_summary(found: dict) -> dict:
     first = found["chain"][0] if found["chain"] else {}
     return {
         "method": found["resolution_method"], "hops": len(found["chain"]), "version_path": found["version_path"], "manifest_sha256": found["manifest_sha256"],
-        "resolved_is_current": found["resolved_is_current"], "resolved_path": found["resolved_path"], "lock_document": first.get("document", ""), "lock_path": first.get("path", ""),
+        "resolved_is_current": found["resolved_is_current"], "current_version_path": found.get("current_version_path", ""), "resolved_path": found["resolved_path"], "lock_document": first.get("document", ""), "lock_path": first.get("path", ""),
         "lock_sha256": first.get("sha256", ""), "links": found.get("links") or [], "note": found["resolution_note"],
     }
+
+
+def _hold(record: dict, expected: str, tag: str) -> None:
+    """We hold RECORD to EXPECTED and append TAG to its source, refusing a file another source already pins to different bytes."""
+    if record["expected_sha256"] == expected:
+        return
+    if record["expected_sha256"]:
+        raise ValueError(f"input_identity: {record['path']} is pinned to {record['expected_sha256']} by {record['source']} and to {expected} by {tag}; two pins of one file must agree")
+    record["expected_sha256"] = expected
+    record["matches_expected"] = bool(record["sha256"]) and record["sha256"] == expected
+    record["source"] = f"{record['source']}; {tag}"
 
 
 def _pin_to_lock(record: dict, provenance: dict) -> None:
@@ -921,14 +1073,56 @@ def _pin_to_lock(record: dict, provenance: dict) -> None:
     if not chain:
         return
     hop = chain[0]
-    expected = hop["sha256"]
-    if record["expected_sha256"] == expected:
+    _hold(record, hop["sha256"], f"{LOCK_PIN_SOURCE}:{hop['document']} {hop['path']}")
+
+
+def _pin_to_publication(record: dict, provenance: dict, rows_cache: dict, profile: dict) -> None:
+    """We hold a file read in place, with no lock hop, from a published version the base pins in its published-asset document to its row of that version's PUBLICATION_MANIFEST.csv, refusing a composed file the manifest does not list; a version the base does not pin leaves the record as it was."""
+    if provenance.get("chain") or provenance.get("resolution_method") != METHOD_LOCK_CHAIN or not provenance.get("version_path"):
         return
-    if record["expected_sha256"]:
-        raise ValueError(f"input_identity: {record['path']} is pinned to {record['expected_sha256']} by {record['source']} and to {expected} by {hop['document']} entry {hop['path']}; two pins of one file must agree")
-    record["expected_sha256"] = expected
-    record["matches_expected"] = bool(record["sha256"]) and record["sha256"] == expected
-    record["source"] = f"{record['source']}; {LOCK_PIN_SOURCE}:{hop['document']} {hop['path']}"
+    # only a version the base itself pins is held to its rows, so a base without published pins keeps its identity records unchanged
+    if _base_published_pin(profile, provenance["version_path"])[1] is None:
+        return
+    version = Path(provenance["version_path"])
+    path = Path(record["path"])
+    relative = next((candidate.relative_to(version_root).as_posix() for version_root in (version, version.resolve()) for candidate in (path, path.resolve()) if candidate.is_relative_to(version_root)), None)
+    if relative is None:
+        raise ValueError(f"input_identity: {path} resolved to the published version {version} but does not lie in it")
+    manifest = (version / PUBLICATION_MANIFEST).as_posix()
+    if manifest not in rows_cache:
+        with open(manifest, newline="", encoding="utf-8") as fh:
+            rows_cache[manifest] = {row["path"]: row["sha256"] for row in csv.DictReader(fh)}
+        print(f"input_identity publication manifest {manifest} rows={len(rows_cache[manifest])}", flush=True)
+    rows = rows_cache[manifest]
+    if relative not in rows:
+        raise ValueError(f"input_identity: {path} is read in place from {version}, whose {PUBLICATION_MANIFEST} lists no row {relative!r}; a published version composes only files it lists")
+    _hold(record, rows[relative], f"{PUBLICATION_PIN_SOURCE}:{version.name} {relative}")
+
+
+def _pin_to_external(record: dict, provenance: dict, maps: list[dict]) -> None:
+    """We hold a raw file a published version composes in place, with no lock hop, to the sha256 the lock documents that list it as an external source give it, refusing documents that disagree."""
+    if provenance.get("chain") or provenance.get("resolution_method") != METHOD_EXTERNAL_SOURCE:
+        return
+    final = provenance["resolved_path"]
+    listed = {}
+    for document in maps:
+        for path, sha in (document.get("external_sha256") or {}).items():
+            if Path(os.path.normpath(os.path.join(document["root"], path))).as_posix() == final:
+                listed[document["document"]] = (path, sha)
+    if len(set(sha for _path, sha in listed.values())) > 1:
+        raise ValueError(f"input_identity: lock documents list the external source {final} with different sha256 {listed}")
+    if listed:
+        document, (path, sha) = next(iter(listed.items()))
+        _hold(record, sha, f"{EXTERNAL_PIN_SOURCE}:{document} {path}")
+
+
+def _base_published_pin(profile: dict, version_path: str) -> tuple[str, dict | None]:
+    """We return the name and pin of the base's published-asset entry for VERSION_PATH, or an empty name and None when the base pins no such version."""
+    published = ((profile.get("runtime_assets") or {}).get("published") or {}).get("entries") or {}
+    for name, entry in sorted(published.items()):
+        if version_path and entry.get("version") == version_path:
+            return name, entry
+    return "", None
 
 
 def _setting_value(settings: dict, name: str, caller: str):

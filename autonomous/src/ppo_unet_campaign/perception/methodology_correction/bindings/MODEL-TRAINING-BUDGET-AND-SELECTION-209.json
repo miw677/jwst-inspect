@@ -1,0 +1,132 @@
+{
+  "utc": "2026-10-19T19:57:20.659376+00:00",
+  "actual_frozen_utc": "2026-10-19T19:51:05.061300+00:00",
+  "actual_complete_seed_prefix": [
+    50,
+    51
+  ],
+  "planned_prefix": [
+    50,
+    51,
+    52
+  ],
+  "all_complete_models": [
+    {
+      "seed": 50,
+      "domain": "raster",
+      "full_run_epochs": 30,
+      "full_run_updates": 1950,
+      "candidate_epoch_budget": 30,
+      "selected_epoch": 4,
+      "selected_weight_age_updates": 260,
+      "weights_sha256": "8cf7723d18143b41270be662bf7428b7c726a8e8edcf137e7e6132172cda69f8",
+      "own_domain_selected_DEV": {
+        "core": 0.41910073916717455,
+        "bus": 0.02091772518712809,
+        "IoU_per_class": [
+          0.46393672532459984,
+          0.8714316959920215,
+          0.1343910666477246,
+          0.3649527963223741,
+          0.02091772518712809,
+          0.0,
+          0.0,
+          0.0,
+          0.006207754070300063,
+          null
+        ]
+      },
+      "initial_tensor_sha256": "c9389ddcc84c526d499ba60359aa3e1e56cc1abbe12f675c131bee95f4b5f946",
+      "view_order_sha256": "1c66dd48b5f67bce2a879d5a660d13f0eb10c728276e140ff6f6fa2abe67e89e"
+    },
+    {
+      "seed": 50,
+      "domain": "PT",
+      "full_run_epochs": 30,
+      "full_run_updates": 1950,
+      "candidate_epoch_budget": 30,
+      "selected_epoch": 28,
+      "selected_weight_age_updates": 1820,
+      "weights_sha256": "ae8521e16c6b1003f9817d5f007940a3d82de3b90d8e661480fa325e014456d0",
+      "own_domain_selected_DEV": {
+        "core": 0.5464215728690949,
+        "bus": 0.2619302212184807,
+        "IoU_per_class": [
+          0.8493959071602685,
+          0.9175586599997628,
+          0.428041526106601,
+          0.4597758373890412,
+          0.2619302212184807,
+          0.21696191574337648,
+          0.0,
+          0.0,
+          0.15908601491956217,
+          null
+        ]
+      },
+      "initial_tensor_sha256": "c9389ddcc84c526d499ba60359aa3e1e56cc1abbe12f675c131bee95f4b5f946",
+      "view_order_sha256": "1c66dd48b5f67bce2a879d5a660d13f0eb10c728276e140ff6f6fa2abe67e89e"
+    },
+    {
+      "seed": 51,
+      "domain": "raster",
+      "full_run_epochs": 30,
+      "full_run_updates": 1950,
+      "candidate_epoch_budget": 30,
+      "selected_epoch": 10,
+      "selected_weight_age_updates": 650,
+      "weights_sha256": "9312c06b04ba5ed894d792218f4f1cb5f7a9945cd7f6063fa5fa028996ad1fc6",
+      "own_domain_selected_DEV": {
+        "core": 0.438313539875292,
+        "bus": 0.25359727964115086,
+        "IoU_per_class": [
+          0.5276693367867058,
+          0.8649809617699947,
+          0.13864458239437022,
+          0.19636237821473032,
+          0.25359727964115086,
+          0.0,
+          0.0,
+          0.0,
+          0.04581125764494408,
+          null
+        ]
+      },
+      "initial_tensor_sha256": "efe9e9dfb218859afdf3423be047c905156613687b32e0ace720c2326b618ecb",
+      "view_order_sha256": "e91ddd3a0dd19b9167d72d0303ed33b21fa1bc68b857554803d6f6b9ec72cc00"
+    },
+    {
+      "seed": 51,
+      "domain": "PT",
+      "full_run_epochs": 30,
+      "full_run_updates": 1950,
+      "candidate_epoch_budget": 30,
+      "selected_epoch": 30,
+      "selected_weight_age_updates": 1950,
+      "weights_sha256": "20afd7b8377598c58ee1695aea39e2126f9e58df40e9e716c11155c8962da1f1",
+      "own_domain_selected_DEV": {
+        "core": 0.5377584855282099,
+        "bus": 0.2857958831645643,
+        "IoU_per_class": [
+          0.8327388025639387,
+          0.8552660578240241,
+          0.36307360255358745,
+          0.4722135155960413,
+          0.2857958831645643,
+          0.24125454596503002,
+          0.0,
+          0.0,
+          0.20918990314803754,
+          null
+        ]
+      },
+      "initial_tensor_sha256": "efe9e9dfb218859afdf3423be047c905156613687b32e0ace720c2326b618ecb",
+      "view_order_sha256": "e91ddd3a0dd19b9167d72d0303ed33b21fa1bc68b857554803d6f6b9ec72cc00"
+    }
+  ],
+  "fairness_scope": "Equal full-run1950update/30epoch candidate budgets, initialization, view orders, optimizer/loss/shared TRAIN weights;selected checkpoint ages differ by predeclared own-domain DEV rule",
+  "not_equal_selected_weight_age": true,
+  "no_reselection": true,
+  "all_model_freezes_before_FINAL": true,
+  "all_models_freeze_sha256": "d83aaa20fbe885026ec377e08e7558092e7c893e3cb5ecc852d1137692f716a3"
+}

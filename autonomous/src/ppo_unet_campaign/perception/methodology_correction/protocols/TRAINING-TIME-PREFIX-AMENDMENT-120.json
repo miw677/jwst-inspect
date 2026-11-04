@@ -1,0 +1,17 @@
+{
+  "utc": "2026-10-19T16:12:38.410558+00:00",
+  "authority": "Human:keep3pairedseeds/equalupdatesiffeasible;no winnerselection;hardmodel20UTC",
+  "planned_seed_order": [
+    50,
+    51,
+    52
+  ],
+  "completion_policy": "Largestfixedprefixofcompletepairsclockpermits;beforeeachpairestimate=maxobservedpairwall*1.35orinitial900secondsplus90reserve. Neverrankseedsbymetrics. Allstartedpairsreceiveequal1950updates/30epochs;unexpectedfailurepreservesbutdoesnotqualifypartialpairs.",
+  "initialization_orders_architecture_optimizer_preprocessing_weights_DEV_selection_math_unchanged": true,
+  "no_optional_data_or_new_flight": true,
+  "predeclared_protocol_parent_sha256": "e229d12b1593417dd40b971c81761c2978bca9c6939d10ac962a3121c0c4dd66",
+  "new_training_source_sha256": "e7ce209b3495c7bca7ce66c48fd2967afbcfbae976239c7e1316910d6bd31dbe",
+  "all_selected_model_settings_frozen_before_FINAL": true,
+  "three_pairs_preferred": true,
+  "not_outcome_driven": true
+}

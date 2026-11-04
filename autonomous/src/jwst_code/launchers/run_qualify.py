@@ -31,7 +31,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if __package__ in (None, ""):
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from qualify import capture, recipe, report, runs, u2_dataset  # noqa: E402
+from qualify import capture, perception_gate_smoke, recipe, report, runs, u2_dataset  # noqa: E402
 from qualify.baseline import load_baseline, reference_runs  # noqa: E402
 from qualify.cli_check import run_cli_checks  # noqa: E402
 from interface.test_output import TestOutput  # noqa: E402
@@ -42,7 +42,8 @@ from qualify.slurm import (  # noqa: E402
 )
 
 PYTEST_TAIL = re.compile(r"(?:(?P<failed>\d+) failed, )?(?P<passed>\d+) passed")
-DEFAULT_WINDOW = 16          # QOS `normal`: MaxSubmitJobsPU 24 per member, minus the driver and up to seven smokes
+DEFAULT_WINDOW = 16          # QOS `normal`: MaxSubmitJobsPU 24 per member, minus the driver and the smokes; a submission
+                             # over the cap waits on the submit-limit retry
 FALLBACK_VRAM_MIB = 666      # the lane campaigns' measured peak when the sampler reads nothing (documented in the plan)
 
 
@@ -73,6 +74,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--window", type=int, default=DEFAULT_WINDOW,
                         help="Most unfinished flight submissions held at once (the member QOS allows 24 submitted jobs; "
                              "the driver, the smokes and the drift check need the rest).")
+    parser.add_argument("--gate-spec", default=None, metavar="SPEC_JSON",
+                        help="Level 3: the perception-gate smoke flies this harness-written shadow spec instead of the "
+                             "qualified tree's qualify/perception_gate_spec.json.")
     return parser
 
 
@@ -119,6 +123,7 @@ class Qualifier:
             "retries": {},
         }
         self.retries: dict[str, dict] = self.status["retries"]
+        self.gate: dict | None = None   # the perception-gate smoke's preflight record (gate_preflight)
 
     # -- helpers --------------------------------------------------------------------------------------------
     def say(self, message: str) -> None:
@@ -132,7 +137,8 @@ class Qualifier:
 
     def submit(self, argv, *, env=None) -> str:
         if self.args.dry_run:
-            shown = " ".join(f"{k}={shlex.quote(v)}" for k, v in (env or {}).items() if k not in recipe.FLIGHT_ENVIRONMENT)
+            shown = " ".join(f"{k}={shlex.quote(v)}" for k, v in (env or {}).items()
+                             if recipe.FLIGHT_ENVIRONMENT.get(k) != v)
             self.say(f"would run: {shown + ' ' if shown else ''}{' '.join(shlex.quote(a) for a in argv)}")
             return "dry"
         return self.slurm.submit(argv, env=env)
@@ -240,9 +246,16 @@ class Qualifier:
         records = {}
         for flight in flights:
             reading = runs.read_run(self.output.runs / flight.directory)
-            judgement = runs.judge_smoke(reading, flight) if smoke else runs.judge_flight(reading, flight, self.baseline)
-            records[flight.name] = {"job_id": jobs.get(flight.name), "summary": runs.summary_row(reading),
-                                    "judgement": judgement, "measure": read_measure(self.output.runs / flight.directory),
+            judgement = (runs.judge_smoke(reading, flight, tree=self.tree, gate=self.gate, runs_root=self.output.runs)
+                         if smoke else runs.judge_flight(reading, flight, self.baseline))
+            summary, measure = runs.summary_row(reading), read_measure(self.output.runs / flight.directory)
+            refusal = (perception_gate_smoke.launcher_exit_refusal(measure, self.output.logs / f"{flight.directory}.log")
+                       if smoke and perception_gate_smoke.gated(flight) and not reading.completed else None)
+            if refusal:
+                # a deterministic settings refusal is RED, not the INCOMPLETE of a flight that never wrote status.json
+                summary["state"], judgement = "refused", {"green": False, "reasons": [refusal]}
+            records[flight.name] = {"job_id": jobs.get(flight.name), "summary": summary,
+                                    "judgement": judgement, "measure": measure,
                                     "metrics": runs.campaign_metrics(reading), "retry": self.retries.get(flight.name)}
         state = "green" if all(r["judgement"]["green"] for r in records.values()) else "red"
         return {"state": state, "runs": records}
@@ -343,8 +356,47 @@ class Qualifier:
                  f"{record['bytes'] / 1e6:.0f} MB, {len(record['excluded'])} excluded, {len(record['problems'])} problem(s)")
         self.checkpoint()
 
+    def gate_preflight(self) -> None:
+        """Check the perception-gate smoke's spec on the CPU before anything is submitted; a refusal is RED, never a job."""
+        flight = next((f for f in self.level.smokes if perception_gate_smoke.gated(f)), None)
+        if flight is None:
+            return
+        self.gate = perception_gate_smoke.prepare(flight, self.tree, override=self.args.gate_spec)
+        if not self.gate["refusal"]:
+            # the launcher's own settings checks on the arguments the job would get, in this process before any job
+            self.gate["refusal"] = perception_gate_smoke.launcher_refusal(
+                perception_gate_smoke.with_spec(flight, self.gate["token"]), self.tree, self.gate,
+                self.output.runs / flight.directory)
+        self.status["perception_gate_spec"] = {key: self.gate[key] for key in (
+            "path", "sha256", "theta", "enforce", "calibration_sha256", "checkpoint_sha256", "refusal")}
+        if self.gate["refusal"]:
+            self.say(f"perception gate smoke refused before submission: {self.gate['refusal']}")
+        else:
+            self.say(f"perception gate smoke: spec {self.gate['path']} sha256={self.gate['sha256'][:16]} "
+                     f"theta={self.gate['theta']} enforce={self.gate['enforce']} "
+                     f"calibration={self.gate['calibration_sha256'][:16]} checkpoint verified, launcher settings accepted")
+
+    def smokes_to_fly(self) -> tuple[list, dict]:
+        """The level's smokes as flown (the gate smoke with its --gate-spec), and the records of those refused unflown."""
+        if self.gate is None:
+            self.gate_preflight()
+        smokes, refused = [], {}
+        for flight in self.level.smokes:
+            if perception_gate_smoke.gated(flight):
+                if self.gate["refusal"]:
+                    refused[flight.name] = perception_gate_smoke.refused_record(self.gate)
+                    continue
+                if self.args.gate_spec:
+                    flight = perception_gate_smoke.with_spec(flight, self.gate["token"])
+            elif "ungated_twin_of" in recipe.SMOKE_EXPECTATIONS.get(flight.name, {}) and self.gate["refusal"]:
+                refused[flight.name] = perception_gate_smoke.unflown_twin_record(self.gate)   # nothing to compare with
+                continue
+            smokes.append(flight)
+        return smokes, refused
+
     def run_flights(self) -> None:
         reach, rest = recipe.reachability_flights(), [f for f in self.level.flights if f.seed != recipe.REACHABILITY_SEED]
+        smokes, refused = self.smokes_to_fly()
         # (a) the measurement flights, on the partition exempt from the plan gate
         jobs = self.fly(reach, partition=MEASURE_PARTITION, time_limit=MEASURE_TIME)
         self.say("measurement flights submitted: " + ", ".join(f"{k} job {v}" for k, v in jobs.items()))
@@ -364,7 +416,7 @@ class Qualifier:
         rest = [f for f in rest if f.scene in comments]
         rest_jobs = self.fly(rest, partition=BATCH_PARTITION, time_limit=BATCH_TIME, comments=comments,
                              window=self.args.window, timeout_s=(12 if self.args.full else 3) * 3600)
-        smoke_jobs = self.fly(list(self.level.smokes), partition=MEASURE_PARTITION, time_limit=MEASURE_TIME)
+        smoke_jobs = self.fly(smokes, partition=MEASURE_PARTITION, time_limit=MEASURE_TIME)
         self.say(f"submitted {len(rest_jobs)} batch flights (window {self.args.window}) and {len(smoke_jobs)} smokes")
         self.status["levels"]["flights"]["runs"].update({k: {"job_id": v} for k, v in rest_jobs.items()})
         self.status["levels"]["smokes"] = {"state": "incomplete", "runs": {k: {"job_id": v} for k, v in smoke_jobs.items()}}
@@ -372,10 +424,10 @@ class Qualifier:
         self.wait(list(rest_jobs.values()) + list(smoke_jobs.values()), timeout_s=(12 if self.args.full else 3) * 3600)
         self.refly_startup_aborts(rest, rest_jobs, partition=BATCH_PARTITION, time_limit=BATCH_TIME, comments=comments,
                                   timeout_s=(12 if self.args.full else 3) * 3600)
-        self.refly_startup_aborts(list(self.level.smokes), smoke_jobs, partition=MEASURE_PARTITION, time_limit=MEASURE_TIME,
+        self.refly_startup_aborts(smokes, smoke_jobs, partition=MEASURE_PARTITION, time_limit=MEASURE_TIME,
                                   timeout_s=3 * 3600)
         # (c) the drift check on the smoke that asks for it, then judge everything
-        for flight in self.level.smokes:
+        for flight in smokes:
             if flight.drift_check and not self.args.dry_run:
                 run_dir = self.output.runs / flight.directory
                 script = (f"cd {shlex.quote(str(self.tree / 'autonomous/src/jwst_code'))} && python -m launchers.run_drift_check "
@@ -385,7 +437,10 @@ class Qualifier:
                 self.say(f"drift check on {flight.name}: exit {result.returncode}")
         all_jobs = {**jobs, **rest_jobs}
         self.status["levels"]["flights"] = self.read_flights(reach + rest, all_jobs)
-        self.status["levels"]["smokes"] = self.read_flights(list(self.level.smokes), smoke_jobs, smoke=True)
+        self.status["levels"]["smokes"] = self.read_flights(smokes, smoke_jobs, smoke=True)
+        if refused:
+            self.status["levels"]["smokes"]["runs"].update(refused)
+            self.status["levels"]["smokes"]["state"] = "red"
         for section in ("flights", "smokes"):
             block = self.status["levels"][section]
             bad = [k for k, r in block["runs"].items() if not r["judgement"]["green"]]
@@ -430,6 +485,9 @@ class Qualifier:
         if not self.args.dry_run:
             self.output.prepare(fresh=True)
         self.checkpoint()
+        if not (self.args.campaign or self.args.u2_export):
+            self.gate_preflight()
+            self.checkpoint()
         if self.args.campaign:
             self.run_campaign()
         elif self.args.u2_export:

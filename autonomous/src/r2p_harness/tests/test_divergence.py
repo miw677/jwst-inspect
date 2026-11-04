@@ -426,6 +426,29 @@ def test_frame_divergence_rows_latest_run(latest_run_root):
     assert rows[0]["mean_intensity_path_traced"] == pytest.approx(R2_STEP0_MEAN_PT, abs=MEAN_TOLERANCE)
 
 
+def test_frame_divergence_rows_reuse_the_recorded_means_bit_for_bit(latest_run_root, capsys):
+    # the frame rows' means are taken as measured, and recomputing them from the decoded RGBA pixels or reading them back as CSV text gives the very same rows
+    run = records.find_run_dir(latest_run_root)
+    frames = records.frame_records(PAIR, ARM, "replay", run, R2_SETTINGS)
+    capsys.readouterr()
+    reused = divergence.frame_divergence_rows(frames, root=latest_run_root)
+    assert f"means_reused={2 * len(reused)} " in capsys.readouterr().out
+    computed = divergence.frame_divergence_rows([{**row, "mean_intensity": ""} for row in frames], root=latest_run_root)
+    assert "means_reused=0 " in capsys.readouterr().out
+    from_text = divergence.frame_divergence_rows([{**row, "mean_intensity": str(row["mean_intensity"])} for row in frames], root=latest_run_root)
+    assert reused == computed == from_text and len(reused) == 3
+    by_label = {(row["control_step"], row["renderer_label"]): row for row in frames}
+    assert all(row[f"mean_intensity_{label}"] == by_label[(row["control_step"], label)]["mean_intensity"] for row in computed for label in ("rasterized", "path_traced"))
+
+
+def test_recorded_mean_is_taken_only_for_rgb_decodes():
+    # records measures the first three decoded channels, which equal the RGB conversion only for RGB and RGBA images, and an absent statistic is computed instead
+    assert divergence._recorded_mean({"mean_intensity": 12.5}, "RGB") == 12.5
+    assert divergence._recorded_mean({"mean_intensity": "12.5"}, "RGBA") == 12.5
+    for row, mode in (({"mean_intensity": 12.5}, "L"), ({"mean_intensity": 12.5}, "LA"), ({"mean_intensity": 12.5}, "P"), ({"mean_intensity": ""}, "RGB"), ({}, "RGB"), ({"mean_intensity": None}, "RGB"), ({"mean_intensity": True}, "RGB")):
+        assert divergence._recorded_mean(row, mode) is None, (row, mode)
+
+
 def test_frame_divergence_rows_refusals(latest_run_root):
     # a relative path without a root, a missing renderer row, a tampered digest, a same-mode repeat, a row without its mode and empty input are refused by name
     run = records.find_run_dir(latest_run_root)

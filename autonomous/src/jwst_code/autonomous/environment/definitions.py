@@ -277,6 +277,12 @@ class FreeFlyerConfig:
     segment_completion_rule: str = "per_region"
     segment_coverage_target: float = .95
 
+    # Stop on the coverage target. When true, the flight ends as "mission_success" at the step where the whole-target
+    # mission succeeds (coverage above coverage_target, no violation, every accepted abort completed), on station under
+    # automatic control with no request, scheduled abort or close-up outstanding, instead of flying the rest of the
+    # step budget. No retreat is flown. False keeps every flight unchanged: success never ends it.
+    stop_on_coverage_target: bool = False
+
     def __post_init__(self) -> None:
         """Check configuration constraints before the task uses these values."""
 
@@ -374,6 +380,21 @@ class FreeFlyerConfig:
             raise ValueError("close_up_fuel_margin must be finite and at least 1")
         if not np.isfinite(self.close_up_min_speed_mps) or self.close_up_min_speed_mps <= 0:
             raise ValueError("close_up_min_speed_mps must be finite and positive")
+
+        # Stop on the coverage target: only whole-target Total NBV success ends a flight, and a scheduled close-up
+        # (C.4) never returns to inspection, so the stop could not fire after it.
+        if type(self.stop_on_coverage_target) is not bool:
+            raise ValueError("stop_on_coverage_target must be a boolean")
+        if self.stop_on_coverage_target:
+            if self.inspection_mode != "total_nbv":
+                raise ValueError("stop_on_coverage_target requires inspection_mode=total_nbv "
+                                 "(Segment NBV success is regional)")
+            if self.inspection_target != "whole":
+                raise ValueError("stop_on_coverage_target requires inspection_target=whole "
+                                 "(regional targets never succeed)")
+            if self.close_up_trigger_step >= 0:
+                raise ValueError("stop_on_coverage_target cannot be combined with a scheduled close-up "
+                                 "(close_up_trigger_step); the close-up never returns to inspection")
         if self.coverage_patches < 1:
             raise ValueError("coverage_patches must be positive")
         if self.view_candidates < 1:

@@ -21,7 +21,7 @@ from autonomous.behavior_cloning.p5_validate_flight import REGION_CHECKS
 from autonomous.evaluation.artifact_io import read_json
 from autonomous.environment.parameter_settings import CONTROL_PARAMETERS
 from interface.group1.group1_adapter import GROUP1_SCENE_MODES
-from interface.run_config import FIXED_SCRIPTED_FIELDS, validate_config
+from interface.run_config import FIXED_SCRIPTED_FIELDS, refuse_stop_on_target, validate_config
 
 
 SCENARIOS = SCENARIO_FAMILIES
@@ -559,8 +559,8 @@ def segment_flight_available(model):
 
 
 def _regional_scene(config):
-    """Whether a flight configuration's scene has the eight component regions: JWST or Solar."""
-    return config.get("scene") == "group1" and config.get("group1_scene_mode") in ("jwst", "solar")
+    """Whether a flight configuration's scene has the eight component regions: JWST, JWST evaluation or Solar."""
+    return config.get("scene") == "group1" and config.get("group1_scene_mode") in ("jwst", "jwst_eval", "solar")
 
 
 def _require_region_check_scene(model):
@@ -577,6 +577,7 @@ def teacher_flight_config(directory, *, exact=True):
     """
     directory = Path(directory)
     config = validate_config(read_json(directory / "teacher_run_config.json"))
+    refuse_stop_on_target(config, "BC learning")
     # Fixed Scripted values: a historical teacher that still lists one at that value flies the same.
     fixed = {key.split(".", 1)[1]: value for key, value in FIXED_SCRIPTED_FIELDS.items()}
     for name, value in read_json(directory / "teacher_experiment.json")["parameters"].items():
