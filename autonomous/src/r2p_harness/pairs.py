@@ -23,9 +23,11 @@ POLICIES = {
     "ppo": {"policy_kind": "learned", "consumes_images": False},
     # version 1.4: the unchanged Scripted law on truth navigation with one dwell decision gated by the frozen Group 2 segmenter on the arm's own image (G interface/group2/perception_gate.py); its base controller is scripted, so its pair ids and seeds equal an ungated scripted plan's
     "scripted_gated_dwell": {"policy_kind": "oracle_navigation_perception_gated", "consumes_images": True, "base_controller": "scripted", "navigation_source": "truth", "track": "oracle reference (project_alignment.md:1953)"},
+    "ppo_nbv": {"policy_kind": "learned", "consumes_images": False},
 }
 # change plan B15 and section 13, kept through version 1.4: on the in-tree base _create_group2_capture returns no capture for a bc flight (N interface/isaac/isaac_simulation_adapter.py:530-531 / G interface/isaac/isaac_simulation_adapter.py:603-604), so its arms would archive no frame pairs, and ppo has no verified run; the harness plans Scripted and the gated Scripted dwell only
-SUPPORTED_POLICIES = ("scripted", "scripted_gated_dwell")
+# G3-07: ppo_nbv is the PPO viewpoint chooser, a state-only learned NBV choice that Scripted flies; the base captures its flights as it captures Scripted ones (only bc is excluded, interface/isaac/isaac_simulation_adapter.py _create_group2_capture), so its arms archive frame pairs and it is planned beside Scripted
+SUPPORTED_POLICIES = ("scripted", "scripted_gated_dwell", "ppo_nbv")
 ARMS = ("rasterized", "path_traced")
 # README section 5: the renderer tokens frame.json records beside the protocol labels, a base fact held in base.RENDERERS
 RENDERER_CODE_NAMES = base.RENDERER_CODE_NAMES

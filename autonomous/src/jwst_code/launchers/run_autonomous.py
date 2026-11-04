@@ -198,12 +198,12 @@ def _headless_handoff_collection(config, output, paths, run_id, supplied_root):
 
 
 def _resolve_flight_device(args) -> None:
-    """Use CPU for single-environment Scripted/BC flights unless a native device was explicitly selected.
+    """Use CPU for single-environment Scripted/BC/viewpoint-chooser flights unless a native device was selected.
 
     Resolve after the saved configuration selects its controller. PPO playback retains Isaac's CUDA default;
     learning trainers have separate entry points and keep their explicitly configured GPU devices.
     """
-    if not getattr(args, "device_explicit", False) and args.controller in {"scripted", "bc"}:
+    if not getattr(args, "device_explicit", False) and args.controller in {"scripted", "bc", "ppo_nbv"}:
         args.device, args.device_explicit = "cpu", True
 
 

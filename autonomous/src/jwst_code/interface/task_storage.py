@@ -18,7 +18,7 @@ from gpu.slurm_jobs import current_user
 
 
 TASK_TIMEZONE = ZoneInfo("America/New_York")
-FLIGHT_LABEL = r"(?:scripted|ppo|bc)_(?:headless|webrtc)"
+FLIGHT_LABEL = r"(?:scripted|ppo_nbv|ppo|bc)_(?:headless|webrtc)"
 LEARNING_LABEL = r"bc_(?:optimize|collect|train|dagger|validate|pipeline)"
 RECORD_NAMES = {"flight": "comparison.json", "learning": "request.json"}
 SCRATCH_ROOT = Path('/data/scratch')  # Exists on the lab workstation only.
@@ -44,7 +44,7 @@ def group2_run_paths(root, run_id, controller='scripted', *, option='optionA'):
     if (not isinstance(run_id, str) or not re.fullmatch(r'[A-Za-z0-9_.-]+', run_id)
             or run_id in {'.', '..'}):
         raise ValueError('Group 2 output requires a safe run ID')
-    if controller not in {'scripted', 'bc', 'ppo'}:
+    if controller not in {'scripted', 'bc', 'ppo', 'ppo_nbv'}:
         raise ValueError('Unknown Group 2 source controller')
     base = Path(root).expanduser().resolve() / 'group2' / ('optionA' if option == 'both' else option)
     return {'auto_capture': base / 'auto_capture' / run_id,

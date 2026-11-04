@@ -44,6 +44,11 @@ POLICIES = (
         "interface.dashboard.dashboard_policy.dashboard_bc",
         "interface.isaac.isaac_policy.isaac_bc",
     ),
+    PolicyIntegration(
+        "ppo_nbv", "PPO viewpoint chooser",
+        "interface.dashboard.dashboard_policy.dashboard_ppo_nbv",
+        "interface.isaac.isaac_policy.isaac_ppo_nbv",
+    ),
 )
 DEFAULT_POLICY = "scripted"
 

@@ -187,8 +187,9 @@ def test_harness_version_is_the_readme_scope_title():
 
 
 def test_policies_and_arms_match_contract():
-    # README section 6 fixes the policy table and the arm labels; the only policy that consumes images is the gated Scripted dwell of version 1.4
-    assert set(pairs.POLICIES) == {"scripted", "bc", "ppo", "scripted_gated_dwell"}
+    # README section 6 fixes the policy table and the arm labels; the only policy that consumes images is the gated Scripted dwell of version 1.4;
+    # the G3-07 state-only viewpoint chooser (ppo_nbv) consumes none
+    assert set(pairs.POLICIES) == {"scripted", "bc", "ppo", "scripted_gated_dwell", "ppo_nbv"}
     assert pairs.POLICIES["scripted"] == {"policy_kind": "scripted", "consumes_images": False}
     assert [name for name, p in pairs.POLICIES.items() if p["consumes_images"] is not False] == ["scripted_gated_dwell"]
     assert pairs.ARMS == ("rasterized", "path_traced")
@@ -571,7 +572,10 @@ def test_build_plan_refuses_bad_arguments(monkeypatch, block):
         with pytest.raises(ValueError, match=f"build_plan policy_id='{learned}' is refused in harness version {pairs.HARNESS_VERSION}"):
             pairs.build_plan("jwst_nominal", 1, learned, ATTEMPT, {}, block)
     monkeypatch.delenv("R2P_CONTROLLER")
-    assert pairs.SUPPORTED_POLICIES == ("scripted", "scripted_gated_dwell")
+    assert pairs.SUPPORTED_POLICIES == ("scripted", "scripted_gated_dwell", "ppo_nbv")
+    # G3-07: the state-only viewpoint chooser is Scripted-flown and captured, so it plans in closed_loop_null
+    assert pairs.plan_mode(pairs.POLICIES["ppo_nbv"]) == "closed_loop_null"
+    pairs._check_supported("ppo_nbv", "build_plan policy_id")
 
 
 def test_build_plan_refuses_perception_action_mode(monkeypatch, capsys, block):

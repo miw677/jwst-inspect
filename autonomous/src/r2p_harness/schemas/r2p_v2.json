@@ -67,7 +67,8 @@
       "scripted",
       "bc",
       "ppo",
-      "scripted_gated_dwell"
+      "scripted_gated_dwell",
+      "ppo_nbv"
     ],
     "lifecycle": [
       "exited_after_flight",
