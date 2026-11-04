@@ -1193,6 +1193,23 @@ def test_job_command_carries_the_operator_note_in_extra(tmp_path, monkeypatch):
     assert noted[:len(plain)] == plain + ['--comment=plan'] or '--comment=plan' in noted
 
 
+def test_job_command_carries_the_operator_qos(tmp_path, monkeypatch):
+    """JWST_JOB_QOS chooses the QOS a job is submitted under (--qos); unset, the partition's default QOS applies."""
+    jobs = SlurmJobs(tmp_path, tmp_path, execute=lambda command, **kwargs: SimpleNamespace(stdout='123'))
+    monkeypatch.setattr(jobs, 'limits', lambda: {'available': True, 'limits': {},
+        'partitions': {'long': {'enabled': True, 'max_slices_per_job': 12, 'max_wall_minutes': 40320}}})
+    monkeypatch.delenv('JWST_JOB_QOS', raising=False)
+    plain = jobs.job_command('jwst-train', partition='long', slices=6, minutes=100, log_path=tmp_path / 'w.log',
+                             script=tmp_path / 'run_gpu.sh')
+    assert not any(argument.startswith('--qos=') for argument in plain)
+    monkeypatch.setenv('JWST_JOB_QOS', ' interactive ')
+    chosen = jobs.job_command('jwst-train', partition='long', slices=6, minutes=100, log_path=tmp_path / 'w.log',
+                              script=tmp_path / 'run_gpu.sh')
+    assert chosen.count('--qos=interactive') == 1
+    assert chosen.index('--qos=interactive') < chosen.index(str(tmp_path / 'run_gpu.sh')), "an sbatch option, before the script"
+    assert [argument for argument in chosen if argument != '--qos=interactive'] == plain, "nothing else changes"
+
+
 def test_admin_stages_take_the_granted_lane_without_the_cap(tmp_path, monkeypatch):
     from launchers import run_gpu_task as launcher
     task = tmp_path / 'task'

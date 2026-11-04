@@ -208,9 +208,32 @@ def job_note() -> list[str]:
     return [f"--extra={note}"] if note else []
 
 
+def job_qos() -> list[str]:
+    """``--qos=<JWST_JOB_QOS>`` when the operator chose the QOS the tool's jobs run under; unset, nothing is added.
+
+    One setting for both of our submitters: the BC pipeline reads it too (``gpu/slurm_jobs.py`` ``job_command``). The
+    site weights the ``interactive`` QOS above ``normal`` (2026-11-04).
+    """
+    qos = os.environ.get("JWST_JOB_QOS", "").strip()
+    return [f"--qos={qos}"] if qos else []
+
+
+def lane(role: str) -> str:
+    """The partition for one class of the tool's jobs: ``JWST_QUALIFY_<ROLE>_PARTITION`` when set, else the default above.
+
+    ``BATCH`` is the gate flights' lane (``BATCH_PARTITION``, ``batch``), ``TESTS`` the tests job's and the CPU steps'
+    (``TESTS_PARTITION``, ``cpu``). Set in the shell that runs the tool. The lead's runs since 2026-11-02 put both on
+    ``interactive``, which until 2026-11-04 took a hand-edited checkout: an interactive job of any account requeues a
+    ``batch`` flight, administrator-QOS jobs requeue ``cpu`` jobs, and the site plugin routes a CPU-only interactive job to
+    ``session``, which nothing preempts.
+    """
+    defaults = {"BATCH": BATCH_PARTITION, "TESTS": TESTS_PARTITION}
+    return os.environ.get(f"JWST_QUALIFY_{role}_PARTITION", "").strip() or defaults[role]
+
+
 def tests_job_argv(tree: Path, log_path: Path, *, activate: str = DEFAULT_ACTIVATE, job_name: str = "qualify-tests",
                    test_root: Path | None = None) -> list[str]:
-    """The package test suite on the CPU lane; the log keeps pytest's full output."""
+    """The package test suite on the tests lane (``lane("TESTS")``); the log keeps pytest's full output."""
     script = (f"source {shlex.quote(activate)} && cd {shlex.quote(str(tree / 'autonomous/src/jwst_code'))} && "
               f"echo \"head=$(git rev-parse --short HEAD) modified=$(git status --short | wc -l)\" && "
               f"python -B -m pytest -q -p no:cacheprovider")
@@ -222,8 +245,8 @@ def tests_job_argv(tree: Path, log_path: Path, *, activate: str = DEFAULT_ACTIVA
         script += (f" --basetemp {shlex.quote(str(test_root / 'tmp/pytest'))}"
                    f" --junitxml {shlex.quote(str(test_root / 'reports/pytest.xml'))}"
                    f" --log-file {shlex.quote(str(test_root / 'logs/pytest.log'))}")
-    return ["sbatch", "--parsable", "-p", TESTS_PARTITION, "-c", "4", "--mem=8G", "-t", "00:40:00",
-            f"--job-name={job_name}", f"--output={log_path}", *job_note(), "--wrap", bash_wrap(script)]
+    return ["sbatch", "--parsable", "-p", lane("TESTS"), "-c", "4", "--mem=8G", "-t", "00:40:00",
+            f"--job-name={job_name}", f"--output={log_path}", *job_note(), *job_qos(), "--wrap", bash_wrap(script)]
 
 
 def flight_job(wrapper: Path, tree: Path, flight: recipe.Flight, out_dir: Path, *, log_path: Path,
@@ -238,6 +261,7 @@ def flight_job(wrapper: Path, tree: Path, flight: recipe.Flight, out_dir: Path, 
     if comment:
         argv.append(f"--comment={comment}")
     argv.extend(job_note())
+    argv.extend(job_qos())
     argv.append(str(wrapper))
     return argv, env
 
@@ -316,14 +340,14 @@ def launcher_arguments(environ: dict[str, str], *, run_id: str) -> list[str]:
 
 def cpu_step_argv(script: str, log_path: Path, *, activate: str = DEFAULT_ACTIVATE, minutes: int = 10,
                   job_name: str = "qualify-step") -> list[str]:
-    """A short CPU-lane job that blocks until done (sbatch --wait), for commands that need the package environment.
+    """A short job on the tests lane that blocks until done (sbatch --wait), for commands that need the package environment.
 
     A blocking sbatch works from a login shell and from inside another job alike; srun would try to run inside
     the calling job's allocation. The command's output lands in ``log_path``.
     """
     hours, rest = divmod(minutes, 60)
-    return ["sbatch", "--wait", "-p", TESTS_PARTITION, "-c", "2", "--mem=4G", "-t", f"{hours:02d}:{rest:02d}:00",
-            f"--job-name={job_name}", f"--output={log_path}", *job_note(), "--wrap", bash_wrap(f"source {shlex.quote(activate)} && {script}")]
+    return ["sbatch", "--wait", "-p", lane("TESTS"), "-c", "2", "--mem=4G", "-t", f"{hours:02d}:{rest:02d}:00",
+            f"--job-name={job_name}", f"--output={log_path}", *job_note(), *job_qos(), "--wrap", bash_wrap(f"source {shlex.quote(activate)} && {script}")]
 
 
 def read_measure(out_dir: Path) -> dict[str, Any] | None:
