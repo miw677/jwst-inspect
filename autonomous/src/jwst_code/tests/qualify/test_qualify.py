@@ -899,7 +899,10 @@ def test_plan_names_its_sources_and_refuses_unmeasured_numbers(tmp_path):
         slurm.write_plan(tmp_path / "bad.json", scene="jwst", wall_s=0, vram_mib=666, source_job="x")
 
 
-def test_tests_job_runs_pytest_from_the_tree_on_the_cpu_lane(tmp_path):
+def test_tests_job_runs_pytest_from_the_tree_on_the_cpu_lane(tmp_path, monkeypatch):
+    # The default lane, whatever the shell running this suite exports (a qualification run that sets
+    # JWST_QUALIFY_TESTS_PARTITION hands it to its own tests job; chain18 of 2026-11-04 failed here on that).
+    monkeypatch.delenv("JWST_QUALIFY_TESTS_PARTITION", raising=False)
     argv = slurm.tests_job_argv(tmp_path, tmp_path / "tests.log")
     assert argv[:4] == ["sbatch", "--parsable", "-p", "cpu"] and "python -B -m pytest" in argv[-1]
     assert str(tmp_path / "autonomous/src/jwst_code") in argv[-1]
