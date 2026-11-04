@@ -375,6 +375,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--run-id", default="", help="Manager-assigned identity; use a fresh output directory.")
     parser.add_argument("--u2-handoff", action=argparse.BooleanOptionalAction, default=None,
                         help="Save passive U2 records for Scripted/BC flights (default off); no controller changes.")
+    parser.add_argument("--stop-on-coverage-target", action=argparse.BooleanOptionalAction, default=None,
+                        help="End the flight at the step the whole-target mission succeeds (coverage above the "
+                             "target, no violation, every abort completed) instead of flying the full step budget "
+                             "(default off).")
     parser.add_argument("--u2-handoff-root", default="",
                         help="Native U2 output override; managers assign the shared Group 2 run directory.")
     parser.add_argument("--u2-context", default="", help=argparse.SUPPRESS)

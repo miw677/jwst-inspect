@@ -1473,6 +1473,39 @@ def test_a_plan_built_before_a_dimension_existed_holds_it_at_neutral():
         pairs.recorded_dimensions_view(asked, older, "test")
 
 
+def test_a_plan_built_before_the_stop_dimension_holds_it_off():
+    # a recorded dimensions block without stop_on_coverage_target loads against the derived record restricted to its keys, and a plan whose settings ask for the stop refuses that block by name
+    defaults = {key: {"offered": True, "value": neutral} for key, _path, neutral in base.CONFIG_DIMENSIONS}
+    derived, _ = base.resolve_dimensions(defaults, [], "test")
+    older = {"items": {key: entry for key, entry in derived["items"].items() if key != base.STOP_DIMENSION_KEY}, "non_neutral": []}
+    assert pairs.recorded_dimensions_view(derived, older, "test") == older and base.stop_on_target(older) is False
+    asked, _ = base.resolve_dimensions(defaults, [[base.STOP_DIMENSION_KEY, True]], "test")
+    with pytest.raises(ValueError, match=r"records no run-config dimension \['stop_on_coverage_target'\]"):
+        pairs.recorded_dimensions_view(asked, older, "test")
+
+
+def test_the_stop_edit_enters_the_digest_and_the_argv_only_when_set(monkeypatch, probed, block):
+    # unset, the stop leaves the v1 digest, pair ids and seeds and no stop edit reaches the argv; asked for through R2P_CONFIG_SET it plans on, joins the digest and the pair ids,
+    # reaches the argv as the last --set after the harness pins, and the base's own validator resolves it on
+    default = pairs.build_plan("jwst_nominal", 3, "scripted", ATTEMPT, {}, block)
+    assert default["scenario_digest"] == V1_SCENARIO_DIGEST and tuple(p["pair_id"] for p in default["pairs"]) == V1_PAIR_IDS
+    assert base.stop_on_target(default[pairs.BASE_KEY][pairs.DIMENSIONS_KEY]) is False
+    assert not any("stop_on_coverage_target" in item for argv in _argvs(default).values() for item in argv)
+    monkeypatch.setenv("R2P_CONFIG_SET", "stop_on_coverage_target=true")
+    stopped = pairs.build_plan("jwst_nominal", 3, "scripted", ATTEMPT, {}, block)
+    assert stopped["settings"][pairs.CONFIG_SET_KEY] == [["stop_on_coverage_target", True]]
+    entry = stopped[pairs.BASE_KEY][pairs.DIMENSIONS_KEY]["items"][base.STOP_DIMENSION_KEY]
+    assert (entry["value"], entry["source"], entry["offered"], entry["base_default"]) == (True, base.DIMENSION_SOURCE_CONFIG_SET, True, False)
+    assert base.stop_on_target(stopped[pairs.BASE_KEY][pairs.DIMENSIONS_KEY]) is True
+    assert stopped["scenario_digest"] != default["scenario_digest"] and not {p["pair_id"] for p in stopped["pairs"]} & set(V1_PAIR_IDS)
+    for argv in _argvs(stopped).values():
+        assert argv[-2:] == [base.SET_FLAG, "stop_on_coverage_target=true"], argv[-6:]
+    result = _validate(stopped, probed["root"])
+    assert all(verdict["ok"] for verdict in result["results"].values()), result["results"]
+    complete = pairs.attach_dry_validation(stopped, pairs.dry_validation_block(stopped, result))
+    assert complete[pairs.BASE_KEY][pairs.DRY_VALIDATION_KEY][pairs.DIMENSIONS_KEY][base.STOP_DIMENSION_KEY] is True
+
+
 def _without_time(plan: dict) -> str:
     """We render a draft plan as canonical JSON without its creation stamp, the one field two builds of one scenario may differ in."""
     return streams.canonical_json({key: value for key, value in plan.items() if key != "created_utc"})

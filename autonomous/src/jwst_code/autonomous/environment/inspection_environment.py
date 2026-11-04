@@ -1064,6 +1064,10 @@ class InspectionEnvironment:
         if self.mission_cfg.inspection_target != "whole":
             evaluation.task_success.zero_()  # Regional completion is not a qualified whole-target success.
         cycle_completed = cycle_completion_mask(progress, evaluation, self.mission_cfg)
+        # Optional stop on the coverage target: the code is recorded on this row; the flight ends after it is measured.
+        success_stop = self._coverage_target_stop(evaluation, time_out, metrics["termination_code"])
+        if success_stop is not None:
+            metrics["termination_code"][success_stop] = int(TerminationCode.MISSION_SUCCESS)
 
         # Assemble every output field once, before clearing cycle history or one-step maneuver events.
         self._last_telemetry = self._build_step_telemetry(
@@ -1081,6 +1085,11 @@ class InspectionEnvironment:
             self._hover_superseded_event, self._hover_superseded_command,
         ):
             event.zero_()
+        if success_stop is not None:
+            # Survey, goals and cycles above saw this row running, as an unstopped flight's; a new tensor, because
+            # _cached_terminated aliases evaluation.terminated.
+            evaluation.terminated = evaluation.terminated | success_stop
+            self._cached_terminated = evaluation.terminated
 
         # Preserve final results until the recorder reads them, even if the engine resets immediately.
         if torch.any(self._cached_terminated | self._cached_time_out):
@@ -1093,6 +1102,27 @@ class InspectionEnvironment:
             current = getattr(owner, name)
             current.copy_(torch.where(mask.reshape((-1,) + (1,) * (current.ndim - 1)), values, current))
         return self._last_telemetry["reward"], self._cached_terminated, self._cached_time_out
+
+    def _coverage_target_stop(self, evaluation, time_out, termination):
+        """Rows whose flight ends at this step's qualified success; None when stop_on_coverage_target is off.
+
+        Success is episode_success() on the cumulative history. The stop waits on station (INSPECT or HOLD) under
+        automatic control until no request, scheduled abort, close-up or component task is outstanding, so no
+        maneuver or task is cut short (an active task's row reports regional success instead, _update_segment_task);
+        an assisted episode's success is unscored, and any other ending on this step (safety, reserve, budget) wins.
+        """
+        if not self.mission_cfg.stop_on_coverage_target:
+            return None
+        if self._manual_control or self._recovery_state != "idle":
+            return torch.zeros_like(evaluation.task_success)
+        on_station = (self._phase == MissionPhase.INSPECT) | (self._phase == MissionPhase.HOLD)
+        stop = (evaluation.task_success & on_station & (self._pending_maneuver == int(Maneuver.NONE))
+                & (self._abort_trigger_step < 0) & ~self._close_up_active & (self._manual_steps == 0)
+                & ~evaluation.terminated & ~time_out & (termination == int(TerminationCode.NONE)))
+        if self.segment_planner is not None:
+            # A component task stays active, completed or not, until Total inspection is resumed.
+            stop &= ~torch.as_tensor(self.segment_planner.active, device=self.device)
+        return stop
 
     def _freeze_inactive_histories(self, active_mask):
         """Preserve completed rows while explicit batch callers continue other episodes without auto-reset."""

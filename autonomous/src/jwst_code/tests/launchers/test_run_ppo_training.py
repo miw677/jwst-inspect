@@ -120,6 +120,24 @@ def test_ppo_resource_plan_keeps_one_learner_and_hashes_resume_bundle(tmp_path):
     assert 'checkpoint_sha256' in workload['identity'] and 'agent_sha256' in workload['identity']
 
 
+def test_stop_on_target_is_refused_by_dry_run_submission_and_the_gpu_plan_before_any_job(tmp_path, monkeypatch, capsys):
+    from interface.run_config import defaults
+
+    flight = tmp_path / 'run_config.json'
+    flight.write_text(json.dumps({**defaults(), 'stop_on_coverage_target': True}))
+    monkeypatch.setattr(cli, 'submit', lambda *args: pytest.fail('a GPU job was submitted'))
+    for extra in (['--dry-run'], []):
+        with pytest.raises(SystemExit) as error:
+            cli.main(['--run-config', str(flight), '--output', str(tmp_path / 'out'), *extra])
+        assert error.value.code == 2
+        assert 'stop_on_coverage_target is a flight option; PPO training' in capsys.readouterr().err
+    path = tmp_path / 'request.json'
+    atomic_json(path, {'mode': 'train', 'training': {'run_config': json.loads(flight.read_text())}})
+    with pytest.raises(ValueError, match='stop_on_coverage_target is a flight option'):
+        gpu.describe_workload({'kind': 'ppo', 'request_path': str(path)})
+    assert not (tmp_path / 'out').exists()
+
+
 def _ppo_worker_payload(tmp_path, monkeypatch, *, mode='train'):
     """Prepare the shared worker boundary without a real allocation or Isaac imports."""
     native = tmp_path / 'request.json'

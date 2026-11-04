@@ -1,4 +1,4 @@
-"""We test version 1.4's perception-gated dwell on the harness side: the policy table and modes, gated plans built and dry-validated on the real base with a calibration fitted on the real v3 ladder scoring, the plan loader's gate checks, the arm argv, the manifest normalization, the calibration, the firewall's source checks on the real base and the explained-divergence rule; the checks of a flown gated attempt skip by name until R2P_TEST_GATE_ATTEMPT names one."""
+"""We test version 1.4's perception-gated dwell on the harness side, with version 1.5's flown steps of a plan that stops at the coverage target: the policy table and modes, gated plans built and dry-validated on the real base with a calibration fitted on the real v3 ladder scoring, the plan loader's gate checks, the arm argv, the manifest normalization, the calibration, the firewall's source checks on the real base and the explained-divergence rule; the checks of a flown gated attempt skip by name until R2P_TEST_GATE_ATTEMPT names one."""
 
 from __future__ import annotations
 
@@ -127,7 +127,7 @@ def _ladder_knobs(mp) -> None:
 
 
 def test_policy_table_keeps_the_ungated_entries_and_adds_the_gated_dwell():
-    assert pairs.HARNESS_VERSION == "1.4"
+    assert pairs.HARNESS_VERSION == "1.5"
     assert pairs.POLICIES["scripted"] == {"policy_kind": "scripted", "consumes_images": False}
     assert pairs.POLICIES["bc"] == {"policy_kind": "learned", "consumes_images": False}
     assert pairs.POLICIES["ppo"] == {"policy_kind": "learned", "consumes_images": False}
@@ -728,6 +728,88 @@ def test_sole_channel_ties_every_telemetry_difference_to_an_override_difference_
         perception_gate.sole_channel(loaded(records(missing)), validate.OWN_RUN_FOUND)
 
 
+def _stop_on(plan: dict) -> dict:
+    """We copy a real plan with its dimensions record pinning stop_on_coverage_target on, as a plan asking for it through R2P_CONFIG_SET records it."""
+    stopped = copy.deepcopy(plan)
+    stopped[pairs.BASE_KEY][pairs.DIMENSIONS_KEY]["items"][base.STOP_DIMENSION_KEY] = {"path": base.STOP_DIMENSION_KEY, "neutral": False, "value": True, "source": base.DIMENSION_SOURCE_CONFIG_SET, "offered": True, "base_default": False}
+    return stopped
+
+
+class _StopView(_GatedView):
+    """A real ungated attempt under a stop-on copy of its plan, with its episode_records rows changed by EDIT."""
+
+    def __init__(self, real, edit=None):
+        super().__init__(real, {}, plan=_stop_on(real.plan))
+        self._episodes = [dict(row) for row in real.table("episode_records")]
+        for row in self._episodes:
+            (edit or (lambda row: None))(row)
+
+    def table(self, name):
+        return self._episodes if name == "episode_records" else self._real.table(name)
+
+
+def test_flown_steps_map_the_captured_and_control_steps_of_each_episode():
+    # without a flown map every episode captures and acts to max_steps; with one, an episode acts at 0..N-1 of its own flown steps N and captures on the cadence below N, and an episode the map lacks keeps max_steps
+    settings = {"episodes": 2, "max_steps": 300, "capture_every": 100}
+    assert perception_gate.captured_steps(settings) == perception_gate.captured_steps(settings, None) == {(episode, step) for episode in (1, 2) for step in (0, 100, 200)}
+    assert perception_gate.captured_steps(settings, {1: 250, 2: 101}) == {(1, 0), (1, 100), (1, 200), (2, 0), (2, 100)}
+    assert perception_gate.control_steps(settings, {1: 250}) == {(1, step) for step in range(250)} | {(2, step) for step in range(300)}
+    assert perception_gate.control_steps(settings) == perception_gate.control_steps(settings, None)
+
+
+def test_calibration_conditions_leave_out_the_stop_edit(calibration):
+    # the stop is a mission-length field like max_steps: a plan asking for it is held to the conditions a calibration flown without it recorded, and the other edits stay conditions
+    doc = json.loads(calibration.read_text(encoding="utf-8"))
+    ladder = pairs.load_plan(LADDER / "plan.json")["settings"]
+    stopped = {**ladder, pairs.CONFIG_SET_KEY: [*ladder[pairs.CONFIG_SET_KEY], [base.STOP_DIMENSION_KEY, True]]}
+    assert perception_gate.calibration_conditions(stopped) == perception_gate.calibration_conditions(ladder) == doc["conditions"]
+    assert doc["conditions"][pairs.CONFIG_SET_KEY] == ladder[pairs.CONFIG_SET_KEY]
+    plain = {key: value for key, value in ladder.items() if key != pairs.CONFIG_SET_KEY}
+    only_stop = {**plain, pairs.CONFIG_SET_KEY: [[base.STOP_DIMENSION_KEY, False]]}
+    assert perception_gate.calibration_conditions(only_stop) == perception_gate.calibration_conditions(plain) and perception_gate.calibration_conditions(plain)[pairs.CONFIG_SET_KEY] is None
+
+
+def test_attempt_flown_steps_read_each_arms_own_end_only_when_the_plan_stops():
+    # the ladder plan pins no stop, so every caller keeps its max_steps path; under a stop-on copy its arms, which all ended at their timeout, fly max_steps, and an edited mission_success row flies its own steps
+    real = validate.AttemptInputs(_require(LADDER))
+    assert perception_gate.attempt_flown_steps(real) is None
+    flown = perception_gate.attempt_flown_steps(_StopView(real))
+    assert set(flown) == {(pair["pair_id"], arm["arm"]) for pair in real.plan["pairs"] for arm in pair["arms"]}
+    assert all(steps == {1: real.plan["settings"]["max_steps"]} and problems == [] for steps, problems in flown.values())
+    victim = real.plan["pairs"][0]["pair_id"]
+
+    def stop_at_1500(row):
+        if row["pair_id"] == victim and row["arm"] == pairs.ARMS[0] and row["mode"] == real.plan["mode"]:
+            row.update({"termination_reason": base.STOP_END_REASON, "steps": "1500", "duration_s": "150.00000223517418", "time_to_coverage_target_s": "150.00000223517418"})
+
+    edited = perception_gate.attempt_flown_steps(_StopView(real, stop_at_1500))
+    assert edited[(victim, pairs.ARMS[0])] == ({1: 1500}, []) and edited[(victim, pairs.ARMS[1])] == ({1: real.plan["settings"]["max_steps"]}, [])
+
+
+def test_sole_channel_builds_an_ungated_arms_rows_from_its_own_flown_steps():
+    # with a stop-on default whose arms flew their whole budget the whole-flight comparison is the one without the stop; when one default arm stopped at step 1500 its rows end there,
+    # so against gated arms that flew on with identical telemetry the override sequences differ at step 1500 and the report is refused by name
+    real = validate.AttemptInputs(_require(LADDER))
+    gated_plan = {**real.plan, pairs.GATE_KEY: {}}
+    steps = sorted(perception_gate.control_steps(real.plan["settings"]))
+    gated = {(pair["pair_id"], arm["arm"]): {"policy": [{"episode_id": episode, "step": step, "decision": None, "override": [False]} for episode, step in steps], "captures": [], "problems": [], "paths": []}
+             for pair in real.plan["pairs"] for arm in pair["arms"]}
+
+    def loaded(default):
+        return {"default": default, **{role: _GatedView(real, gated, plan=gated_plan) for role in perception_gate.GATED_ROLES}}
+
+    plain = perception_gate.sole_channel(loaded(real), validate.OWN_RUN_FOUND)
+    assert perception_gate.sole_channel(loaded(_StopView(real)), validate.OWN_RUN_FOUND) == plain
+    victim = real.plan["pairs"][0]["pair_id"]
+
+    def stop_at_1500(row):
+        if row["pair_id"] == victim and row["arm"] == pairs.ARMS[0] and row["mode"] == real.plan["mode"]:
+            row.update({"termination_reason": base.STOP_END_REASON, "steps": "1500", "duration_s": "150.00000223517418", "time_to_coverage_target_s": "150.00000223517418"})
+
+    with pytest.raises(ValueError, match=r"treatment/rasterized against default/rasterized: override sequences first differ at \(1, 1500\) while the telemetry stays identical"):
+        perception_gate.sole_channel(loaded(_StopView(real, stop_at_1500)), validate.OWN_RUN_FOUND)
+
+
 def test_dwell_rates_count_inspect_dwells_and_dwells_that_used_up_the_cap():
     real = validate.AttemptInputs(_require(LADDER))
     steps = {(row["pair_id"], row["arm"], int(row["step"])): row["phase"] for row in real.table("step_records") if row["mode"] == real.plan["mode"] and int(row["episode_id"]) == 1}
@@ -1094,6 +1176,14 @@ def test_each_firewall_check_names_a_tampered_real_ledger(gate_attempt, tmp_path
         problems = []
         check(record, problems)
         assert problems == []
+    # F5 under a stop-on plan expects each episode's flown control steps: the whole budget passes as before, and a flown end one step short names the extra policy row
+    budget = int(settings["max_steps"])
+    episodes = range(base.FIRST_EPISODE_ID, base.FIRST_EPISODE_ID + int(settings["episodes"]))
+    problems = []
+    firewall._f5(record, steps, pair["pair_id"], arm["arm"], block, settings, static, receipt, label, problems, flown={episode: budget for episode in episodes})
+    assert problems == []
+    firewall._f5(record, steps, pair["pair_id"], arm["arm"], block, settings, static, receipt, label, problems, flown={episode: budget - 1 for episode in episodes})
+    assert any(problem.startswith(f"{label}: policy inputs rows {len(record['policy'])} unique {len(record['policy'])} against {len(record['policy']) - len(episodes)} control steps") for problem in problems), problems
     edited = copy.deepcopy(record)
     edited["captures"][0]["acting"]["class_px"][0] += 1
     problems = []

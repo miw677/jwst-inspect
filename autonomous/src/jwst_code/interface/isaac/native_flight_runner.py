@@ -37,7 +37,7 @@ def live_check_flight_config(flight):
     """
     from autonomous.behavior_cloning.workflow import artifact_reference
     from interface.learning_requests import live_flight_config, live_inspection_fields, teacher_flight_config
-    from interface.run_config import validate_config
+    from interface.run_config import refuse_stop_on_target, validate_config
 
     if (not isinstance(flight, dict) or set(flight) - LIVE_FLIGHT_FIELDS
             or (flight.get('model') is None) == (flight.get('teacher') is None)
@@ -60,6 +60,7 @@ def live_check_flight_config(flight):
     # Teacher and BC fly the same task: neither runs a timed close-up (BC never learned one).
     config.update(stream=False, u2_handoff=False, close_up={**config['close_up'], 'trigger_step': -1},
                   capture={**config['capture'], 'enabled': False})
+    refuse_stop_on_target(config, 'BC learning')
     return validate_config(config)
 
 
@@ -69,6 +70,10 @@ class NativeFlightRunner:
     def __init__(self, settings, *, python=sys.executable, runtime_args=(), execute=subprocess.run,
                  handoff_root=None, task_directory=None, u2_handoff=None):
         """Keep the native interpreter/arguments separate from the CPU optimizer environment."""
+        from interface.run_config import refuse_stop_on_target
+
+        # Every stage flight of either backend starts from this frozen teacher or model configuration.
+        refuse_stop_on_target(settings.get('base_config') or {}, 'BC learning')
         self.settings = settings
         self.python = str(python)
         self.runtime_args = list(runtime_args)

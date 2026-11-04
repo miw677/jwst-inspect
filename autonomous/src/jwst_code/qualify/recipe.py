@@ -129,6 +129,9 @@ SMOKES = (
     Flight("smoke-close-up", "jwst", 50, extra_args=("--close-up-at-step", "900"), compare_with_baseline=False),
     # The R2P evaluation scene: JWST v3 read in place from its pinned published version, bound and verified in Kit.
     Flight("smoke-jwst_eval", "jwst_eval", 50, compare_with_baseline=False),
+    # The stop on the coverage target: jwst-050 itself, ended at the step it succeeds instead of the full budget.
+    Flight("smoke-stop-on-target", "jwst", REACHABILITY_SEED, extra_args=("--stop-on-coverage-target",),
+           compare_with_baseline=False),
     # The perception-gated dwell in shadow and its ungated twin: the trailing --viz kit overrides the wrapper's --viz none
     # (Isaac Lab keeps the last), so both flights capture and the gate scores its own images.
     GATE_TWIN,
@@ -151,6 +154,9 @@ SMOKE_EXPECTATIONS = {
                        "abort_success": True},
     # The flight records this checkout's pin of the version the wrapper composes (interface/published_assets.json).
     "smoke-jwst_eval": {"scene_mode": "jwst_eval", "published_pins": True},
+    # Ends as mission_success before the budget, on the row where the same session's jwst-050 first succeeds
+    # (telemetry equal to it up to that row); see runs.stop_on_target_reasons.
+    "smoke-stop-on-target": {"mission": {"stop_on_coverage_target": True}, "stop_on_target": {"reference": "jwst-050"}},
     # Shadow only; the stream and the cadence are read from the flight's own tokens (qualify/perception_gate_smoke.py).
     "smoke-perception-gate-ungated": {"ungated_twin_of": GATE_SMOKE.name},
     "smoke-perception-gate": {"perception_gate": {"enforce": False, "would_override_at_least": 1,

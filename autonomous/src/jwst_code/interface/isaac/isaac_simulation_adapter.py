@@ -537,7 +537,8 @@ def run_interactive_session(args, config, application, run_flight):
                         "inspection_target", "inspection_mode", "region_history_enabled", "segment_regions",
                         "segment_planning_mode", "segment_completion_rule", "segment_coverage_target",
                         "angular_speed_limit", "capture", "capture_archive", "capture_semantic_gt",
-                        "group2_option", "u2_handoff", "episodes", "seed", "max_steps", "continuous"):
+                        "group2_option", "u2_handoff", "stop_on_coverage_target", "episodes", "seed", "max_steps",
+                        "continuous"):
                 fresh.pop(key, None)
             fresh.update(config_edits=[], run_config="", group2_save_mode=None, legacy_capture_storage=False,
                          legacy_group2_delivery=False)

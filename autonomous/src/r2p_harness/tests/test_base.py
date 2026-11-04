@@ -983,3 +983,66 @@ def test_launcher_args_and_manifest_fields(v1_arm_roots, probe_arm_roots):
     assert base.manifest_field(v11, "manual_controls") is not None and base.manifest_field(v1, "manual_controls") is None
     with pytest.raises(KeyError, match="not one of"):
         base.manifest_field(v11, "no_such_field")
+
+
+# the 8000-step gate flight jwst-050 of qualification ebe2849 (/data/groups/autonomous/runs/qualify/ebe2849): its time to the coverage target and its duration, the row a stop at the target ends on
+JWST_050_TIME_S = "594.0000088512897"
+JWST_050_DURATION_S = "800.000011920929"
+JWST_050_STOP_STEP = "5940"
+
+
+def _episode_row(episode, reason, steps, duration, reached) -> dict:
+    """We write one episodes.csv row in the columns the stop rule reads, as the recorder writes them."""
+    return {"episode_id": episode, "termination_reason": reason, "steps": steps, "duration_s": duration, "time_to_coverage_target_s": reached}
+
+
+def test_the_stop_dimension_is_one_non_render_dimension_at_neutral_off():
+    """We hold the stop to one top-level run-config dimension, neutral off and outside the render digest, ending on the termination name the in-tree base defines, with the episode columns it reads in the in-tree recorder."""
+    assert base.DIMENSION_PATHS[base.STOP_DIMENSION_KEY] == base.STOP_DIMENSION_KEY == "stop_on_coverage_target"
+    assert base.DIMENSION_NEUTRAL[base.STOP_DIMENSION_KEY] is False and base.DIMENSION_KEYS[-1] == base.STOP_DIMENSION_KEY
+    assert base.STOP_DIMENSION_KEY not in base.RENDER_DIMENSION_KEYS and base.STOP_DIMENSION_KEY not in base.CONDITION_KEYS
+    in_tree = base.HARNESS_SRC / base.IN_TREE_BASE_NAME
+    definitions = (in_tree / "autonomous" / "environment" / "definitions.py").read_text(encoding="utf-8")
+    assert re.search(rf'TerminationCode\.MISSION_SUCCESS:\s*"{base.STOP_END_REASON}"', definitions), "the in-tree base no longer names MISSION_SUCCESS mission_success"
+    recorder = (in_tree / "autonomous" / "evaluation" / "recorder.py").read_text(encoding="utf-8")
+    groups = recorder[recorder.index("EPISODE_CSV_GROUPS = ("):recorder.index("EPISODE_CSV_COLUMNS")]
+    assert all(f'"{column}"' in groups for column in base.STOP_EPISODE_ROLES), sorted(column for column in base.STOP_EPISODE_ROLES if f'"{column}"' not in groups)
+
+
+def test_stop_on_target_reads_only_a_planned_true():
+    """We read the stop as on only when the plan's dimensions record pins the value True; a plan built before the dimension, a missing record and any other value fly the whole budget."""
+    defaults = {key: {"offered": True, "value": neutral} for key, _path, neutral in base.CONFIG_DIMENSIONS}
+    neutral, problems = base.resolve_dimensions(defaults, [], "test")
+    asked, asked_problems = base.resolve_dimensions(defaults, [["stop_on_coverage_target", True]], "test")
+    assert problems == asked_problems == {} and asked["non_neutral"] == [base.STOP_DIMENSION_KEY]
+    assert base.stop_on_target(asked) is True and base.stop_on_target(neutral) is False
+    predated = {"items": {key: entry for key, entry in asked["items"].items() if key != base.STOP_DIMENSION_KEY}, "non_neutral": []}
+    assert base.stop_on_target(predated) is False and base.stop_on_target(None) is False and base.stop_on_target({}) is False
+    texted = {"items": {base.STOP_DIMENSION_KEY: {**asked["items"][base.STOP_DIMENSION_KEY], "value": "true"}}}
+    assert base.stop_on_target(texted) is False
+
+
+def test_flown_steps_holds_each_episode_to_the_stop_rule(capsys):
+    """We give every episode row of a plan with the stop off its whole budget and name a mission_success end as a departure; with the stop on, a mission_success end inside the budget with a finite time no later than its duration flies its own steps, any other end is held to max_steps, and a row that breaks the rule is named and held to max_steps."""
+    timeout = _episode_row("1", "timeout", "8000", JWST_050_DURATION_S, JWST_050_TIME_S)
+    stopped = _episode_row("2", base.STOP_END_REASON, JWST_050_STOP_STEP, JWST_050_TIME_S, JWST_050_TIME_S)
+    keepout = _episode_row("3", "keepout_violation", "4000", "400.0000059604645", "nan")
+    flown, problems = base.flown_steps([timeout, stopped, keepout], 8000, True)
+    assert flown == {1: 8000, 2: 5940, 3: 8000} and problems == []
+    assert "flown_steps stop_on=True max_steps=8000 episodes=3 stopped={2: 5940} problems=0" in capsys.readouterr().out
+    off, off_problems = base.flown_steps([timeout, stopped], 8000, False)
+    assert off == {1: 8000, 2: 8000} and off_problems == ["episode 2 ended mission_success at steps '5940' although the plan pins stop_on_coverage_target off, so the base stopped a flight the plan asked to fly its whole 8000 steps"]
+    for row, fragment in (
+        (_episode_row("2", base.STOP_END_REASON, "8000", JWST_050_DURATION_S, JWST_050_DURATION_S), "at steps 8000, expected 1 .. 7999: a target reached on the last step of the budget ends as timeout"),
+        (_episode_row("2", base.STOP_END_REASON, "0", "0.0", "0.0"), "at steps 0, expected 1 .. 7999"),
+        (_episode_row("2", base.STOP_END_REASON, JWST_050_STOP_STEP, JWST_050_TIME_S, "nan"), "with time_to_coverage_target_s 'nan' and duration_s '594.0000088512897', expected a finite time no later than the duration"),
+        (_episode_row("2", base.STOP_END_REASON, JWST_050_STOP_STEP, "590.0", JWST_050_TIME_S), "expected a finite time no later than the duration"),
+        (_episode_row("2", base.STOP_END_REASON, "5940.5", JWST_050_TIME_S, JWST_050_TIME_S), "with steps '5940.5', expected an integer"),
+        (_episode_row("x", base.STOP_END_REASON, JWST_050_STOP_STEP, JWST_050_TIME_S, JWST_050_TIME_S), "episode row with episode_id 'x', expected an integer"),
+    ):
+        flown, problems = base.flown_steps([timeout, row], 8000, True)
+        assert len(problems) == 1 and fragment in problems[0], (fragment, problems)
+        assert flown.get(2, 8000) == 8000 and flown[1] == 8000
+    repeated, problems = base.flown_steps([stopped, stopped], 8000, True)
+    assert repeated == {2: 5940} and problems == ["episode 2 has more than one episode row"]
+    assert base.flown_steps([], 8000, True) == ({}, []) and base.flown_steps(None, 8000, False) == ({}, [])

@@ -532,10 +532,10 @@ def test_a_dimension_the_manifest_predates_reads_as_its_neutral_value_on_a_real_
 
 
 def test_schema_valid_reads_a_dimension_column_the_plan_predates_as_empty(v13_concurrent_attempt):
-    # job 26433 exported pair_manifest before the two capture dimensions joined the table and its plan records neither, so their columns read as empty, while a missing column the plan does record stays an error
+    # job 26433 exported pair_manifest before the two capture dimensions and the stop dimension joined the table and its plan records none of them, so their columns read as empty, while a missing column the plan does record stays an error
     inputs = validate.AttemptInputs(v13_concurrent_attempt)
     predated = validate.predated_dimension_columns(inputs.plan)
-    assert predated == base.RENDER_DIMENSION_KEYS
+    assert predated == (*base.RENDER_DIMENSION_KEYS, base.STOP_DIMENSION_KEY)
     rows = inputs.table("pair_manifest")
     assert rows and all(key not in row for row in rows for key in predated)
     with pytest.raises(ValueError, match="missing column 'capture_pt_wait'"):
@@ -1144,6 +1144,60 @@ def test_modes_distinguishable_refuses_replay_row_at_uncaptured_step(v11_attempt
     detected = replay[:-1] + [uncaptured]
     assert f"replay step rows detected {detected} but the captured steps at or above 1 are {replay}" in check["details"]
     assert f"1 rows at uncaptured steps first {uncaptured}" in check["details"] and f"1 captured steps without a replay row first {moved_from}" in check["details"]
+
+
+# the 1-worker v3 ladder attempt of Slurm job 27323: three accepted closed_loop_null pairs of one 2400-step episode, every arm ended at its timeout
+LADDER_ATTEMPT = Path(os.environ.get("R2P_TEST_GATE_LADDER_ATTEMPT") or f"/data/scratch/{getpass.getuser()}/jwst_output/r2p_harness/_g309_v3_ladder/r2p_20261027T142010Z_f76e19c7")
+
+
+class _StopOnInputs:
+    """The ladder attempt's real plan and export tables under a plan record that pins stop_on_coverage_target on, with episode_records rows changed by EDIT, for the per-episode step ranges of modes_distinguishable."""
+
+    def __init__(self, edit=None, tables=("step_records", "frame_records", "episode_records")):
+        real = validate.AttemptInputs(LADDER_ATTEMPT)
+        self._real = real
+        self.root, self.exports, self.plan_path = real.root, real.exports, real.plan_path
+        self.plan = copy.deepcopy(real.plan)
+        items = self.plan[pairs.BASE_KEY][pairs.DIMENSIONS_KEY]["items"]
+        items[base.STOP_DIMENSION_KEY] = {"path": base.STOP_DIMENSION_KEY, "neutral": False, "value": True, "source": base.DIMENSION_SOURCE_CONFIG_SET, "offered": True, "base_default": False}
+        self._tables = {name: [dict(row) for row in real.table(name)] for name in tables}
+        for row in self._tables.get("episode_records", []):
+            (edit or (lambda row: None))(row)
+
+    def table(self, name):
+        return self._tables.get(name)
+
+    def table_path(self, name):
+        return self._real.table_path(name) if name in self._tables else self.root / "absent" / f"{name}.csv"
+
+    def header(self, name):
+        return self._real.header(name)
+
+
+def test_modes_distinguishable_expects_each_episodes_flown_steps_under_a_stop_on_plan():
+    # a stop-on plan reads each arm's flown steps from episode_records: the ladder's arms all ended at their timeout, so 1..2400 still passes; an episode row ending mission_success
+    # at step 1500 makes 1..1500 the expected rows of that arm, which the real 2400 rows then fail by name; without episode_records the check does not run
+    if not (LADDER_ATTEMPT / "exports" / "episode_records.csv").is_file():
+        pytest.skip(f"real artifact absent: {LADDER_ATTEMPT}")
+    assert validate.check_modes_distinguishable(_StopOnInputs())["status"] == validate.STATUS_PASS
+    victim = validate.AttemptInputs(LADDER_ATTEMPT).plan["pairs"][0]["pair_id"]
+
+    def stop_at_1500(row):
+        if row["pair_id"] == victim and row["arm"] == pairs.ARMS[0] and row["mode"] == "closed_loop_null":
+            row.update({"termination_reason": base.STOP_END_REASON, "steps": "1500", "duration_s": "150.00000223517418", "time_to_coverage_target_s": "150.00000223517418"})
+
+    result = validate.check_modes_distinguishable(_StopOnInputs(stop_at_1500))
+    assert result["status"] == validate.STATUS_FAIL and result["details"].count("problems=1:") == 1
+    assert f"pair {victim} arm rasterized episode 1: closed_loop_null steps detected 2400 (min 1 max 2400) expected 1500 steps 1..1500, the episode's flown steps under stop_on_coverage_target; missing 0 first None; extra 900 first 1501" in result["details"]
+
+    def last_step_stop(row):
+        if row["pair_id"] == victim and row["arm"] == pairs.ARMS[0] and row["mode"] == "closed_loop_null":
+            row.update({"termination_reason": base.STOP_END_REASON, "time_to_coverage_target_s": "nan"})
+
+    named = validate.check_modes_distinguishable(_StopOnInputs(last_step_stop))
+    assert named["status"] == validate.STATUS_FAIL and f"pair {victim} arm rasterized: episode 1 ended mission_success at steps 2400, expected 1 .. 2399" in named["details"]
+    absent = validate.check_modes_distinguishable(_StopOnInputs(tables=("step_records", "frame_records")))
+    assert absent["status"] == validate.STATUS_NOT_RUN and "episode_records" in absent["details"]
 
 
 def _write_divergence(root: Path, plan: dict, arm_a: dict, arm_b: dict) -> dict:

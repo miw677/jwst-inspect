@@ -82,7 +82,7 @@ _KNOBS = (
     # off by default: theta is fitted under the plan's own flight conditions (CALIBRATION_CONDITION_KEYS); 1 accepts a calibration flown under others, and the plan records which differ
     ("R2P_GATE_ALLOW_CROSS_CONDITION", knob_bool, False),
 )
-# the plan settings that shape the frames and states theta is fitted on: scene, cadence, resolution, path-tracing samples, run-config edits (render profile and path-tracing wait among them), survey pin and condition flags; the seed-defining and mission-length fields are left out, since a calibration flies other seeds by design
+# the plan settings that shape the frames and states theta is fitted on: scene, cadence, resolution, path-tracing samples, run-config edits (render profile and path-tracing wait among them), survey pin and condition flags; the seed-defining and mission-length fields are left out, since a calibration flies other seeds by design, and so is the stop_on_coverage_target edit, a mission-length field like max_steps that leaves every frame before the stop unchanged
 CALIBRATION_CONDITION_KEYS = ("scene_source", "group1_scene_mode", "capture_every", "resolution_w", "resolution_h", "pt_spp", pairs.CONFIG_SET_KEY, pairs.SURVEY_MODE_KEY, *base.CONDITION_NEUTRAL)
 KNOB_NAMES = tuple(name for name, _reader, _default in _KNOBS)
 # the perception knobs a gated arm shares with the offline scorer, so the in-flight and offline masks are made alike
@@ -99,8 +99,13 @@ def problems_listed() -> int:
 
 
 def calibration_conditions(settings: dict) -> dict:
-    """We pick the flight conditions a calibration records and a gated plan is held to, in their JSON form."""
-    return json.loads(json.dumps({key: settings.get(key) for key in CALIBRATION_CONDITION_KEYS}))
+    """We pick the flight conditions a calibration records and a gated plan is held to, in their JSON form, with the stop_on_coverage_target edit taken out of the run-config edits and an edit list it empties read as None, the value of a calibration flown without edits."""
+    picked = {key: settings.get(key) for key in CALIBRATION_CONDITION_KEYS}
+    edits = picked[pairs.CONFIG_SET_KEY]
+    if isinstance(edits, list):
+        stop_path = base.DIMENSION_PATHS[base.STOP_DIMENSION_KEY]
+        picked[pairs.CONFIG_SET_KEY] = [edit for edit in edits if not (isinstance(edit, (list, tuple)) and edit and edit[0] == stop_path)] or None
+    return json.loads(json.dumps(picked))
 
 
 def knob_value(name: str):
@@ -407,14 +412,44 @@ def read_ledger(path: Path) -> tuple[dict, list[dict]]:
     return rows[0], rows[1:]
 
 
-def captured_steps(settings: dict) -> set[tuple[int, int]]:
-    """We list every (episode, control step) the base captures, control steps 0..max_steps-1 on the cadence."""
-    return {(episode, step) for episode in range(base.FIRST_EPISODE_ID, base.FIRST_EPISODE_ID + int(settings["episodes"])) for step in range(0, int(settings["max_steps"]), int(settings["capture_every"]))}
+def captured_steps(settings: dict, flown: dict | None = None) -> set[tuple[int, int]]:
+    """We list every (episode, control step) the base captures, control steps 0..N-1 on the cadence, N being max_steps or, with FLOWN, the episode's flown steps under stop_on_coverage_target."""
+    return {(episode, step) for episode in range(base.FIRST_EPISODE_ID, base.FIRST_EPISODE_ID + int(settings["episodes"])) for step in range(0, _episode_steps(settings, flown, episode), int(settings["capture_every"]))}
 
 
-def control_steps(settings: dict) -> set[tuple[int, int]]:
-    """We list every (episode, control step) the policy acts at."""
-    return {(episode, step) for episode in range(base.FIRST_EPISODE_ID, base.FIRST_EPISODE_ID + int(settings["episodes"])) for step in range(int(settings["max_steps"]))}
+def control_steps(settings: dict, flown: dict | None = None) -> set[tuple[int, int]]:
+    """We list every (episode, control step) the policy acts at, 0..N-1 with N as in captured_steps."""
+    return {(episode, step) for episode in range(base.FIRST_EPISODE_ID, base.FIRST_EPISODE_ID + int(settings["episodes"])) for step in range(_episode_steps(settings, flown, episode))}
+
+
+def _episode_steps(settings: dict, flown: dict | None, episode: int) -> int:
+    """We return the control steps one episode flew: max_steps, or its FLOWN entry when given, which an episode the map lacks also reads as max_steps."""
+    planned = int(settings["max_steps"])
+    return planned if flown is None else int(flown.get(episode, planned))
+
+
+def attempt_flown_steps(inputs) -> dict | None:
+    """We read, for an attempt whose plan pins stop_on_coverage_target on, each arm's flown steps per episode from its plan-mode episode_records rows through base.flown_steps, as {(pair_id, arm): (flown, problems)}; None when the stop is off, so every caller keeps its max_steps path."""
+    plan = inputs.plan
+    if not base.stop_on_target((plan.get(pairs.BASE_KEY) or {}).get(pairs.DIMENSIONS_KEY)):
+        return None
+    cache = inputs.__dict__.setdefault("_flown_steps", {})
+    if "arms" in cache:
+        return cache["arms"]
+    max_steps = int(plan["settings"]["max_steps"])
+    grouped: dict[tuple[str, str], list[dict]] = {}
+    for row in inputs.table("episode_records") or []:
+        if row["mode"] == plan["mode"]:
+            grouped.setdefault((row["pair_id"], row["arm"]), []).append(row)
+    out = {}
+    for pair in plan["pairs"]:
+        for arm in pair["arms"]:
+            key = (pair["pair_id"], arm["arm"])
+            flown, problems = base.flown_steps(grouped.get(key, []), max_steps, True)
+            out[key] = (flown, [f"pair {key[0]} arm {key[1]}: {problem}" for problem in problems])
+    print(f"attempt_flown_steps attempt_id={plan.get('attempt_id')} arms={len(out)} max_steps={max_steps} stopped={ {f'{key[0]}/{key[1]}': {episode: steps for episode, steps in flown.items() if steps != max_steps} for key, (flown, _problems) in out.items()} } problems={sum(len(problems) for _flown, problems in out.values())}", flush=True)
+    cache["arms"] = out
+    return out
 
 
 def runtime_expectations(block: dict, arm_label: str) -> dict:
@@ -427,8 +462,8 @@ def runtime_expectations(block: dict, arm_label: str) -> dict:
     }
 
 
-def verify_arm_gate(manifest, outputs: dict, block: dict, arm_label: str, settings: dict, reasons: list) -> dict:
-    """We hold one gated arm's manifest gate block to the plan, and its two ledgers to one row per captured step and one per control step, adding a named reason for each departure and returning each ledger's digest and row count."""
+def verify_arm_gate(manifest, outputs: dict, block: dict, arm_label: str, settings: dict, reasons: list, flown: dict | None = None) -> dict:
+    """We hold one gated arm's manifest gate block to the plan, and its two ledgers to one row per captured step and one per control step, of each episode's FLOWN steps when the plan stops at the coverage target, adding a named reason for each departure and returning each ledger's digest and row count."""
     runtime = base._get_path(manifest or {}, base.GATE_RUNTIME_PATH, None)
     record = {"runtime_matches": False, "ledger": None, "policy_inputs": None}
     if not isinstance(runtime, dict):
@@ -438,7 +473,7 @@ def verify_arm_gate(manifest, outputs: dict, block: dict, arm_label: str, settin
     for departure in departures:
         reasons.append(f"perception gate: manifest {'.'.join(base.GATE_RUNTIME_PATH)} {departure}")
     record["runtime_matches"] = not departures
-    for name, expected_keys, reader in (("perception_gate_ledger", captured_steps(settings), _ledger_steps), ("policy_inputs", control_steps(settings), _policy_steps)):
+    for name, expected_keys, reader in (("perception_gate_ledger", captured_steps(settings, flown), _ledger_steps), ("policy_inputs", control_steps(settings, flown), _policy_steps)):
         path = outputs.get(name)
         found = (outputs.get("found") or {}).get(name)
         if path is None:
@@ -649,7 +684,7 @@ def sole_actor(loaded: dict, gated_roles, own_found) -> dict:
 
 
 def sole_channel(loaded: dict, own_found) -> dict:
-    """We check the gate as the only channel over the whole flight: for every two arms of one pair across the pilot's attempts (an ungated arm overriding no step), the telemetry is identical at tolerance 0 exactly when the override sequences are identical, and otherwise first differs at the row after the first override difference (the action of step s is telemetry row s+1); a difference elsewhere is a command the gate did not make, an override difference with identical telemetry an override that changed nothing, and gate-report refuses either."""
+    """We check the gate as the only channel over the whole flight: for every two arms of one pair across the pilot's attempts (an ungated arm overriding no step of the steps it flew, to its own end when the plan stops at the coverage target), the telemetry is identical at tolerance 0 exactly when the override sequences are identical, and otherwise first differs at the row after the first override difference (the action of step s is telemetry row s+1); a difference elsewhere is a command the gate did not make, an override difference with identical telemetry an override that changed nothing, and gate-report refuses either."""
     import itertools
     from r2p_harness import divergence, firewall, records
     entries_of: dict[str, list[dict]] = {}
@@ -657,11 +692,20 @@ def sole_channel(loaded: dict, own_found) -> dict:
     for role in REPORT_ROLES:
         inputs = loaded[role]
         gated_role = firewall.gated(inputs.plan)
-        ungated_policy = None if gated_role else [{"episode_id": episode, "step": step, "decision": None, "override": [False]} for episode, step in sorted(control_steps(inputs.plan["settings"]))]
+        ungated_policy = None if gated_role else _ungated_policy(control_steps(inputs.plan["settings"]))
+        # an ungated arm of a plan that stops at the coverage target acts only up to its own flown steps, so its rows follow its own episode_records end
+        flown_by_arm = None if gated_role else attempt_flown_steps(inputs)
         for pair in inputs.plan["pairs"]:
             for arm in pair["arms"]:
                 label = f"{role}/{arm['arm']}"
-                policy = firewall.arm_record(inputs, pair, arm, own_found)["policy"] if gated_role else ungated_policy
+                if gated_role:
+                    policy = firewall.arm_record(inputs, pair, arm, own_found)["policy"]
+                elif flown_by_arm is None:
+                    policy = ungated_policy
+                else:
+                    flown, flown_problems = flown_by_arm[(pair["pair_id"], arm["arm"])]
+                    problems.extend(f"{role}: {problem}" for problem in flown_problems)
+                    policy = _ungated_policy(control_steps(inputs.plan["settings"], flown))
                 path = inputs.telemetry_path(arm)
                 if policy is None or path is None:
                     problems.append(f"pair {pair['pair_id']} {label}: policy inputs {'read' if policy is not None else 'missing'}, telemetry {path}; the whole-flight comparison needs both")
@@ -698,6 +742,11 @@ def sole_channel(loaded: dict, own_found) -> dict:
     if problems:
         raise ValueError(f"gate-report refuses: the whole-flight sole-channel comparison failed in {len(problems)} case(s): " + " | ".join(problems[:problems_listed()]))
     return {"comparisons": len(rows), "identical_override_sequences": identical, "consistent": len(rows), "violations": 0, "rows": rows}
+
+
+def _ungated_policy(steps) -> list[dict]:
+    """We write the policy-input rows of an ungated arm, which overrides no step, at the (episode, step) keys of STEPS in order."""
+    return [{"episode_id": episode, "step": step, "decision": None, "override": [False]} for episode, step in sorted(steps)]
 
 
 # the per-arm counts dwell_rates sums; override_steps is split into the steps of dwells decided in INSPECT, the steps of dwells carried from a capture outside INSPECT, and the rest, which F5's linkage keeps at 0
@@ -822,7 +871,7 @@ def gate_report(treatment: Path, shadow: Path, default: Path, nulls: list[Path])
         digests[role] = {"plan_sha256": export.sha256_file(inputs.plan_path), "validation_sha256": export.sha256_file(report_path), "frame_records_sha256": export.sha256_file(inputs.table_path("frame_records"))}
     plans = {role: inputs.plan for role, inputs in loaded.items()}
     if len({plan["scenario_digest"] for plan in plans.values()}) != 1 or len({tuple(pair["pair_id"] for pair in plan["pairs"]) for plan in plans.values()}) != 1:
-        raise ValueError(f"gate-report: the attempts differ in scenario digest {[plan['scenario_digest'] for plan in plans.values()]} or pair ids; the five attempts fly one scenario and its seeds")
+        raise ValueError(f"gate-report: the attempts differ in scenario digest {[plan['scenario_digest'] for plan in plans.values()]} or pair ids; the five attempts fly one scenario and its seeds, and since R2P_CONFIG_SET enters the digest, all five carry the same {base.STOP_DIMENSION_KEY} edit or none")
     if firewall.gated(plans["default"]) or not all(firewall.gated(plans[role]) for role in GATED_ROLES):
         raise ValueError("gate-report: the default attempt must be ungated and the other four gated")
     gates = {role: plans[role][pairs.GATE_KEY] for role in GATED_ROLES}
@@ -870,7 +919,7 @@ def gate_report(treatment: Path, shadow: Path, default: Path, nulls: list[Path])
         "defaults_unchanged": {"pairs_arms": len(unchanged), "equal": sum(entry["equal"] for entry in unchanged), "rows": unchanged},
         "definitions": {
             "sole_actor": "every gated arm's telemetry equals the ungated default's same (pair_id, arm) at tolerance 0 through the row of its first step with an override (the action of step s is row s+1), and throughout when no override is set; a gate-side change after the first override is not seen by this comparison; sole_channel covers the whole flight",
-            "sole_channel": "for every two arms of one pair across the five attempts (an ungated arm overriding no step), the telemetry is identical at tolerance 0 exactly when the two override sequences are identical, and otherwise first differs at the row after the first override difference; telemetry that differs with identical overrides, or overrides that differ with identical telemetry, refuses the report",
+            "sole_channel": "for every two arms of one pair across the five attempts (an ungated arm overriding no step of the steps it flew, which under stop_on_coverage_target end at its own episode_records end; the one scenario digest of the five attempts holds them all to the same stop edit), the telemetry is identical at tolerance 0 exactly when the two override sequences are identical, and otherwise first differs at the row after the first override difference; telemetry that differs with identical overrides, or overrides that differ with identical telemetry, refuses the report",
             "dwell_rates": "per arm label, over the gate ledger's captures with the phase of telemetry row k at capture k (step 0 has no row): INSPECT captures, dwells decided there and their fraction, dwells decided outside INSPECT, which use up max_dwell_captures, the INSPECT captures forced to proceed right after one, and control steps whose override is set (override_steps); a decision holds until the next capture whatever phase it was decided in and the wrapper overrides every row the environment inspects while an enforced dwell holds, so override_steps equals inspect_dwell_override_steps (steps of dwells decided in INSPECT) plus carried_override_steps (steps of the carried_dwells, dwells decided outside INSPECT that overrode at least one INSPECT row before the next capture) plus override_steps_unlinked, which F5's linkage of every override to the capture in force keeps at 0; inspect_dwell_fraction counts INSPECT decisions only",
             "rt_pt_action_flip": "at one capture of one arm, one image's decision is dwell and the other's proceed or proceed_forced at the same frozen state (same streak); the only difference between the two renderers' decisions that can change a command, and only where the gate is enforced on a row the environment inspects; counted only where both images were scored (rt_pt_compared); rt_pt_action_flips is the headline",
             "rt_pt_decision_flip": "at one capture of one arm, the decision labels of the RealTimePathTracing image and of the PathTracing image at the same frozen state differ (same streak); it also counts proceed against proceed_forced (rt_pt_relabel_flips), which share the acting streak and change no command; counted only where both images were scored (rt_pt_compared)",

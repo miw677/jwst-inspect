@@ -219,6 +219,8 @@ def truth_firewall(inputs, own_found) -> tuple[str, str, list[str]]:
     steps = {(row["pair_id"], row["arm"], int(row["episode_id"]), int(row["step"])): row for row in inputs.table("step_records") if row["mode"] == mode}
     names = block["model"]["class_names"]
     records_by_arm = {}
+    # None unless the plan stops at the coverage target, when F5 expects each episode's own flown control steps
+    flown_by_arm = perception_gate.attempt_flown_steps(inputs)
     for pair in plan["pairs"]:
         for arm in pair["arms"]:
             record = arm_record(inputs, pair, arm, own_found)
@@ -235,7 +237,11 @@ def truth_firewall(inputs, own_found) -> tuple[str, str, list[str]]:
             _f3(record, frames, pair["pair_id"], arm["arm"], block, label, found["F3"])
             _f4(record, block, label, found["F4"])
             if record["policy"] is not None:
-                _f5(record, steps, pair["pair_id"], arm["arm"], block, settings, static, receipt, label, found["F5"])
+                flown = None
+                if flown_by_arm is not None:
+                    flown, flown_problems = flown_by_arm[(pair["pair_id"], arm["arm"])]
+                    found["F5"].extend(flown_problems)
+                _f5(record, steps, pair["pair_id"], arm["arm"], block, settings, static, receipt, label, found["F5"], flown=flown)
     f6_status, f6_evidence = _f6(inputs, block, records_by_arm, names, found["F6"])
     evidence.extend(f6_evidence)
     summary = "; ".join(f"{check} {'fail' if found[check] else ('not_run' if check == 'F6' and f6_status == 'not_run' else 'pass')} ({len(found[check])})" + (": " + " | ".join(found[check][:listed]) if found[check] else "") for check in FIREWALL_CHECKS)
@@ -392,8 +398,8 @@ def _f4(record: dict, block: dict, label: str, problems: list) -> None:
             streaks[episode] = replayed
 
 
-def _f5(record: dict, steps: dict, pair_id: str, arm_label: str, block: dict, settings: dict, static: dict, receipt, label: str, problems: list) -> None:
-    """F5: one policy-input row per control step with exactly the law's oracle inputs, the inspection flag in equal to INSPECT in the phase column of telemetry row step (the state the inputs were read from; step 0 has no row), the decision in force taken from the latest capture at or before it, the override and the flag that follow from it, and the action telemetry row step+1 records; every row automatic. The ledger is the wrapper's own record: perception_gate.gate_report holds the arm's telemetry to the ungated default's."""
+def _f5(record: dict, steps: dict, pair_id: str, arm_label: str, block: dict, settings: dict, static: dict, receipt, label: str, problems: list, flown: dict | None = None) -> None:
+    """F5: one policy-input row per control step, of each episode's FLOWN steps when the plan stops at the coverage target, with exactly the law's oracle inputs, the inspection flag in equal to INSPECT in the phase column of telemetry row step (the state the inputs were read from; step 0 has no row), the decision in force taken from the latest capture at or before it, the override and the flag that follow from it, and the action telemetry row step+1 records; every row automatic. The ledger is the wrapper's own record: perception_gate.gate_report holds the arm's telemetry to the ungated default's."""
     keys_expected = static.get("input_keys")
     inspect_phase = perception_gate.knob_value("R2P_GATE_INSPECT_PHASE")
     by_episode: dict[int, list[dict]] = {}
@@ -401,7 +407,7 @@ def _f5(record: dict, steps: dict, pair_id: str, arm_label: str, block: dict, se
         by_episode.setdefault(int(row["episode_id"]), []).append(row)
     for rows in by_episode.values():
         rows.sort(key=lambda item: int(item["control_step"]))
-    expected_steps = perception_gate.control_steps(settings)
+    expected_steps = perception_gate.control_steps(settings, flown)
     seen = [(int(row["episode_id"]), int(row["step"])) for row in record["policy"]]
     if len(seen) != len(set(seen)) or set(seen) != expected_steps:
         problems.append(f"{label}: policy inputs rows {len(seen)} unique {len(set(seen))} against {len(expected_steps)} control steps")

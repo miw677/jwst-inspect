@@ -185,7 +185,8 @@
         "scripted_attitude_deadband_deg",
         "scripted_angular_rate_deadband_radps",
         "capture_pt_wait",
-        "capture_render_profile"
+        "capture_render_profile",
+        "stop_on_coverage_target"
       ],
       "keys": [
         "pair_id",
@@ -246,7 +247,8 @@
         "scripted_pointing_rate_feedforward": "float",
         "scripted_velocity_deadband_mps": "float",
         "scripted_attitude_deadband_deg": "float",
-        "scripted_angular_rate_deadband_radps": "float"
+        "scripted_angular_rate_deadband_radps": "float",
+        "stop_on_coverage_target": "bool"
       }
     },
     "seed_records": {

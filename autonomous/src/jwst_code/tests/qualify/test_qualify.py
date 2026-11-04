@@ -42,7 +42,7 @@ def test_recipe_levels_and_abort_rule():
     three = recipe.level(3)
     assert [f.name for f in three.flights] == ["jwst-050", "simple-050", "jwst-062", "jwst-065", "jwst-075",
                                                 "simple-075", "simple-096", "simple-107", "simple-136"]
-    assert [f.name for f in three.smokes] == ["smoke-valves", "smoke-delays", "smoke-cw", "smoke-segment", "smoke-roman", "smoke-u2", "smoke-propellant-saver", "smoke-close-up", "smoke-jwst_eval", "smoke-perception-gate-ungated", "smoke-perception-gate"]
+    assert [f.name for f in three.smokes] == ["smoke-valves", "smoke-delays", "smoke-cw", "smoke-segment", "smoke-roman", "smoke-u2", "smoke-propellant-saver", "smoke-close-up", "smoke-jwst_eval", "smoke-stop-on-target", "smoke-perception-gate-ungated", "smoke-perception-gate"]
     evaluation = next(f for f in recipe.SMOKES if f.name == "smoke-jwst_eval")
     assert evaluation.scene == "jwst_eval" and recipe.SCENES["jwst_eval"]["group1_scene_mode"] == "jwst_eval"
     assert all(f.scene in recipe.GATE_SCENES for f in three.flights) and recipe.SMOKES[4].scene == "roman"
@@ -100,8 +100,11 @@ def _jwst_eval_pins() -> dict:
     return published_assets_metadata(published_scene_assets(GROUP1_SCENE_FILES["jwst_eval"]))
 
 
-def fly(root: Path, *, seed: int, abort: bool = False, degraded: bool = False) -> Path:
-    """Write a real recorder output: a short flight that reaches the coverage target (or not when degraded)."""
+def fly(root: Path, *, seed: int, abort: bool = False, degraded: bool = False, stop_on_target: bool = False) -> Path:
+    """Write a real recorder output: a short flight that reaches the coverage target (or not when degraded).
+
+    ``stop_on_target`` ends it as the environment does under --stop-on-coverage-target: on the first row above the target.
+    """
     # Bounded mode with an explicit budget, as the gate flights fly (CONTINUOUS=0, MAX_STEPS); the gate is not
     # applicable to continuous or incomplete runs.
     cfg = FreeFlyerConfig(standoff_m=15, keepout_m=10, continuous_inspection=False, episode_length_steps=STEPS)
@@ -115,10 +118,15 @@ def fly(root: Path, *, seed: int, abort: bool = False, degraded: bool = False) -
             changes = {"phase": "abort", "abort_requested": True, "abort_id": 1, "abort_trigger_event": step == 10,
                        "abort_completed_event": step == 14, "abort_success": step == 14}
         coverage = min(0.99, step / STEPS * 1.1) if not degraded else min(0.5, step / STEPS)
-        if step == STEPS:
+        stop = stop_on_target and coverage > recipe.COVERAGE_TARGET
+        if stop:
+            changes.update(termination_reason="mission_success")
+        elif step == STEPS:
             changes.update(time_out=True, termination_reason="timeout", episode_status="completed")
         recorder.append(row(step, episode_id=1, seed=seed, range_m=15.2, position_x_m=15.2, standoff_error_m=0.2,
                             coverage_fraction=coverage, unique_coverage_fraction=coverage, speed_mps=0.2, **changes))
+        if stop:
+            break
     recorder.end_episode()
     recorder.finish()
     return root
@@ -225,6 +233,45 @@ def test_smoke_judgement_reads_what_each_capability_claims(tmp_path, short_recip
     manifest["scene"]["source_contract"] = {"published_assets": pins}
     (run_dir / "manifest.json").write_text(json.dumps(manifest))
     assert runs.judge_smoke(runs.read_run(run_dir), evaluation)["green"]
+
+
+def _stop_smoke(root: Path, **fly_options) -> Path:
+    """The stop-on-target smoke as the launcher records it: the option in the manifest's mission."""
+    run_dir = fly(root, seed=recipe.REACHABILITY_SEED, **fly_options)
+    manifest = json.loads((run_dir / "manifest.json").read_text())
+    manifest["mission"]["stop_on_coverage_target"] = True
+    (run_dir / "manifest.json").write_text(json.dumps(manifest))
+    return run_dir
+
+
+def test_stop_on_target_smoke_ends_on_the_reference_flights_success_row(tmp_path, short_recipe):
+    smoke = next(f for f in recipe.SMOKES if f.name == "smoke-stop-on-target")
+    assert smoke.extra_args == ("--stop-on-coverage-target",) and smoke.seed == recipe.REACHABILITY_SEED
+    assert recipe.SMOKE_EXPECTATIONS[smoke.name]["stop_on_target"]["reference"] == "jwst-050"
+    runs_root = tmp_path / "runs"
+    run_dir = _stop_smoke(runs_root / smoke.name, stop_on_target=True)
+    reading = runs.read_run(run_dir)
+    # without its reference the stop step is unjudged, which is red
+    judgement = runs.judge_smoke(reading, smoke, runs_root=runs_root)
+    assert not judgement["green"] and "reference flight jwst-050" in " ".join(judgement["reasons"])
+    fly(runs_root / "jwst-050", seed=recipe.REACHABILITY_SEED)
+    judgement = runs.judge_smoke(reading, smoke, runs_root=runs_root)
+    assert judgement["green"], judgement["reasons"]
+    record = judgement["stop_on_target"]
+    assert reading.episode["termination_reason"] == "mission_success" and int(record["stop_step"]) < STEPS
+    assert record["prefix"]["identical"] == int(record["stop_step"]) - 1 and record["stop_row_differing"] == []
+    # a flight that flew the whole budget, or whose rows before the stop differ from the reference, is red
+    full = runs.read_run(_stop_smoke(tmp_path / "full"))
+    reasons = " ".join(runs.judge_smoke(full, smoke, runs_root=runs_root)["reasons"])
+    assert "expected 'mission_success'" in reasons and "not below the" in reasons
+    other = runs.read_run(_stop_smoke(tmp_path / "other", stop_on_target=True, abort=True))
+    reasons = " ".join(runs.judge_smoke(other, smoke, runs_root=runs_root)["reasons"])
+    assert "telemetry rows 1.." in reasons
+    # the manifest must record the option
+    manifest = json.loads((run_dir / "manifest.json").read_text())
+    manifest["mission"]["stop_on_coverage_target"] = False
+    (run_dir / "manifest.json").write_text(json.dumps(manifest))
+    assert "stop_on_coverage_target" in " ".join(runs.judge_smoke(runs.read_run(run_dir), smoke, runs_root=runs_root)["reasons"])
 
 
 # =============================================================================
@@ -967,12 +1014,15 @@ class FakeSite:
                 Path(log).write_text(f"...\n{failed} failed, {passed} passed in 100.0s\n" if failed else f"...\n{passed} passed in 100.0s\n")
             else:                  # a flight: run the wrapper's effect, a recorder output in OUT_DIR
                 env = kwargs.get("env") or {}
-                out = Path(env["OUT_DIR"]); fly(out, seed=int(env["SEED"]), abort=env["ABORT_EVERY"] == "1")
+                extra = shlex.split(env.get("EXTRA_ARGS", ""))
+                out = Path(env["OUT_DIR"]); fly(out, seed=int(env["SEED"]), abort=env["ABORT_EVERY"] == "1",
+                                                stop_on_target="--stop-on-coverage-target" in extra)
                 (out / "qualify_measure.json").write_text(json.dumps({"wall_s": 92, "vram_mib": 666, "state": "completed", "job_id": job}))
                 # Mirror what the launcher records for the capability flags; the valve smoke is left without a
                 # thruster model or ledger on purpose, so the verdict exercises a RED smoke.
-                extra = shlex.split(env.get("EXTRA_ARGS", ""))
                 manifest = json.loads((out / "manifest.json").read_text())
+                if "--stop-on-coverage-target" in extra:
+                    manifest["mission"]["stop_on_coverage_target"] = True
                 if "--relative-motion" in extra:
                     manifest["mission"]["relative_motion_model"] = "cw"
                 if "--close-up-at-step" in extra:
@@ -1109,6 +1159,8 @@ def test_launcher_level_3_end_to_end_with_a_fake_site(tmp_path, short_recipe, mo
     assert smokes["smoke-cw"]["judgement"]["green"] and smokes["smoke-delays"]["judgement"]["green"]
     assert not smokes["smoke-segment"]["judgement"]["green"] and smokes["smoke-roman"]["judgement"]["green"] and smokes["smoke-u2"]["judgement"]["green"], smokes
     assert smokes["smoke-close-up"]["judgement"]["green"] and smokes["smoke-jwst_eval"]["judgement"]["green"], smokes["smoke-jwst_eval"]
+    assert smokes["smoke-stop-on-target"]["judgement"]["green"], smokes["smoke-stop-on-target"]["judgement"]["reasons"]
+    assert int(smokes["smoke-stop-on-target"]["summary"]["steps"]) < STEPS
     assert not smokes["smoke-valves"]["judgement"]["green"]
     assert status["verdict"] == "RED" and any("smoke-valves" in r for r in status["reasons"])
     assert site.plan_checks == 2

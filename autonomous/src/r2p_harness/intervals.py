@@ -34,7 +34,7 @@ CENSORED = ("time_to_coverage_target_s",)
 # the base sets the time only for a whole target, and under segment_total_nbv only with fresh-region task semantics (jwst_code/autonomous/evaluation/metrics.py)
 TIME_TARGET_COLUMN, TIME_MODE_COLUMN, TIME_SEMANTICS_COLUMN = "inspection_target", "inspection_mode", "inspection_task_semantics"
 WHOLE_TARGET, SEGMENT_MODE, FRESH_REGION_SEMANTICS = "whole", "segment_total_nbv", "fresh_region_visit_v1"
-# G autonomous/environment/task_rules.py:255-259 and inspection_environment.py:1495-1506, names in definitions.py:117-128: the termination reasons with which the base ends an episode before its planned end; timeout is the planned end, and the recorder's error, manual_stop and completed (evaluation/recorder.py:824-827, 937) mark a stopped or failed flight, not a base termination
+# G autonomous/environment/task_rules.py:256-260 and inspection_environment.py:1525-1536, names in definitions.py:117-128: the termination reasons with which the base ends an episode before its planned end; timeout is the planned end, and the recorder's error, manual_stop and completed (evaluation/recorder.py:824-827, 937) mark a stopped or failed flight, not a base termination; mission_success, the opt-in stop at the coverage target written at inspection_environment.py:1067-1070, is not among them, since verify_arm accepts it under stop_on_coverage_target
 BASE_END_REASONS = ("keepout_violation", "outside_max_range", "collision", "invalid_state", "recovery_failed", "propellant_reserve")
 EVENTS = ("keepout_violation_count", "corridor_violation_count", "velocity_violation_count", "angular_velocity_violation_count",
           "outside_range_count", "collision_count", "abort_failed_count", "return_failed_count")
@@ -45,6 +45,13 @@ INTERVAL_COLUMNS = ("source", "metric", "family", "unit", "n_pairs", "arm_a_mean
                     "level", "resamples", "seed", "method", "events_a", "events_b", "rate_upper_a", "rate_upper_b", "note", "percentile_degenerate",
                     "censored_a", "censored_b", "ended_early_a", "ended_early_b")
 EXCLUSION_COLUMNS = ("pair_id", "reason")
+# the pair_manifest column of the stop_on_coverage_target dimension (base.STOP_DIMENSION_KEY), empty for a plan built before it
+STOP_COLUMN = "stop_on_coverage_target"
+# what the stop does to a row whose value depends on how long an arm flew, noted only when some paired mission stopped (stop_note): secondary and safety rows, then the gate rows by metric
+STOP_NOTE = ("each arm is measured to its own end, the step its mission succeeded or the planned end when it never did, so exposure differs within a pair where an arm stopped, "
+             "final_coverage sits just above the target in an arm that stopped, and events after the target are not counted")
+STOP_GATE_NOTES = {"override_steps": "each arm's overrides are counted over its own flown steps, so exposure differs within a pair where an arm stopped, and overrides after the target are not counted",
+                   "inspect_dwell_fraction": "each arm's fraction is taken over its own captures to its end"}
 _TRUE = {"true", "1", "True"}
 # bisection steps for the exact binomial bound: 2^-60 is far below any reported digit
 _BISECTION_STEPS = 60
@@ -188,14 +195,15 @@ def local_arm_roots(root: Path) -> tuple[dict, list[str]]:
 
 
 def _receipt_flight(path: Path) -> dict | None:
-    """We read one arm receipt as a flight: its digest, its episodes' termination reasons (None when it records none, as an abandoned arm's receipt does) and its counts, or None when the file is absent."""
+    """We read one arm receipt as a flight: its digest, its episodes' termination reasons (None when it records none, as an abandoned arm's receipt does), the reasons verify_arm refused it for and its counts, or None when the file is absent."""
     if not path.is_file():
         return None
     data = path.read_bytes()
     receipt = json.loads(data)
     episodes = (receipt.get("conditions") or {}).get("episode_termination")
     reasons = [str(item.get("termination_reason") or "") for item in episodes if isinstance(item, dict)] if isinstance(episodes, list) else None
-    return {"path": path, "sha256": hashlib.sha256(data).hexdigest(), "reasons": reasons, "counts": receipt.get("counts") or {}}
+    refusals = [str(item) for item in receipt.get("reasons") or []]
+    return {"path": path, "sha256": hashlib.sha256(data).hexdigest(), "reasons": reasons, "refusals": refusals, "counts": receipt.get("counts") or {}}
 
 
 def _retired_flights(root: Path, run_id: str | None) -> list[dict]:
@@ -208,8 +216,8 @@ def _retired_flights(root: Path, run_id: str | None) -> list[dict]:
     return [flight for flight in flights if flight is not None]
 
 
-def ended_early_cause(state, saved: float, expected: float, reasons) -> str:
-    """We return why an unaccepted arm's flight is not one the base ended before its planned end, or an empty string when it is: it completed, saved fewer rows than episodes x max_steps, and its receipt records a BASE_END_REASONS termination."""
+def ended_early_cause(state, saved: float, expected: float, reasons, stop: bool | None = None, refusals=()) -> str:
+    """We return why an unaccepted arm's flight is not one the base ended before its planned end, or an empty string when it is: it completed, saved fewer rows than episodes x max_steps, and its receipt records a BASE_END_REASONS termination; an episode that ended mission_success is named for what verify_arm made of it: refused because the plan's STOP (the pair_manifest stop_on_coverage_target cell) is not on, refused because a receipt REFUSALS entry names the stop rule broken, or an accepted end, so the arm was unaccepted for another reason."""
     from r2p_harness import base
     if reasons is None:
         return "no arm receipt records its episode termination"
@@ -218,12 +226,19 @@ def ended_early_cause(state, saved: float, expected: float, reasons) -> str:
     if not (math.isfinite(saved) and math.isfinite(expected) and saved < expected):
         return "it saved no fewer rows than its planned end"
     if not any(reason in BASE_END_REASONS for reason in reasons):
+        if base.STOP_END_REASON in reasons:
+            if stop is not True:
+                return f"its episode ended at the coverage target ({base.STOP_END_REASON}) although the plan does not pin {base.STOP_DIMENSION_KEY} on ({STOP_COLUMN} {stop}), an end verify_arm refuses"
+            broken = [refusal for refusal in refusals if refusal.startswith(f"{base.STOP_DIMENSION_KEY}:")]
+            if broken:
+                return f"its {base.STOP_END_REASON} end broke the stop rule verify_arm holds under {base.STOP_DIMENSION_KEY} ({'; '.join(broken)})"
+            return f"its episode ended at the coverage target ({base.STOP_END_REASON}), an end verify_arm accepts under {base.STOP_DIMENSION_KEY}, so it was unaccepted for another reason its receipt names"
         return "no termination_reason of a base termination"
     return ""
 
 
-def unaccepted_arms(root: Path) -> list[dict]:
-    """We list every unaccepted paired-mode arm, each marked ended_early when the base ended its episode before the planned end (ended_early_cause): verify_arm accepts only an arm whose saved rows equal episodes x max_steps, so its pair is left out, never censored; the flight judged is the arm's live receipt under the attempt, or, when that records no episode termination (an abandoned re-flight), its newest earlier flight under retired_arms/ that does, with saved rows and state from that receipt; every other unaccepted arm carries its cause."""
+def unaccepted_arms(root: Path, stop: bool | None) -> list[dict]:
+    """We list every unaccepted paired-mode arm, each marked ended_early when the base ended its episode before the planned end (ended_early_cause): verify_arm accepts only an arm whose saved rows equal episodes x max_steps, or under stop_on_coverage_target the steps each episode flew to its mission_success end, so its pair is left out, never censored; the flight judged is the arm's live receipt under the attempt, or, when that records no episode termination (an abandoned re-flight), its newest earlier flight under retired_arms/ that does, with saved rows and state from that receipt; every other unaccepted arm carries its cause, a mission_success end judged against the attempt's STOP setting (stop_setting)."""
     from r2p_harness import arms
     manifest = list(csv.DictReader(open(root / EXPORTS_DIR / MANIFEST_FILE, newline="", encoding="utf-8")))
     roots, outside = local_arm_roots(root)
@@ -244,7 +259,7 @@ def unaccepted_arms(root: Path) -> list[dict]:
             state, saved = row.get("status_state"), _float(row.get("saved_rows"))
         expected = _float(row.get("episodes")) * _float(row.get("max_steps"))
         reasons = None if flight is None else flight["reasons"]
-        cause = ended_early_cause(state, saved, expected, reasons)
+        cause = ended_early_cause(state, saved, expected, reasons, stop, () if flight is None else flight["refusals"])
         found.append({"pair_id": row["pair_id"], "arm": row["arm"], "run_id": run_id, "ended_early": not cause, "cause": cause or None,
                       "flight": None if flight is None else source, "status_state": state, "saved_rows": int(saved) if math.isfinite(saved) else None,
                       "expected_rows": int(expected) if math.isfinite(expected) else None, "termination_reasons": reasons,
@@ -266,7 +281,10 @@ def _arm_text(arm: dict) -> str:
 
 
 def time_refusal(row: dict) -> str:
-    """We return why a mission arm's missing time_to_coverage_target_s cannot be read as the target never reached, because the base never sets the time for its inspection target or mode, or an empty string when it can."""
+    """We return why a mission arm's missing time_to_coverage_target_s cannot be read as the target never reached, because the base never sets the time for its inspection target or mode, or because its episode ended at mission_success, which only a target reached produces, or an empty string when it can."""
+    from r2p_harness import base
+    if row.get("termination_reason") == base.STOP_END_REASON and not math.isfinite(_float(row.get(CENSORED[0]))):
+        return f"termination_reason {base.STOP_END_REASON!r} with no time: the base stops there only once the target is reached, so the record is inconsistent and never a target never reached"
     for column in (TIME_TARGET_COLUMN, TIME_MODE_COLUMN):
         if column not in row:
             return f"{column} absent from episode_records, so a missing time cannot be read as the target never reached"
@@ -285,7 +303,7 @@ def censor_refusals(missions: dict) -> dict:
 
 
 def planned_end(max_steps: float, duration_s: float, steps: float) -> float:
-    """We return a mission arm's planned end in seconds, MAX_STEPS control steps at the arm's own control step DURATION_S / STEPS (the base sums one constant dt_s per step); an accepted arm flew all its steps, so this is its own duration_s; NaN when a value is unreadable or not positive."""
+    """We return a mission arm's planned end in seconds, MAX_STEPS control steps at the arm's own control step DURATION_S / STEPS (the base sums one constant dt_s per step); an accepted arm flew all its steps, so this is its own duration_s, except an arm stopped at its coverage target under stop_on_coverage_target, whose planned end lies past its own end and whose finite time is never censored; NaN when a value is unreadable or not positive."""
     if not all(math.isfinite(value) and value > 0 for value in (max_steps, duration_s, steps)):
         return math.nan
     return duration_s * (max_steps / steps)
@@ -314,7 +332,8 @@ def censoring_record(missions: dict, ends: dict, rows: list[dict], refused: dict
         entry = {"rule": "a missing value of an accepted arm whose time the base defines (inspection_target whole; under segment_total_nbv only with fresh_region_visit_v1) "
                          "is the target never reached and is censored at the arm's planned mission end; any other missing value stays missing and its pair is left out; "
                          "an arm the base ended before the planned end (completed, fewer saved rows than episodes x max_steps, a base termination_reason) is not accepted (verify_arm), "
-                         "so its pair is left out and listed under ended_early, never censored; any other unaccepted arm is listed under unaccepted_other with its cause",
+                         "so its pair is left out and listed under ended_early, never censored; any other unaccepted arm is listed under unaccepted_other with its cause; "
+                         "under stop_on_coverage_target an episode that ended mission_success flew to its own target step, is accepted with a finite time and is never censored, while one that never reached the target flew to the planned end",
                  "planned_end": "pair_manifest max_steps control steps at the arm's own control step, episode_records duration_s / steps",
                  "n_pairs": row.get("n_pairs"), "censored_a": row.get("censored_a"), "censored_b": row.get("censored_b"),
                  "ended_early_a": sum(1 for arm in early if arm["arm"] == ARM_A), "ended_early_b": sum(1 for arm in early if arm["arm"] == ARM_B),
@@ -381,8 +400,8 @@ def _censored_row(row: dict, arms: dict, missions: dict, keys: list, metric: str
     return {**row, "note": "; ".join(part for part in (*notes, row.get("note")) if part)}
 
 
-def gap_rows(missions: dict, conf: dict, ends: dict, refused: dict | None = None, early: list | None = None, columns=None) -> list[dict]:
-    """We build one interval row per episode metric of COLUMNS (the episode_records header, so a metric is absent only when the table lacks it, even when no pair is left): the path-traced minus rasterized gap for continuous metrics, a CENSORED metric's missing value taken as the arm's planned end from ENDS unless REFUSED and counted per arm with the EARLY-ended arms beside it, event counts and exact rate bounds for safety events."""
+def gap_rows(missions: dict, conf: dict, ends: dict, refused: dict | None = None, early: list | None = None, columns=None, stopped: dict | None = None) -> list[dict]:
+    """We build one interval row per episode metric of COLUMNS (the episode_records header, so a metric is absent only when the table lacks it, even when no pair is left): the path-traced minus rasterized gap for continuous metrics, a CENSORED metric's missing value taken as the arm's planned end from ENDS unless REFUSED and counted per arm with the EARLY-ended arms beside it, event counts and exact rate bounds for safety events; under the stop every secondary and safety row carries the stop note of the STOPPED counts (stop_counts)."""
     rows = []
     keys = sorted(missions)
     refused, early = refused or {}, early or []
@@ -400,7 +419,7 @@ def gap_rows(missions: dict, conf: dict, ends: dict, refused: dict | None = None
                 continue
             a = np.array([_float(missions[key][ARM_A][metric]) for key in keys])
             b = np.array([_float(missions[key][ARM_B][metric]) for key in keys])
-            rows.append(_paired_row(row, a, b, conf, len(keys)))
+            rows.append(_stop_noted(_paired_row(row, a, b, conf, len(keys)), stopped, STOP_NOTE))
     for metric in (*EVENTS, *EVENT_FLAGS):
         if metric not in columns:
             rows.append({**common, "metric": metric, "family": "safety", "n_pairs": 0, "note": "column absent from episode_records"})
@@ -410,11 +429,51 @@ def gap_rows(missions: dict, conf: dict, ends: dict, refused: dict | None = None
             cells = [missions[key][arm][metric] for key in keys]
             counted[arm] = sum(1 for cell in cells if (cell in _TRUE) or (_float(cell) > 0))
         n = len(keys)
-        rows.append({**common, "metric": metric, "family": "safety", "unit": "episodes with at least one event", "n_pairs": n,
-                     "events_a": counted[ARM_A], "events_b": counted[ARM_B], "method": "exact one-sided binomial upper bound per arm",
-                     "rate_upper_a": binomial_upper(counted[ARM_A], n, conf["level"]) if n else None,
-                     "rate_upper_b": binomial_upper(counted[ARM_B], n, conf["level"]) if n else None})
+        rows.append(_stop_noted({**common, "metric": metric, "family": "safety", "unit": "episodes with at least one event", "n_pairs": n,
+                                 "events_a": counted[ARM_A], "events_b": counted[ARM_B], "method": "exact one-sided binomial upper bound per arm",
+                                 "rate_upper_a": binomial_upper(counted[ARM_A], n, conf["level"]) if n else None,
+                                 "rate_upper_b": binomial_upper(counted[ARM_B], n, conf["level"]) if n else None}, stopped, STOP_NOTE))
     return rows
+
+
+def stop_counts(missions: dict, stop: bool | None) -> dict | None:
+    """We count per arm the paired missions whose episode_records termination_reason is mission_success, the end of a mission stopped at its coverage target, with the missions counted over; None unless the attempt's STOP setting is on."""
+    from r2p_harness import base
+    if stop is not True:
+        return None
+    counts = {arm: sum(1 for arms in missions.values() if arms[arm].get("termination_reason") == base.STOP_END_REASON) for arm in (ARM_A, ARM_B)}
+    print(f"intervals stopped missions {STOP_COLUMN}=True paired_missions={len(missions)} {ARM_A}={counts[ARM_A]} {ARM_B}={counts[ARM_B]}", flush=True)
+    return {**counts, "missions": len(missions)}
+
+
+def stop_note(stopped: dict | None, effect: str) -> str:
+    """We word one row's stop note from the STOPPED counts: none when the stop is off, the stopped missions per arm, and EFFECT only when some mission stopped, since an accepted mission that did not stop flew the planned end, so with none stopped the row is the row of the stop off."""
+    from r2p_harness import base
+    if stopped is None:
+        return ""
+    head = f"under {STOP_COLUMN} {stopped[ARM_A]} {ARM_A} and {stopped[ARM_B]} {ARM_B} of {stopped['missions']} paired missions stopped at the coverage target ({base.STOP_END_REASON})"
+    if not (stopped[ARM_A] or stopped[ARM_B]):
+        return f"{head}, so every arm flew the planned end as without the stop"
+    return f"{head}: {effect}"
+
+
+def _stop_noted(row: dict, stopped: dict | None, effect: str) -> dict:
+    """We add the stop note of the STOPPED counts with EFFECT to a row whose value depends on how long an arm flew, after any note the row already carries."""
+    note = stop_note(stopped, effect)
+    if not note:
+        return row
+    return {**row, "note": "; ".join(part for part in (row.get("note"), note) if part)}
+
+
+def stop_setting(root: Path) -> bool | None:
+    """We read the stop_on_coverage_target value the paired-mode pair_manifest rows record: True or False, or None when the column is absent or empty, as in an export of a plan built before the dimension, whose arms all flew their planned end; one plan pins one value, so rows that disagree are refused."""
+    values = {(row.get(STOP_COLUMN) or "") for row in csv.DictReader(open(root / EXPORTS_DIR / MANIFEST_FILE, newline="", encoding="utf-8")) if row["mode"] in PAIRED_MODES}
+    if len(values) > 1:
+        raise ValueError(f"intervals: pair_manifest {STOP_COLUMN} cells detected {sorted(values)} across the paired arms of {root}, expected the one value the plan pins")
+    value = values.pop() if values else ""
+    setting = None if value == "" else value in _TRUE
+    print(f"intervals stop setting attempt={root} {STOP_COLUMN}={setting} cell={value!r}", flush=True)
+    return setting
 
 
 def perception_rows(root: Path, conf: dict) -> list[dict]:
@@ -471,8 +530,8 @@ def gate_mission_values(root: Path) -> tuple[dict, dict, dict] | None:
     return values, digests, {"R2P_GATE_INSPECT_PHASE": phase_name}
 
 
-def gate_rows(root: Path, missions: dict, conf: dict) -> tuple[list[dict], dict, dict]:
-    """We build, for a gated attempt, one paired interval row per gate metric over the accepted missions, the path-traced minus rasterized difference with the same bootstrap, exclusions and degeneracy flag as the episode metrics, and return the ledger digests read and the gate knob values used; no rows for an ungated attempt."""
+def gate_rows(root: Path, missions: dict, conf: dict, stopped: dict | None = None) -> tuple[list[dict], dict, dict]:
+    """We build, for a gated attempt, one paired interval row per gate metric over the accepted missions, the path-traced minus rasterized difference with the same bootstrap, exclusions and degeneracy flag as the episode metrics, each with the stop note of the STOPPED counts (stop_counts) that STOP_GATE_NOTES gives its metric, and return the ledger digests read and the gate knob values used; no rows for an ungated attempt."""
     found = gate_mission_values(root)
     if found is None:
         return [], {}, {}
@@ -483,7 +542,7 @@ def gate_rows(root: Path, missions: dict, conf: dict) -> tuple[list[dict], dict,
     for metric in GATE_METRICS:
         a = np.array([values.get((key[0], int(key[1]), ARM_A), {}).get(metric, math.nan) for key in keys], dtype=np.float64)
         b = np.array([values.get((key[0], int(key[1]), ARM_B), {}).get(metric, math.nan) for key in keys], dtype=np.float64)
-        rows.append(_paired_row({**common, "metric": metric, "unit": "pair difference path_traced - rasterized"}, a, b, conf, len(keys)))
+        rows.append(_stop_noted(_paired_row({**common, "metric": metric, "unit": "pair difference path_traced - rasterized"}, a, b, conf, len(keys)), stopped, STOP_GATE_NOTES[metric]))
     return rows, digests, gate_settings
 
 
@@ -492,14 +551,16 @@ def run(root: Path) -> Path:
     conf = settings()
     print(f"intervals start attempt={root} resamples={conf['resamples']} level={conf['level']} seed={conf['seed']} perception_model={conf['perception_model']}", flush=True)
     missions, exclusions = mission_rows(root)
-    unaccepted = unaccepted_arms(root)
+    stop = stop_setting(root)
+    unaccepted = unaccepted_arms(root, stop)
     early = [arm for arm in unaccepted if arm["ended_early"]]
     # the exclusion ledger names, beside the acceptance flags, each unaccepted arm: ended early by the base, or unaccepted for its cause
     exclusions = [{**row, "reason": "; ".join([row["reason"], *(_arm_text(arm) for arm in unaccepted if arm["pair_id"] == row["pair_id"])])} for row in exclusions]
     ends = mission_ends(root, missions)
     refused = censor_refusals(missions)
-    gated, ledgers, gate_settings = gate_rows(root, missions, conf)
-    rows = gap_rows(missions, conf, ends, refused, early, episode_columns(root)) + gated + perception_rows(root, conf)
+    stopped = stop_counts(missions, stop)
+    gated, ledgers, gate_settings = gate_rows(root, missions, conf, stopped)
+    rows = gap_rows(missions, conf, ends, refused, early, episode_columns(root), stopped) + gated + perception_rows(root, conf)
     censoring = censoring_record(missions, ends, rows, refused, early, [arm for arm in unaccepted if not arm["ended_early"]])
     # beside perception/, outside the validated export, so the export manifest and its checks are unchanged
     folder = root / INTERVALS_DIR
@@ -513,7 +574,7 @@ def run(root: Path) -> Path:
     elif any(arm["receipt"] for arm in unaccepted):
         # the plan named the arm roots whose receipts gave the unaccepted arms' termination reasons; each receipt's digest is in its censoring entry
         inputs += [root / PLAN_FILE]
-    sidecar = {"attempt": root.as_posix(), "settings": conf, "paired_missions": len(missions), "exclusions": len(exclusions), "rows": len(rows),
+    sidecar = {"attempt": root.as_posix(), "settings": {**conf, STOP_COLUMN: stop}, "paired_missions": len(missions), "exclusions": len(exclusions), "rows": len(rows),
                "inputs": {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs}, "gate_ledgers": ledgers, "gate_settings": gate_settings,
                "primary": PRIMARY[0], "censoring": censoring}
     export.atomic_write_json(folder / "intervals.json", sidecar)

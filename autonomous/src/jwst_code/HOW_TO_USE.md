@@ -975,6 +975,7 @@ within that ceiling. Inspection speed is optimized, with 0.50 m/s as its startin
 | Capture | `--capture` / `--no-capture`; `--capture-archive` / `--no-capture-archive` |
 | Image delivery | `--group2-option A\|B\|both`; default A; automatic and manual photos share this setting; B/both includes GT for JWST/Solar |
 | Passive U2 flight records | Default off; `--u2-handoff` enables and `--no-u2-handoff` disables; managed flight settings also accept `--set u2_handoff=true` / `false` |
+| Stop on the coverage target | Default off; `--stop-on-coverage-target` ends the flight at the step the mission succeeds, `--no-stop-on-coverage-target` flies the full budget; also `--set stop_on_coverage_target=true` / `false` |
 | Capture cadence / retention | `--group2-capture-every 100`; repeat `--keep-capture 100=5` for supported cadences 1, 10, 50, 100 |
 | Factory / image settings | `--group2-factory-root`, `--group2-resolution WIDTH HEIGHT`, `--group2-pt-spp` |
 
@@ -999,6 +1000,26 @@ New native packages use schema v2: valid observations have `receipt_time_s = acq
 the manifest says `sensor_latency_modelled=false`. These are simulation times, not measured network
 latency. Synthetic dropped-packet rows still have `obs_valid=0` and a blank receipt time; ordinary native
 recording does not inject drops. Existing native v1 packages remain readable without rewriting them.
+
+**Stop on the coverage target.** By default a flight flies its whole `--max-steps` budget even after it has met
+the coverage target. `--stop-on-coverage-target` (run configuration `stop_on_coverage_target`, schema still v11)
+ends it at the step its whole-target mission succeeds: unique coverage strictly above the 0.95 target, no safety
+violation in the episode, every accepted abort completed, the inspector on station (INSPECT or HOLD) under
+automatic control, and no Hover, Continue or Return request, component task (`inspection_task`, active until Total
+inspection is resumed), scheduled abort or close-up still to come. A gate-style
+abort at step 600 is therefore flown and completed first. That step's row records `termination_reason`
+`mission_success`, `time_out` false and `episode_status` `completed`; `episodes.csv` records `steps` below the
+budget, `task_success` true and, in the normal case, `time_to_coverage_target_s` equal to `duration_s`. Every
+cumulative metric covers the flown steps only. The flight ends on station: no retreat or holding-orbit transfer is
+flown (unlike the propellant reserve), and a success on the budget's last step still ends as `timeout`.
+Segment NBV, a regional (non-whole) target and a scheduled close-up (`--close-up-at-step`) are refused with it,
+because none of them ends in whole-target success. The Dashboard always flies with it off, even after loading a
+saved configuration that has it on; `run_cli` accepts the flag and `--set`. BC learning (teacher studies, stage
+flights and check flights) and PPO training refuse it: their episodes fly the full budget. With it off,
+`telemetry.csv` and `episodes.csv` are byte-identical to before; `manifest.json` records the key under `mission`
+and `config`. A PPO training run started before the key existed cannot be resumed after it, because resume compares
+the whole recorded mission. Qualification flies it as `smoke-stop-on-target` (seed 50 on JWST), whose rows must
+equal the same session's `jwst-050` up to the stop step (`qualify/README.md`).
 
 **Comms delay (D.3).** The native worker `launchers.run_autonomous` accepts `--observation-delay-steps N`
 (the policy's 18-value observation arrives N control steps late) and `--command-delay-steps N` (Hover, Abort,
@@ -1540,7 +1561,7 @@ inside the Isaac Lab environment; GPU work goes through Slurm.
 
 ```bash
 python -m launchers.run_qualify --level 1            # the package test suite on the CPU lane (3 min)
-python -m launchers.run_qualify --level 3            # + CLI checks, nine gate flights against baseline hashes, eleven capability smokes, the capture smoke (about 25 min)
+python -m launchers.run_qualify --level 3            # + CLI checks, nine gate flights against baseline hashes, twelve capability smokes, the capture smoke (about 25 min)
 python -m launchers.run_qualify --level 3 --dry-run  # print every command, submit nothing
 python -m launchers.run_qualify --level 3 --full     # + the 100-seed gate on both scenes (about 2 h)
 python -m launchers.run_qualify --campaign valves    # one capability on the gate's 100 seeds against the reference runs (see qualify/README.md for the seventeen names)

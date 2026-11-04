@@ -183,6 +183,23 @@ def test_native_rejects_invalid_continuous(value):
         build_parser().parse_args(["--continuous", value])
 
 
+@pytest.mark.parametrize("saved", [None, False, True])
+@pytest.mark.parametrize("flag", [None, "--stop-on-coverage-target", "--no-stop-on-coverage-target"])
+def test_stop_on_coverage_target_reaches_the_mission_and_the_flag_overrides_a_saved_config(tmp_path, saved, flag):
+    import json
+    from interface.run_config import mission_config
+    options = [flag] if flag else []
+    if saved is not None:
+        (tmp_path / "saved.json").write_text(json.dumps({"stop_on_coverage_target": saved}))
+        options += ["--run-config", str(tmp_path / "saved.json")]
+    args = build_parser().parse_args(options)
+    assert args.stop_on_coverage_target is (None if flag is None else flag == "--stop-on-coverage-target")
+    config = runner.prepare_run_arguments(args)
+    expected = (saved is True) if flag is None else flag == "--stop-on-coverage-target"
+    assert config["stop_on_coverage_target"] is expected
+    assert mission_config(FreeFlyerConfig(), config).stop_on_coverage_target is expected
+
+
 def test_saved_json_preserves_omissions_and_honors_explicit_gate_inputs(tmp_path):
     """Jon's campaign settings reach execution; neither parser defaults nor JSON erase explicit inputs."""
     import json

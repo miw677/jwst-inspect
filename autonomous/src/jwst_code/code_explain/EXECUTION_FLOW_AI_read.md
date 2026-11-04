@@ -356,8 +356,10 @@ PhysX integration
            → task_rules.compute_maneuver_reward()  signed outcome score
            → task_rules.compute_reward()        total score for this step
         → task_rules.episode_success()           cumulative coverage, safety and abort history
+        → _coverage_target_stop()                stop_on_coverage_target only: MISSION_SUCCESS code on the success row
         → _build_step_telemetry()                 assemble one authoritative snapshot
         → _update_coverage_cycles()              prepare the next cycle after snapshot creation
+        → stop rows join terminated              after survey, viewpoint goals and cycles saw the row running
 ```
 
 The commanded action and delayed applied action are both recorded. Core step evaluation accumulates whole-episode violations and calls `task_rules.episode_success()`:
@@ -368,7 +370,7 @@ task_success = (unique coverage > coverage target)
                AND (accepted abort count == completed abort count)
 ```
 
-The default coverage target is `0.95`. Success is an assessment, not an end-of-flight trigger. A later violation or a newly accepted, unfinished abort can make it false again. Keep-out and outer-range breaches terminate the environment; the configured step limit produces timeout. Other safety flags still affect success even when they do not independently terminate flight.
+The default coverage target is `0.95`. Success is an assessment, not an end-of-flight trigger, unless the optional `stop_on_coverage_target` is on (off by default; `--stop-on-coverage-target`, refused for Segment NBV, a non-whole target and a scheduled close-up): then the first row where it holds on station (INSPECT or HOLD) under automatic control, with no request, component task (`inspection_task`, whose row reports regional success), scheduled abort or close-up outstanding and no other ending on that step, ends the flight as `mission_success`. No retreat follows, and a success on the budget's last step stays `timeout`. A later violation or a newly accepted, unfinished abort can make it false again. Keep-out and outer-range breaches terminate the environment; the configured step limit produces timeout. Other safety flags still affect success even when they do not independently terminate flight.
 
 ### 2.6 Hover, retreat, outer orbit, and return
 
@@ -688,7 +690,7 @@ Each vector component is a separate CSV column. Pose/motion use the task-relativ
 | Episode and phase | `dt_s` | Simulated duration of this control step, in seconds. |
 | Episode and phase | `phase` | Resulting task phase, including `hover`, `abort`, `outer_orbit`, and `return`. |
 | Episode and phase | `episode_status` | Recording lifecycle; normally `running`, with the final row amended at completion/interruption. |
-| Episode and phase | `termination_reason` | Core termination/timeout or recorder finalization reason; not the task-success flag. |
+| Episode and phase | `termination_reason` | Core termination/timeout or recorder finalization reason; not the task-success flag. `mission_success` only on the row where `stop_on_coverage_target` ended the flight. |
 | Episode and phase | `time_out` | Whether this step reaches the configured episode step limit. |
 | Pose | `position_x_m` | Inspector X position relative to the task origin, m. |
 | Pose | `position_y_m` | Inspector Y position relative to the task origin, m. |
@@ -779,7 +781,7 @@ Unless stated otherwise, aggregation covers all recorded steps in the episode so
 | Episode and status | `steps` | Number of recorded real control-step rows. |
 | Episode and status | `duration_s` | Sum of `dt_s`; simulated flight time, not rendering/waiting wall-clock time. |
 | Episode and status | `episode_status` | Current recording outcome, e.g. running/completed/stopped/failed. |
-| Episode and status | `termination_reason` | Latest/final recorded lifecycle reason. |
+| Episode and status | `termination_reason` | Latest/final recorded lifecycle reason; `mission_success` when `stop_on_coverage_target` ended the flight before its budget (`steps` then below the budget, the episode completed and not partial). |
 | Episode and status | `partial` | Whether this is an interrupted/incomplete episode outcome; independent of success. |
 | Task result | `task_success` | Recomputed from latest unique coverage, all five violation counts, and accepted/completed abort counts. |
 | Task result | `episode_return` | Sum of step rewards. |
@@ -787,7 +789,7 @@ Unless stated otherwise, aggregation covers all recorded steps in the episode so
 | Coverage | `final_coverage` | Latest current-cycle `coverage_fraction`; not the maximum across cycles. |
 | Coverage | `unique_coverage_fraction` | Latest cumulative unique coverage for the whole episode. |
 | Coverage | `completed_cycles` | Count of `cycle_completed` events. |
-| Coverage | `time_to_coverage_target_s` | Cumulative simulated time at the first unique-coverage value strictly above the target; NaN if never reached. |
+| Coverage | `time_to_coverage_target_s` | Cumulative simulated time at the first unique-coverage value strictly above the target; NaN if never reached. Under `stop_on_coverage_target` it equals `duration_s` when the flight stopped on the crossing step, and is smaller only when success came later (an abort still open at the crossing). |
 | Navigation | `nbv_goals_reached` | Count of `nbv_goal_reached_event` events. |
 | Distance control | `min_range_m` | Minimum range across all phases, m. |
 | Distance control | `standoff_mae_m` | Mean absolute standoff error within the nominal-control window, m. |

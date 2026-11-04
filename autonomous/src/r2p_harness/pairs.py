@@ -16,7 +16,7 @@ from r2p_harness import base, knobs, schema, streams
 from r2p_harness.knobs import knob_bool, knob_int, knob_str
 
 # README section 1 names this version in its title; the refusal messages name it so they never outlive the version they describe
-HARNESS_VERSION = "1.4"
+HARNESS_VERSION = "1.5"
 POLICIES = {
     "scripted": {"policy_kind": "scripted", "consumes_images": False},
     "bc": {"policy_kind": "learned", "consumes_images": False},
