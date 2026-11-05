@@ -580,3 +580,170 @@ def test_flips_and_turns_are_refused_with_geo_photo_and_bad_settings(dataset):
         with pytest.raises(ValueError, match=match):
             D.load_geometry(bad)
     assert D.load_geometry({}) == D.GEOMETRY_DEFAULTS == {"p": 0.0} and D.load_geometry({"p": 1}) == {"p": 1.0}
+
+
+# ========================================================================================================
+# MOVES, BACKGROUND AND REFLECTIONS
+# ========================================================================================================
+def _channels_last(images):
+    return images.permute(0, 2, 3, 1).numpy()
+
+
+def test_moves_are_exact_for_whole_pixel_shifts_quarter_turns_and_the_identity():
+    rng = np.random.default_rng(0)
+    labels = rng.integers(0, 10, (2, 16, 16)).astype(np.uint8)
+    images = rng.integers(0, 256, (1, 16, 16, 3)).astype(np.uint8)
+    # Down 3 and left 5 pixels: what comes in from outside is 0 (black space, background).
+    expected = np.zeros_like(labels)
+    expected[:, 3:, :11] = labels[:, :13, 5:]
+    assert np.array_equal(D._move(labels, (3.0, -5.0, 1.0, 0.0)), expected)
+    shifted = D._move(images, (3.0, -5.0, 1.0, 0.0), bilinear=True)
+    assert np.array_equal(shifted[:, 3:, :11], images[:, :13, 5:]) and not shifted[:, :3].any()
+    # A turn by +90 degrees is numpy's clockwise quarter turn; 180 and -90 likewise, for images and labels alike.
+    for angle, turns in ((90.0, -1), (180.0, 2), (-90.0, 1)):
+        assert np.array_equal(D._move(labels, (0.0, 0.0, 1.0, angle)), np.rot90(labels, turns, axes=(1, 2)))
+        assert np.array_equal(D._move(images, (0.0, 0.0, 1.0, angle), bilinear=True),
+                              np.rot90(images, turns, axes=(1, 2)))
+    assert np.array_equal(D._move(images, (0.0, 0.0, 1.0, 0.0), bilinear=True), images)
+    # Half size: the view shrinks about the centre and its rim fills with background.
+    halved = D._move(labels, (0.0, 0.0, 0.5, 0.0))
+    assert not halved[:, :4].any() and not halved[:, -4:].any() and not halved[:, :, :4].any()
+    assert halved[:, 4:12, 4:12].any() and set(np.unique(halved)) <= set(np.unique(labels)) | {0}
+
+
+def test_moves_carry_every_label_with_the_view_draw_their_share_and_repeat(dataset):
+    plain = D.ViewDataset(dataset, crop=32, seed=50)
+    off = D.ViewDataset(dataset, crop=32, seed=50, affine={"p": 0.0})
+    moved, again = (D.ViewDataset(dataset, crop=32, seed=50, affine={"p": 1.0}) for _ in range(2))
+    still = D.ViewDataset(dataset, crop=32, seed=50,
+                          affine={"p": 1.0, "shift": 0.0, "scale": [1.0, 1.0], "rotate_deg": 0.0})
+    for index in range(len(plain)):
+        for epoch in range(3):
+            key = (index, epoch)
+            base, item, move = plain[key], moved[key], moved.move(index, epoch, 32)
+            assert _same(off[key], base) and _same(item, again[key]) and _same(still[key], base)
+            images = D._move(_channels_last(base["images"]), move, bilinear=True)
+            assert np.array_equal(_channels_last(item["images"]), images), key
+            assert np.array_equal(item["targets"].numpy(), D._move(base["targets"].numpy(), move)), key
+            same = 1 - D._move((1 - base["same_label"].numpy())[None], move)[0]
+            assert np.array_equal(item["same_label"].numpy(), same), key
+            values = set(base["targets"].unique().tolist()) | {0}
+            assert set(item["targets"].unique().tolist()) <= values      # labels move, none is invented
+    half = D.ViewDataset(dataset, crop=32, seed=50, affine={"p": 0.5})
+    fired = [half.move(index, epoch, 32) is not None for index in range(len(half)) for epoch in range(40)]
+    assert 0.4 < sum(fired) / len(fired) < 0.6
+    angles = [moved.move(index, epoch, 32)[3] for index in range(len(moved)) for epoch in range(40)]
+    assert min(angles) < -150 and max(angles) > 150 and plain.move(3, 1, 32) is None
+
+
+def test_moves_follow_flips_and_turns_and_come_before_the_camera(dataset):
+    turned = D.ViewDataset(dataset, crop=32, seed=50, geometry={"p": 1.0})
+    both = D.ViewDataset(dataset, crop=32, seed=50, geometry={"p": 1.0}, affine={"p": 1.0})
+    banded = D.ViewDataset(dataset, crop=32, seed=50, aug="sensor", sensor={**SENSOR_IDENTITY, "row_noise": [0.02, 0.02]},
+                           geometry={"p": 1.0}, affine={"p": 1.0})
+    flat = D.ViewDataset(dataset, crop=32, seed=50, aug="sensor", sensor=SENSOR_IDENTITY, geometry={"p": 1.0},
+                         affine={"p": 1.0})
+    checked = 0
+    for index in range(len(turned)):
+        for epoch in range(3):
+            key, move = (index, epoch), both.move(index, epoch, 32)
+            images = D._move(_channels_last(turned[key]["images"]), move, bilinear=True)
+            assert np.array_equal(_channels_last(both[key]["images"]), images), key
+            assert torch.equal(flat[key]["images"], both[key]["images"])             # identity camera: unchanged
+            # Banding is drawn after the move: one offset per row of the moved view, where nothing clips.
+            residual = banded[key]["images"].long() - both[key]["images"].long()
+            clear = ((both[key]["images"] >= 20) & (both[key]["images"] <= 235)).all(1)
+            for image, mask in zip(residual, clear):
+                rows = [image[:, y][:, mask[y]] for y in range(mask.shape[0]) if mask[y].sum() >= 4]
+                assert all(int(row.max() - row.min()) <= 1 for row in rows), key
+                checked += len(rows)
+    assert checked >= 100
+
+
+def test_background_adds_stars_and_specks_only_to_background_pixels(dataset):
+    plain = D.ViewDataset(dataset, crop=32, seed=50)
+    config = {"p": 1.0, "stars_per_mpix": [2.0e4, 2.0e4], "hot_per_mpix": [2.0e3, 2.0e3], "speckle": [0.02, 0.02]}
+    starry, again = (D.ViewDataset(dataset, crop=32, seed=50, background=config) for _ in range(2))
+    off = D.ViewDataset(dataset, crop=32, seed=50, background={**config, "p": 0.0})
+    lit = 0
+    for index in range(len(plain)):
+        for epoch in range(3):
+            key = (index, epoch)
+            base, item = plain[key], starry[key]
+            assert _same(off[key], base) and _same(item, again[key])
+            assert torch.equal(item["targets"], base["targets"]) and torch.equal(item["same_label"], base["same_label"])
+            assert (item["images"] >= base["images"]).all()                         # light is only added
+            changed = (item["images"] != base["images"]).any(1)                     # [R,H,W]
+            raster = base["targets"][base["renderers"].index("raster")]              # 0 background, 255 ignore
+            assert not (changed & ((raster != 0) & (raster != 255))[None]).any(), key
+            lit += int(changed.sum())
+    assert lit > 1000
+    rare = D.ViewDataset(dataset, crop=32, seed=50, background={"p": 0.5})
+    fired = sum(not _same(rare[(index, epoch)], plain[(index, epoch)])
+                for index in range(len(plain)) for epoch in range(10))
+    assert 0.3 < fired / (10 * len(plain)) < 0.7
+
+
+def test_reflections_change_only_the_named_parts_brighter_or_darker(dataset):
+    plain = D.ViewDataset(dataset, crop=32, seed=50)
+    common = {"p": 1.0, "strength": [0.6, 0.6], "bands_p": 1.0}
+    bright, again = (D.ViewDataset(dataset, crop=32, seed=50, reflection={**common, "dark_p": 0.0}) for _ in range(2))
+    dark = D.ViewDataset(dataset, crop=32, seed=50, reflection={**common, "dark_p": 1.0})
+    bus = D.ViewDataset(dataset, crop=32, seed=50, reflection={**common, "dark_p": 0.0, "parts": ["bus"]})
+    off = D.ViewDataset(dataset, crop=32, seed=50, reflection={**common, "p": 0.0})
+    touched = {"bright": 0, "dark": 0, "bus": 0}
+    for index in range(len(plain)):
+        for epoch in range(3):
+            key = (index, epoch)
+            base = plain[key]
+            assert _same(off[key], base) and _same(bright[key], again[key])
+            raster = base["targets"][base["renderers"].index("raster")][None]
+            for name, data, allowed in (("bright", bright, (1, 3)), ("dark", dark, (1, 3)), ("bus", bus, (4,))):
+                item = data[key]
+                assert torch.equal(item["targets"], base["targets"])
+                changed = (item["images"] != base["images"]).any(1)
+                inside = torch.zeros_like(raster, dtype=torch.bool)
+                for component in (*allowed, 255):
+                    inside |= raster == component
+                assert not (changed & ~inside).any(), (name, key)
+                touched[name] += int(changed.sum())
+            assert (bright[key]["images"] >= base["images"]).all() and (dark[key]["images"] <= base["images"]).all()
+    assert min(touched.values()) > 200
+
+
+def test_moves_background_and_reflections_with_every_other_option(dataset, variants):
+    extras = {"affine": {"p": 1.0}, "background": {"p": 1.0}, "reflection": {"p": 1.0}}
+    parts = {"sunshield_brightness": [0.5, 2.0], "mirror_shadow_p": 1.0}
+    sets = [{"aug": "sensor", "sensor": {**SENSOR_IDENTITY, "haze": [0.0, 0.05], "jpeg_p": 0.5}, "parts": parts,
+             "ramp": {"epochs": 3, "start": 0.25}},
+            {"aug": "strong"}, {"aug": "geo_photo"},
+            {"train_renderers": ["raster"], "raster_variants": variants, "copy_paste": {"p": 1.0, "max_parts": 2},
+             "geometry": {"p": 1.0}, "aug": "sensor", "sensor": SENSOR_IDENTITY, "parts": parts}]
+    for options in sets:
+        for chosen in ([name] for name in extras) if options.get("aug") != "sensor" else [list(extras)]:
+            kwargs = {**options, **{name: extras[name] for name in chosen}}
+            data, again = (D.ViewDataset(dataset, crop=32, seed=50, **kwargs) for _ in range(2))
+            for key in KEYS[:3]:
+                item = data[key]
+                assert _same(item, again[key]) and item["images"].shape[-2:] == (32, 32), (options, chosen)
+                assert item["targets"].dtype == torch.uint8 and item["same_label"].dtype == torch.uint8
+
+
+def test_moves_background_and_reflections_refuse_bad_settings():
+    cases = ((D.load_affine, {"p": 1.5}, r"\[0, 1\]"), (D.load_affine, {"shift": -0.1}, "shift"),
+             (D.load_affine, {"scale": [0.0, 1.0]}, "scale"), (D.load_affine, {"scale": [1.5, 1.0]}, "scale"),
+             (D.load_affine, {"rotate_deg": 200}, "rotate_deg"), (D.load_affine, {"zoom": 1.0}, "unknown"),
+             (D.load_background, {"p": -0.1}, r"\[0, 1\]"), (D.load_background, {"star_peak": [0.1, 2.0]}, "star_peak"),
+             (D.load_background, {"stars_per_mpix": [0.0, 10.0]}, "stars_per_mpix"),
+             (D.load_background, {"speckle": [-0.1, 0.0]}, "speckle"), (D.load_background, {"star_tint": 2}, "tint"),
+             (D.load_background, {"glow": 1.0}, "unknown"),
+             (D.load_reflection, {"parts": ["hull"]}, "parts"), (D.load_reflection, {"parts": []}, "parts"),
+             (D.load_reflection, {"parts": ["bus", "bus"]}, "parts"), (D.load_reflection, {"blobs": [0, 2]}, "blobs"),
+             (D.load_reflection, {"blobs": [2.5, 3]}, "blobs"), (D.load_reflection, {"strength": [0.5, 1.5]}, "strength"),
+             (D.load_reflection, {"dark_p": 1.5}, r"\[0, 1\]"), (D.load_reflection, {"shine": 1.0}, "unknown"))
+    for loader, bad, match in cases:
+        with pytest.raises(ValueError, match=match):
+            loader(bad)
+    assert D.load_affine({}) == D.AFFINE_DEFAULTS and D.load_background({}) == D.BACKGROUND_DEFAULTS
+    assert D.load_reflection({}) == D.REFLECTION_DEFAULTS and D.load_reflection({"parts": ("bus",)})["parts"] == ["bus"]
+    assert all(defaults["p"] == 0.0 for defaults in (D.AFFINE_DEFAULTS, D.BACKGROUND_DEFAULTS, D.REFLECTION_DEFAULTS))

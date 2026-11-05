@@ -36,6 +36,13 @@ Flips and turns (GEOMETRY_DEFAULTS; off unless given, any aug but geo_photo, whi
 the whole view, every renderer's crop with its targets, Raster/RT agreement and component ids, takes one of the square
 crop's 8 orientations after copy-paste and before any photometric randomization, so camera effects stay in the
 camera's frame.
+
+Moves, background and reflections (AFFINE_DEFAULTS, BACKGROUND_DEFAULTS, REFLECTION_DEFAULTS; each off unless given):
+after the flips and turns the whole view may be shifted, scaled and turned by any angle, its labels with it (black space
+labelled background comes in from outside the crop); then stars, hot pixels and speckle may be added to the background
+pixels and smooth reflections painted on the mirror and the sunshield, before any photometric randomization. They aim
+at what the models get wrong under path tracing: the background (path-traced space holds stars that Raster space
+lacks) and the two reflective parts whose reflections the Raster renderer cannot draw.
 """
 from __future__ import annotations
 
@@ -103,6 +110,34 @@ PASTE_STREAM = 2
 # without it.
 GEOMETRY_DEFAULTS = {"p": 0.0}
 GEOMETRY_STREAM = 3
+# Moves: with probability p the whole view is shifted by up to shift of the crop's side along each axis, scaled by a
+# log-uniform factor from scale and turned by an angle uniform in [-rotate_deg, rotate_deg] about the crop's centre,
+# after the flips and turns and before any photometric randomization. Images are resampled bilinearly and labels by
+# nearest neighbour; what comes in from outside the crop is black space, labelled background (Raster and RT agree
+# there). It draws from its own stream (AFFINE_STREAM), so with p 0 every item is unchanged.
+AFFINE_DEFAULTS = {"p": 0.0, "shift": 0.2, "scale": [0.75, 1.33], "rotate_deg": 180.0}
+AFFINE_STREAM = 4
+# Background: with probability p, stars (density log-uniform from stars_per_mpix, peak log-uniform per star from
+# star_peak, one Gaussian spot size per view uniform from star_sigma_px, each channel within star_tint of white), hot
+# pixels (density uniform from hot_per_mpix, value uniform in [0.3, 1]) and speckle (squared Gaussian noise, amplitude
+# uniform from speckle) are added to the background pixels only (component id 0), after the moves and before any
+# photometric randomization, so the camera model blurs and noises them like the rest of the view. Path-traced space
+# shows stars and render noise that Raster space lacks. Labels are unchanged. Its own stream: BACKGROUND_STREAM.
+BACKGROUND_DEFAULTS = {"p": 0.0, "stars_per_mpix": [100.0, 3000.0], "star_peak": [0.03, 1.0],
+                       "star_sigma_px": [0.4, 1.6], "star_tint": 0.2, "hot_per_mpix": [0.0, 300.0],
+                       "speckle": [0.0, 0.03]}
+BACKGROUND_STREAM = 5
+# Reflections: with probability p, each part named in parts and present in the crop gets a smooth reflection field: a
+# count of Gaussian blobs from blobs, radius uniform from blob_radius (of the crop's side) and centred on the part's
+# pixels, and with probability bands_p sinusoidal bands of period uniform from band_period (of the side), at a strength
+# uniform from strength. The field brightens the part toward a colour within tint of white (a screen blend), or with
+# probability dark_p darkens it (a mirror reflecting black space). The path tracer draws these parts' reflections; the
+# Raster renderer does not. After the moves and before any photometric randomization; labels are unchanged. Its own
+# stream: REFLECTION_STREAM.
+REFLECTION_DEFAULTS = {"p": 0.0, "parts": ["mirror", "sunshield"], "blobs": [1, 4], "blob_radius": [0.05, 0.4],
+                       "bands_p": 0.5, "band_period": [0.05, 0.5], "strength": [0.15, 0.9], "dark_p": 0.3,
+                       "tint": 0.25}
+REFLECTION_STREAM = 6
 
 
 # aug "strong": wider camera randomization, and the appearance randomization drawn before it (STRONG_RANDOMIZATION):
@@ -241,6 +276,68 @@ def load_geometry(config) -> dict:
     return values
 
 
+def _number(value, key: str, low: float, high: float) -> float:
+    if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value) \
+            or not low <= value <= high:
+        raise ValueError(f"{key} must be a number in [{low:g}, {high:g}], not {value!r}")
+    return float(value)
+
+
+def load_affine(config) -> dict:
+    """AFFINE_DEFAULTS with the given values, checked: p in [0, 1], shift in [0, 1], 0 < scale low <= high, rotate_deg
+    in [0, 180]."""
+    values = {**AFFINE_DEFAULTS, **dict(config or {})}
+    if unknown := sorted(set(values) - set(AFFINE_DEFAULTS)):
+        raise ValueError(f"unknown affine keys: {unknown}")
+    values["p"] = _probability(values["p"], "affine p")
+    values["shift"] = _number(values["shift"], "affine shift", 0.0, 1.0)
+    values["scale"] = _pair(values["scale"], "affine scale", positive=True)
+    values["rotate_deg"] = _number(values["rotate_deg"], "affine rotate_deg", 0.0, 180.0)
+    return values
+
+
+def load_background(config) -> dict:
+    """BACKGROUND_DEFAULTS with the given values, checked: p in [0, 1], positive star density, peak (at most 1) and
+    size ranges, star_tint in [0, 1], hot-pixel and speckle ranges from 0."""
+    values = {**BACKGROUND_DEFAULTS, **dict(config or {})}
+    if unknown := sorted(set(values) - set(BACKGROUND_DEFAULTS)):
+        raise ValueError(f"unknown background keys: {unknown}")
+    values["p"] = _probability(values["p"], "background p")
+    values["stars_per_mpix"] = _pair(values["stars_per_mpix"], "background stars_per_mpix", positive=True)
+    values["star_peak"] = _pair(values["star_peak"], "background star_peak", positive=True, top=1.0)
+    values["star_sigma_px"] = _pair(values["star_sigma_px"], "background star_sigma_px", positive=True)
+    values["star_tint"] = _number(values["star_tint"], "background star_tint", 0.0, 1.0)
+    values["hot_per_mpix"] = _pair(values["hot_per_mpix"], "background hot_per_mpix", positive=False)
+    values["speckle"] = _pair(values["speckle"], "background speckle", positive=False, top=1.0)
+    return values
+
+
+def load_reflection(config) -> dict:
+    """REFLECTION_DEFAULTS with the given values, checked: p, bands_p and dark_p in [0, 1], parts a non-empty list of
+    distinct component names, blobs an integer pair 1 <= low <= high, positive radius and period ranges, strength in
+    [0, 1], tint in [0, 1]."""
+    values = {**REFLECTION_DEFAULTS, **dict(config or {})}
+    if unknown := sorted(set(values) - set(REFLECTION_DEFAULTS)):
+        raise ValueError(f"unknown reflection keys: {unknown}")
+    for key in ("p", "bands_p", "dark_p"):
+        values[key] = _probability(values[key], f"reflection {key}")
+    parts = values["parts"]
+    if (not isinstance(parts, (list, tuple)) or not parts or len(set(parts)) != len(parts)
+            or not all(part in PART_NAMES for part in parts)):
+        raise ValueError(f"reflection parts must be distinct names among {PART_NAMES}, not {parts!r}")
+    values["parts"] = list(parts)
+    blobs = values["blobs"]
+    if (not isinstance(blobs, (list, tuple)) or len(blobs) != 2
+            or not all(isinstance(v, int) and not isinstance(v, bool) for v in blobs) or not 1 <= blobs[0] <= blobs[1]):
+        raise ValueError(f"reflection blobs must be an integer pair 1 <= low <= high, not {blobs!r}")
+    values["blobs"] = [int(blobs[0]), int(blobs[1])]
+    values["blob_radius"] = _pair(values["blob_radius"], "reflection blob_radius", positive=True)
+    values["band_period"] = _pair(values["band_period"], "reflection band_period", positive=True)
+    values["strength"] = _pair(values["strength"], "reflection strength", positive=False, top=1.0)
+    values["tint"] = _number(values["tint"], "reflection tint", 0.0, 1.0)
+    return values
+
+
 def ramp_strength(epoch: int, ramp: dict | None) -> float:
     """Strength at epoch: start at epoch 0, 1 from epoch ramp['epochs'] on, linear between; 1 without a ramp."""
     if ramp is None:
@@ -374,7 +471,8 @@ class ViewDataset(torch.utils.data.Dataset):
                  renderers=RENDERERS, late_crop: int = 0, late_start: int | None = None, aug: str = "none",
                  allow_uncached: bool = False, train_renderers=None, raster_variants: dict | None = None,
                  sensor: dict | None = None, appearance: dict | None = None, parts: dict | None = None,
-                 ramp: dict | None = None, copy_paste: dict | None = None, geometry: dict | None = None):
+                 ramp: dict | None = None, copy_paste: dict | None = None, geometry: dict | None = None,
+                 affine: dict | None = None, background: dict | None = None, reflection: dict | None = None):
         if aug not in AUGMENTATIONS:
             raise ValueError(f"Unknown augmentation {aug!r}; expected one of {AUGMENTATIONS}")
         if sensor is not None and aug not in ("sensor", "strong"):
@@ -392,11 +490,16 @@ class ViewDataset(torch.utils.data.Dataset):
         self.ramp = load_ramp(ramp) if ramp is not None else None
         self.copy_paste = load_copy_paste(copy_paste) if copy_paste is not None else None
         self.geometry = load_geometry(geometry) if geometry is not None else None
+        self.affine = load_affine(affine) if affine is not None else None
+        self.background = load_background(background) if background is not None else None
+        self.reflection = load_reflection(reflection) if reflection is not None else None
         self._ramped: dict[int, tuple] = {}
         rows, meta = read_dataset(dataset_dir)
         self.table, self.roots, self.cache_root = class_table(meta["classes"]), roots(meta), cache_root
         if parts is not None and [self.table["id2name"].get(c) for c in COMPONENT_IDS] != list(PART_NAMES):
             raise ValueError(f"the part randomization expects components {PART_NAMES} as ids 1-8")
+        if reflection is not None and [self.table["id2name"].get(c) for c in COMPONENT_IDS] != list(PART_NAMES):
+            raise ValueError(f"the reflection randomization expects components {PART_NAMES} as ids 1-8")
         self.parts = load_parts(parts) if parts is not None else None
         self.crop, self.seed, self.late_crop, self.late_start, self.aug = crop, seed, late_crop, late_start, aug
         self.sensor = (load_sensor(sensor) if aug == "sensor" else
@@ -480,6 +583,21 @@ class ViewDataset(torch.utils.data.Dataset):
             images, targets = _orient(images, turns, mirrored, (1, 2)), _orient(targets, turns, mirrored, (1, 2))
             same, rt_crop = _orient(same, turns, mirrored), _orient(rt_crop, turns, mirrored)
             raster_gt = None if raster_gt is None else _orient(raster_gt, turns, mirrored)
+        if (move := self.move(index, epoch, crop)) is not None:
+            images = _move(images, move, bilinear=True)
+            labels = _move(np.stack([*targets, rt_crop, *([] if raster_gt is None else [raster_gt])]), move)
+            count = len(targets)
+            targets, rt_crop = labels[:count].astype(targets.dtype), labels[count].astype(rt_crop.dtype)
+            raster_gt = None if raster_gt is None else labels[count + 1].astype(raster_gt.dtype)
+            same = 1 - _move((1 - same)[None], move)[0]          # agreement where background comes in from outside
+        if self.reflection is not None or self.background is not None:
+            ids = raster_gt if raster_gt is not None else rt_crop
+            if self.reflection is not None:
+                draw = np.random.default_rng([self.seed, int(epoch), int(index), REFLECTION_STREAM])
+                images = _reflections(images, ids, draw, self.reflection)
+            if self.background is not None:
+                draw = np.random.default_rng([self.seed, int(epoch), int(index), BACKGROUND_STREAM])
+                images = _background(images, ids, draw, self.background)
         sensor, parts = self._configs(epoch)
         if self.aug == "geo_photo":
             images, targets, same = _augment(images, targets, same, rng)
@@ -548,6 +666,19 @@ class ViewDataset(torch.utils.data.Dataset):
         rng = np.random.default_rng([self.seed, int(epoch), int(index), GEOMETRY_STREAM])
         fires, turns, mirrored = rng.random() < self.geometry["p"], int(rng.integers(4)), bool(rng.random() < 0.5)
         return (turns, mirrored) if fires else (0, False)
+
+    def move(self, index: int, epoch: int, crop: int) -> tuple[float, float, float, float] | None:
+        """(shift down, shift right in pixels, scale, angle in degrees) of view index at epoch, drawn on AFFINE_STREAM;
+        None without moves, or when the draw with probability p does not fire."""
+        if self.affine is None:
+            return None
+        rng = np.random.default_rng([self.seed, int(epoch), int(index), AFFINE_STREAM])
+        fires = rng.random() < self.affine["p"]
+        reach = self.affine["shift"] * crop
+        dy, dx = float(rng.uniform(-reach, reach)), float(rng.uniform(-reach, reach))
+        scale = math.exp(rng.uniform(*np.log(self.affine["scale"])))
+        angle = float(rng.uniform(-self.affine["rotate_deg"], self.affine["rotate_deg"]))
+        return (dy, dx, scale, angle) if fires else None
 
     def _raster_image(self, row: dict, view_id: str, epoch: int, index: int) -> np.ndarray:
         choice = self.raster_choice(view_id, epoch, index)
@@ -744,3 +875,113 @@ def _parts(image: np.ndarray, ids: np.ndarray, rng: np.random.Generator, config:
             scale *= 1.0 - np.float32(depth) * shade
         factor[region] = scale
     return E.to_uint8(value * factor[..., None])
+
+
+def _move(array: np.ndarray, move: tuple, bilinear: bool = False) -> np.ndarray:
+    """array [N,H,W] or [N,H,W,C] shifted by (dy, dx) pixels, scaled by scale and turned by angle degrees about the
+    crop's centre: the output pixel at u comes from the input at R(-angle)(u - c - d) / scale + c. Bilinear for images
+    (rounded back to the array's integers), nearest neighbour for labels; 0 where the source falls outside the crop."""
+    dy, dx, scale, angle = move
+    tensor = torch.from_numpy(np.ascontiguousarray(array)).float()
+    if tensor.ndim == 4:
+        n, height, width, channels = tensor.shape
+        tensor = tensor.permute(0, 3, 1, 2).reshape(1, n * channels, height, width)
+    else:
+        (n, height, width), channels = tensor.shape, 0
+        tensor = tensor.reshape(1, n, height, width)
+    cos, sin = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    # affine_grid's normalized frame (x right, y down, -1..1 across the crop): input = A output + b.
+    theta = torch.tensor([[cos, sin, 0.0], [-sin, cos, 0.0]], dtype=torch.float64) / scale
+    shift = torch.tensor([2.0 * dx / width, 2.0 * dy / height], dtype=torch.float64)
+    theta[:, 2] = -(theta[:, :2] @ shift)
+    grid = torch.nn.functional.affine_grid(theta[None].float(), [1, tensor.shape[1], height, width],
+                                           align_corners=False)
+    out = torch.nn.functional.grid_sample(tensor, grid, mode="bilinear" if bilinear else "nearest",
+                                          padding_mode="zeros", align_corners=False)
+    out = out.reshape(n, channels, height, width).permute(0, 2, 3, 1) if channels else out.reshape(n, height, width)
+    if bilinear:
+        info = np.iinfo(array.dtype)
+        out = out.round().clamp(info.min, info.max)
+    return out.numpy().astype(array.dtype)
+
+
+def _impulse_peak(sigma: float) -> float:
+    """The centre value of gaussian_filter's response to a unit impulse at sigma, so a star's peak is its drawn peak."""
+    from scipy.ndimage import gaussian_filter
+
+    reach = int(math.ceil(4.0 * sigma)) + 1
+    impulse = np.zeros((2 * reach + 1, 2 * reach + 1), dtype=np.float32)
+    impulse[reach, reach] = 1.0
+    return float(gaussian_filter(impulse, sigma=sigma, mode="constant")[reach, reach])
+
+
+def _background(images: np.ndarray, ids: np.ndarray, rng: np.random.Generator, config: dict) -> np.ndarray:
+    """Stars, hot pixels and speckle on the background pixels (component id 0) of every uint8 HxWx3 image of the view,
+    one field for all of them (BACKGROUND_DEFAULTS). The same count of draws on rng every call (positions and
+    per-star values come from a child generator); the view is unchanged unless the draw with probability p fires."""
+    from scipy.ndimage import gaussian_filter
+
+    fires = rng.random() < config["p"]
+    density = math.exp(rng.uniform(*np.log(config["stars_per_mpix"])))
+    sigma = rng.uniform(*config["star_sigma_px"])
+    hot, amplitude = rng.uniform(*config["hot_per_mpix"]), rng.uniform(*config["speckle"])
+    child = np.random.default_rng(int(rng.integers(1 << 62)))
+    background = ids == 0
+    if not fires or not background.any():
+        return images
+    height, width = ids.shape
+    mpix = height * width / 1e6
+    field = np.zeros((height, width, 3), dtype=np.float32)
+    if stars := int(child.poisson(density * mpix)):
+        ys, xs = child.integers(0, height, stars), child.integers(0, width, stars)
+        peaks = np.exp(child.uniform(*np.log(config["star_peak"]), stars)).astype(np.float32)
+        tints = (1.0 + config["star_tint"] * (2.0 * child.random((stars, 3)) - 1.0)).astype(np.float32)
+        np.add.at(field, (ys, xs), peaks[:, None] * tints)
+        field = gaussian_filter(field, sigma=(sigma, sigma, 0.0), mode="constant") / np.float32(_impulse_peak(sigma))
+    if spots := int(child.poisson(hot * mpix)):
+        ys, xs = child.integers(0, height, spots), child.integers(0, width, spots)
+        field[ys, xs] += child.uniform(0.3, 1.0, (spots, 1)).astype(np.float32)
+    if amplitude > 0:
+        field += np.float32(amplitude) * child.standard_normal(field.shape, dtype=np.float32) ** 2
+    field *= background[..., None]
+    return E.to_uint8(images.astype(np.float32) / 255.0 + field[None])
+
+
+def _reflections(images: np.ndarray, ids: np.ndarray, rng: np.random.Generator, config: dict) -> np.ndarray:
+    """Smooth reflection fields on the parts named in config (REFLECTION_DEFAULTS), the same for every uint8 HxWx3
+    image of the view. The same count of draws on rng every call, every named part drawing whether present or not
+    (blob centres and sizes come from a child generator); the view is unchanged unless the draw with probability p
+    fires."""
+    fires = rng.random() < config["p"]
+    height, width = ids.shape
+    side = float(max(height, width))
+    out, grid = None, None
+    for part in config["parts"]:
+        component = PART_NAMES.index(part) + 1
+        blobs = int(rng.integers(config["blobs"][0], config["blobs"][1] + 1))
+        banded = rng.random() < config["bands_p"]
+        period = rng.uniform(*config["band_period"]) * side
+        angle, phase = rng.uniform(0.0, math.pi), rng.uniform(0.0, 2.0 * math.pi)
+        strength, dark = rng.uniform(*config["strength"]), rng.random() < config["dark_p"]
+        tint = (1.0 + config["tint"] * (2.0 * rng.random(3) - 1.0)).astype(np.float32)
+        child = np.random.default_rng(int(rng.integers(1 << 62)))
+        region = ids == component
+        if not fires or not region.any():
+            continue
+        if out is None:
+            out = images.astype(np.float32) / 255.0
+            grid = np.mgrid[0:height, 0:width].astype(np.float32)
+        ys, xs = np.nonzero(region)
+        pick = child.integers(0, len(ys), blobs)
+        radii = child.uniform(*config["blob_radius"], blobs) * side
+        field = np.zeros((height, width), dtype=np.float32)
+        for y, x, radius in zip(ys[pick], xs[pick], radii):
+            spot = np.exp(-((grid[0] - y) ** 2 + (grid[1] - x) ** 2) / np.float32(radius * radius))
+            field = np.maximum(field, spot)
+        if banded:
+            wave = (grid[1] * math.cos(angle) + grid[0] * math.sin(angle)) * np.float32(2.0 * math.pi / period)
+            field = np.maximum(field, 0.5 + 0.5 * np.sin(wave + np.float32(phase)))
+        weight = (np.float32(strength) * field[region])[:, None]
+        values = out[:, region]                                             # [N, pixels, 3]
+        out[:, region] = values * (1.0 - weight) if dark else 1.0 - (1.0 - values) * (1.0 - weight * tint)
+    return images if out is None else E.to_uint8(out)

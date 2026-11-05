@@ -480,3 +480,100 @@ def test_parse_args_refuses_flips_and_turns_on_geo_photo(dataset, tmp_path):
         train.parse_args([*base, "--aug", "geo_photo", "--geometry-p", "0.5"])
     assert train.parse_args([*base, "--aug", "sensor", "--geometry-p", "0.5"]).geometry_p == 0.5
     assert train.parse_args([*base, "--aug", "geo_photo"]).geometry_p == 0.0
+
+
+@pytest.mark.parametrize("option", ["affine", "background", "reflection"])
+def test_each_move_background_or_reflection_run_records_it_resumes_bitwise_and_refuses_a_change(dataset, tmp_path,
+                                                                                               option):
+    extra = ["--probe-every", "0", f"--{option}-p", "1.0"]
+    straight = tmp_path / "straight"
+    assert train.train(_args(dataset, straight, *extra)) == 0
+    recorded = json.loads((straight / train.CONFIG_NAME).read_text(encoding="utf-8"))
+    assert recorded[option]["p"] == 1.0 and all(recorded[other] is None for other in
+                                                 {"affine", "background", "reflection"} - {option})
+    stop = threading.Event()
+
+    def on_step(run):
+        if run.step == 2:
+            stop.set()
+
+    resumed = tmp_path / "resumed"
+    assert train.train(_args(dataset, resumed, *extra), stop_event=stop, on_step=on_step) == train.EXIT_INTERRUPTED
+    assert train.train(_args(dataset, resumed, *extra)) == 0
+    a, b = _state(straight), _state(resumed)
+    for part in ("model", "ema"):
+        assert all(torch.equal(a[part][key], b[part][key]) for key in a[part]), part
+    plain = tmp_path / "plain"
+    assert train.train(_args(dataset, plain, "--probe-every", "0")) == 0
+    c = _state(plain)["model"]
+    assert not all(torch.equal(a["model"][key], c[key]) for key in c)
+    for changed in ([f"--{option}-p", "0.5"], []):
+        with pytest.raises(ValueError, match="cannot resume"):
+            train.train(_args(dataset, resumed, "--probe-every", "0", *changed))
+    with pytest.raises(ValueError, match=r"\[0, 1\]"):
+        train.train(_args(dataset, tmp_path / "bad", f"--{option}-p", "1.5"))
+    assert not (tmp_path / "bad").exists()
+
+
+def test_move_background_and_reflection_configs_are_read_recorded_and_need_their_p(dataset, tmp_path):
+    configs = {"affine": {"shift": 0.1, "scale": [0.9, 1.1], "rotate_deg": 45.0},
+               "background": {"stars_per_mpix": [500.0, 500.0], "speckle": [0.0, 0.0]},
+               "reflection": {"parts": ["mirror"], "dark_p": 1.0}}
+    extra = []
+    for name, config in configs.items():
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps({**config, "p": 0.1}), encoding="utf-8")       # the flag's p wins over the file's
+        extra += [f"--{name}-p", "0.75", f"--{name}-config", str(path)]
+    out = tmp_path / "run"
+    assert train.train(_args(dataset, out, "--probe-every", "0", *extra)) == 0
+    recorded = json.loads((out / train.CONFIG_NAME).read_text(encoding="utf-8"))
+    assert recorded["affine"] == {**D.AFFINE_DEFAULTS, **configs["affine"], "p": 0.75}
+    assert recorded["background"] == {**D.BACKGROUND_DEFAULTS, **configs["background"], "p": 0.75}
+    assert recorded["reflection"] == {**D.REFLECTION_DEFAULTS, **configs["reflection"], "p": 0.75}
+    base = ["--model", "unet_ft", "--dataset", "d", "--out", "o"]
+    for name in configs:
+        with pytest.raises(SystemExit):
+            train.parse_args([*base, f"--{name}-config", str(tmp_path / f"{name}.json")])
+
+
+@pytest.mark.parametrize("extra", [["--aug", "sensor"], ["--aug", "strong"], ["--aug", "geo_photo"],
+                                   ["--consistency", "js"], ["--late-crop", "64", "--late-epochs", "1"]],
+                         ids=["sensor", "strong", "geo_photo", "consistency", "late_crop"])
+def test_moves_background_and_reflections_train_with_each_other_option(dataset, tmp_path, extra):
+    out = tmp_path / "run"
+    assert train.train(_args(dataset, out, "--affine-p", "1.0", "--background-p", "1.0", "--reflection-p", "1.0",
+                             "--val-every", "1", *extra)) == 0
+    config = json.loads((out / train.CONFIG_NAME).read_text(encoding="utf-8"))
+    assert config["affine"]["p"] == config["background"]["p"] == config["reflection"]["p"] == 1.0
+    assert _state(out)["step"] > 0
+    with (out / train.EPOCHS_NAME).open(encoding="utf-8", newline="") as stream:
+        row = next(csv.DictReader(stream))
+    assert float(row["loss"]) > 0 and row["val_macro_8x3"] and row["probe_macro_8x3"]
+
+
+def test_moves_background_and_reflections_with_every_targeted_option_and_distillation(dataset, tmp_path):
+    from tests.G2_benchmark.dataset_fixtures import write_variant_runs
+
+    runs = write_variant_runs(dataset, tmp_path / "variants", variants=2)
+    sensor, parts = tmp_path / "sensor.json", tmp_path / "parts.json"
+    sensor.write_text(json.dumps({"gain": [0.8, 1.25], "haze_p": 1.0, "haze": [0.02, 0.05], "row_noise": [0.0, 0.02],
+                                  "vignetting": [0.0, 0.5], "jpeg_p": 1.0}), encoding="utf-8")
+    parts.write_text(json.dumps({"mirror_brightness": [0.5, 2.0], "sensor_shadow_p": 0.5}), encoding="utf-8")
+    one, two = _teacher(dataset, tmp_path / "one.pt"), _teacher(dataset, tmp_path / "two.pt")
+    first = []
+    out = tmp_path / "all"
+    assert train.train(_args(dataset, out, "--init-seed", "3", "--train-renderers", "raster", "--raster-variants",
+                             *map(str, runs), "--aug", "sensor", "--sensor-config", str(sensor), "--part-config",
+                             str(parts), "--ramp-epochs", "3", "--copy-paste-p", "1.0", "--geometry-p", "1.0",
+                             "--affine-p", "1.0", "--background-p", "1.0", "--reflection-p", "1.0",
+                             "--teacher", str(one), str(two), "--val-every", "1"),
+                       on_step=_first_step_kd(first)) == 0
+    # The teachers are the student's start: before the first update the views cost nothing only if the teachers saw
+    # the same pasted, turned, moved, starred, reflected and randomized crops as the student.
+    assert len(first) == 1 and first[0] < 1e-6
+    config = json.loads((out / train.CONFIG_NAME).read_text(encoding="utf-8"))
+    assert config["affine"]["p"] == config["background"]["p"] == config["reflection"]["p"] == 1.0
+    assert config["geometry"] == {"p": 1.0} and config["copy_paste"]["p"] == 1.0 and config["ramp"]["epochs"] == 3
+    with (out / train.EPOCHS_NAME).open(encoding="utf-8", newline="") as stream:
+        row = next(csv.DictReader(stream))
+    assert float(row["loss_kd"]) > 0 and row["val_mIoU_8class_raster"]

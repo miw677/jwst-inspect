@@ -35,6 +35,10 @@ shadow) and a ramp (--ramp-epochs, --ramp-start: every randomization grows from 
 --train-renderers raster, --copy-paste-p pastes parts of another view's Raster crop, with their labels, into the crop.
 --geometry-p turns and mirrors the whole view, its labels included, into one of the square crop's 8 orientations
 before any photometric randomization (training.data.GEOMETRY_DEFAULTS; any --aug but geo_photo, which does its own).
+--affine-p then shifts, scales and turns it by any angle (training.data.AFFINE_DEFAULTS), --background-p adds stars, hot
+pixels and speckle to its background pixels (BACKGROUND_DEFAULTS) and --reflection-p paints reflections on the mirror
+and the sunshield (REFLECTION_DEFAULTS), each before any photometric randomization; --affine-config,
+--background-config and --reflection-config take JSON overrides of the other keys.
 Distillation, off by default: --teacher takes EMA snapshots (ours, trained on this dataset's training split) that see
 the student's own crops, and adds --kd-weight x T^2 x KL(teachers' mean softmax || student) at --kd-temperature T on
 the pixels the cross-entropy sees (training.losses.distillation; loss_kd in epochs.csv). config.json records all of
@@ -92,7 +96,8 @@ MAX_CROP = min(infer.NATIVE_RESOLUTION)
 # Config keys that must match for a resume to continue the same run.
 RESUME_KEYS = ("model", "dataset_id", "train_fingerprint", "recipe", "shared", "seed", "init_seed", "epochs", "bn",
                "consistency", "consistency_weight", "aug", "crop", "late_crop", "late_epochs", "train_renderers",
-               "raster_variants", "sensor", "appearance", "parts", "ramp", "copy_paste", "distill", "geometry")
+               "raster_variants", "sensor", "appearance", "parts", "ramp", "copy_paste", "distill", "geometry",
+               "affine", "background", "reflection")
 # Distillation weight and temperature when --teacher is given without them.
 KD_DEFAULTS = {"weight": 1.0, "temperature": 1.0}
 
@@ -146,6 +151,17 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--copy-paste-max-parts", type=int, default=D.COPY_PASTE_DEFAULTS["max_parts"])
     parser.add_argument("--geometry-p", type=float, default=0.0,
                         help="turn and mirror each view with this probability, before any randomization (0: off)")
+    parser.add_argument("--affine-p", type=float, default=0.0,
+                        help="shift, scale and turn each view with this probability, after flips and turns (0: off)")
+    parser.add_argument("--affine-config", type=Path, help="JSON overriding training.data.AFFINE_DEFAULTS keys")
+    parser.add_argument("--background-p", type=float, default=0.0,
+                        help="add stars, hot pixels and speckle to the background with this probability (0: off)")
+    parser.add_argument("--background-config", type=Path,
+                        help="JSON overriding training.data.BACKGROUND_DEFAULTS keys")
+    parser.add_argument("--reflection-p", type=float, default=0.0,
+                        help="paint reflections on the mirror and the sunshield with this probability (0: off)")
+    parser.add_argument("--reflection-config", type=Path,
+                        help="JSON overriding training.data.REFLECTION_DEFAULTS keys")
     parser.add_argument("--teacher", type=Path, nargs="+", metavar="SNAPSHOT",
                         help="EMA snapshots whose mean softmax on the student's crops the student is pulled toward")
     parser.add_argument("--kd-weight", type=float, help=f"distillation weight (default {KD_DEFAULTS['weight']})")
@@ -175,6 +191,9 @@ def parse_args(argv=None) -> argparse.Namespace:
         parser.error("--copy-paste-p needs --train-renderers raster")
     if args.geometry_p and args.aug == "geo_photo":
         parser.error("--aug geo_photo turns and flips the view itself; --geometry-p would do it twice")
+    for name in ("affine", "background", "reflection"):
+        if getattr(args, f"{name}_config") is not None and not getattr(args, f"{name}_p"):
+            parser.error(f"--{name}-config needs --{name}-p")
     if args.raster_variants and args.train_renderers and "raster" not in args.train_renderers:
         parser.error("--raster-variants needs raster among --train-renderers")
     if args.train_renderers and len(set(args.train_renderers)) != len(args.train_renderers):
@@ -256,6 +275,17 @@ def require_slices(min_slices: int, environ=os.environ) -> None:
               f"--gres=shard:{min_slices}, or pass --min-slices after a probe shows fewer suffice", file=sys.stderr,
               flush=True)
         raise SystemExit(EXIT_CONFIG)
+
+
+def _option(args, name: str, loader):
+    """The checked configuration of optional randomization name (affine, background, reflection): its JSON
+    overrides with --<name>-p as p, or None when that p is 0."""
+    p = getattr(args, f"{name}_p", 0.0)
+    if not p:
+        return None
+    path = getattr(args, f"{name}_config", None)
+    given = json.loads(path.read_text(encoding="utf-8")) if path is not None else {}
+    return loader({**given, "p": p})
 
 
 def load_teachers(paths, meta: dict, device: torch.device, weight: float, temperature: float
@@ -408,10 +438,14 @@ def train(args, *, stop_event: threading.Event | None = None, on_step=None) -> i
     copy_paste = (D.load_copy_paste({"p": args.copy_paste_p, "max_parts": args.copy_paste_max_parts})
                   if getattr(args, "copy_paste_p", 0.0) else None)
     geometry = D.load_geometry({"p": args.geometry_p}) if getattr(args, "geometry_p", 0.0) else None
+    affine, background, reflection = (_option(args, name, loader) for name, loader in
+                                      (("affine", D.load_affine), ("background", D.load_background),
+                                       ("reflection", D.load_reflection)))
     # Loaded before Run, whose torch.manual_seed then gives the student the same start as without teachers.
     distill, teachers = (load_teachers(args.teacher, meta, device, args.kd_weight, args.kd_temperature)
                          if getattr(args, "teacher", None) else (None, []))
-    config = _config(args, meta, variant_summary, sensor, appearance, parts, ramp, copy_paste, distill, geometry)
+    config = _config(args, meta, variant_summary, sensor, appearance, parts, ramp, copy_paste, distill, geometry,
+                     affine, background, reflection)
     previous = load_last(args.out) if args.resume == "auto" else None
     if args.resume == "never" and args.out.exists() and any(args.out.iterdir()):
         raise FileExistsError(f"--resume never but the run folder is not empty: {args.out}")
@@ -447,7 +481,8 @@ def train(args, *, stop_event: threading.Event | None = None, on_step=None) -> i
                             late_start=args.epochs - args.late_epochs if args.late_epochs else None, aug=args.aug,
                             allow_uncached=args.allow_uncached, train_renderers=args.train_renderers,
                             raster_variants=variants, sensor=sensor, appearance=appearance, parts=parts, ramp=ramp,
-                            copy_paste=copy_paste, geometry=geometry)
+                            copy_paste=copy_paste, geometry=geometry, affine=affine, background=background,
+                            reflection=reflection)
     sampler = D.EpochSampler(len(dataset), args.seed)
     steps_per_epoch = math.ceil(len(dataset) / SHARED["views_per_step"])
     run.schedule = (steps_per_epoch * SHARED["warmup_epochs"], steps_per_epoch * args.epochs)
@@ -675,7 +710,8 @@ def _provenance(run: Run, epoch: int) -> dict:
 
 def _config(args, meta: dict, variant_summary: dict | None = None, sensor: dict | None = None,
             appearance: dict | None = None, parts: dict | None = None, ramp: dict | None = None,
-            copy_paste: dict | None = None, distill: dict | None = None, geometry: dict | None = None) -> dict:
+            copy_paste: dict | None = None, distill: dict | None = None, geometry: dict | None = None,
+            affine: dict | None = None, background: dict | None = None, reflection: dict | None = None) -> dict:
     g2_root = Path(meta["roots"]["g2"])
     cache_root = args.cache_root or g2_root / "datasets" / "cache"
     train_renderers = getattr(args, "train_renderers", None)
@@ -689,7 +725,8 @@ def _config(args, meta: dict, variant_summary: dict | None = None, sensor: dict 
             "late_crop": args.late_crop, "late_epochs": args.late_epochs, "workers": args.workers,
             "train_renderers": None if not train_renderers else [name for name in RENDERERS if name in train_renderers],
             "raster_variants": variant_summary, "sensor": sensor, "appearance": appearance, "parts": parts,
-            "ramp": ramp, "copy_paste": copy_paste, "distill": distill, "geometry": geometry,
+            "ramp": ramp, "copy_paste": copy_paste, "distill": distill, "geometry": geometry, "affine": affine,
+            "background": background, "reflection": reflection,
             "args": {key: [str(item) for item in value] if isinstance(value, list) and key in ("raster_variants",
                                                                                                 "teacher")
                      else str(value) if isinstance(value, Path) else value for key, value in vars(args).items()},

@@ -298,6 +298,17 @@ RASTER_PYTHON=<raster-nvdiffrast venv>/bin/python LIST=<file> VARIANTS=4 SEED=50
   orientations equally often (`GEOMETRY_DEFAULTS`). Every renderer's crop moves with its labels and masks, after
   copy-paste and before any photometric randomization, so camera effects stay in the camera's frame. Its draws have
   their own stream, so every other draw is the one made without it.
+- `--affine-p P` then shifts the whole view by up to a fifth of the crop along each axis, scales it by 0.75 to 1.33
+  and turns it by any angle, with probability P (`AFFINE_DEFAULTS`; `--affine-config` JSON overrides `shift`, `scale`,
+  `rotate_deg`). Labels move with the view by nearest neighbour; what comes in from outside the crop is black space,
+  labelled background.
+- `--background-p P` adds stars, hot pixels and speckle to the background pixels only, with probability P
+  (`BACKGROUND_DEFAULTS`, `--background-config`): path-traced space shows stars and render noise that Raster space
+  lacks, and the models read some of them as parts.
+- `--reflection-p P` paints smooth reflection fields (spots and bands, brighter or darker) on the mirror and the
+  sunshield, with probability P (`REFLECTION_DEFAULTS`, `--reflection-config`, whose `parts` may name others): the
+  path tracer draws these parts' reflections, the Raster renderer does not. These three come after the flips and
+  turns and before any photometric randomization, each from its own stream.
 - `--teacher SNAPSHOT...` distils the teachers' mean softmax into the student. Each teacher, one of our snapshots
   trained on this dataset's training split (any other is refused), sees the student's own crop after every
   randomization, and the loss adds `--kd-weight` × T² × KL(teachers ‖ student) at `--kd-temperature` T (defaults 1
