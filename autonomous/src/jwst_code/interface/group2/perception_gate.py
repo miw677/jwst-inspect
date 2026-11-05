@@ -44,6 +44,10 @@ SPEC_KEYS = (
     "enforce", "counterfactual", "device", "batch_size", "cudnn_deterministic", "mask_png_compress",
 )
 MODEL_KEYS = ("kind", "model", "variant", "model_id", "input_mode", "checkpoint", "checkpoint_sha256", "classes")
+# Optional spec keys, absent in every spec the harness wrote before 2026-11-04 (card 2.3 of the roadmap): archive_masks
+# also writes each predicted mask beside the image it was made from, inside the capture archive's step folder, as
+# predicted_<stream>.png, so a delivery carries truth and prediction side by side; pairs.csv is not touched.
+OPTIONAL_SPEC_KEYS = ("archive_masks",)
 PNG_COMPRESS_LEVELS = range(10)
 NAVIGATION_SOURCE = "truth"
 DECISION_INPUTS = "own image via pinned model plus the gate's own previous decision"
@@ -96,7 +100,14 @@ def load_spec(path) -> tuple[dict, str]:
         raise ValueError(f"--perception-gate {path}: batch_size {spec['batch_size']!r}; the gate scores one image at a time")
     if spec["mask_png_compress"] not in PNG_COMPRESS_LEVELS:
         raise ValueError(f"--perception-gate {path}: mask_png_compress {spec['mask_png_compress']!r} is not 0..9")
+    if "archive_masks" in spec and not isinstance(spec["archive_masks"], bool):
+        raise ValueError(f"--perception-gate {path}: archive_masks {spec['archive_masks']!r} must be true or false")
     return spec, hashlib.sha256(data).hexdigest()
+
+
+def archive_mask_path(image_path, stream: str) -> Path:
+    """Where the opt-in copy of a predicted mask goes: beside the capture image, in the archive's step folder."""
+    return Path(image_path).parent / f"predicted_{stream}.png"
 
 
 def check_class_table(spec: dict) -> None:
@@ -216,6 +227,7 @@ class PerceptionGate:
         self.out_dir = Path(out_dir).expanduser().resolve()
         self.ledger_path = self.out_dir / LEDGER_FILE
         self.masks_dir = self.out_dir / MASKS_DIR
+        self.archive_masks = bool(self.spec.get("archive_masks", False))
         self.episode = self.step = None
         self._streak, self._current, self._ledger, self.rows = 0, None, None, 0
         started = time.monotonic()
@@ -368,11 +380,16 @@ class PerceptionGate:
         elapsed = time.perf_counter() - started
         relative = Path(MASKS_DIR) / f"episode_{episode}" / f"step_{int(control_step):08d}" / f"{stream}.png"
         file_sha256 = self._write_mask(mask, self.out_dir / relative)
+        archived = None
+        if self.archive_masks:
+            archived = archive_mask_path(path, stream)
+            self._write_mask(mask, archived)
+            archived = str(archived)
         return {
             "stream": stream, "image_path": str(path), "image_sha256": hashlib.sha256(data).hexdigest(),
             "image_bytes": len(data), "width": width, "height": height, "class_px": class_px,
             "pixels": int(mask.size), "mask_sha256": hashlib.sha256(mask.tobytes()).hexdigest(),
-            "mask_file": relative.as_posix(), "mask_file_sha256": file_sha256,
+            "mask_file": relative.as_posix(), "mask_file_sha256": file_sha256, "archive_mask_file": archived,
             "target_fraction": rule.target_fraction(class_px, self.classes, self.target_families),
             "inference_s": round(elapsed, 6),
         }

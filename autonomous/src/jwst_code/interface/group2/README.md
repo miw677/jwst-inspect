@@ -367,6 +367,22 @@ Use `prediction_to_policy_observation(...)` after Group 3 supplies the current
 `coverage_fraction`, `abort_requested`, and mission configuration. These fields
 remain Group 3 state rather than perception outputs.
 
+## The live wrapper and the predicted mask beside the truth — 2026-11-04
+
+- `live_wrapper.py`: `LiveSegmenter` puts any checkpoint our loader opens (`G2_benchmark.models.checkpoints.load_checkpoint`)
+  behind the observation interface Group 2's own `observation_adapter.PerceptionAdapter` documents: `observe(rgb, image_id,
+  acquired_at=None, include_mask=False)` returns a status (`valid`, `low_confidence`, `invalid`, `not_available`) with a
+  reason, the model's identity and checkpoint hash, the input's size and lit fraction, one hypothesis per family present
+  (pixels, fraction, mean uncalibrated confidence, `bbox_xyxy_px`, core flag) and the family-id mask on request. The image is
+  the only input; bad input never raises. A frame of another size is resized to the checkpoint's resolution and the logits
+  brought back, as theirs does. `python -m interface.group2.live_wrapper check …` scores one delivery-format-B frame against
+  its `component_ids.png`.
+- `perception_gate.py`: the optional spec key `archive_masks` (absent = off) also writes each predicted mask beside the image
+  it came from, in the capture archive's step folder, as `predicted_<stream>.png`; `pairs.csv` is untouched and the ledger's
+  `acting`/`counterfactual` records carry `archive_mask_file`.
+- The analyses that read these archives and the scorer's tables live in `autonomous/evaluation/r2p_along_path.py` and
+  `autonomous/evaluation/r2p_failures.py` (HOW_TO_USE "The perception loop's tools").
+
 ## Safety boundary
 
 Camera world position is viewpoint metadata, not inspector kinematics. These

@@ -1843,6 +1843,49 @@ Qualification level 3 flies one gated shadow flight (`smoke-perception-gate`) an
 `telemetry.csv` and `episodes.csv` the shadow flight must equal byte for byte (`qualify/README.md`); `run_cli` refuses
 both flags.
 
+## The perception loop's tools: the gap along the path, the failures folder, the live wrapper (2026-11-04)
+
+Three CPU tools close the Option B loop on data that already exists; none re-flies or re-scores anything, and each
+writes a folder another group's people and agents can read without our code (`README.md`, `DELIVERY.json`, one
+`<table>.columns.json` per table naming every column, `MANIFEST.sha256`; `autonomous/evaluation/delivery.py`).
+
+- **The recognition gap along the flight path** (`autonomous/evaluation/r2p_along_path.py`): from Group 2's per-capture
+  counts (`per_capture_stats.npz`), our capture archive's `pairs.csv` (capture id to control step and time) and each
+  flight's `telemetry.csv` (distance flown, mission phase), one table and one figure per flight: the core score (mean
+  IoU over sunshield, mirror and bus) at every capture under the fast-rendered and the path-traced image, the gap
+  between them, and the gap summed from take-off; `summary.csv` across flights. `--per-frame CSV=LABEL` adds a model
+  from our scorer's `per_frame.csv` (its `seen` flag marks views that were in the model's training set, ticked in the
+  figure and counted in the summary). Numbers are per-capture means, not Group 2's pooled scores.
+  ```bash
+  python -m autonomous.evaluation.r2p_along_path --stats <records>/flight_eval_aspect/per_capture_stats.npz \
+    --summary-json <records>/flight_eval_aspect/summary.json \
+    --captures-root <run>/group2/optionB/auto_capture --telemetry-root <run>/scripted/cli/webrtc \
+    --per-frame "<eval>/deeplabv3plus/optionb/per_frame.csv=our fine-tuned DeepLabV3+" --out <folder> --code-head <head>
+  ```
+- **Failures back to Group 2** (`autonomous/evaluation/r2p_failures.py`): from one model's `per_frame.csv` (truth,
+  predicted, true-positive, false-positive and false-negative pixels and the IoU per family and frame, with the paths of
+  the image, the truth and the predicted mask) and the flights' telemetry: every (frame, renderer, family) with enough
+  truth pixels ranked by IoU, the camera's azimuth and elevation binned as Group 2's coverage report bins them,
+  `by_view_bin.csv`, `worst_frames.csv`, and a panel per worst frame (image | truth | prediction | difference).
+  ```bash
+  python -m autonomous.evaluation.r2p_failures --per-frame <eval>/deeplabv3plus/optionb/per_frame.csv \
+    --telemetry-root <run>/scripted/cli/webrtc --out <folder> --model-label "our fine-tuned DeepLabV3+" --worst 5
+  ```
+- **The live wrapper** (`interface/group2/live_wrapper.py`): `LiveSegmenter.from_checkpoint(path).observe(rgb, image_id)`
+  returns the record shape Group 2's own `observation_adapter.PerceptionAdapter.observe` returns (status, model identity,
+  input size and lit fraction, one hypothesis per family present with area, confidence and box, the mask on request)
+  over any checkpoint our loader opens, so their models and ours swap behind one interface. The five-line check:
+  ```bash
+  python -m interface.group2.live_wrapper check --checkpoint <best.pt> --frame <step>/rgb_rt.png \
+    --truth <step>/component_ids.png --mask out.png --device cpu
+  ```
+- **Predicted masks beside the truth in a capture archive:** a perception-gate spec with `"archive_masks": true` (optional
+  key, absent means off) makes the gate also write each predicted mask into the capture archive's step folder as
+  `predicted_<stream>.png`; `pairs.csv` is unchanged, the ledger row records the path.
+
+Team deliveries of these folders go under `/data/groups/autonomous/runs/r2p_perception/<date>_<head>/` with a `latest`
+pointer; every project member can read that folder.
+
 ## One-shot photos and automatic image folders
 
 In a running camera-enabled flight, click **Take photo · RT / PT** in the Dashboard imaging section or

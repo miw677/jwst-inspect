@@ -259,3 +259,25 @@ def test_masks_equal_the_g2_evaluation_path(gate, frames):
         assert hashlib.sha256(np.ascontiguousarray(mask).tobytes()).hexdigest() == image["mask_sha256"]
         assert np.bincount(mask.reshape(-1), minlength=len(built.classes)).tolist() == image["class_px"]
     assert torch.backends.cudnn.deterministic is gate["flags"][0][3]
+
+
+def test_archive_masks_is_an_optional_boolean_and_names_the_mask_beside_the_image(tmp_path):
+    """Card 2.3 (2026-11-04): a spec may ask for each predicted mask to be copied beside its capture image; specs without
+    the key behave as before, a non-boolean is refused, and the copy's path is the step folder's predicted_<stream>.png."""
+    classes = {"background": 0, "mirror": 1, "structure": 2, "sunshield": 3, "bus": 4, "solar_array": 5, "antenna": 6,
+               "sensor": 7, "mli": 8, "inspector": 9}
+    checkpoint = tmp_path / "best.pt"
+    checkpoint.write_bytes(b"not a real checkpoint; load_spec reads no weights")
+    model = {"model": "deeplabv3plus", "variant": "best", "model_id": "deeplabv3plus", "input_mode": "native",
+             "checkpoint": str(checkpoint), "checkpoint_sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
+             "classes": classes}
+    without = _write(tmp_path / "plain.json", _spec(model))
+    spec, _digest = gate_module.load_spec(without)
+    assert "archive_masks" not in spec and "archive_masks" in gate_module.OPTIONAL_SPEC_KEYS
+    with_key = _write(tmp_path / "archive.json", _spec(model, archive_masks=True))
+    assert gate_module.load_spec(with_key)[0]["archive_masks"] is True
+    with pytest.raises(ValueError, match="archive_masks 'yes' must be true or false"):
+        gate_module.load_spec(_write(tmp_path / "bad.json", _spec(model, archive_masks="yes")))
+    image = tmp_path / "archive" / "episode_1" / "step_00000150" / "rgb_rt.png"
+    assert gate_module.archive_mask_path(image, "realtime") == image.parent / "predicted_realtime.png"
+    assert gate_module.archive_mask_path(str(image), "pathtraced").name == "predicted_pathtraced.png"
