@@ -34,7 +34,7 @@ autonomous/
   interface/                     cross-team artefacts: failure_taxonomy.md, raster_vs_path_traced_eval.csv, ppo_unet_campaign/perception-contract.json
   docs/ppo_unet_campaign/        the PPO and R2P first-iteration handoff (Christian, 2026-10-20): README (results, source map), first-iteration/
                                  (four-page report, recorded mission, assets; LFS objects), methodology correction, publication scope
-  sbatch/                        legacy job scripts (scripted/, train_ppo, eval_r2p), r2p_pairs.sbatch and r2p_perception.sbatch (harness), camera_nav/ (the demo's jobs), damage_revisit/ (the study's jobs)
+  sbatch/                        legacy job scripts (scripted/, train_ppo, eval_r2p), r2p_pairs.sbatch and r2p_perception.sbatch (harness), camera_nav/ (the demo's jobs), damage_revisit/ (the study's jobs), mission_demo/ (the video's jobs)
   src/jwst_code/                 THE runtime package (Isaac Sim 6.0.1 / Isaac Lab); run everything from this directory
     autonomous/                  Group 3 core: environment/ (definitions, task_rules, nbv_planner, inspection_environment,
                                  flight_loop), controllers/ (scripted, ppo, bc), evaluation/ (metrics, recorder, r2p_along_path and r2p_failures:
@@ -58,6 +58,9 @@ autonomous/
   src/damage_revisit/            damage revisit study (Christian, 2026-10-31, G3-19): Stage 1 known-target checks, Stage 2 CNN detector,
                                  learned Stage 3 revisit chooser, pre-registered FINAL registry; own README, dmg/, configs/, tools/,
                                  tests/ (scripts run inside the Isaac container); jobs in sbatch/damage_revisit/
+  src/mission_demo/              mission demo video (Christian, 2026-11-05): one continuous camera-navigated mission with coverage, damage
+                                 revisits and a hover; demo/ (flight wrapper, hover), tools/ (telephoto and thermal frames, detector
+                                 scores, compositor), own README and RESULTS; jobs in sbatch/mission_demo/
   src/ppo_unet_campaign/         PPO inspection and R2P study, first iteration (Christian, 2026-10-20): ppo/ (training, native runtime
                                  capsule, presentation, tools), perception/ (U-Net bundle tools, frozen corrected study, one pytest
                                  module); a research package that leaves the shared runtime and baseline untouched; own README
@@ -91,6 +94,9 @@ autonomous/
 
 **R2P harness (G3-08)**
 - `autonomous/src/r2p_harness/README.md` (scope, base code and launch path, knobs, attempt layout, record schemas, acceptance checks, running, tests) and `docs/g3_08_r2p_paired_harness.md` (design).
+
+**Mission demo video (Christian, 2026-11-05)**
+- `autonomous/src/mission_demo/README.md` (how to watch the video, what is on screen and where it comes from, scope, what each step of `autonomous/sbatch/mission_demo/demo.sh` reads and writes, verification, rebuild) and `autonomous/src/mission_demo/RESULTS.md` (every number, generated from the run data). No test suite; `demo.sh smoke` and `demo.sh check` are its checks.
 
 **Damage revisit study (Christian, 2026-10-31, G3-19)**
 - `autonomous/src/damage_revisit/README.md` (the three-stage concept, layout, Stage 2 detector, pre-registered evaluation, known limits, and how to run it with `autonomous/sbatch/damage_revisit/dmg.sh`). Its tests are scripts under `autonomous/src/damage_revisit/tests/`, run inside the Isaac container by `dmg.sh tests`, not pytest modules. Findings and review: Git Temu pull request 298.
