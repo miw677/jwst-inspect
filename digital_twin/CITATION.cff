@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "Cite the sealed milestone record and the scene release, not a working checkout."
+title: "JWST-Inspect Digital Twin And Asset Benchmark"
+type: software
+authors:
+  - name: "JWST-Inspect Digital Twin Team, Harvard Extension School"
+repository-code: "http://127.0.0.1:3971/jwst-inspect/jwst_inspect"
+abstract: "OpenUSD digital twin of the James Webb Space Telescope with semantic labels, safety regions, MDL material variants, lighting variants, and path-traced validation renders for autonomous inspection benchmarking."
+keywords:
+  - OpenUSD
+  - Omniverse
+  - spacecraft inspection
+  - digital twin
+references:
+  - type: data
+    title: "M2 closure record weeks 1 through 6"
+    notes: "/data/groups/digital_twin/records/milestones/m2_weeks_01_06/closure_001"
+  - type: data
+    title: "Scene release jwst_inspect_scene_v1_1"
+    notes: "/data/shared/assets/jwst_inspect_scene_v1_1"

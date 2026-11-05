@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "c3_segment_figure_v1_full_15cc0f",
+ "description": "C3 segment figure scene run of record, job 10521 (D-apmc5-462)",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/c3_segment_figure_v1__20261004T231617Z__apmc5__15cc0f",
+ "created_utc": "2026-10-05T15:54:21Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "c3_segment_figure_v1": {
+    "ipynb": 33,
+    "html": 33,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "c3_segment_figure_v1_full_15cc0f/c3_segment_figure_v1.ipynb",
+   "stage": "c3_segment_figure_v1",
+   "kind": "ipynb",
+   "sha256": "c31b1182bc0610789718e67e4fcf9e36a5ab5c6883f0a2e4cec6e374a1f3ee12",
+   "bytes": 1207903,
+   "source_sha256": "1f080856bd8c0b6488a32b1228cbac05298dad03beae99ce7acecf37be46a5b7",
+   "run_id": "c3_segment_figure_v1__20261004T231617Z__apmc5__15cc0f",
+   "slurm_job_id": "10521",
+   "run_mode": "full"
+  },
+  {
+   "path": "c3_segment_figure_v1_full_15cc0f/c3_segment_figure_v1.html",
+   "stage": "c3_segment_figure_v1",
+   "kind": "html",
+   "sha256": "3d5dcb8f9d6421df04952899732d59aa701a0b38bfbd3997a384c2650d0b9b4c",
+   "bytes": 1756670,
+   "source_sha256": "f00e4c069fe4ad4685256aa894e2f616b6d69c4d23cf97d1999ecfdff207e124",
+   "run_id": "c3_segment_figure_v1__20261004T231617Z__apmc5__15cc0f",
+   "slurm_job_id": "10521",
+   "run_mode": "full"
+  },
+  {
+   "path": "c3_segment_figure_v1_full_15cc0f/c3_segment_figure_v1.pdf",
+   "stage": "c3_segment_figure_v1",
+   "kind": "pdf",
+   "sha256": "022df9c277394976b36029d4601cef9eaec9d446ad9b2ed599d9f14213d25c9c",
+   "bytes": 1020830,
+   "source_sha256": "b31216f6bf7718d6f965032947ca722087aaeebaf770df6860aaf2d677d37635",
+   "run_id": "c3_segment_figure_v1__20261004T231617Z__apmc5__15cc0f",
+   "slurm_job_id": "10521",
+   "run_mode": "full"
+  }
+ ]
+}

@@ -1,0 +1,191 @@
+schema: impact_severity_v3
+status: proposed
+task_card: G1-24
+target: jwst
+attitude: isotropic pointing
+energy_units: J
+bands:
+- id: once_per_1_years
+  recurrence_years: 1.0
+  energy_j: 10.229500532625224
+  energy_k_interval_j:
+  - 7.623906469774886
+  - 13.358308098861965
+  energy_raw_j: 5.235694219308331
+- id: once_per_10_years
+  recurrence_years: 10.0
+  energy_j: 69.34383341832444
+  energy_k_interval_j:
+  - 52.5683442957172
+  - 89.25280994803462
+  energy_raw_j: 36.97666877901342
+- id: once_per_100_years
+  recurrence_years: 100.0
+  energy_j: 432.6866356628841
+  energy_k_interval_j:
+  - 331.12491583504084
+  - 552.4817782782409
+  energy_raw_j: 236.03634141519288
+episode_exposure:
+- horizon: mission_horizon
+  horizon_s: 1800.0
+  level: normalisation energy
+  energy_j: 0.48
+  expected_impacts: 0.0015702379514434112
+  expected_k_interval:
+  - 0.0011165926838763325
+  - 0.002146566971286099
+  p_at_least_one: 0.0015690057728535796
+- horizon: mission_horizon
+  horizon_s: 1800.0
+  level: threshold
+  energy_j: 1.0
+  expected_impacts: 0.0007474877801624245
+  expected_k_interval:
+  - 0.0005315368832151187
+  - 0.0010218404025082244
+  p_at_least_one: 0.0007472084807669748
+- horizon: mission_horizon
+  horizon_s: 1800.0
+  level: once_per_1_years
+  energy_j: 10.229500532625224
+  expected_impacts: 5.703855806525214e-05
+  expected_k_interval:
+  - 4.0559990653627486e-05
+  - 7.797358656381132e-05
+  p_at_least_one: 5.70369313976268e-05
+- horizon: mission_horizon
+  horizon_s: 1800.0
+  level: once_per_10_years
+  energy_j: 69.34383341832444
+  expected_impacts: 5.70385580652521e-06
+  expected_k_interval:
+  - 4.055999065362747e-06
+  - 7.79735865638113e-06
+  p_at_least_one: 5.703839539570607e-06
+- horizon: mission_horizon
+  horizon_s: 1800.0
+  level: once_per_100_years
+  energy_j: 432.6866356628841
+  expected_impacts: 5.70385580652521e-07
+  expected_k_interval:
+  - 4.0559990653627457e-07
+  - 7.797358656381127e-07
+  p_at_least_one: 5.703854179826966e-07
+- horizon: mission_horizon_sensitivity_min
+  horizon_s: 900.0
+  level: normalisation energy
+  energy_j: 0.48
+  expected_impacts: 0.0007851189757217056
+  expected_k_interval:
+  - 0.0005582963419381663
+  - 0.0010732834856430494
+  p_at_least_one: 0.0007848108504622915
+- horizon: mission_horizon_sensitivity_min
+  horizon_s: 900.0
+  level: threshold
+  energy_j: 1.0
+  expected_impacts: 0.00037374389008121224
+  expected_k_interval:
+  - 0.0002657684416075593
+  - 0.0005109202012541122
+  p_at_least_one: 0.00037367405653375055
+- horizon: mission_horizon_sensitivity_min
+  horizon_s: 900.0
+  level: once_per_1_years
+  energy_j: 10.229500532625224
+  expected_impacts: 2.851927903262607e-05
+  expected_k_interval:
+  - 2.0279995326813743e-05
+  - 3.898679328190566e-05
+  p_at_least_one: 2.8518872361853792e-05
+- horizon: mission_horizon_sensitivity_min
+  horizon_s: 900.0
+  level: once_per_10_years
+  energy_j: 69.34383341832444
+  expected_impacts: 2.851927903262605e-06
+  expected_k_interval:
+  - 2.0279995326813735e-06
+  - 3.898679328190565e-06
+  p_at_least_one: 2.851923836520088e-06
+- horizon: mission_horizon_sensitivity_min
+  horizon_s: 900.0
+  level: once_per_100_years
+  energy_j: 432.6866356628841
+  expected_impacts: 2.851927903262605e-07
+  expected_k_interval:
+  - 2.0279995326813728e-07
+  - 3.8986793281905635e-07
+  p_at_least_one: 2.8519274965880057e-07
+- horizon: mission_horizon_sensitivity_max
+  horizon_s: 3600.0
+  level: normalisation energy
+  energy_j: 0.48
+  expected_impacts: 0.0031404759028868224
+  expected_k_interval:
+  - 0.002233185367752665
+  - 0.004293133942572198
+  p_at_least_one: 0.003135549766591911
+- horizon: mission_horizon_sensitivity_max
+  horizon_s: 3600.0
+  level: threshold
+  energy_j: 1.0
+  expected_impacts: 0.001494975560324849
+  expected_k_interval:
+  - 0.0010630737664302373
+  - 0.002043680805016449
+  p_at_least_one: 0.0014938586410202194
+- horizon: mission_horizon_sensitivity_max
+  horizon_s: 3600.0
+  level: once_per_1_years
+  energy_j: 10.229500532625224
+  expected_impacts: 0.00011407711613050427
+  expected_k_interval:
+  - 8.111998130725497e-05
+  - 0.00015594717312762265
+  p_at_least_one: 0.00011407060958371033
+- horizon: mission_horizon_sensitivity_max
+  horizon_s: 3600.0
+  level: once_per_10_years
+  energy_j: 69.34383341832444
+  expected_impacts: 1.140771161305042e-05
+  expected_k_interval:
+  - 8.111998130725494e-06
+  - 1.559471731276226e-05
+  p_at_least_one: 1.1407646545355722e-05
+- horizon: mission_horizon_sensitivity_max
+  horizon_s: 3600.0
+  level: once_per_100_years
+  energy_j: 432.6866356628841
+  expected_impacts: 1.140771161305042e-06
+  expected_k_interval:
+  - 8.111998130725491e-07
+  - 1.5594717312762254e-06
+  p_at_least_one: 1.1407705106258683e-06
+provenance:
+  rate_fitted_to: flight record
+  facts:
+  - moorhead_2023 kmin_to_date
+  - moorhead_2023 seventeen_months
+  norm_route: 'sourced: moorhead_2023 kmin_to_date and seventeen_months, the full
+    flight record'
+  k: 2.1608999214865765
+  k_interval:
+  - 1.5366110854109032
+  - 2.954021328712596
+  k_cl: 0.95
+  k_source: flight record fit
+  horizons:
+    mission_horizon: 'interface/v2/mission_contract_v1.yaml#mission_horizon (source:
+      config/common/mission_envelope.yaml#MISSION_HORIZON_S)'
+    mission_horizon_sensitivity_min: 'interface/v2/mission_contract_v1.yaml#mission_horizon_sensitivity_min
+      (source: config/common/mission_envelope.yaml#MISSION_HORIZON_SENSITIVITY_MIN_S)'
+    mission_horizon_sensitivity_max: 'interface/v2/mission_contract_v1.yaml#mission_horizon_sensitivity_max
+      (source: config/common/mission_envelope.yaml#MISSION_HORIZON_SENSITIVITY_MAX_S)'
+  band_recurrence_knob: DT_ENV_BAND_RECURRENCE_YEARS
+  model: gruen_tm4527
+  seed: 50
+  run_mode: full
+  attempt: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/impact_environment_v1__20261004T042713Z__apmc5__5a9592/attempt
+  slurm_job: '10166'
+  sources_attempt: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/damage_sources_v1__20261004T030812Z__apmc5__15a710/attempt

@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "mission_frames_full_d29b33",
+ "description": "Mission frames on JWST v2 and Roman v3 from the clean clone at a3c84d24, job 8420: MF-01 to MF-05 pass, MF-04 worst unshaded fraction 0.0000 across 22 rows; promoted to data/calibration/mission_frames_{jwst,roman}.json",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/mission_frames_v1__20260929T141828Z__apmc5__d29b33",
+ "created_utc": "2026-09-29T14:23:19Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "mission_frames_full_d29b33/mission_frames_v1.ipynb",
+   "stage": "mission_frames_v1",
+   "kind": "ipynb",
+   "sha256": "9e89df47ca1f5778c673a19e879ca59c9728fa77a6d406e69584d76ab2b16062",
+   "bytes": 533881,
+   "run_id": "20260929T142036Z_mission_frames_v1_full",
+   "slurm_job_id": "8420",
+   "run_mode": "full",
+   "source_sha256": "638f7065046d1cb0b86d008cffba97aa4d67151d69fd0c50b2924cf74ea2a123"
+  },
+  {
+   "path": "mission_frames_full_d29b33/mission_frames_v1.html",
+   "stage": "mission_frames_v1",
+   "kind": "html",
+   "sha256": "5031c3cbe6603f2fc87cb7793322f9e63cd7caca32c31d8c9b42bbe81074bff3",
+   "bytes": 888426,
+   "run_id": "20260929T142036Z_mission_frames_v1_full",
+   "slurm_job_id": "8420",
+   "run_mode": "full",
+   "source_sha256": "7b987ff16595439cde9479ad139809ac4e295f146eb8a37031240af717529b05"
+  },
+  {
+   "path": "mission_frames_full_d29b33/mission_frames_v1.pdf",
+   "stage": "mission_frames_v1",
+   "kind": "pdf",
+   "sha256": "07db3ee51a6d11bef0e2f223a2ed5cf19defd3c3430d100818076bd4ad96a843",
+   "bytes": 476803,
+   "run_id": "20260929T142036Z_mission_frames_v1_full",
+   "slurm_job_id": "8420",
+   "run_mode": "full",
+   "source_sha256": "d418ca2b4d1f0cc127b005ae4598acf40e24feca8edc8e8a955d6404b5b066bc"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "mission_frames_v1": {
+    "ipynb": 33,
+    "html": 24,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

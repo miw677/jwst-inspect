@@ -1,0 +1,212 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "B3 split registry v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "registry_id",
+    "catalogue_sha256",
+    "policy",
+    "families"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "split_registry_v1"
+    },
+    "registry_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "catalogue_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "policy": {
+      "type": "object",
+      "required": [
+        "version",
+        "seed",
+        "weights",
+        "status",
+        "acceptance_reference"
+      ],
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "weights": {
+          "type": "object",
+          "required": [
+            "train",
+            "validation",
+            "final_hidden"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "train": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            },
+            "validation": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            },
+            "final_hidden": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "status": {
+          "enum": [
+            "proposed",
+            "accepted"
+          ]
+        },
+        "acceptance_reference": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "families": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "family_id",
+          "target",
+          "assignment_timing",
+          "eligibility",
+          "evidence",
+          "asset_sha256",
+          "generation_profile_sha256",
+          "lineage",
+          "null_reasons",
+          "role",
+          "component_id",
+          "split_seed"
+        ],
+        "properties": {
+          "family_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence": {
+            "type": "string",
+            "minLength": 1
+          },
+          "component_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "quarantine_reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target": {
+            "enum": [
+              "jwst",
+              "roman"
+            ]
+          },
+          "assignment_timing": {
+            "enum": [
+              "pre_generation",
+              "retrospective"
+            ]
+          },
+          "eligibility": {
+            "enum": [
+              "eligible",
+              "quarantine"
+            ]
+          },
+          "asset_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "generation_profile_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "lineage": {
+            "type": "object",
+            "required": [
+              "anomaly_realization",
+              "damage_history",
+              "trajectory_family",
+              "environment_realization",
+              "capture_session"
+            ],
+            "properties": {
+              "anomaly_realization": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "damage_history": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "trajectory_family": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "environment_realization": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "capture_session": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "null_reasons": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "role": {
+            "enum": [
+              "train",
+              "validation",
+              "final_hidden",
+              "quarantine",
+              "roman_quarantine"
+            ]
+          },
+          "split_seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

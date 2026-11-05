@@ -1,0 +1,170 @@
+{
+  "generated_by": "python -m dtlib.inspector_spec --spec interface/v2/inspector_spec_v1_1.yaml --write-footprint",
+  "specification": "interface/v2/inspector_spec_v1_1.yaml",
+  "extends": {
+    "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml",
+    "sha256": "efebf5ab09cc08623e9e622332f7486a290af40d2c096f480d91bc2ec5fb21bc",
+    "publication": "20260924T214203Z-digital_twin-inspector_microsat_v2-0367f447, amended in place on 2026-10-02 (D-apmc5-288)",
+    "resolved_through": "/data/shared/assets/CURRENT.csv row digital_twin,inspector_microsat,v2",
+    "manifest_sha256": "c1af4d069c0c2d4b5a520ede9fdf5de4b3bfaf0de8cbb9e30a7a50c59de9a2f0",
+    "note": "v1 pins e498af83, the sheet before the D-apmc5-288 amendment, so v1's own validator now reports a stale pin; the camera block v1 restates is unchanged by the amendment (gap G-SPEC-01)",
+    "superseded": [
+      {
+        "sha256": "e498af83749e288d742cc3f4301aa94afbf957fd14cec8e837b08164feda52c1",
+        "publication": "20260924T214203Z-digital_twin-inspector_microsat_v2-0367f447 (v6 as first published, the sheet v1 pins)",
+        "readable_copy": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261005/inspector_microsat_v2_v6_first_publication/directory/inspector_spec.yaml",
+        "differs_in": [
+          "actuators.thrusters",
+          "mass.center_of_mass_wet_body_m",
+          "mass.dry_kg",
+          "mass.inertia_wet_com_body_kg_m2",
+          "mass.initial_wet_kg"
+        ],
+        "unchanged": "the camera, the exclusions, and the cold-gas thrust, minimum impulse and command delay this specification restates"
+      },
+      {
+        "sha256": "4e86d38e116e9f8bccc4e7091b832e2ad2a915bac95f7905b8a48ea3bad3f09a",
+        "publication": "20260922T054230Z-digital_twin-inspector_microsat_v2-f4cd4e79 (v4, candidate_05)",
+        "readable_copy": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2.replaced_20260924T215627Z/inspector_spec.yaml",
+        "differs_in": [
+          "actuators.cold_gas.axes_basis",
+          "actuators.thrusters",
+          "mass.center_of_mass_wet_body_m",
+          "mass.dry_kg",
+          "mass.inertia_wet_com_body_kg_m2",
+          "mass.initial_wet_kg",
+          "stores.hydrazine_kg.initial_kg"
+        ],
+        "unchanged": "the camera, and the cold-gas thrust, minimum impulse and command delay this specification restates"
+      },
+      {
+        "sha256": "abc89ed2f263d18ca16e970ca43871ef094e57f45f2e4cc228c61205bf1b7d35",
+        "publication": "20260921T231253Z-digital_twin-inspector_microsat_v2-1cb13848 (first publication, candidate_04)",
+        "readable_copy": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2.replaced_20260922T054256Z/inspector_spec.yaml",
+        "differs_in": [
+          "actuators.cold_gas.axes_basis",
+          "actuators.thrusters",
+          "mass.center_of_mass_wet_body_m",
+          "mass.dry_kg",
+          "mass.inertia_wet_com_body_kg_m2",
+          "mass.initial_wet_kg",
+          "stores.hydrazine_kg.initial_kg"
+        ],
+        "unchanged": "the camera, the exclusions, radiation pressure and the observable and truth-only field lists",
+        "note": "benchmark/interface/inspector_sensor_reference_v1.json still pins this digest; every field it copies is unchanged in the current sheet, so only the pinned digest is stale"
+      }
+    ]
+  },
+  "rows": 5,
+  "table_sha256": "52c451c772050ebbc23ff0bad538462aeadb29eaeffffff37844bd0f50a5bd0d",
+  "thermal_lens_rule": "the lens is refocused once on the ground to a fixed focus distance (D-apmc5-365); keep the catalogued VGA lenses for which some fixed focus distance holds the whole span from the minimum clearance to the survey clearance inside the circle of confusion, that is whose thin-lens focus window from the near range to the far range is nonempty, and whose window lower end is at or beyond the published near focus after refocus; of those, take the finest IFOV (longest focal length); break ties by the lowest lens-scaled NEDT factor (f/#)^2 over transmission",
+  "thermal_lens_survey": [
+    {
+      "lens": "20640AS50",
+      "focal_length_m": 0.0092,
+      "f_number": 1.01,
+      "transmission": 0.9,
+      "mtf_nyquist": 0.42,
+      "near_focus_as_shipped_m": 7.5,
+      "near_focus_refocused_m": 0.3,
+      "ifov_rad": 0.0013043478260869566,
+      "netd_scale": 1.1334444444444445,
+      "selection_near_m": 5.0,
+      "selection_range_m": 25.0,
+      "survey_in_focus_as_shipped": true,
+      "circle_of_confusion_m": 2.4e-05,
+      "hyperfocal_m": 3.5009491749174915,
+      "focus_window_lo_m": 3.0718973705548476,
+      "focus_window_hi_m": "inf",
+      "refocus_qualifies": true,
+      "selected_by_rule": false
+    },
+    {
+      "lens": "20640A032",
+      "focal_length_m": 0.014,
+      "f_number": 1.0,
+      "transmission": 0.92,
+      "mtf_nyquist": 0.42,
+      "near_focus_as_shipped_m": 20.0,
+      "near_focus_refocused_m": 0.5,
+      "ifov_rad": 0.0008571428571428571,
+      "netd_scale": 1.0869565217391304,
+      "selection_near_m": 5.0,
+      "selection_range_m": 25.0,
+      "survey_in_focus_as_shipped": true,
+      "circle_of_confusion_m": 2.4e-05,
+      "hyperfocal_m": 8.180666666666667,
+      "focus_window_lo_m": 6.166331658291457,
+      "focus_window_hi_m": 12.872631578947365,
+      "refocus_qualifies": true,
+      "selected_by_rule": true
+    },
+    {
+      "lens": "20640A024",
+      "focal_length_m": 0.018,
+      "f_number": 1.04,
+      "transmission": 0.9,
+      "mtf_nyquist": 0.43,
+      "near_focus_as_shipped_m": 33.0,
+      "near_focus_refocused_m": 1.0,
+      "ifov_rad": 0.0006666666666666668,
+      "netd_scale": 1.2017777777777778,
+      "selection_near_m": 5.0,
+      "selection_range_m": 25.0,
+      "survey_in_focus_as_shipped": false,
+      "circle_of_confusion_m": 2.4e-05,
+      "hyperfocal_m": 12.998769230769229,
+      "focus_window_lo_m": 8.556151898734177,
+      "focus_window_hi_m": 8.121253012048193,
+      "refocus_qualifies": false,
+      "selected_by_rule": false
+    },
+    {
+      "lens": "20640A018",
+      "focal_length_m": 0.024,
+      "f_number": 1.0,
+      "transmission": 0.89,
+      "mtf_nyquist": 0.41,
+      "near_focus_as_shipped_m": 58.0,
+      "near_focus_refocused_m": 1.5,
+      "ifov_rad": 0.0005,
+      "netd_scale": 1.1235955056179776,
+      "selection_near_m": 5.0,
+      "selection_range_m": 25.0,
+      "survey_in_focus_as_shipped": false,
+      "circle_of_confusion_m": 2.4e-05,
+      "hyperfocal_m": 24.024,
+      "focus_window_lo_m": 12.257142857142856,
+      "focus_window_hi_m": 6.309473684210527,
+      "refocus_qualifies": false,
+      "selected_by_rule": false
+    },
+    {
+      "lens": "20640A012",
+      "focal_length_m": 0.036,
+      "f_number": 1.0,
+      "transmission": 0.9,
+      "mtf_nyquist": 0.4,
+      "near_focus_as_shipped_m": 130.0,
+      "near_focus_refocused_m": 4.0,
+      "ifov_rad": 0.0003333333333333334,
+      "netd_scale": 1.1111111111111112,
+      "selection_near_m": 5.0,
+      "selection_range_m": 25.0,
+      "survey_in_focus_as_shipped": false,
+      "circle_of_confusion_m": 2.4e-05,
+      "hyperfocal_m": 54.035999999999994,
+      "focus_window_lo_m": 17.099999999999998,
+      "focus_window_hi_m": 5.506530612244899,
+      "refocus_qualifies": false,
+      "selected_by_rule": false
+    }
+  ],
+  "thermal_focus": {
+    "focus_distance_m": 8.0,
+    "knob": "DT_LWIR_FOCUS_M",
+    "decision": "D-apmc5-365",
+    "circle_of_confusion_m": 2.4e-05,
+    "blur_rule": "f^2 |s - s_f| / (N s (s_f - f))"
+  }
+}

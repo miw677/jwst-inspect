@@ -1,0 +1,9 @@
+{
+  "schema": "digital-twin-release-record-v1",
+  "release": "jwst_inspect_scene_v1_1",
+  "payload": "/data/shared/assets/jwst_inspect_scene_v1_1",
+  "pointer": "/data/shared/assets/jwst_inspect_scene_v1.usd",
+  "asset_manifest_sha256": "e0be0e34c1f6ee359cb8c65e363475b2a50a51a7228d39ceccf26e2928211cf4",
+  "custody": "root read-only, see records/milestones/m2_weeks_01_06/closure_001_addenda/custody_001",
+  "closure": "records/milestones/m2_weeks_01_06/closure_001"
+}

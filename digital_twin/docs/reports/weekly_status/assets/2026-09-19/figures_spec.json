@@ -1,0 +1,105 @@
+{
+ "schema": "dt-weekly-status-figures-spec-v1",
+ "report": "2026-09-19_group1_weekly_status",
+ "figures": [
+  {
+   "file": "a01_observatory_native_application.png",
+   "kind": "copy",
+   "source": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/outputs/validation/native_window/c175a84a469a4ebb8ae32084582eebca/69067bbc0e604a469c05775546293ab2/isaac.png",
+   "caption": "The Solar System Observatory as the native Isaac Sim application on September 19 after relocation into the package: true-scale heliocentric view with every planet, JWST, Roman and the Sun-Earth L2 reference, the Director panel in the approved palette, 77.9 frames per second on the team card.",
+   "shows": {
+    "session": "c175a84a469a4ebb8ae32084582eebca",
+    "job": "5723",
+    "fps_displayed": 77.9,
+    "control_definitions": 115,
+    "loaded_controls": 107,
+    "console_errors": 0,
+    "console_warnings": 10
+   }
+  },
+  {
+   "file": "a02_earth_moon_flyover_captures.png",
+   "kind": "grid",
+   "columns": 2,
+   "tiles": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/outputs/validation/native_flyover/430e22bbc56845c39d97c53c49393e0c/f0e686d498774e21aad8aeb55ba1c004/Earth.png",
+     "label": "Earth flyover"
+    },
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/outputs/validation/native_flyover/430e22bbc56845c39d97c53c49393e0c/f0e686d498774e21aad8aeb55ba1c004/Moon.png",
+     "label": "Moon flyover"
+    }
+   ],
+   "caption": "Native Earth and Moon flyover captures from the retained check that exercised the flyover and stop buttons, manual takeover and camera-only state isolation; the physical state was unchanged by the camera work.",
+   "shows": {
+    "check": "native_flyover/430e22bbc56845c39d97c53c49393e0c/f0e686d498774e21aad8aeb55ba1c004",
+    "status": "passed",
+    "physical_state_unchanged": true
+   }
+  },
+  {
+   "file": "a03_requirement_ledger.png",
+   "kind": "copy",
+   "source": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260919T231737Z__apmc5__b610e3/outputs/runs/20260919T231842Z_native_observatory_v1_full/figures/requirement_ledger.png",
+   "caption": "The OBS-00 to OBS-21 requirement ledger as six independent status axes (implemented, loaded, component, native, accepted, published), read from the handoff package by the verification notebook: nothing is published, and acceptance of the connected mission is open.",
+   "shows": {
+    "requirements": 22,
+    "published_yes": 0,
+    "source": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/outputs/handoff/d6e2cfc9f0c34285a1dd2ffe833bf9eb/requirements.json"
+   }
+  },
+  {
+   "file": "a04_presentation_and_console.png",
+   "kind": "copy",
+   "source": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260919T231737Z__apmc5__b610e3/outputs/runs/20260919T231842Z_native_observatory_v1_full/figures/presentation_console.png",
+   "caption": "Director controls and Console census at the closeout session: 115 declared definitions, 107 loaded, zero empty tooltips; zero Console errors and ten warnings, each triaged in the warning inventory.",
+   "shows": {
+    "loaded_buttons": 107,
+    "declared_button_definitions": 115,
+    "empty_loaded_tooltips": 0,
+    "console_errors": 0,
+    "console_warnings": 10
+   }
+  },
+  {
+   "file": "a05_component_suite_lanes.png",
+   "kind": "copy",
+   "source": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260919T231737Z__apmc5__b610e3/outputs/runs/20260919T231842Z_native_observatory_v1_full/figures/component_suite_lanes.png",
+   "caption": "Latest component suite receipt per interpreter lane (Isaac container, validation environment, MCP SDK): zero failures in every lane; the residual errors are the OpenEXR and mcp import gaps each lane covers for the others.",
+   "shows": {
+    "container": {
+     "tests": 1094,
+     "failures": 0,
+     "errors": 20,
+     "skips": 80
+    },
+    "venv": {
+     "tests": 1185,
+     "failures": 0,
+     "errors": 1,
+     "skips": 84
+    },
+    "mcp": {
+     "tests": 39,
+     "failures": 0,
+     "errors": 0,
+     "skips": 0
+    }
+   }
+  },
+  {
+   "file": "a06_verification_acceptance.png",
+   "kind": "copy",
+   "source": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260919T231737Z__apmc5__b610e3/outputs/runs/20260919T231842Z_native_observatory_v1_full/figures/acceptance.png",
+   "caption": "Acceptance sheet of the handoff verification notebook: ten criteria over source identity, scene fixity, session receipts, presentation, Console, suite lanes, ledger, manifest and agent logs, all passing; green means the handoff package is intact, not that the mission is accepted.",
+   "shows": {
+    "pass": 10,
+    "fail": 0,
+    "blocked": 0,
+    "run": "20260919T231842Z_native_observatory_v1_full",
+    "job": "5717"
+   }
+  }
+ ]
+}

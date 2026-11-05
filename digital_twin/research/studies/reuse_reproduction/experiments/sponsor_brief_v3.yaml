@@ -1,0 +1,40 @@
+schema: digital-twin-experiment-v1
+id: sponsor_brief_v3
+study: reuse_reproduction
+protocol: sponsor_brief_v1
+week_navigation: week_14
+inputs:
+  - role: scenes
+    path: jwst_inspect_scene v4, roman_inspect_scene v5 and inspector_microsat v3, pinned in config/brief/explode_v3.json and the v3 version-strip and inspector-view configurations
+  - role: photographs
+    path: the owner's review photographs in /data/shared/raw/telescope_photos/owner_review_20261028 (D-apmc5-829) and the published reference photographs under /data/shared/raw/telescope_photos, pinned with their sha256 in config/brief/triptych_v3.json
+  - role: observatory
+    path: the native observatory publishing session recorded on the observatory rebuilt on JWST v4 with its photosphere bound (D-apmc5-834), its encounter receipts, heartbeat and render settings
+  - role: program results
+    path: the sealed perception, dataset and autonomy records the executive brief cites
+outputs:
+  - outputs/exploded/<target>/<target>_exploded_labelled.png and <target>_explode_assemble.mp4
+  - outputs/orbits/<target>/<target>_orbit.mp4
+  - outputs/triptychs/<photo>/<photo>_triptych.png
+  - outputs/figures/<figure>.png with its sidecar
+  - outputs/videos/<target>_{demo,exploded,orbit}.mp4
+  - outputs/pdf/executive_brief_v3.pdf
+knobs:
+  SMOOTH_TIME_WINDOW: rendered frames in the centred mean of first-appearance times in the JWST demo film's retiming; the film runs it at one, since equalized motion already sets each step's time
+  SMOOTH_CUT_RATIO, SMOOTH_CUT_FLOOR, SMOOTH_TRANSIENT_RATIO: the change-per-second ratio and grey floor that make a step a cut, and the ratio of the step out that marks a one-frame render glitch to drop
+  SMOOTH_MOTION_WINDOW, SMOOTH_MOTION_REF_PX: rendered steps either side over which motion is averaged when equalizing it, and the motion in pixels at which the measurement is fully trusted
+  SMOOTH_SNAP_RESIDUAL, SMOOTH_SNAP_PX_PER_STEP, SMOOTH_SNAP_MAX_STEPS: the pooled change a camera-move fit may leave for a cut to be bridged, and the pace and longest duration of the bridge in nominal steps
+  EDIT_MOTION_LEVEL: grey levels a reduced pixel must move to count as motion in the Roman film edit
+  EDIT_TARGET_MOTION: percent of the motion region moving past the motion level that one film frame accumulates before the edit keeps it
+  EDIT_MAX_SKIP: most rendered frames one film frame may step over
+  EDIT_STILL_LEVEL, EDIT_STILL_S, EDIT_STILL_KEEP_S: the still level, the hold length past which a hold is cut, and the film seconds a cut hold keeps
+  DT_EXPOSURE_TARGET_MEDIAN, DT_EXPOSURE_CLIPPED_MAX: subject exposure of the dark-background renders, set in each render configuration or by the render driver for the strips
+  BRIEF_FRAME_PERCENTILE: share of the subject's surface left out at each end when the renders frame it
+  BRIEF_VIDEO_MAXRATE, BRIEF_VIDEO_BUFSIZE: bitrate cap of the frame-locked films
+  BRIEF_STILL_WIDTH, BRIEF_STILL_HEIGHT: frame size; the exploded views render portrait at 2160 by 3840
+serves:
+  - G1-15S hero renders and cinematics
+  - G1-16 documentation and reuse guide
+  - G1-29 demo support
+status: planned
+attempts: []

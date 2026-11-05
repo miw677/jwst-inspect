@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "telescope_package_handoff_v1_full_74abd3",
+ "description": "telescope_package_handoff_v1 full-mode run, job 7091: fixity and consumer-view receiving loads of JWST v1.1, Roman v0.2, flight_stages_v4, the target-swap benchmark and the inspector; receipts G1-07 and G1-25 accepted with no issues",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/telescope_package_handoff_v1__20260925T032408Z__apmc5__74abd3",
+ "created_utc": "2026-09-25T03:26:10Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "telescope_package_handoff_v1_full_74abd3/telescope_package_handoff_v1.ipynb",
+   "stage": "telescope_package_handoff_v1",
+   "kind": "ipynb",
+   "sha256": "4b6b57bf98ba8032d9eac671e369014066a0da20448bc905936ade827176c472",
+   "bytes": 311997,
+   "run_id": "20260925T032413Z_telescope_package_handoff_v1_full",
+   "slurm_job_id": "7091",
+   "run_mode": "full",
+   "source_sha256": "b17f4e69f8b9445733f1670aa5c5592b6117bda6e4e395744b29606ed89c2915"
+  },
+  {
+   "path": "telescope_package_handoff_v1_full_74abd3/telescope_package_handoff_v1.html",
+   "stage": "telescope_package_handoff_v1",
+   "kind": "html",
+   "sha256": "115e9d252853499c8b87b9132bd4ac0d3540045797de22a90646c017ffab04e9",
+   "bytes": 679121,
+   "run_id": "20260925T032413Z_telescope_package_handoff_v1_full",
+   "slurm_job_id": "7091",
+   "run_mode": "full",
+   "source_sha256": "2a9dd44edd3cd17c351f5a891d4e6a4782c9cccee381e176969445f0bb6bc3de"
+  },
+  {
+   "path": "telescope_package_handoff_v1_full_74abd3/telescope_package_handoff_v1.pdf",
+   "stage": "telescope_package_handoff_v1",
+   "kind": "pdf",
+   "sha256": "a1e5dfa17f076db4c9cfbd61c55c59e853e7e1947c2ee70b3e6824ceea0f0131",
+   "bytes": 320162,
+   "run_id": "20260925T032413Z_telescope_package_handoff_v1_full",
+   "slurm_job_id": "7091",
+   "run_mode": "full",
+   "source_sha256": "6f5a113e1a18f73e4afc486eec83943866d54886e876fcf62e47ae3eeb767261"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "telescope_package_handoff_v1": {
+    "ipynb": 67,
+    "html": 57,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:48Z"
+ }
+}

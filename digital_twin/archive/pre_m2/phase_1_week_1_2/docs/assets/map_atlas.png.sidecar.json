@@ -1,0 +1,229 @@
+{
+ "created_utc": "2026-08-07T02:56:08+00:00",
+ "data": {
+  "bound_input": "diffuseColor",
+  "bound_maps": 10,
+  "maps": [
+   {
+    "bound": true,
+    "height": 1024,
+    "map": "09_jwst_a_refl_pink01.png",
+    "material_names": [
+     "bipod_post_pmli",
+     "iec_pnkmli_sml",
+     "mboom_boom_pinkmli",
+     "mboom_boom_pinkmli1",
+     "mboom_sml_pinkmli",
+     "mboom_sml_pinkmli1",
+     "pinkmli",
+     "sc_panels_pmli",
+     "sc_panels_pmli1",
+     "sc_post_pmli",
+     "sc_post_pmli1",
+     "sc_sml_pmli",
+     "sc_sml_pmli1"
+    ],
+    "materials": 13,
+    "original_role": "reflection",
+    "role_honored": false,
+    "surface_family": "pink insulation blankets",
+    "width": 1024
+   },
+   {
+    "bound": true,
+    "height": 1024,
+    "map": "09_jwst_a_refl_black02.png",
+    "material_names": [
+     "bafl_black0_lambert",
+     "black0_lambert",
+     "blackpaint_lambert1",
+     "blk_mli",
+     "blk_mli1",
+     "mboom_blkmli",
+     "paintedblack",
+     "straylgt_blkmli",
+     "tower_blkmli_tubes",
+     "twr_blkmli"
+    ],
+    "materials": 10,
+    "original_role": "reflection",
+    "role_honored": false,
+    "surface_family": "black insulation and paint",
+    "width": 1024
+   },
+   {
+    "bound": true,
+    "height": 1024,
+    "map": "09_jwst_a_brushed02_1k.png",
+    "material_names": [
+     "asm_covrcleats_hr_car_v001_mboom_alu",
+     "mboom_alum",
+     "prop_alum",
+     "prop_drkalum_blin"
+    ],
+    "materials": 4,
+    "original_role": "bump",
+    "role_honored": false,
+    "surface_family": "brushed aluminum",
+    "width": 1024
+   },
+   {
+    "bound": true,
+    "height": 1024,
+    "map": "09_jwst_a_refl_gold01.png",
+    "material_names": [
+     "mirror_blinn",
+     "omnimirror_blinn",
+     "sa_edge_gold",
+     "sa_edge_gold1"
+    ],
+    "materials": 4,
+    "original_role": "reflection",
+    "role_honored": false,
+    "surface_family": "mirror gold",
+    "width": 1024
+   },
+   {
+    "bound": true,
+    "height": 1024,
+    "map": "09_jwst_a_refl_silver01.png",
+    "material_names": [
+     "mboon_silvermli",
+     "silver_mli",
+     "silver_mli1"
+    ],
+    "materials": 3,
+    "original_role": "reflection",
+    "role_honored": false,
+    "surface_family": "silver insulation blankets",
+    "width": 1024
+   },
+   {
+    "bound": true,
+    "height": 1024,
+    "map": "09_jwst_a_refl_beams01.exr",
+    "material_names": [
+     "bafl_graphite",
+     "carbonfiber"
+    ],
+    "materials": 2,
+    "original_role": "reflection",
+    "role_honored": false,
+    "surface_family": "carbon fiber beams",
+    "width": 1024
+   },
+   {
+    "bound": true,
+    "height": 1024,
+    "map": "09_jwst_a_sa_c3.png",
+    "material_names": [
+     "sc_rad_smli",
+     "sc_rad_smli1"
+    ],
+    "materials": 2,
+    "original_role": "color",
+    "role_honored": true,
+    "surface_family": "solar array cells",
+    "width": 1024
+   },
+   {
+    "bound": true,
+    "height": 2048,
+    "map": "09_jwst_a_shield_wrinkled_v4_2k.png",
+    "material_names": [
+     "shld_pink1",
+     "shld_silv1"
+    ],
+    "materials": 2,
+    "original_role": "bump",
+    "role_honored": false,
+    "surface_family": "sunshield membrane",
+    "width": 2048
+   },
+   {
+    "bound": true,
+    "height": 1024,
+    "map": "09_jwst_a_sa_b3.png",
+    "material_names": [
+     "sacells_blinn"
+    ],
+    "materials": 1,
+    "original_role": "bump",
+    "role_honored": false,
+    "surface_family": "solar array cells",
+    "width": 1024
+   },
+   {
+    "bound": true,
+    "height": 1024,
+    "map": "09_jwst_a_ssm.png",
+    "material_names": [
+     "sc_ring_ssm"
+    ],
+    "materials": 1,
+    "original_role": "bump",
+    "role_honored": false,
+    "surface_family": "second-surface mirror ring",
+    "width": 1024
+   },
+   {
+    "bound": false,
+    "height": 1024,
+    "map": "09_jwst_a_f1_b_1k.png",
+    "material_names": [],
+    "materials": 0,
+    "original_role": "bump",
+    "role_honored": false,
+    "surface_family": "core cover blankets",
+    "width": 1024
+   },
+   {
+    "bound": false,
+    "height": 1024,
+    "map": "09_jwst_a_f3_b_1k.png",
+    "material_names": [],
+    "materials": 0,
+    "original_role": "bump",
+    "role_honored": false,
+    "surface_family": "secondary mirror",
+    "width": 1024
+   },
+   {
+    "bound": false,
+    "height": 1024,
+    "map": "09_jwst_a_refl_beams01.png",
+    "material_names": [],
+    "materials": 0,
+    "original_role": "reflection",
+    "role_honored": false,
+    "surface_family": "carbon fiber beams",
+    "width": 1024
+   }
+  ],
+  "role_honored_maps": 1,
+  "total_maps": 13
+ },
+ "dpi": 170,
+ "figure": "map_atlas.png",
+ "generator": "assets/deck/build_figures.py",
+ "run_id": "20260803T211030Z_full_scientific",
+ "seed": 50,
+ "sha256": "cd55848dfe66b40ddb1e2e319f05d76bfe81d96d383537cdcdf0a477a89e129c",
+ "sources": [
+  "runs/20260803T211030Z_full_scientific/materials/textures_model_a/09_jwst_a_refl_pink01.png",
+  "runs/20260803T211030Z_full_scientific/materials/textures_model_a/09_jwst_a_refl_black02.png",
+  "runs/20260803T211030Z_full_scientific/materials/textures_model_a/09_jwst_a_brushed02_1k.png",
+  "runs/20260803T211030Z_full_scientific/materials/textures_model_a/09_jwst_a_refl_gold01.png",
+  "runs/20260803T211030Z_full_scientific/materials/textures_model_a/09_jwst_a_refl_silver01.png",
+  "runs/20260803T211030Z_full_scientific/materials/textures_model_a/09_jwst_a_refl_beams01.exr",
+  "runs/20260803T211030Z_full_scientific/materials/textures_model_a/09_jwst_a_sa_c3.png",
+  "runs/20260803T211030Z_full_scientific/materials/textures_model_a/09_jwst_a_shield_wrinkled_v4_2k.png",
+  "runs/20260803T211030Z_full_scientific/materials/textures_model_a/09_jwst_a_sa_b3.png",
+  "runs/20260803T211030Z_full_scientific/materials/textures_model_a/09_jwst_a_ssm.png",
+  "runs/20260803T211030Z_full_scientific/materials/textures_model_a/09_jwst_a_f1_b_1k.png",
+  "runs/20260803T211030Z_full_scientific/materials/textures_model_a/09_jwst_a_f3_b_1k.png",
+  "runs/20260803T211030Z_full_scientific/materials/textures_model_a/09_jwst_a_refl_beams01.png",
+  "runs/20260803T211030Z_full_scientific/materials/textures_model_a/model_a_materials.usda",
+  "assets/deck/map_roles.json"
+ ]
+}

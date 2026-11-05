@@ -1,0 +1,4 @@
+# Workstation reproduction sample: one truth and one FAST mission, the study's command lines and names.
+# Compare each with the archived run: tools/check_repro.py flight, and the pass criteria in study/PREREGISTRATION.md.
+truth-final001 --arm truth --start final001 --log-imu --log-obs
+fast-final001 --arm camera --start final001 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff

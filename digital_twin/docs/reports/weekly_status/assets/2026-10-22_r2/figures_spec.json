@@ -1,0 +1,128 @@
+{
+ "report": "2026-10-22_r2_group1_weekly_status",
+ "figures": [
+  {
+   "file": "f21_observatory_replay.png",
+   "role": "report",
+   "kind": "grid",
+   "columns": 1,
+   "label_frac": 0.03,
+   "caption": "What the observatory demonstration tells its viewer on screen, captured from its control panel in two segments of the mission: the cruise leg to JWST, paused (top), and the launch ascent while the film plays (bottom). Every segment states that the VERITAS transfer is a replay of archived trajectories, not a navigation solution, labels the inspector's segments and fuel figures as recorded, and says the survey segments replay recorded development encounters rather than a flown mission profile.",
+   "purpose": "Shows that a viewer of the observatory demonstration is told it replays recorded trajectories and is not an autonomous navigation result.",
+   "shows": {
+    "cards": [
+     "G1-29",
+     "G1-21"
+    ],
+    "release": "solar_system_observatory v4",
+    "segments": [
+     "leg_a cruise, paused",
+     "ascent, film playing"
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20261009T035301Z__apmc5__fa756a/attempt/outputs/validation/disclosure_capture/e2493a7c/20261009T151119Z/cruise-a.png",
+     "crop": [
+      0.415,
+      0.03,
+      0.995,
+      0.2285
+     ],
+     "label": "Cruise leg to JWST, paused"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20261009T035301Z__apmc5__fa756a/attempt/outputs/validation/disclosure_capture/e2493a7c/20261009T151119Z/ascent.png",
+     "crop": [
+      0.415,
+      0.03,
+      0.995,
+      0.2285
+     ],
+     "label": "Launch ascent, film playing"
+    }
+   ]
+  },
+  {
+   "file": "f22_damage_leak_check.png",
+   "role": "report",
+   "kind": "chart",
+   "chart": "leak_check",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v3/labels/leak_check.csv",
+   "x_label": "pixels changed beyond the damage patch in the render's worst view (logarithmic beyond 1)",
+   "x_max": 300000,
+   "before": {
+    "family": "Tears",
+    "px": 28848,
+    "label": "tear before the fix: 28,848"
+   },
+   "caption": "The release check that a damaged scene changes the telescope only where its damage is, over every scene of the third damaged-scene release: each green dot is one checked render (number per damage family in brackets), placed by how many pixels outside its damage patch differ from the undamaged telescope in its worst view, on a logarithmic axis; the dashed line is the allowance and the red cross is the tear scene before this week's fix. 26 of the 32 renders change at most 2 pixels beyond their damage, the six renders of one perforation site change 745, within the allowance, and the tear that leaked light through 28,848 pixels now changes none.",
+   "purpose": "Shows that the damage-rendering artifacts found earlier are corrected: every released damage stays inside the area its label marks.",
+   "shows": {
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ],
+    "release": "jwst_anomaly_scenes v3"
+   }
+  },
+  {
+   "file": "f23_lighting_differences.png",
+   "role": "report",
+   "kind": "grid",
+   "columns": 3,
+   "label_frac": 0.05,
+   "caption": "Two lighting differences in our rendered images, each with its control. Top, explained: healthy JWST's sunshield close-up with the inspector's floodlights on (left) and off (centre) and their difference amplified 4 times (right); switching the lights on darkens a median 17.7 percent of pixels, a sampling bias of the default render that shrinks with more samples. Bottom, not yet explained: one Roman validation render (left), its difference from a repeat in the same job (centre, at most one level on 0.45 percent of pixels) and from the same unchanged scene rendered in a separate job (right, up to 40 levels on 26 percent of pixels), both amplified 120 times.",
+   "purpose": "Shows which lighting differences in the rendered images we have explained and which one remains open, so readers know where pixel comparisons can be trusted.",
+   "shows": {
+    "cards": [
+     "G1-14",
+     "G1-18",
+     "G1-27"
+    ],
+    "views": [
+     "jwst mission scene mirror_specular/sunshield_closeup, floodlights on and off",
+     "roman v4 mirror_specular/bus_detail, golden set, in-job repeat and separate-job golden set"
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular/mirror_specular__sunshield_closeup__rgb.png",
+     "label": "JWST, floodlights on"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular__no_inspector_lights/mirror_specular__sunshield_closeup__rgb.png",
+     "label": "JWST, floodlights off"
+    },
+    {
+     "diff": [
+      "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular/mirror_specular__sunshield_closeup__rgb.png",
+      "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular__no_inspector_lights/mirror_specular__sunshield_closeup__rgb.png"
+     ],
+     "gain": 4,
+     "label": "on minus off, x4"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T065721Z__apmc5__676f21/attempt/outputs/runs/20261020T082043Z_golden_set_design_full/renders/golden__mirror_specular/bus_detail__rgb.png",
+     "label": "Roman, one render"
+    },
+    {
+     "diff": [
+      "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T065721Z__apmc5__676f21/attempt/outputs/runs/20261020T082043Z_golden_set_design_full/renders/golden__mirror_specular/bus_detail__rgb.png",
+      "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T065721Z__apmc5__676f21/attempt/outputs/runs/20261020T082043Z_golden_set_design_full/renders/repeat__mirror_specular/bus_detail__rgb.png"
+     ],
+     "gain": 120,
+     "label": "repeat in the same job, x120"
+    },
+    {
+     "diff": [
+      "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T065721Z__apmc5__676f21/attempt/outputs/runs/20261020T082043Z_golden_set_design_full/renders/golden__mirror_specular/bus_detail__rgb.png",
+      "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/golden__mirror_specular/bus_detail__rgb.png"
+     ],
+     "gain": 120,
+     "label": "render from another job, x120"
+    }
+   ]
+  }
+ ]
+}

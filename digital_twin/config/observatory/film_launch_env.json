@@ -1,0 +1,31 @@
+{
+  "schema": "observatory-film-launch-env-v1",
+  "purpose": "Environment a film session is launched with so the fullscreen window (whole display, no desktop bars), vsync-paced frames, the Director in five balanced section columns on a 0.6 dock and the compact labels fit the layout contract without scrolling; every value is a documented knob in config/experiments/native_observatory_v1.yaml.",
+  "environment": {
+    "OBS_WINDOW_MAXIMIZED": "1",
+    "OBS_WINDOW_FULLSCREEN": "1",
+    "OBS_VSYNC": "1",
+    "OBS_DIRECTOR_COLUMNS": "6",
+    "OBS_DIRECTOR_SECTION_COLUMNS": "5",
+    "OBS_BUTTON_HEIGHT": "24",
+    "OBS_DIRECTOR_SPACING": "2",
+    "OBS_TELEMETRY_LABEL_HEIGHT": "140",
+    "OBS_PATH_LEGEND_HEIGHT": "60",
+    "OBS_DIRECTOR_CHARACTER_WIDTH": "6.0",
+    "OBS_DIRECTOR_BUTTON_PADDING": "18",
+    "OBS_DAY_SELECTION_LABEL_HEIGHT": "24",
+    "OBS_CLOCK_LABEL_HEIGHT": "78",
+    "OBS_ACTIVITY_LABEL_HEIGHT": "60",
+    "OBS_DIRECTOR_PREREQUISITE_HEIGHT": "24",
+    "OBS_PLAY_SIMULATIONS": "0",
+    "OBS_GEOMETRY_STREAMING": "0",
+    "OBS_CAPTURE_RENDER_POLICY": "synchronous"
+  },
+  "measured": "session 674703aa647a4297a5e48b3471a13989, 2026-09-25: 157 controls after the VERITAS Lamps, Arrays, Flight and Snapshots sections; three section columns on the 0.5 dock scrolled 256 px (content 1436 in a 1180 px frame), four scrolled 52 px, and 22 or 21 px buttons clipped the last row of every section; five section columns on a 0.6 dock scroll 0 px with 28 px headroom and every section at its built height. The 2026-09-20 fit (107 controls, session 4b55e26a) no longer holds",
+  "antialiasing": "not pinned: under the RealTimePathTracing renderer Kit holds the DLSS operator (/rtx/post/aa/op 3) and reverts any other value on the next frame (measured on session f83a9b5eb59a4db98fb5ef257c300ffe, 2026-09-20: set 1, read 3 one frame later); an OBS_ANTIALIASING_OP pin would only report a drift it cannot correct",
+  "frame_budget": "PhysX stepping off (the orbital solver owns every transform; PhysX holds local colliders that never touch) and RTX geometry streaming inactive with synchronous geometry loads: the Kit CPU trace of session 50ba6b65 (outputs/validation/kit_trace/jwst_dwell.gz) put 63 ms of every 75 to 80 ms frame in GeometryStreaming postSync 'Wait for budget' on the render thread, and PhysX stepping cost 2 to 5 ms per frame in the frame-time ladders under outputs/validation/update_profile",
+  "render_policy": "synchronous for the complete film: mission chapters collect mounted-camera RGB, depth and labels while the display recorder runs; asynchronous rendering cannot satisfy their same-frame contract. Re-measure this launch policy for sizing; earlier asynchronous film measurements describe a different workload.",
+  "notes": {
+    "heavy_assets": "the film preflight warms every heavy hierarchy (warm_assets, OBS_ASSET_WARM_FRAMES) so the first switch-in does not stall; keeping both telescopes resident (OBS_BODY_LOD_PX=0) cost about 10 fps across take 26"
+  }
+}

@@ -1,0 +1,79 @@
+schema: fault-pack-v2-stage-card-v1
+stage: impact_environment
+task_card: G1-24
+owner: L2
+checkpoint:
+  id: null
+  decisions:
+  - D-apmc5-351
+notebook: notebooks/experiments/semantics_zones_anomalies/impact_environment_v1.py
+entry_point: sbatch/run_impact_environment_v1.sbatch
+target_knob: DT_ENV_TARGETS
+lane:
+  branch: apmc5/fp2-environment
+  commit: c417378d
+approval:
+  state: not_applicable
+  detail: in_use_no_checkpoint
+  decisions:
+  - D-apmc5-351
+  note: the stage has no checkpoint; D-apmc5-351 sets the severity model this run implements
+runs:
+  jwst:
+  - attempt: impact_environment_v1__20261004T042713Z__apmc5__5a9592
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/impact_environment_v1__20261004T042713Z__apmc5__5a9592/attempt
+    role: run_of_record
+    primary: true
+    note: full mode; the attempt records a dirty checkout at c417378d
+    digests:
+      outputs/run_summary.json: 2f86e15dcd89d011f509f628b7e0140acfa0450ce27bda68766fc7dac76a6899
+      outputs/tables/gates.csv: 5eae69ba981e95a41332f03e2991aeb9190700039ba8955d63f64b919b404e81
+      outputs/figures/exceedance.png: 10278a31f1be2026f35e5857f1c7f5e091be30426f344488bb74890e710f0f82
+      exports/impact_environment_v1/impact_environment_v1.ipynb: 6d838cf35e21726ff8c4c0ee5bcd266d0c791c0f833de6c2d55edb89591c0209
+  - attempt: impact_environment_v1__20261004T170748Z__apmc5__608d14
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/impact_environment_v1__20261004T170748Z__apmc5__608d14/attempt
+    role: integration_test
+    note: test mode on the integration worktree, also a dirty checkout
+    digests:
+      outputs/run_summary.json: c5d8df80d057c03c1dcd34b7b7958b04ca9a928e0a949b9fdc566460c95ae8d6
+      outputs/tables/gates.csv: 6939b3cd69770e1e89a0f23808c54551cdcc4d9bb937160748113b6e5d180307
+      exports/impact_environment_v1/impact_environment_v1.ipynb: 59ff1e48d8936f2d8f6011ccbf2a5efbb68ba20aae4244546c217b23f47da475
+  - attempt: impact_environment_v1__20261005T151928Z__apmc5__a1bf8d
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/impact_environment_v1__20261005T151928Z__apmc5__a1bf8d/attempt
+    role: clean_rerun
+    note: job 10866 from a clean checkout at 5687b080; 21 of 21 science outputs byte-identical to 5a9592, only the attempt and job provenance and the timing table differ, closing the dirty-checkout item
+      of D-apmc5-501
+    digests:
+      outputs/run_summary.json: 6e2f65caf72afa523d2becd663e70432ae4939b3f2f25472a652656497e7433b
+      outputs/tables/gates.csv: 5eae69ba981e95a41332f03e2991aeb9190700039ba8955d63f64b919b404e81
+      outputs/figures/exceedance.png: 10278a31f1be2026f35e5857f1c7f5e091be30426f344488bb74890e710f0f82
+      exports/impact_environment_v1/impact_environment_v1.ipynb: 89c0775d5cc21e9774a52a608468f001970b7d7baa3efc13ef6db8497456b2f1
+gates: outputs/tables/gates.csv
+summary: outputs/run_summary.json
+figure: outputs/figures/exceedance.png
+gaps: outputs/tables/gaps.csv
+headline:
+- label: model
+  file: outputs/run_summary.json
+  key: model
+- label: fitted spectral index k
+  file: outputs/run_summary.json
+  key: k
+- label: normalisation threshold (J)
+  file: outputs/run_summary.json
+  key: e_norm_j
+- label: gating gates passed
+  file: outputs/run_summary.json
+  key: gates_passed
+- label: gating gates
+  file: outputs/run_summary.json
+  key: gates
+- label: reported gates inside
+  file: outputs/run_summary.json
+  key: reported_inside
+- label: reported gates
+  file: outputs/run_summary.json
+  key: reported
+named_gaps:
+- The run of record was allocated on a dirty checkout (attempt.json source.dirty true), so its commit alone does not reproduce it; a clean full-mode rerun is needed before sealing.
+note: The rate is fitted to the flight record; the largest-impact energy is the held-out shape gate (D-apmc5-351).

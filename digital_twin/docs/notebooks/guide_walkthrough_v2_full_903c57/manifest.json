@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "guide_walkthrough_v2_full_903c57",
+ "description": "G1-16 guide v2 walkthrough, job 13577: every block of docs/guides/v2 executed on the current releases, the mission scene guide and the source map included",
+ "attempt_root": "/data/groups/digital_twin/records/runs/reuse_reproduction/guide_walkthrough_v2__20261011T235401Z__apmc5__903c57/attempt",
+ "created_utc": "2026-10-11T23:55:48Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "guide_walkthrough_v2": {
+    "ipynb": 0,
+    "html": 0,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "guide_walkthrough_v2_full_903c57/guide_walkthrough_v2.ipynb",
+   "stage": "guide_walkthrough_v2",
+   "kind": "ipynb",
+   "sha256": "93f853f0ad327d34ad3c086bafa46befb4b12812198bbf0376901db3a33c691a",
+   "bytes": 185863,
+   "source_sha256": "93f853f0ad327d34ad3c086bafa46befb4b12812198bbf0376901db3a33c691a",
+   "run_id": "20261011T235417Z_guide_walkthrough_v2_full",
+   "slurm_job_id": "13577",
+   "run_mode": "full"
+  },
+  {
+   "path": "guide_walkthrough_v2_full_903c57/guide_walkthrough_v2.html",
+   "stage": "guide_walkthrough_v2",
+   "kind": "html",
+   "sha256": "6f8bcf6120af31826ddf9f1f6ec901a19cc0e84484bd7ccf85875a1613ff481c",
+   "bytes": 492082,
+   "source_sha256": "6f8bcf6120af31826ddf9f1f6ec901a19cc0e84484bd7ccf85875a1613ff481c",
+   "run_id": "20261011T235417Z_guide_walkthrough_v2_full",
+   "slurm_job_id": "13577",
+   "run_mode": "full"
+  },
+  {
+   "path": "guide_walkthrough_v2_full_903c57/guide_walkthrough_v2.pdf",
+   "stage": "guide_walkthrough_v2",
+   "kind": "pdf",
+   "sha256": "ae2e70f060db83615b2abd171421ff3da6e9e7759e718b501ccfc1adb5e7e429",
+   "bytes": 236363,
+   "source_sha256": "7b9ad63390dffae96bfaf1b4ac5c2e5bb901dd2c10dc815e5895de08e743c564",
+   "run_id": "20261011T235417Z_guide_walkthrough_v2_full",
+   "slurm_job_id": "13577",
+   "run_mode": "full"
+  }
+ ]
+}

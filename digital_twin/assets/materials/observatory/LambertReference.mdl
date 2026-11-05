@@ -1,0 +1,6 @@
+mdl 1.7;
+import ::df::*;
+
+export material LambertReference(uniform color reflectance = color(1.0)) = material(
+    surface: material_surface(scattering: df::diffuse_reflection_bsdf(tint: reflectance, roughness: 0.0))
+);

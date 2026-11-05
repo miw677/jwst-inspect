@@ -1,0 +1,14 @@
+{
+  "schema": "observatory-film-layout-v1",
+  "mode": "graphics",
+  "purpose": "Graphics-only cut: Kit hide-UI on so the viewport fills the fullscreen window with no menu, docks or toolbars; the HUD frame-rate readout stays because the owner required the rate on screen; the Console, Director and every panel are absent from this cut and the application cut carries them.",
+  "viewport": "Viewport",
+  "hud": {
+    "renderFPS": true,
+    "renderResolution": true,
+    "deviceMemory": false
+  },
+  "fill_tolerance_px": 8.0,
+  "settle_frames": 3,
+  "measured": "session 4ecab091498b4be1923144c37c6183e1, 2026-09-20: with hideUi on the viewport frame reads 2560x1436 px in a 2560x1440 window (Kit keeps a 4 px frame margin) while the render resolution stays 2560x1440; the tolerance covers that margin only"
+}

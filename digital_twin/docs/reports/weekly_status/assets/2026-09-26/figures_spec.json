@@ -1,0 +1,231 @@
+{
+ "schema": "dt-weekly-status-figures-spec-v1",
+ "report": "2026-09-26_group1_weekly_status",
+ "figures": [
+  {
+   "file": "f01_three_render_lanes.png",
+   "role": "report",
+   "kind": "grid",
+   "columns": 3,
+   "caption": "The same JWST mirror close-up in the three render lanes of job 7746.",
+   "tiles": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/paired_render_v1__20260926T132346Z__apmc5__5f6d2a/outputs/runs/20260926T132351Z_paired_render_v1_full/renders/reference/mirror_closeup__rgb.png",
+     "label": "path tracer (PathTracing)"
+    },
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/paired_render_v1__20260926T132346Z__apmc5__5f6d2a/outputs/runs/20260926T132351Z_paired_render_v1_full/renders/fast/mirror_closeup__rgb.png",
+     "label": "RTX Real-Time (RaytracedLighting)"
+    },
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/paired_render_v1__20260926T132346Z__apmc5__5f6d2a/outputs/runs/20260926T132351Z_paired_render_v1_full/renders/compare_realtimepathtracing/mirror_closeup__rgb.png",
+     "label": "Real-Time 2.0 (RealTimePathTracing)"
+    }
+   ],
+   "shows": {
+    "job": 7746,
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/paired_render_v1_full_5f6d2a/manifest.json",
+    "finding": "/data/groups/digital_twin/docs/findings/render_mode_naming_finding.md",
+    "view": "mirror_closeup",
+    "samples_per_pixel": 128,
+    "card": "G1-27"
+   }
+  },
+  {
+   "file": "f02_three_lanes_sunshield.png",
+   "role": "report",
+   "kind": "grid",
+   "columns": 3,
+   "caption": "The same sunshield close-up in the three render lanes of job 7746.",
+   "tiles": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/paired_render_v1__20260926T132346Z__apmc5__5f6d2a/outputs/runs/20260926T132351Z_paired_render_v1_full/renders/reference/sunshield_closeup__rgb.png",
+     "label": "path tracer (PathTracing)"
+    },
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/paired_render_v1__20260926T132346Z__apmc5__5f6d2a/outputs/runs/20260926T132351Z_paired_render_v1_full/renders/fast/sunshield_closeup__rgb.png",
+     "label": "RTX Real-Time (RaytracedLighting)"
+    },
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/paired_render_v1__20260926T132346Z__apmc5__5f6d2a/outputs/runs/20260926T132351Z_paired_render_v1_full/renders/compare_realtimepathtracing/sunshield_closeup__rgb.png",
+     "label": "Real-Time 2.0 (RealTimePathTracing)"
+    }
+   ],
+   "shows": {
+    "job": 7746,
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/paired_render_v1_full_5f6d2a/manifest.json",
+    "finding": "/data/groups/digital_twin/docs/findings/render_mode_naming_finding.md",
+    "view": "sunshield_closeup",
+    "samples_per_pixel": 128,
+    "card": "G1-27"
+   }
+  },
+  {
+   "file": "f03_swept_clearance.png",
+   "role": "report",
+   "kind": "copy",
+   "source": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/closeout_evidence_v1__20260925T135114Z__apmc5__ef2a5a/outputs/runs/20260925T135134Z_closeout_evidence_v1_full/figures/swept_clearance.png",
+   "caption": "v6 JWST survey path in the release target frame and its clearance over every recorded step.",
+   "shows": {
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/closeout_evidence_v1_full_ef2a5a/manifest.json",
+    "contract": "/data/shared/assets/digital_twin/label_zone_contract_v1_r4/PUBLICATION.json",
+    "run_of_record": "labels_and_zones_v2 attempt 4c8339, job 7292, 57 of 57 gates",
+    "minimum_clearance_m": 27.41,
+    "gate_headroom_m": 14.74,
+    "policy_clearance_m": 5.0,
+    "card": "G1-03"
+   },
+   "crop": [
+    0.0,
+    0.0,
+    1.0,
+    0.975
+   ]
+  },
+  {
+   "file": "f04_material_endpoints_jwst.png",
+   "role": "report",
+   "kind": "copy",
+   "source": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/material_ranges_v1__20260925T130945Z__apmc5__369f17/outputs/runs/20260925T232214Z_material_ranges_v1_full/figures/endpoint_effects.png",
+   "caption": "JWST material range endpoints against the nominal render, job 7555; red failed the render check and was narrowed.",
+   "shows": {
+    "job": 7555,
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/material_ranges_v1_full_369f17_r3/manifest.json",
+    "acceptance": "MR-01 to MR-09 green",
+    "narrowed_upper_roughness": {
+     "jwst_aluminised_kapton": 0.354,
+     "jwst_mli_foil": 0.495
+    },
+    "bundle": "/data/shared/assets/digital_twin/group1_handoff_20260925_r9/PUBLICATION.json",
+    "card": "G1-05"
+   },
+   "crop": [
+    0.0,
+    0.628,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "file": "f05_frozen_contracts.png",
+   "role": "report",
+   "kind": "copy",
+   "source": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/closeout_evidence_v1__20260925T135114Z__apmc5__ef2a5a/outputs/runs/20260925T135134Z_closeout_evidence_v1_full/figures/frozen_contracts.png",
+   "caption": "Frozen contracts of September 25: G1-21 scenarios, G1-23 pixel footprint against range, G1-24 fault families by severity band.",
+   "shows": {
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/closeout_evidence_v1_full_ef2a5a/manifest.json",
+    "cards": [
+     "G1-21",
+     "G1-23",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o01_paired_lanes.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/paired_render_v1__20260926T132346Z__apmc5__5f6d2a/outputs/runs/20260926T132351Z_paired_render_v1_full/figures/paired_lanes.png",
+   "caption": "Cost per view and difference from the path tracer across twelve views, job 7746.",
+   "shows": {
+    "job": 7746,
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/paired_render_v1_full_5f6d2a/manifest.json",
+    "finding": "/data/groups/digital_twin/docs/findings/render_mode_naming_finding.md",
+    "renderer_time_median_s": {
+     "RaytracedLighting": 0.15,
+     "RealTimePathTracing": 0.143,
+     "PathTracing": 2.54
+    },
+    "median_difference_of_255": {
+     "RaytracedLighting": 10.54,
+     "RealTimePathTracing": 7.35
+    },
+    "card": "G1-27"
+   }
+  },
+  {
+   "file": "o02_mode_probe.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/paired_render_v1__20260926T132346Z__apmc5__5f6d2a/outputs/runs/20260926T132351Z_paired_render_v1_full/figures/mode_probe.png",
+   "caption": "Render mode probe: response to the sample knobs and cost of the launch sample count, job 7746.",
+   "shows": {
+    "job": 7746,
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/paired_render_v1_full_5f6d2a/manifest.json",
+    "card": "G1-27"
+   }
+  },
+  {
+   "file": "o03_packaged_root_frames.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/closeout_evidence_v1__20260925T135114Z__apmc5__ef2a5a/outputs/runs/20260925T135134Z_closeout_evidence_v1_full/figures/jwst_packaged_root_montage.png",
+   "crop": [
+    0.11,
+    0.105,
+    0.97,
+    0.905
+   ],
+   "caption": "JWST v1.2 candidate frames rendered from the packaged root beside their difference from the certified v1.1 frame.",
+   "shows": {
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/closeout_evidence_v1_full_ef2a5a/manifest.json",
+    "gate_run": "job 7234, proof set jwst_full_959e27_r3, 7 of 7 with 0 package escapes, GATE-06 at -7.44e-5 stops",
+    "card": "G1-06"
+   }
+  },
+  {
+   "file": "o04_telescope_packages.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/closeout_evidence_v1__20260925T135114Z__apmc5__ef2a5a/outputs/runs/20260925T135134Z_closeout_evidence_v1_full/figures/telescope_packages.png",
+   "caption": "Roman v0.1 against v0.2 self-containment, and v0.2 frames against certified.",
+   "shows": {
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/closeout_evidence_v1_full_ef2a5a/manifest.json",
+    "frames_identical": "36 of 36",
+    "card": "G1-25"
+   }
+  },
+  {
+   "file": "o05_material_draws.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/material_ranges_v1__20260925T130945Z__apmc5__369f17/outputs/runs/20260925T232214Z_material_ranges_v1_full/figures/sample_draws.png",
+   "caption": "64 seeded episode draws per continuous material range, job 7555.",
+   "shows": {
+    "job": 7555,
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/material_ranges_v1_full_369f17_r3/manifest.json",
+    "card": "G1-05"
+   }
+  },
+  {
+   "file": "o06_zones_v2.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/labels_and_zones_v2__20260925T130721Z__apmc5__4c8339/outputs/runs/20260925T130721Z_labels_and_zones_v2_full/zones_v2.png",
+   "caption": "Label and zone contract run of record, attempt 4c8339.",
+   "shows": {
+    "job": 7292,
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/labels_and_zones_v2_full_4c8339/manifest.json",
+    "card": "G1-03"
+   }
+  },
+  {
+   "file": "o07_material_endpoints_all.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/material_ranges_v1__20260925T130945Z__apmc5__369f17/outputs/runs/20260925T232214Z_material_ranges_v1_full/figures/endpoint_effects.png",
+   "caption": "Material range endpoints against the nominal render, job 7555; red failed the render check and was narrowed.",
+   "shows": {
+    "job": 7555,
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/material_ranges_v1_full_369f17_r3/manifest.json",
+    "acceptance": "MR-01 to MR-09 green",
+    "narrowed_upper_roughness": {
+     "jwst_aluminised_kapton": 0.354,
+     "jwst_mli_foil": 0.495
+    },
+    "bundle": "/data/shared/assets/digital_twin/group1_handoff_20260925_r9/PUBLICATION.json",
+    "card": "G1-05"
+   }
+  }
+ ]
+}

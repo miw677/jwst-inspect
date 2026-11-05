@@ -1,0 +1,234 @@
+{
+  "schema": "benchmark-notebook-proof-set-v1",
+  "set": "g2_03_retained_v1_001",
+  "records_read": "/data/groups/benchmark/records/b1_pilots",
+  "collected_by": "csiu",
+  "source_commit": "6fc0d17182cde7a9747526c1510e1735a5ba47ff",
+  "attempt_root": "/home/csiu/runs/g2_03_retained_v1_001",
+  "scheduler_job_id": "7818",
+  "retention_status": "pending_custodian",
+  "criteria": {
+    "min_subject_coverage": 0.005,
+    "min_subject_nonblack": 0.8,
+    "min_subject_median_luma": 16.0,
+    "max_subject_clipped": 0.02
+  },
+  "result": {
+    "gates": {
+      "fixtures": "pass",
+      "corruptions": "pass",
+      "pilot_1": "fail",
+      "pilot_2": "fail"
+    },
+    "validation_passed": false,
+    "release_accepted": false,
+    "suite_checks_passed": true,
+    "reason": "V1 failed captures remain rejected; V2 lighting is deferred; evidence retention and reviewer acceptance remain required",
+    "pilot_cache_keys": {
+      "pilot_1": "6d2050b54e748e292ad5997313f07b4970141029d898620aede6c8e009ae5a0c",
+      "pilot_2": "33b6b3047256678422e2e14199d44c6c1d4803e4990015b5a7359dfd3fbb5f89"
+    }
+  },
+  "regression_checks": [
+    {
+      "case": "complete_real_evidence",
+      "passed": true
+    },
+    {
+      "case": "failed_v1_release_hold",
+      "passed": true
+    },
+    {
+      "case": "empty_evidence",
+      "passed": true,
+      "rejection": "Required evidence roles are missing, duplicated or unexpected"
+    },
+    {
+      "case": "missing_report",
+      "passed": true,
+      "rejection": "Required evidence roles are missing, duplicated or unexpected"
+    },
+    {
+      "case": "hash_valid_failing_fixture",
+      "passed": true,
+      "rejection": "fixtures: summary or report verdict contradicts underlying evidence"
+    },
+    {
+      "case": "contradictory_summary",
+      "passed": true,
+      "rejection": "pilot_1: summary or report verdict contradicts underlying evidence"
+    },
+    {
+      "case": "real_failed_v1_cli",
+      "passed": true,
+      "command": [
+        "/data/shared/env/miniforge3/envs/jwst-dt/bin/python",
+        "/home/csiu/jwst_inspect-pr84/benchmark/src/validation/g2_03_release_gate.py",
+        "/home/csiu/runs/g2_03_retained_v1_001/proof"
+      ],
+      "exit_code": 1,
+      "stdout": "gate=fixtures derived_status=pass\ngate=corruptions derived_status=pass\ngate=pilot_1 derived_status=fail\ngate=pilot_2 derived_status=fail\nvalidation_passed=False release_accepted=False reason=V1 failed captures remain rejected; V2 lighting is deferred; evidence retention and reviewer acceptance remain required\n",
+      "stderr": ""
+    },
+    {
+      "case": "empty_evidence_cli",
+      "passed": true,
+      "command": [
+        "/data/shared/env/miniforge3/envs/jwst-dt/bin/python",
+        "/home/csiu/jwst_inspect-pr84/benchmark/src/validation/g2_03_release_gate.py",
+        "/home/csiu/runs/g2_03_retained_v1_001/review_checks/empty_evidence"
+      ],
+      "exit_code": 1,
+      "stdout": "release refused: ValueError: Required evidence roles are missing, duplicated or unexpected\n",
+      "stderr": ""
+    },
+    {
+      "case": "matching_cache",
+      "passed": true
+    },
+    {
+      "case": "policy_mismatch",
+      "passed": true,
+      "rejection": "Pilot audit identity mismatch or missing provenance; rerun the affected full audit in a new output root"
+    },
+    {
+      "case": "source_mismatch",
+      "passed": true,
+      "rejection": "Pilot audit identity mismatch or missing provenance; rerun the affected full audit in a new output root"
+    },
+    {
+      "case": "input_mismatch",
+      "passed": true,
+      "rejection": "Pilot audit identity mismatch or missing provenance; rerun the affected full audit in a new output root"
+    },
+    {
+      "case": "derived_failed_fixture",
+      "passed": true
+    },
+    {
+      "case": "explicit_policy_required",
+      "passed": true,
+      "rejection": "Batch policy detected=None required='g2-03-retained-v1'; select G2_03_QUALITY_POLICY explicitly"
+    },
+    {
+      "case": "legacy_relaxed_policy_refused",
+      "passed": true,
+      "rejection": "Batch policy detected='g2-03-quality-v6' required='g2-03-retained-v1'; select G2_03_QUALITY_POLICY explicitly"
+    },
+    {
+      "case": "disabled_brightness_refused",
+      "passed": true,
+      "rejection": "Retained V1 policy requires unchanged criteria: detected={'min_subject_coverage': 0.005, 'min_subject_nonblack': 0.8, 'min_subject_median_luma': 0.0, 'max_subject_clipped': 0.02} required={'min_subject_coverage': 0.005, 'min_subject_nonblack': 0.8, 'min_subject_median_luma': 16, 'max_subject_clipped': 0.02}; use a separately reviewed policy for changed thresholds"
+    },
+    {
+      "case": "numerical_failure_cannot_be_relabelled",
+      "passed": true,
+      "rejection": "Frame 0001: failure labels contradict retained-policy measurements"
+    },
+    {
+      "case": "standalone_defaults_unchanged",
+      "passed": true
+    }
+  ],
+  "scheduler_accounting": "JobID|State|ExitCode|Elapsed|AllocTRES\n7818|COMPLETED|0:0|00:00:52|billing=4,cpu=4,gres/shard:user=2,gres/shard=2,mem=16G,node=1\n7818.0|COMPLETED|0:0|00:00:52|cpu=4,gres/shard:user=2,gres/shard=2,mem=16G,node=1\n7819|CANCELLED by 1008|0:0|00:01:41|billing=4,cpu=4,gres/shard:user=2,gres/shard=2,mem=16G,node=1\n7819.batch|CANCELLED|0:0|00:01:41|cpu=4,gres/shard:user=2,gres/shard=2,mem=16G,node=1\n",
+  "worker_measurement": {
+    "points": [
+      {
+        "workers": 1,
+        "queue_depth": 2,
+        "frames": 16,
+        "elapsed_s": 0.8223127970122732,
+        "checked_frames_per_s": 19.457316070153773,
+        "accepted_frames": 2,
+        "result_sha256": "be0f0bd63f3c4eb8b96805c38a23a3a71dd135a58dab217b3b87e83f62e73a04",
+        "device_pool_peak_bytes": 87093760
+      },
+      {
+        "workers": 2,
+        "queue_depth": 4,
+        "frames": 16,
+        "elapsed_s": 0.41614473599474877,
+        "checked_frames_per_s": 38.44816145938681,
+        "accepted_frames": 2,
+        "result_sha256": "be0f0bd63f3c4eb8b96805c38a23a3a71dd135a58dab217b3b87e83f62e73a04",
+        "device_pool_peak_bytes": 87093760
+      },
+      {
+        "workers": 4,
+        "queue_depth": 8,
+        "frames": 16,
+        "elapsed_s": 0.29024163802387193,
+        "checked_frames_per_s": 55.12648050409647,
+        "accepted_frames": 2,
+        "result_sha256": "be0f0bd63f3c4eb8b96805c38a23a3a71dd135a58dab217b3b87e83f62e73a04",
+        "device_pool_peak_bytes": 87093760
+      }
+    ],
+    "selected": {
+      "workers": 4,
+      "queue_depth": 8,
+      "frames": 16,
+      "elapsed_s": 0.29024163802387193,
+      "checked_frames_per_s": 55.12648050409647,
+      "accepted_frames": 2,
+      "result_sha256": "be0f0bd63f3c4eb8b96805c38a23a3a71dd135a58dab217b3b87e83f62e73a04",
+      "device_pool_peak_bytes": 87093760
+    },
+    "job_id": "7818",
+    "dataset": "/data/groups/benchmark/records/b1_pilots/pilot_1/run/dataset",
+    "source_sha256": "ea48cb83648a48f73dae7dc35462d1b1b534b712aeaa4ae2706dc8dbca657840",
+    "workload": "PNG host decode overlapped with CUDA pixel reductions; serial schema and hash validation remain CPU I/O",
+    "meaning": "Throughput of identical completed validation records, including scientifically rejected frames"
+  },
+  "compute_sidecar": {
+    "source": "/home/csiu/runs/g2_03_retained_v1_001/proof/telemetry.csv",
+    "sha256": "fb62f129479b4894246cc1176bcfaa28839e9da46fc779d3b6e6763a14e15539",
+    "columns": [
+      "elapsed_s",
+      "phase",
+      "cpu_pct",
+      "gpu_pct",
+      "gpu_memory_gib",
+      "ram_gib",
+      "disk_gib",
+      "network_gib"
+    ]
+  },
+  "files": [
+    {
+      "path": "g2_03_sensor_validation.ipynb",
+      "bytes": 193538,
+      "sha256": "5505fbbf27eb4f0ef8d1be1b59177cb4ddc2c1c721bf7a9162fc5e1cab4d82a5",
+      "attempt_root": "/home/csiu/runs/g2_03_retained_v1_001",
+      "scheduler_job_id": "7818",
+      "kind": "ipynb"
+    },
+    {
+      "path": "g2_03_sensor_validation.html",
+      "bytes": 520406,
+      "sha256": "f029fcd2d76fb46c14cc5e6c8c3f483c62459473b5e59cbb5595182ae80efb48",
+      "attempt_root": "/home/csiu/runs/g2_03_retained_v1_001",
+      "scheduler_job_id": "7818",
+      "kind": "html"
+    },
+    {
+      "path": "g2_03_sensor_validation.pdf",
+      "bytes": 658550,
+      "sha256": "59e6d2e70233591eeec30e3530fd0185ca16c1cf8ecda150e06897336f4cb704",
+      "attempt_root": "/home/csiu/runs/g2_03_retained_v1_001",
+      "scheduler_job_id": "7818",
+      "kind": "pdf",
+      "exported_from": "g2_03_sensor_validation.html",
+      "exporter": "google-chrome --headless=new --print-to-pdf",
+      "exported_by": "cseo"
+    },
+    {
+      "path": "README.md",
+      "bytes": 1183,
+      "sha256": "314497b484c76c06fbe2aaabde5f93201b877e9542cf67f2731d1438e933e80c",
+      "attempt_root": "/home/csiu/runs/g2_03_retained_v1_001",
+      "scheduler_job_id": "7818",
+      "kind": "md"
+    }
+  ]
+}

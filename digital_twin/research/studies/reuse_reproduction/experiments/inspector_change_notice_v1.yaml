@@ -1,0 +1,24 @@
+schema: digital-twin-experiment-v1
+id: inspector_change_notice_v1
+study: reuse_reproduction
+protocol: inspector_change_notice_v1
+week_navigation: week_09
+inputs:
+  - role: earlier_inspector
+    path: /data/shared/assets/digital_twin/.inspector_microsat_v2.retired_20260922T054256Z
+  - role: current_inspector
+    path: /data/shared/assets/digital_twin/inspector_microsat_v2
+  - role: consumer_reference
+    path: ../benchmark/interface/inspector_sensor_reference_v1.json
+    note: Group 2 committed reference on canonical main (fc8a2c8, Crystal Huang, 2026-09-21), read in place from the clone
+outputs:
+  - outputs/reports/inspector_diff.json
+  - outputs/reports/inspector_diff.csv
+knobs:
+  DT_INSPECTOR_DIFF_FILES: package files compared leaf by leaf
+  DT_INSPECTOR_DIFF_CONSUMER_REFERENCE: a consumer's pinned reference whose read fields are checked against the difference
+  DT_INSPECTOR_DIFF_CONSUMER_PREFIX: key of the reference that mirrors the package inspector_spec.yaml
+serves:
+  - H-03 change notice from the September 21 inspector to v6 for Chi Chun Siu, Crystal Huang and Yi-wei Liu
+  - G1-23 measurement specification handoff, G1-08 inspector design freeze
+status: executed

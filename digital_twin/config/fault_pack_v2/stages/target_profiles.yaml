@@ -1,0 +1,72 @@
+schema: fault-pack-v2-stage-card-v1
+stage: target_profiles
+task_card: G1-24
+owner: L1
+checkpoint:
+  id: null
+  decisions:
+  - D-apmc5-336
+  - D-apmc5-377
+  - D-apmc5-436
+  - D-apmc5-489
+  - D-apmc5-491
+notebook: tools/check_damage_profile_identity.py
+entry_point: null
+target_knob: DT_TARGET
+lane:
+  branch: apmc5/fp2-target-swap
+  merged_into: apmc5/fp2-integration
+approval:
+  state: not_applicable
+  detail: in_use_no_checkpoint
+  decisions:
+  - D-apmc5-336
+  - D-apmc5-436
+  note: the stage has no checkpoint; D-apmc5-436 merged it with the JWST identity check at 30 of 30 (job 10492)
+checks:
+- name: dp_identity_v8
+  job: '10492'
+  file: dp_identity_v8.json
+  sha256: e02855849de823b4a4a1103844670a331cf3e20760138c195e7afc31c1e3194e
+  result: passed, 30 checks, 29 of 29 baseline checks matched, 0 mismatches
+  cited_by: D-apmc5-436
+- name: dp_identity_v9
+  job: '10536'
+  file: dp_identity_v9.json
+  sha256: e7265f73e5a248cd0fd2c64cbe40d034c0b11d5b0dfaf74556225aae809cf45f
+  result: passed, 30 checks, 29 of 29 baseline checks matched, 0 mismatches
+  cited_by: null
+runs:
+  jwst:
+  - attempt: fault_pack_v2_identity_checks
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/snapshots_20261005/fault_pack_v2_identity_checks/directory
+    role: identity_check
+    primary: true
+    notebook: tools/check_damage_profile_identity.py
+    note: 'JWST damage profile identity check dp_identity_v8 (job 10492, D-apmc5-436): passed, 30 checks, 29 of 29 baseline checks matched, 0 mismatches; sealed with the other identity checks as a dated
+      snapshot'
+    digests:
+      dp_identity_v8.json: e02855849de823b4a4a1103844670a331cf3e20760138c195e7afc31c1e3194e
+  roman:
+  - attempt: glass_validation_v1__20261004T220155Z__apmc5__9a4eca
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/snapshots_20261005/glass_validation_v1__20261004T220155Z__apmc5__9a4eca/directory
+    role: stopped
+    notebook: tools/run_glass_validation_case.py
+    job:
+    - 10493
+    - 10494
+    - 10495
+    - 10533
+    - 10534
+    - 10535
+    note: Roman ULE and fused-silica validation stopped under D-apmc5-487 (D-apmc5-491); job 10533 COMPLETED, 10493, 10494, 10495, 10534 and 10535 cancelled; partial logs only, no run summary
+    digests: {}
+gates: null
+summary: null
+figure: null
+gaps: null
+headline: []
+named_gaps:
+- No sbatch entry point is committed for the identity check; job 10492 ran it from the integration worktree.
+- Roman ships as damage profile and rebuild recipe only, with not-applicable rows (D-apmc5-489); the Roman crater is not validated (D-apmc5-491).
+note: The Roman crater target runs of this lane are carried on the craters card. dp_identity_v9 (job 10536) repeats v8 with the same result and no decision cites it.

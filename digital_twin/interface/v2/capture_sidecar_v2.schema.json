@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "capture_sidecar_v2.schema.json",
+  "title": "Capture sidecar v2",
+  "description": "The capture_sidecar_v2 contract requires a render category; other producer fields remain extensible.",
+  "type": "object",
+  "required": ["schema", "render_category", "gallery_fill_intensity", "variant", "view_exposure_override"],
+  "properties": {
+    "schema": {
+      "const": "capture_sidecar_v2"
+    },
+    "render_category": {
+      "type": "string",
+      "enum": ["mission_physics", "controlled_variation", "presentation"],
+      "description": "mission_physics may enter mission training/evaluation; controlled_variation and presentation may not."
+    },
+    "gallery_fill_intensity": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Presentation-only dome fill intensity; zero means no gallery fill was applied."
+    },
+    "variant": {
+      "type": ["object", "null"],
+      "description": "Per-view USD variant selection, when used."
+    },
+    "view_exposure_override": {
+      "type": ["string", "null"],
+      "enum": ["exposure_time_s", "ev", null],
+      "description": "Which per-view exposure override was applied, or null when exposure is shared."
+    }
+  },
+  "additionalProperties": true
+}

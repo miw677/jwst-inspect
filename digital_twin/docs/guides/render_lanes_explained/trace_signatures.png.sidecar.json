@@ -1,0 +1,143 @@
+{
+  "subject": "each lane's primary-visibility work per delivered frame from its Nsight Systems trace, with the controlled verdict",
+  "figure": "trace_signatures.png",
+  "rows": [
+    {
+      "lane": "pt_mdl",
+      "verdict": "traces",
+      "delivered_frames": 6,
+      "gbuffer_ray_traced_per_frame": 17.667,
+      "gbuffer_rasterized_per_frame": 0.0,
+      "synthetic_ray_generated_per_frame": 8.833,
+      "reconstruction_per_frame": 0.0,
+      "denoising_per_frame": 1.333,
+      "gl_draw_calls": 0,
+      "gl_draw_calls_per_frame": 0.0,
+      "cuda_raster_kernels": 0,
+      "cuda_raster_kernels_per_frame": 0.0,
+      "visibility_from_synthetic_ray_generation": false,
+      "render_ranges": 6,
+      "gpu_ms_labelled": 11913.004
+    },
+    {
+      "lane": "pt_preview_normals",
+      "verdict": "traces",
+      "delivered_frames": 6,
+      "gbuffer_ray_traced_per_frame": 16.667,
+      "gbuffer_rasterized_per_frame": 0.0,
+      "synthetic_ray_generated_per_frame": 8.333,
+      "reconstruction_per_frame": 0.0,
+      "denoising_per_frame": 1.333,
+      "gl_draw_calls": 0,
+      "gl_draw_calls_per_frame": 0.0,
+      "cuda_raster_kernels": 0,
+      "cuda_raster_kernels_per_frame": 0.0,
+      "visibility_from_synthetic_ray_generation": false,
+      "render_ranges": 6,
+      "gpu_ms_labelled": 10255.391
+    },
+    {
+      "lane": "rt2",
+      "verdict": "traces",
+      "delivered_frames": 6,
+      "gbuffer_ray_traced_per_frame": 17.333,
+      "gbuffer_rasterized_per_frame": 0.0,
+      "synthetic_ray_generated_per_frame": 8.667,
+      "reconstruction_per_frame": 69.5,
+      "denoising_per_frame": 17.333,
+      "gl_draw_calls": 0,
+      "gl_draw_calls_per_frame": 0.0,
+      "cuda_raster_kernels": 0,
+      "cuda_raster_kernels_per_frame": 0.0,
+      "visibility_from_synthetic_ray_generation": false,
+      "render_ranges": 6,
+      "gpu_ms_labelled": 2260.437
+    },
+    {
+      "lane": "legacy",
+      "verdict": "traces",
+      "delivered_frames": 6,
+      "gbuffer_ray_traced_per_frame": 17.0,
+      "gbuffer_rasterized_per_frame": 0.0,
+      "synthetic_ray_generated_per_frame": 8.5,
+      "reconstruction_per_frame": 68.167,
+      "denoising_per_frame": 34.0,
+      "gl_draw_calls": 0,
+      "gl_draw_calls_per_frame": 0.0,
+      "cuda_raster_kernels": 0,
+      "cuda_raster_kernels_per_frame": 0.0,
+      "visibility_from_synthetic_ray_generation": false,
+      "render_ranges": 6,
+      "gpu_ms_labelled": 1636.696
+    },
+    {
+      "lane": "minimal_m3",
+      "verdict": "traces",
+      "delivered_frames": 6,
+      "gbuffer_ray_traced_per_frame": 0.0,
+      "gbuffer_rasterized_per_frame": 0.0,
+      "synthetic_ray_generated_per_frame": 16.667,
+      "reconstruction_per_frame": 0.0,
+      "denoising_per_frame": 0.0,
+      "gl_draw_calls": 0,
+      "gl_draw_calls_per_frame": 0.0,
+      "cuda_raster_kernels": 0,
+      "cuda_raster_kernels_per_frame": 0.0,
+      "visibility_from_synthetic_ray_generation": true,
+      "render_ranges": 6,
+      "gpu_ms_labelled": 835.15
+    },
+    {
+      "lane": "storm_preview_normals",
+      "verdict": "rasterizes",
+      "delivered_frames": 17,
+      "gbuffer_ray_traced_per_frame": 0.0,
+      "gbuffer_rasterized_per_frame": 0.0,
+      "synthetic_ray_generated_per_frame": 0.0,
+      "reconstruction_per_frame": 0.0,
+      "denoising_per_frame": 0.0,
+      "gl_draw_calls": 207,
+      "gl_draw_calls_per_frame": 12.176,
+      "cuda_raster_kernels": 0,
+      "cuda_raster_kernels_per_frame": 0.0,
+      "visibility_from_synthetic_ray_generation": false,
+      "render_ranges": 17,
+      "gpu_ms_labelled": 0.0
+    },
+    {
+      "lane": "nvdiffrast_preview_normals",
+      "verdict": "rasterizes",
+      "delivered_frames": 6,
+      "gbuffer_ray_traced_per_frame": 0.0,
+      "gbuffer_rasterized_per_frame": 0.0,
+      "synthetic_ray_generated_per_frame": 0.0,
+      "reconstruction_per_frame": 0.0,
+      "denoising_per_frame": 0.0,
+      "gl_draw_calls": 0,
+      "gl_draw_calls_per_frame": 0.0,
+      "cuda_raster_kernels": 205,
+      "cuda_raster_kernels_per_frame": 34.167,
+      "visibility_from_synthetic_ray_generation": false,
+      "render_ranges": 6,
+      "gpu_ms_labelled": 0.0
+    }
+  ],
+  "controls": {
+    "pt_mdl": {
+      "expected": "traces",
+      "observed": "traces",
+      "ok": true
+    },
+    "storm_preview_normals": {
+      "expected": "rasterizes",
+      "observed": "rasterizes",
+      "ok": true
+    },
+    "nvdiffrast_preview_normals": {
+      "expected": "rasterizes",
+      "observed": "rasterizes",
+      "ok": true
+    }
+  },
+  "controls_ok": true
+}

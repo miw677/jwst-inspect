@@ -1,0 +1,99 @@
+# Thermal model of the JWST sunshield for the fault pack v2 thermal gate (CP3), as data. The solver in src/dtlib/thermal_mc.py names no target,
+# component or material; this file maps the pinned scene onto it and points every number at a catalog fact read by the sources notebook.
+# Values are never typed here: each one names its source and fact in the damage_sources_v1 attempt, or states that it is a structural choice and why.
+schema: thermal_model_v1
+target: jwst
+task_cards: [G1-24, G1-26]
+scene:
+  path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda
+  note: layers 1 and 2 each also carry a coincident Si-coated copy 2 mm sunward (config/targets/jwst/appearance_fixes.yaml), which is the same film's coated face, not a layer (decision D-apmc5-337)
+membranes:
+  prims: [/World/Sunshield/Layer_000, /World/Sunshield/Layer_002, /World/Sunshield/Layer_004, /World/SunshieldDetail/Edge_000, /World/SunshieldDetail/Edge_001]
+  coated_copies: [/World/Sunshield/Layer_001, /World/Sunshield/Layer_003]
+layers:
+  count: {source: nasa_sunshield, raw_pattern: 'across its (\d) layers', note: read from the downloaded page in the run and checked against the membranes listed}
+  spacing:
+    source: nasa_webb_sunshield_page
+    raw_pattern: 'as close as an (inch) or (\w+) to each other at the center and around (\d+)'
+    rule: the scene as built, whose measured gaps are checked against the statement; it is not restacked, because a restack moves the films through the fixed bus at the core and couples them to it unphysically
+coatings:
+  sun_si_layers: [1, 2]
+  statement: {source: menzel_2023, quote: "Layer 1, the hot Sun-facing layer is 0.002 thick and coated on the Sun side with metallized silicon ... Its back side is coated with vapor deposited aluminum (VDA). Layers 3-5, with 5 facing the telescope, are 0.001 thick and coated with VDA on both sides"}
+  si_emittance: {source: tfaws_2023, fact: layer1_view, index: 1}
+  si_absorptance:
+    bracket:
+      - {source: tfaws_2023, fact: si_al_kapton_alpha_over_e, rule: ratio times the Si emittance}
+      - {source: tfaws_2023, fact: layer1_solar_reflectance_pct, rule: one minus the reflectance, the film being opaque behind its aluminium}
+  vda: {table: henninger_1984__vapor_deposited, item: Aluminum, alpha: alpha_s, emittance: epsilon_n}
+boundaries:
+  - name: spacecraft_bus
+    prims: [/World/Bus, /World/Propulsion, /World/StarTracker]
+    statement: {source: tfaws_2023, quote: "Spacecraft Bus Room Temperature; Housing communication, power, ACS, propulsion, reaction wheels, computer"}
+    temperature_k: {source: tfaws_2023, fact: bus_k, rule: both ends of the range are run}
+    emittance:
+      basis: bound
+      low: {table: henninger_1984__vapor_deposited, item: Aluminum, field: epsilon_n, note: no source states the bus exterior emittance; bare vapour-deposited aluminium is the low bound}
+      high: {value: 1.0, note: a black body is the physical upper bound}
+    solar_absorptance: {value: 1.0, basis: design_assumption, note: sunlight reaching the bus is absorbed and not reflected back onto the shield}
+  - name: telescope_side
+    prims: [/World/PrimaryMirror, /World/MirrorBackplane, /World/SecondaryMirror, /World/ISIM, /World/StrayLightBaffle]
+    statement: {source: tfaws_2023, quote: "Optical Telescope Element (OTE) < 40 K; 18 Segment PM Passively cooled to <55K"}
+    temperature_k:
+      basis: bound
+      low: {source: otis_2019, fact: sm_range_k, index: 0, note: "the coldest of the OTIS flight-like goals for the bodies this boundary merges, the secondary mirror"}
+      high: {source: otis_2019, fact: pm_range_k, index: 1, note: "the warmest of those goals, the primary mirrors; TFAWS 2023's under-55 K ceiling lies inside"}
+    emittance:
+      basis: bound
+      low: {table: henninger_1984__vapor_deposited, item: Aluminum, field: epsilon_n, note: no source states the telescope-side exterior emittance; bare vapour-deposited aluminium is the low bound}
+      high: {value: 1.0, note: a black body is the physical upper bound}
+    solar_absorptance: {value: 1.0, basis: design_assumption, note: the telescope side sees sunlight only past the shield edges}
+    note: at layer 5's edge temperatures of about 30 K the film emits about 2e-3 W m-2 per face, so even a body below 55 K is not negligible
+occluders:
+  prims: [/World/SolarArray, /World/Antenna, /World/SunshieldBoom, /World/ThermalBlanket, /World/DeploymentTower, /World/SecondarySupport]
+  basis: design_assumption
+  note: these cast solar shadows and are transparent to infrared, a named gap; their temperatures are not sourced (the blankets wrap the bus and the telescope, the deployed tower runs through the shield core, which Menzel 2023 calls substantially hotter, and the secondary support passes the shield edges); the core_profile block below takes the tower and the telescope-side blanket out of this list
+core_profile:
+  axis_body: /World/DeploymentTower
+  bodies:
+    - {prim: /World/DeploymentTower, side: all, distance: axial}
+    - {prim: /World/ThermalBlanket, side: telescope, distance: radial, note: "triangles beyond the last layer along the stack normal; the sun-side blanket stays a solar occluder"}
+  base: {rule: "the tower mounts on the spacecraft bus (Core 2's +J3 panel), so its base takes each case's bus temperature; OTIS bus_interface_k and Core 2 core_transition_k lie inside the TFAWS bus range"}
+  top: {source: otis_2019, fact: pm_range_k, rule: "both ends; the tower's far end carries the telescope, and blanket triangles beyond the tower length take this value"}
+  profile: {basis: structural, rule: "linear in distance from the tower base over the tower length, the telescope value beyond; conduction along the tower's low-k T300 composite (TFAWS 2023) with the Core 2 statement that the core carries the bus temperature down to the telescope's, fixed before any result"}
+  emittance:
+    low: {source: sheldahl_red_book, fact: black_xc_emittance, index: 1, note: "the specified minimum for 100XC, the black Kapton XC outer MLI layer TFAWS 2023 names for the OTE"}
+    high: {value: 1.0, note: a black body}
+  check: {source: core2_2016, fact: core_transition_k, rule: "the warm end of the profile must not exceed the core's stated warm end"}
+sun:
+  irradiance: {source: nasa_earth_factsheet, fact: solar_irradiance_wm2, scaled: inverse square to the mean JWST heliocentric distance of the Horizons states}
+  attitude: {basis: design_assumption, rule: the beam along the stack normal, the full-illumination bound; the published maxima are taken as the hottest attitude}
+validation:
+  layer1_max_k: {source: nasa_sunshield, fact: layer1_max_k}
+  layer5_k: {source: nasa_sunshield, fact: layer5_k, fields: [max, min]}
+  sunside_max_k: {source: menzel_2023, fact: sunside_max_k, rule: upper bound on any sun-side temperature}
+  solar_power_w: {source: menzel_2023, fact: solar_power_w}
+  layer15_delta_c: {source: tfaws_2023, fact: layer15_delta_c}
+  gate_rule: each published temperature must fall inside the model's bracket across the sourced input ranges (Si absorptance, bus temperature and emittance, telescope-side temperature and emittance); nothing is tuned to meet it
+damage_spot:
+  perforated_layer: 1
+  spot_layer: 2
+  note: the projectile track is oblique (median incidence 45 degrees in the impact environment), so the layer 2 hole lies a centre gap or more from the sunlit spot and layer 2 is intact under the beam
+  impact:
+    energy_j: {source: moorhead_2023, best: largest_energy_j, range: largest_energy_range_j, rule: the largest JWST impact on record and its stated range}
+    density: {source: stray_light_2025, fact: meteoroid_density}
+    speed: {table: sample_summary, attempt_env: DT_IMPACT_ENVIRONMENT_ATTEMPT, target: jwst, attitude: isotropic pointing, field: speed_median_kms, rule: the median TM-4527 speed of the impact environment run}
+  hole:
+    - {law: Kent, source: kent_flash_2024, fact: hole_tracks_projectile, rule: hole diameter equals the projectile diameter, the judge for projectile over film 8 to 80 (D-apmc5-338)}
+    - {law: Neish-Kibe, source: neish_kibe_2001, rule: equation 3 at the projectile over layer 1 thickness, which the SPH perforation model follows to 3.6 percent at a ratio of 8}
+  film:
+    thickness: {source: nasa_sunshield, perforated: layer1_mm, spot: layers25_mm}
+    aluminium_sides: {value: 2, basis: statement, note: "TFAWS 2023 names the sun face Si-Al-Kapton (silicon over aluminium) and Menzel 2023 coats the back with VDA, so both faces carry an aluminium film"}
+    sheet_resistance:
+      - {source: tuttle_2008, fact: r4k_ohm_sq, times: rrr_range, rule: the measured 100 nm material at 300 K, both ends of the RRR range}
+      - {source: sheldahl_red_book, fact: vda2_resistivity_ohm_sq, rule: the specified ceiling for 1000 angstrom two-sided VDA, with both ends of Tuttle's RRR}
+    lorenz: {source: tuttle_2008, fact: lorenz_mantissa, check: wf_check, rule: Wiedemann-Franz per side, checked against the paper's measured 4 K conductance within the paper's stated agreement}
+    polyimide: {source: dupont_kapton_summary, fact: thermal_row, field: 1, note: Kapton HN at 296 K stands in for Kapton E, which has no published conductivity}
+  penumbra:
+    sun: {source: nasa_sun_factsheet, fact: apparent_diameter_1au_arcsec, scaled: inverse distance to the mean JWST heliocentric distance}
+    gap: {source: nasa_webb_sunshield_page, rule: the centre gap of an inch or two, both ends}
+  location: {rule: layer 2 patches inside the centre zone used for the gap check, the area-weighted mean of each bracket case giving the background temperature}

@@ -1,0 +1,3 @@
+-r g2_18_acceptance_review_requirements.txt
+jupytext==1.19.5
+ipykernel==7.3.0

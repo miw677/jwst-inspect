@@ -1,0 +1,232 @@
+{
+  "purpose": "role each recovered source image played in the archived Maya shading network, read from the file-node names the original author used",
+  "created_utc": "2026-08-07T00:16:55Z",
+  "source": {
+    "path": "/data/shared/raw/jwst_geometry/model_a/src/James Webb Space Telescope.mb",
+    "bytes": 281338072,
+    "sha256": "63f39953262f702d22b9c987a608f5daecf6163294457114ca2329481a1e9818",
+    "provenance": null
+  },
+  "method": {
+    "container": "Maya binary, IFF chunked",
+    "node_tag": "CREA",
+    "lookbehind_bytes": 600,
+    "role_tokens": {
+      "_bump": "bump",
+      "_refl": "reflection",
+      "_color": "colour"
+    },
+    "rule": "each file-texture path is attributed to the nearest preceding node name, and the role is read from that name"
+  },
+  "totals": {
+    "references_resolved": 76,
+    "references_unresolved": 0,
+    "images": 12,
+    "images_by_primary_role": {
+      "bump": 6,
+      "reflection": 5,
+      "colour": 1
+    }
+  },
+  "images": [
+    {
+      "image": "09_jwst_a_brushed02_1k",
+      "primary_role": "bump",
+      "role_counts": {
+        "bump": 5
+      },
+      "references": 5,
+      "file_nodes": [
+        "asm_covrcleats_hr_car_v001:file_bump_mboom_alum",
+        "file_bump_bafl_graphite",
+        "file_bump_mboom_alum",
+        "file_bump_prop_alum",
+        "file_bump_prop_alum1"
+      ]
+    },
+    {
+      "image": "09_jwst_a_f1_b_1k",
+      "primary_role": "bump",
+      "role_counts": {
+        "bump": 25,
+        "unclassified": 2
+      },
+      "references": 27,
+      "file_nodes": [
+        "asm_corecovrs_hr_car_v002:file_bump_corecov_smli",
+        "bump_mboom_boom_pinkmli3",
+        "bump_sc_rad_smli2",
+        "file_bump_bipod_post_pmli",
+        "file_bump_iec_pnkmli_sml",
+        "file_bump_mboom_blkmli",
+        "file_bump_mboom_blkmli1",
+        "file_bump_mboom_blkmli2",
+        "file_bump_mboom_blkmli3",
+        "file_bump_mboom_boom_pinkmli",
+        "file_bump_mboom_boom_pinkmli1",
+        "file_bump_mboom_sml_pinkmli",
+        "file_bump_mboom_sml_pinkmli1",
+        "file_bump_mboon_silvermli",
+        "file_bump_mboon_silvermli1",
+        "file_bump_mboon_silvermli2",
+        "file_bump_sa_edge_gold",
+        "file_bump_sa_edge_gold1",
+        "file_bump_sc_panels_pmli",
+        "file_bump_sc_panels_pmli1",
+        "file_bump_sc_post_pmli",
+        "file_bump_sc_post_pmli1",
+        "file_bump_sc_rad_smli",
+        "file_bump_sc_sml_pmli",
+        "file_bump_sc_sml_pmli1",
+        "file_bump_straylgt_blkmli",
+        "file_bump_tower_blkmli_tubes"
+      ]
+    },
+    {
+      "image": "09_jwst_a_f3_b_1k",
+      "primary_role": "bump",
+      "role_counts": {
+        "bump": 1
+      },
+      "references": 1,
+      "file_nodes": [
+        "file_bump_omnimirror_blinn"
+      ]
+    },
+    {
+      "image": "09_jwst_a_refl_beams01",
+      "primary_role": "reflection",
+      "role_counts": {
+        "reflection": 7
+      },
+      "references": 7,
+      "file_nodes": [
+        "asm_covrcleats_hr_car_v001:file_refl_mboom_alum",
+        "file_refl_bafl_graphite",
+        "file_refl_mboom_alum",
+        "file_refl_prop_alum",
+        "file_refl_prop_alum1",
+        "file_refl_sc_ring_ssm",
+        "file_refl_slrpnl"
+      ]
+    },
+    {
+      "image": "09_jwst_a_refl_black02",
+      "primary_role": "reflection",
+      "role_counts": {
+        "reflection": 6
+      },
+      "references": 6,
+      "file_nodes": [
+        "file_refl_mboom_blkmli",
+        "file_refl_mboom_blkmli1",
+        "file_refl_mboom_blkmli2",
+        "file_refl_mboom_blkmli3",
+        "file_refl_straylgt_blkmli",
+        "file_refl_tower_blkmli_tubes"
+      ]
+    },
+    {
+      "image": "09_jwst_a_refl_gold01",
+      "primary_role": "reflection",
+      "role_counts": {
+        "bump": 1,
+        "reflection": 2
+      },
+      "references": 3,
+      "file_nodes": [
+        "file_bump_mirror_blinn",
+        "file_refl_sa_edge_gold",
+        "file_refl_sa_edge_gold1"
+      ]
+    },
+    {
+      "image": "09_jwst_a_refl_pink01",
+      "primary_role": "reflection",
+      "role_counts": {
+        "reflection": 14
+      },
+      "references": 14,
+      "file_nodes": [
+        "file_refl_bipod_post_pmli",
+        "file_refl_iec_pnkmli_sml",
+        "file_refl_mboom_boom_pinkmli",
+        "file_refl_mboom_boom_pinkmli1",
+        "file_refl_mboom_boom_pinkmli2",
+        "file_refl_mboom_sml_pinkmli",
+        "file_refl_mboom_sml_pinkmli1",
+        "file_refl_sc_panels_pmli",
+        "file_refl_sc_panels_pmli1",
+        "file_refl_sc_post_pmli",
+        "file_refl_sc_post_pmli1",
+        "file_refl_sc_sml_pmli",
+        "file_refl_sc_sml_pmli1",
+        "file_refl_shld_pink1"
+      ]
+    },
+    {
+      "image": "09_jwst_a_refl_silver01",
+      "primary_role": "reflection",
+      "role_counts": {
+        "reflection": 8
+      },
+      "references": 8,
+      "file_nodes": [
+        "asm_corecovrs_hr_car_v002:file_refl_corecov_smli",
+        "file_refl_mboon_silvermli",
+        "file_refl_mboon_silvermli1",
+        "file_refl_mboon_silvermli2",
+        "file_refl_omnimirror_blinn",
+        "file_refl_sc_rad_smli",
+        "file_refl_sc_rad_smli1",
+        "file_refl_shld_silv1"
+      ]
+    },
+    {
+      "image": "09_jwst_a_sa_b3",
+      "primary_role": "bump",
+      "role_counts": {
+        "bump": 1,
+        "unclassified": 1
+      },
+      "references": 2,
+      "file_nodes": [
+        "file_bump_sacells",
+        "sacells_file"
+      ]
+    },
+    {
+      "image": "09_jwst_a_sa_c3",
+      "primary_role": "colour",
+      "role_counts": {
+        "colour": 1
+      },
+      "references": 1,
+      "file_nodes": [
+        "file_color_sacells"
+      ]
+    },
+    {
+      "image": "09_jwst_a_shield_wrinkled_v4_2k",
+      "primary_role": "bump",
+      "role_counts": {
+        "bump": 1
+      },
+      "references": 1,
+      "file_nodes": [
+        "file_bump_shld1"
+      ]
+    },
+    {
+      "image": "09_jwst_a_ssm",
+      "primary_role": "bump",
+      "role_counts": {
+        "bump": 1
+      },
+      "references": 1,
+      "file_nodes": [
+        "file_bump_sc_ring_ssm"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "target_swap_benchmark_full_cbb4ce",
+ "description": "",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/target_swap_benchmark__20260930T155650Z__apmc5__cbb4ce",
+ "created_utc": "2026-09-30T15:57:56Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "target_swap_benchmark_full_cbb4ce/target_swap_benchmark.ipynb",
+   "stage": "target_swap_benchmark",
+   "kind": "ipynb",
+   "sha256": "7b61b2e55d6746017a3b63f3ba30ff2a2b220c16abcdb5e54faf882baab1885a",
+   "bytes": 1280547,
+   "run_id": "20260930T155657Z_target_swap_benchmark_full",
+   "slurm_job_id": "8727",
+   "run_mode": "full",
+   "source_sha256": "af9812441e29616410f1a2f9f7271273b12b912f1363a866b99cf079941c170b"
+  },
+  {
+   "path": "target_swap_benchmark_full_cbb4ce/target_swap_benchmark.html",
+   "stage": "target_swap_benchmark",
+   "kind": "html",
+   "sha256": "a7289e24b4dbc9ce303754adda6a9f0c3897a472c7f0c1f7b5bfe95fc0e96659",
+   "bytes": 1649929,
+   "run_id": "20260930T155657Z_target_swap_benchmark_full",
+   "slurm_job_id": "8727",
+   "run_mode": "full",
+   "source_sha256": "4b3d3829c812daf212223dc0a612cc88902537df758b86e02b1ff36a5491d5e9"
+  },
+  {
+   "path": "target_swap_benchmark_full_cbb4ce/target_swap_benchmark.pdf",
+   "stage": "target_swap_benchmark",
+   "kind": "pdf",
+   "sha256": "bce304b5d701319c600876a22f996d8b688dd6ca6791fe2c6d588549fdbdf8e2",
+   "bytes": 1099268,
+   "run_id": "20260930T155657Z_target_swap_benchmark_full",
+   "slurm_job_id": "8727",
+   "run_mode": "full",
+   "source_sha256": "da4db6db2e744d281348b5849a9a464a10f6a17203a3b6f6eed68b8051633990"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "target_swap_benchmark": {
+    "ipynb": 29,
+    "html": 20,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:48Z"
+ }
+}

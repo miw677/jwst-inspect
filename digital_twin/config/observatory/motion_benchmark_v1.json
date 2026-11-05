@@ -1,0 +1,100 @@
+{
+  "schema": "observatory-motion-benchmark-v1",
+  "purpose": "The VERITAS H scenes the demo is about, measured one frame at a time: liftoff and ascent, the arrival at the JWST station, the live proximity encounters at JWST and Roman in the chase and mounted cameras with operator orbits, and the recorded survey rings. Each scenario runs its setup actions through the Director action path, then records probe windows while the transport plays.",
+  "scenarios": [
+    {
+      "name": "ascent",
+      "title": "Liftoff and ascent to upper stage separation, chase camera",
+      "setup": [
+        ["pause", {}],
+        ["mission", {"running": true}],
+        ["seek", {"utc": "2026-06-10T11:30:05"}],
+        ["reseed", {}],
+        ["rate", {"value": 180.0}],
+        ["exposure", {"mode": "daylight"}],
+        ["sky", {"enhanced": false}],
+        ["focus", {"target": "VERITAS", "preset": "inspector_chase", "transition_s": 2.0}],
+        ["play", {}]
+      ],
+      "windows": [{"name": "chase", "seconds": 20.0}]
+    },
+    {
+      "name": "jwst-arrival",
+      "title": "Leg A arrival burn and the JWST station, chase camera",
+      "setup": [
+        ["pause", {}],
+        ["seek", {"utc": "2026-07-16T11:57:50"}],
+        ["reseed", {}],
+        ["rate", {"value": 180.0}],
+        ["focus", {"target": "VERITAS", "preset": "inspector_chase", "transition_s": 2.0}],
+        ["play", {}]
+      ],
+      "windows": [{"name": "chase", "seconds": 12.0}]
+    },
+    {
+      "name": "inspect-jwst-live",
+      "title": "Inspect JWST: the proximity controller flies VERITAS H from the station toward the survey ring, chase then mounted camera, with operator orbits",
+      "setup": [
+        ["pause", {}],
+        ["seek", {"utc": "2026-07-16T12:10:50"}],
+        ["reseed", {}],
+        ["encounter", {"running": true, "config": "encounter_jwst.json"}],
+        ["rate", {"value": 60.0}],
+        ["exposure", {"mode": "daylight"}],
+        ["sky", {"enhanced": false}],
+        ["focus", {"target": "VERITAS", "preset": "inspector_chase", "transition_s": 2.0}],
+        ["play", {}]
+      ],
+      "windows": [
+        {"name": "chase", "seconds": 25.0, "operator": {"every_s": 3.0, "action": ["orbit", {"yaw_degrees": 12.0, "pitch_degrees": 0.0}]}},
+        {"name": "camera", "seconds": 15.0, "before": [["focus", {"target": "VERITAS", "preset": "inspector_camera", "transition_s": 1.0}]]}
+      ],
+      "teardown": [["pause", {}], ["encounter", {"running": false}]]
+    },
+    {
+      "name": "survey-playback",
+      "title": "The recorded survey rings around JWST and Roman from the survey_playback archive, chase then mounted camera",
+      "requires_archive": "survey_playback",
+      "setup": [
+        ["pause", {}],
+        ["mission", {"running": true, "archive": "survey_playback"}],
+        ["seek", {"utc": "2026-07-16T12:40:00"}],
+        ["reseed", {}],
+        ["rate", {"value": 150.0}],
+        ["focus", {"target": "VERITAS", "preset": "inspector_chase", "transition_s": 2.0}],
+        ["play", {}]
+      ],
+      "windows": [
+        {"name": "jwst-chase", "seconds": 15.0},
+        {"name": "jwst-camera", "seconds": 15.0, "before": [["focus", {"target": "VERITAS", "preset": "inspector_camera", "transition_s": 1.0}]]},
+        {
+          "name": "roman-chase",
+          "seconds": 15.0,
+          "before": [["pause", {}], ["seek", {"utc": "2026-10-06T12:38:00"}], ["reseed", {}], ["focus", {"target": "VERITAS", "preset": "inspector_chase", "transition_s": 2.0}], ["play", {}]]
+        }
+      ],
+      "teardown": [["pause", {}], ["mission", {"running": true}]]
+    },
+    {
+      "name": "inspect-roman-live",
+      "title": "Inspect Roman: the proximity controller flies VERITAS H at Roman, chase then mounted camera, with operator orbits",
+      "setup": [
+        ["pause", {}],
+        ["mission", {"running": true}],
+        ["seek", {"utc": "2026-10-06T12:10:50"}],
+        ["reseed", {}],
+        ["encounter", {"running": true, "config": "encounter_roman.json"}],
+        ["rate", {"value": 60.0}],
+        ["exposure", {"mode": "daylight"}],
+        ["sky", {"enhanced": false}],
+        ["focus", {"target": "VERITAS", "preset": "inspector_chase", "transition_s": 2.0}],
+        ["play", {}]
+      ],
+      "windows": [
+        {"name": "chase", "seconds": 25.0, "operator": {"every_s": 3.0, "action": ["orbit", {"yaw_degrees": 12.0, "pitch_degrees": 0.0}]}},
+        {"name": "camera", "seconds": 15.0, "before": [["focus", {"target": "VERITAS", "preset": "inspector_camera", "transition_s": 1.0}]]}
+      ],
+      "teardown": [["pause", {}], ["encounter", {"running": false}]]
+    }
+  ]
+}

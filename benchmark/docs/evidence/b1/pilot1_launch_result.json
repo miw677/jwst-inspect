@@ -1,0 +1,12 @@
+{
+  "job_id": "6695",
+  "renderer_exit": 0,
+  "validator_exit": 1,
+  "schema_validator_exit": 0,
+  "elapsed_seconds": 2938.5656962394714,
+  "container_image": "/data/shared/containers/isaac-sim-6.0.1.sqsh",
+  "input_config": "/data/scratch/cseo/b1_pilot_1/b1_pilot.yaml",
+  "source_bundle": "/data/scratch/cseo/b1_pilot_1",
+  "status": "fail",
+  "scope": "Nominal artifacts and synthetic schema v2; GPU replay and full sensor contract acceptance pending"
+}

@@ -1,0 +1,47 @@
+{
+ "target": "roman",
+ "root": "/World",
+ "up": [
+  -1.0,
+  0.0,
+  0.0
+ ],
+ "scenes": {
+  "v4": {
+   "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/roman_inspect_scene_v4.usda",
+   "require_semantic_classes": 0,
+   "max_unlabelled_fraction": 1.0,
+   "annotators": "rgb,distance_to_camera"
+  },
+  "v5": {
+   "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/roman_inspect_scene_v5.usda",
+   "require_semantic_classes": 0,
+   "max_unlabelled_fraction": 1.0,
+   "annotators": "rgb,distance_to_camera"
+  }
+ },
+ "views": [
+  {
+   "name": "three_quarter",
+   "direction": [
+    -0.6,
+    -1.0,
+    0.45
+   ]
+  }
+ ],
+ "labels": {
+  "v4": "roman_inspect_scene v4",
+  "v5": "roman_inspect_scene v5"
+ },
+ "lightings": [
+  {
+   "name": "cleanroom",
+   "kind": "cleanroom",
+   "exposure": {
+    "mode": "ladder"
+   }
+  }
+ ],
+ "exposure_from": "exposure ladder per render in the look-dev clean room"
+}

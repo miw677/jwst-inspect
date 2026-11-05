@@ -1,0 +1,43 @@
+schema: digital-twin-experiment-v1
+id: listing_licence_checks_v1
+study: reuse_reproduction
+protocol: listing_licence_checks_v1
+inputs:
+  - role: jwst_release
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2
+  - role: roman_release
+    path: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v4
+  - role: frame_graph
+    path: /data/shared/assets/digital_twin/frame_reference/versions/v1/interface/frame_graph.json
+  - role: jwst_anomaly_scenes
+    path: /data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1
+outputs:
+  - reports/named_jwst.json
+  - reports/named_roman.json
+  - reports/provenance_jwst.json
+  - reports/provenance_roman.json
+  - reports/clearance_jwst.json
+  - reports/clearance_roman.json
+  - reports/controls_jwst.json
+  - reports/exit_codes.csv
+knobs:
+  DT_G128_JWST_RELEASE: the JWST scene release judged, by its pinned version path
+  DT_G128_ROMAN_RELEASE: the Roman scene release judged, by its pinned version path
+  DT_G128_FRAME_GRAPH: the frame graph the named checks read, as the release gate pins it
+  DT_G128_JWST_ANOMALY_SCENES: the anomaly set the fault-truth check reads, as the release gate pins it
+  DT_GATE_ALLOW_PENDING_LICENCE: 0 in the clearance steps, refusing files whose upstream licence review is owed
+  DT_GATE_UNLISTED_FILES: files at the top of a package its manifest does not list
+  DT_GATE_LICENCE_PLACEHOLDERS: licence statements that name no licence
+  DT_G128_CONTROL_ESCAPING_PATH: the path the escaping control row names
+  DT_G128_CONTROL_UNLISTED_NAME: the file the unlisted control ships
+  DT_G128_CONTROL_DIFFERING_LICENCE: the licence the differing control states
+  DT_G128_CONTROL_PLACEHOLDER_LICENCE: the placeholder the placeholder control states
+  DT_SEED: the project seed that picks the control rows
+serves:
+  - G1-28 listing and licence acceptance
+status: executed
+attempts:
+  - root: records/runs/reuse_reproduction/listing_licence_checks_v1__20261025T040715Z__apmc5__275af1
+    note: "run of record, cpu job 25902 at d85dbd63 with a clean tree, 35 s: named checks green on JWST v2 (5 of 5) and Roman v4 (4 of 5, fault truth not judged); JWST v2 456 shipped and listed, Roman v4 453, nothing duplicated, escaping, missing or unlisted; 455 and 452 files pending for env_lighting, which the clearance setting refuses and nothing else; all six defects injected into a copy of JWST v2 named by the row that must refuse them"
+  - root: records/runs/reuse_reproduction/snapshots_2026-10-20/g1_28_checks_job24496
+    note: "first run, cpu job 24496 at 92698ec8 before the merge of main, without the controls; the same counts"

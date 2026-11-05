@@ -1,0 +1,39 @@
+schema: digital-twin-experiment-v1
+id: g1_24_core_fault_pack_v3
+study: semantics_zones_anomalies
+protocol: g1_24_core_fault_pack_v3
+task_cards: [G1-24]
+week_navigation: week_10
+inputs:
+  - role: visual_registry
+    path: config/targets/jwst/fault_registry_v3.yaml
+  - role: temporal_registry
+    path: config/targets/jwst/fault_registry.yaml, schema fault_registry_v2 at its JWST scene v4 pin, the registry v3 extends
+  - role: visual_full_run
+    path: the sealed full-mode g1_24_core_visual_v4 attempt on JWST scene v4
+  - role: temporal_full_run
+    path: the sealed full-mode JWST-only g1_24_core_fault_episodes_v1 attempt at the frozen episode count and horizon, run against the registry at its scene v4 pin
+outputs:
+  - outputs/fault_pack_core/registry/{fault_registry_v3.yaml,fault_registry.yaml}
+  - outputs/fault_pack_core/visual/outputs/ with truth, matched captures, buffers, camera-model images and the handoff
+  - outputs/fault_pack_core/temporal/outputs/ with commands, event truth, paired streams and channel statistics
+  - outputs/fault_pack_core/{core_completeness,plausibility_report,provenance,withheld_scenes,REPRODUCE}.json and PACK_MANIFEST.csv
+  - outputs/figures/core_coverage.png with its sidecar, outputs/run_summary.json
+knobs:
+  DT_ATTEMPT_ROOT: the allocated assembly attempt
+  DT_G1_24_CORE_VISUAL_ATTEMPT, DT_G1_24_CORE_TEMPORAL_ATTEMPT: the sealed source attempts
+  DT_CORE_REGISTRY: the visual registry, default config/targets/jwst/fault_registry_v3.yaml
+supersedes: g1_24_core_fault_pack_v2, whose visual core rendered the release's own JWST scene v2 (request 303)
+serves:
+  - G1-24, the JWST core fault pack on the current JWST scene v4, with physical visual cells and the frozen temporal budget (request 303)
+status: executed
+runs_of_record:
+  - attempt: g1_24_core_fault_pack_v3__20261102T211912Z__apmc5__fb4a5b
+    slurm_job: 36670
+    commit: 612eaf0f
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_core_fault_pack_v3__20261102T211912Z__apmc5__fb4a5b/attempt
+    proof_set: docs/notebooks/g1_24_core_fault_pack_v3_full_fb4a5b
+    note: "assembly of record, job 36670; 16 cells complete, 9 named visual gaps, 4,293 packaged files"
+source: notebooks/experiments/semantics_zones_anomalies/g1_24_core_fault_pack_v3.py
+entrypoint: sbatch/run_g1_24_core_fault_pack_v3.sbatch

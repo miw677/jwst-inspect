@@ -1,0 +1,1321 @@
+{
+ "report": "2026-10-08_group1_weekly_status",
+ "figures": [
+  {
+   "file": "f01_damage_site_plans.png",
+   "role": "report",
+   "kind": "grid",
+   "columns": 1,
+   "caption": "Where the flagship anomaly scene's 19 drawn damages sit on JWST v2: the primary mirror seen from the front with segments by flight label (7 micrometeoroid craters and the 788 mm C3 segment figure) and the sunshield seen from the Sun side (9 film perforations and 3 tears in layer 1), each with its id, true size and host.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "drawn": 19,
+    "craters": 7,
+    "perforations": 9,
+    "tears": 3,
+    "segment_figure_mm": 788,
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/plan_primary_mirror.png"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/plan_sunshield.png"
+    }
+   ]
+  },
+  {
+   "file": "f02_damage_gallery.png",
+   "role": "report",
+   "kind": "grid",
+   "columns": 3,
+   "caption": "One damage of each drawn family in its magnified diagnostic view at 5 m, healthy against damaged under one display stretch, with the truth mask outlined and the difference amplified eight times: a 1.25 mm crater on segment C3 (the healthy mirror reflects black space), a 2.19 mm perforation in sunshield layer 1, and a 100 mm tear whose 7.7 um opening has no pixel here, so the change around it is the cut film's shading, a named meshing gap.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "sites": [
+     "A0501",
+     "A0508",
+     "A0517"
+    ],
+    "view": "diagnostic 5 m",
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/damage_gallery.png",
+     "label": "crater 1.25 mm: healthy",
+     "crop": [
+      0.1163,
+      0.0844,
+      0.295,
+      0.2878
+     ]
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/damage_gallery.png",
+     "label": "crater 1.25 mm: damaged",
+     "crop": [
+      0.3313,
+      0.0844,
+      0.5101,
+      0.2878
+     ]
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/damage_gallery.png",
+     "label": "crater 1.25 mm: difference x8",
+     "crop": [
+      0.5463,
+      0.0844,
+      0.7251,
+      0.2878
+     ]
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/damage_gallery.png",
+     "label": "perforation 2.19 mm: healthy",
+     "crop": [
+      0.1163,
+      0.437,
+      0.295,
+      0.6403
+     ]
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/damage_gallery.png",
+     "label": "perforation 2.19 mm: damaged",
+     "crop": [
+      0.3313,
+      0.437,
+      0.5101,
+      0.6403
+     ]
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/damage_gallery.png",
+     "label": "perforation 2.19 mm: difference x8",
+     "crop": [
+      0.5463,
+      0.437,
+      0.7251,
+      0.6403
+     ]
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/damage_gallery.png",
+     "label": "tear 100 mm: healthy",
+     "crop": [
+      0.1163,
+      0.7895,
+      0.295,
+      0.9929
+     ]
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/damage_gallery.png",
+     "label": "tear 100 mm: damaged",
+     "crop": [
+      0.3313,
+      0.7895,
+      0.5101,
+      0.9929
+     ]
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/damage_gallery.png",
+     "label": "tear 100 mm: difference x8",
+     "crop": [
+      0.5463,
+      0.7895,
+      0.7251,
+      0.9929
+     ]
+    }
+   ]
+  },
+  {
+   "file": "f03_crater_physics.png",
+   "role": "report",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/crater_scene/damage_fields.png",
+   "caption": "The physics behind a crater: SPH impact runs at the C3 micrometeoroid energy (top) and the laboratory energy (bottom) give each crater's surface displacement, its coating classes (intact, delaminated, exposed substrate, spall, impactor residue) and its radial profile, which the scene turns into geometry and labels.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cases": [
+     "c3_a20",
+     "test_dx25nm"
+    ],
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "f04_crater_true_scale.png",
+   "role": "report",
+   "kind": "grid",
+   "columns": 4,
+   "caption": "What the inspector camera sees of crater A0501 at true scale: nothing from the 25 m survey, where a pixel spans 10.8 mm; a few pixels of relief at the 5 m close-up, where a pixel spans 1.08 mm; and the crater resolved only in the magnified diagnostic view; the labels record each view as below resolution, visible or resolved accordingly.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "site": "A0501",
+    "pixel_mm": {
+     "survey_25m": 10.8,
+     "closeup_5m": 1.08
+    },
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/sites/site_A0501.png",
+     "label": "inspector survey 25 m, damaged",
+     "crop": [
+      0.1737,
+      0.1258,
+      0.3206,
+      0.3014
+     ]
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/sites/site_A0501.png",
+     "label": "inspector close-up 5 m, damaged",
+     "crop": [
+      0.3496,
+      0.3528,
+      0.4966,
+      0.5279
+     ]
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/sites/site_A0501.png",
+     "label": "close-up zoom, mask ringed",
+     "crop": [
+      0.7092,
+      0.361,
+      0.8412,
+      0.5194
+     ]
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/damage_gallery.png",
+     "label": "magnified diagnostic view",
+     "crop": [
+      0.3313,
+      0.0844,
+      0.5101,
+      0.2878
+     ]
+    }
+   ]
+  },
+  {
+   "file": "f05_detection_matrix.png",
+   "role": "report",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/detection_matrix.png",
+   "crop": [
+    0.0,
+    0.065,
+    0.615,
+    0.935
+   ],
+   "caption": "Which channel shows each of the 19 flagship damages at which range: the inspector RGB camera at the 25 m survey and 5 m close-up, the magnified diagnostic view, and the LWIR camera under the run-of-record and leaf temperature rules; green is observable, amber present but below resolution or contrast, grey without a sourced temperature.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "damages": 19,
+    "channels": [
+     "rgb_survey",
+     "rgb_closeup",
+     "rgb_diagnostic",
+     "lwir_record",
+     "lwir_leaf"
+    ],
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_atlas_overview_mirror_specular.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/overview_mirror_specular.png",
+   "caption": "Every flagship damage site labelled with its family, size and host on the whole observatory, mirror_specular lighting.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_atlas_overview_sunshield_backlit.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/overview_sunshield_backlit.png",
+   "caption": "Every flagship damage site labelled with its family, size and host on the whole observatory, sunshield_backlit lighting.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_atlas_plan_primary_mirror.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/plan_primary_mirror.png",
+   "caption": "Primary mirror from the front with segments by flight label and every mirror damage site, including the 788 mm C3 segment figure.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_atlas_plan_sunshield.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/plan_sunshield.png",
+   "caption": "Sunshield plan with every perforation and tear site on layer 1.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_atlas_damage_gallery.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/damage_gallery.png",
+   "caption": "One damage of each family in its magnified diagnostic view with the observability verdict of each footprint.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_atlas_detection_matrix.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/detection_matrix.png",
+   "caption": "Every flagship damage against every channel, range and LWIR rule, with the measured change against its threshold in each cell.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_atlas_lwir_overview.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/lwir_overview.png",
+   "caption": "LWIR frames of the perforation and tear windows at survey and close-up range, each on its own temperature scale.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_atlas_lwir_whole_mirror_specular.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/lwir_whole_mirror_specular.png",
+   "caption": "Whole observatory in visible and 8 to 14 um LWIR, healthy against damaged under both temperature rules, mirror_specular pose.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_atlas_lwir_whole_sunshield_backlit.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/lwir_whole_sunshield_backlit.png",
+   "caption": "Whole observatory in visible and LWIR from the Sun side: under the leaf rule tear A0517 changes 4.58 K against a 0.145 K threshold.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_atlas_lwir_inspector_whole_mirror_specular.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/lwir_inspector_whole_mirror_specular.png",
+   "caption": "The inspector LWIR camera's own whole-telescope frame from 41.6 m, mirror_specular pose.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_atlas_lwir_inspector_whole_sunshield_backlit.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/lwir_inspector_whole_sunshield_backlit.png",
+   "caption": "The inspector LWIR camera's own whole-telescope frame from 41.6 m, sunshield_backlit pose.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_site_A0501.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/sites/site_A0501.png",
+   "caption": "Site A0501 (crater): inspector survey at 25 m and close-up at 5 m, healthy, damaged, difference and zoom, with the LWIR survey and close-up frames and their verdicts.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "site": "A0501",
+    "family": "crater",
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_site_A0502.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/sites/site_A0502.png",
+   "caption": "Site A0502 (crater): inspector survey at 25 m and close-up at 5 m, healthy, damaged, difference and zoom, with the LWIR survey and close-up frames and their verdicts.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "site": "A0502",
+    "family": "crater",
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_site_A0503.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/sites/site_A0503.png",
+   "caption": "Site A0503 (crater): inspector survey at 25 m and close-up at 5 m, healthy, damaged, difference and zoom, with the LWIR survey and close-up frames and their verdicts.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "site": "A0503",
+    "family": "crater",
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_site_A0504.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/sites/site_A0504.png",
+   "caption": "Site A0504 (crater): inspector survey at 25 m and close-up at 5 m, healthy, damaged, difference and zoom, with the LWIR survey and close-up frames and their verdicts.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "site": "A0504",
+    "family": "crater",
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_site_A0505.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/sites/site_A0505.png",
+   "caption": "Site A0505 (crater): inspector survey at 25 m and close-up at 5 m, healthy, damaged, difference and zoom, with the LWIR survey and close-up frames and their verdicts.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "site": "A0505",
+    "family": "crater",
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_site_A0506.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/sites/site_A0506.png",
+   "caption": "Site A0506 (crater): inspector survey at 25 m and close-up at 5 m, healthy, damaged, difference and zoom, with the LWIR survey and close-up frames and their verdicts.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "site": "A0506",
+    "family": "crater",
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_site_A0507.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/sites/site_A0507.png",
+   "caption": "Site A0507 (crater): inspector survey at 25 m and close-up at 5 m, healthy, damaged, difference and zoom, with the LWIR survey and close-up frames and their verdicts.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "site": "A0507",
+    "family": "crater",
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_site_A0508.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/sites/site_A0508.png",
+   "caption": "Site A0508 (perforation): inspector survey at 25 m and close-up at 5 m, healthy, damaged, difference and zoom, with the LWIR survey and close-up frames and their verdicts.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "site": "A0508",
+    "family": "perforation",
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_site_A0509.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/sites/site_A0509.png",
+   "caption": "Site A0509 (perforation): inspector survey at 25 m and close-up at 5 m, healthy, damaged, difference and zoom, with the LWIR survey and close-up frames and their verdicts.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "site": "A0509",
+    "family": "perforation",
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_site_A0510.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/sites/site_A0510.png",
+   "caption": "Site A0510 (perforation): inspector survey at 25 m and close-up at 5 m, healthy, damaged, difference and zoom, with the LWIR survey and close-up frames and their verdicts.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "site": "A0510",
+    "family": "perforation",
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_site_A0511.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/sites/site_A0511.png",
+   "caption": "Site A0511 (perforation): inspector survey at 25 m and close-up at 5 m, healthy, damaged, difference and zoom, with the LWIR survey and close-up frames and their verdicts.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "site": "A0511",
+    "family": "perforation",
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_site_A0512.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/sites/site_A0512.png",
+   "caption": "Site A0512 (perforation): inspector survey at 25 m and close-up at 5 m, healthy, damaged, difference and zoom, with the LWIR survey and close-up frames and their verdicts.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "site": "A0512",
+    "family": "perforation",
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_site_A0513.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/sites/site_A0513.png",
+   "caption": "Site A0513 (perforation): inspector survey at 25 m and close-up at 5 m, healthy, damaged, difference and zoom, with the LWIR survey and close-up frames and their verdicts.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "site": "A0513",
+    "family": "perforation",
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_site_A0514.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/sites/site_A0514.png",
+   "caption": "Site A0514 (perforation): inspector survey at 25 m and close-up at 5 m, healthy, damaged, difference and zoom, with the LWIR survey and close-up frames and their verdicts.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "site": "A0514",
+    "family": "perforation",
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_site_A0515.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/sites/site_A0515.png",
+   "caption": "Site A0515 (perforation): inspector survey at 25 m and close-up at 5 m, healthy, damaged, difference and zoom, with the LWIR survey and close-up frames and their verdicts.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "site": "A0515",
+    "family": "perforation",
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_site_A0516.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/sites/site_A0516.png",
+   "caption": "Site A0516 (perforation): inspector survey at 25 m and close-up at 5 m, healthy, damaged, difference and zoom, with the LWIR survey and close-up frames and their verdicts.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "site": "A0516",
+    "family": "perforation",
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_site_A0517.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/sites/site_A0517.png",
+   "caption": "Site A0517 (tear): inspector survey at 25 m and close-up at 5 m, healthy, damaged, difference and zoom, with the LWIR survey and close-up frames and their verdicts.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "site": "A0517",
+    "family": "tear",
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_site_A0518.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/sites/site_A0518.png",
+   "caption": "Site A0518 (tear): inspector survey at 25 m and close-up at 5 m, healthy, damaged, difference and zoom, with the LWIR survey and close-up frames and their verdicts.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "site": "A0518",
+    "family": "tear",
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_site_A0519.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/sites/site_A0519.png",
+   "caption": "Site A0519 (tear): inspector survey at 25 m and close-up at 5 m, healthy, damaged, difference and zoom, with the LWIR survey and close-up frames and their verdicts.",
+   "shows": {
+    "scene": "combined_full",
+    "record": "anomaly_scene_combined_v1 35e4d9",
+    "job": 10788,
+    "site": "A0519",
+    "family": "tear",
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_preview_combined_full_anomaly_map.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/previews/combined_full/anomaly_map.png",
+   "caption": "Anomaly map of the combined_full scene: drawn damages by family and host, and the records carried without drawing.",
+   "shows": {
+    "scene": "combined_full",
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_preview_combined_p50_anomaly_map.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/previews/combined_p50/anomaly_map.png",
+   "caption": "Anomaly map of the combined_p50 scene: drawn damages by family and host, and the records carried without drawing.",
+   "shows": {
+    "scene": "combined_p50",
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_preview_combined_p90_anomaly_map.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/previews/combined_p90/anomaly_map.png",
+   "caption": "Anomaly map of the combined_p90 scene: drawn damages by family and host, and the records carried without drawing.",
+   "shows": {
+    "scene": "combined_p90",
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_benchmark_observability.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/benchmark_observability.png",
+   "caption": "Per-channel observability of every pack family, scored against matched healthy controls.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_c3_figure_c3_figure_map.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/c3_figure/c3_figure_map.png",
+   "caption": "The 788 mm C3 segment figure change mapped over segment C3.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_crater_scene_cp4_panel.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/crater_scene/cp4_panel.png",
+   "caption": "Crater checkpoint CP4: rendered crater relief against the SPH profile.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_crater_scene_healthy_damaged_mask.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/crater_scene/healthy_damaged_mask.png",
+   "caption": "Crater scenes healthy, damaged and mask per view.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_crater_scene_micro_mesh_profile.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/crater_scene/micro_mesh_profile.png",
+   "caption": "Crater micro-mesh profile against the SPH radial profile.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_crater_scene_ripple_profiles.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/crater_scene/ripple_profiles.png",
+   "caption": "Crater ripple profiles across resolution rungs.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_crater_scene_ripple_convergence.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/crater_scene/ripple_convergence.png",
+   "caption": "Crater ripple convergence with mesh resolution.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_crater_scene_class_angle_curves.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/crater_scene/class_angle_curves.png",
+   "caption": "Coating-class reflectance against incidence angle.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_environment_impactors.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/environment/impactors.png",
+   "caption": "Micrometeoroid impactor energy, speed, mass, incidence and density sampled for JWST and Roman.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_environment_exceedance.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/environment/exceedance.png",
+   "caption": "Impact energy exceedance per recurrence band.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_environment_gruen_flux.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/environment/gruen_flux.png",
+   "caption": "Grun interplanetary flux model behind the impact environment.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_environment_trajectories.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/environment/trajectories.png",
+   "caption": "Impactor trajectories toward the observatory.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_environment_pointing_map.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/environment/pointing_map.png",
+   "caption": "Impact pointing map over the observatory attitude.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_environment_speed_distribution.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/environment/speed_distribution.png",
+   "caption": "Impactor speed distribution.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_environment_gates.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/environment/gates.png",
+   "caption": "Impact environment gates.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_perforation_scene_hole_distribution.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/perforation_scene/hole_distribution.png",
+   "caption": "Sunshield perforation hole diameters by recurrence band.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_tear_scene_tear_solve.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/tear_scene/tear_solve.png",
+   "caption": "Peridynamic tear: the recorded and arrested openings and the broken-bond fraction between the rip-stop strips.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_tear_scene_cut_mesh.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/tear_scene/cut_mesh.png",
+   "caption": "The cut film mesh around a tear.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_tear_scene_healthy_torn_difference.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/tear_scene/healthy_torn_difference.png",
+   "caption": "Tear scenes healthy, torn and difference.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_thermal_layer_maps.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/thermal/layer_maps.png",
+   "caption": "Monte Carlo sunshield temperatures, layer 1 at 44 to 392 K down to layer 5 at 32 to 172 K.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_thermal_published_comparison.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/thermal/published_comparison.png",
+   "caption": "Modelled sunshield layer temperatures against NASA's published brackets.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_thermal_radial_profiles.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/thermal/radial_profiles.png",
+   "caption": "Sunshield radial temperature profiles per layer.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_thermal_spot_profiles.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/thermal/spot_profiles.png",
+   "caption": "Temperature profiles around damage spots.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_thermal_layer1_sunlight.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/thermal/layer1_sunlight.png",
+   "caption": "Traced sunlight on sunshield layer 1.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_thermal_convergence.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/thermal/convergence.png",
+   "caption": "Thermal Monte Carlo convergence.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_thermal_scene_gaps.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/thermal/scene_gaps.png",
+   "caption": "Sunshield thermal coverage of the scene and its gaps.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_leak_leak_dynamics.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/leak/leak_dynamics.png",
+   "caption": "Nitrogen leak plume dynamics.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_leak_jet_verification.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/leak/jet_verification.png",
+   "caption": "Leak jet verification against the analytic plume.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_mli_morphology.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/mli/morphology.png",
+   "caption": "MLI damage morphology from the empirical HST blanket fit.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_mli_depth.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/mli/depth.png",
+   "caption": "MLI damage depth.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_temporal_anomaly_timelines.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/temporal/anomaly_timelines.png",
+   "caption": "Temporal fault families: anomaly timelines over the 1800 s horizon.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_temporal_dropout_timelines.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/temporal/dropout_timelines.png",
+   "caption": "Attitude-estimation dropout timelines.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_temporal_outage_maps.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/temporal/outage_maps.png",
+   "caption": "Sensor outage maps.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_temporal_thrust_fault_trajectory.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/temporal/thrust_fault_trajectory.png",
+   "caption": "Inspector trajectory under a thrust underperformance fault against its healthy replay.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_pack_temporal_pcoe_fade_impedance.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt/outputs/fault_pack/media/temporal/pcoe_fade_impedance.png",
+   "caption": "Battery fade and impedance from the NASA PCoE data behind the power fault.",
+   "shows": {
+    "record": "g1_24_fault_pack_v2 e9d130",
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_physics_sph_crater_c3.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_crater_cp1b__20261003T145851Z__apmc5__b96d3b/attempt/outputs/media/c3_a20_frames/frame_0020.png",
+   "caption": "SPH cross-section of a silicate micrometeoroid crater in beryllium at the C3 energy, 763 ns after impact.",
+   "shows": {
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_physics_sph_crater_lab.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_crater_cp1b__20261003T145851Z__apmc5__b96d3b/attempt/outputs/media/test_dx25nm_frames/frame_0020.png",
+   "caption": "SPH cross-section of the laboratory-energy crater at 25 nm resolution.",
+   "shows": {
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_physics_sph_perforation.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_perforation_v1__20261004T021419Z__apmc5__c29e53/attempt/outputs/media/nk_r1_L16_frames/frame_0020.png",
+   "caption": "SPH film perforation at the refined resolution.",
+   "shows": {
+    "cards": [
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_physics_pd_tear.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/pd_tear_v1__20261004T010512Z__apmc5__5c4f4e/attempt/outputs/media/tear_strip2cm_frames/frame_0105.png",
+   "caption": "Peridynamic tear in Kapton at the design tension, arrested between 2 cm rip-stop strips.",
+   "shows": {
+    "cards": [
+     "G1-24"
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "lamp_photometry_v1_full_9a9c19",
+ "description": "lamp_photometry_v1 run of record: job 25834, LP-01 to LP-05 met; the v2 lamp renders 0.32 of its rating in RTX",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lamp_photometry_v1__20261024T204154Z__apmc5__9a9c19",
+ "created_utc": "2026-10-24T22:56:26Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "lamp_photometry_v1": {
+    "ipynb": 20,
+    "html": 19,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "lamp_photometry_v1_full_9a9c19/lamp_photometry_v1.ipynb",
+   "stage": "lamp_photometry_v1",
+   "kind": "ipynb",
+   "sha256": "e031698c355ecf5ce312e718d8b6addb8328dceb910172317ad8ae4e4b5400a4",
+   "bytes": 405495,
+   "source_sha256": "9a6ab8996a9f286b4875c782f3841379b12d1d6664a03e79121abb5dcf5c0080",
+   "run_id": "20261024T204212Z_lamp_photometry_v1_full",
+   "slurm_job_id": "25834",
+   "run_mode": "full"
+  },
+  {
+   "path": "lamp_photometry_v1_full_9a9c19/lamp_photometry_v1.html",
+   "stage": "lamp_photometry_v1",
+   "kind": "html",
+   "sha256": "b4ba8df734d2dee21d3531243c4d9bbc67990250b724908f013ec04f48729b5d",
+   "bytes": 829759,
+   "source_sha256": "557e0c445d5fb9e07402c947ddfda7a331557e0c0e4657983f7e70b50a48c5b6",
+   "run_id": "20261024T204212Z_lamp_photometry_v1_full",
+   "slurm_job_id": "25834",
+   "run_mode": "full"
+  },
+  {
+   "path": "lamp_photometry_v1_full_9a9c19/lamp_photometry_v1.pdf",
+   "stage": "lamp_photometry_v1",
+   "kind": "pdf",
+   "sha256": "b7d4ce7e0525c50af065cda01a015cd639a00e18ce23476aec342b7f1d5f992c",
+   "bytes": 418989,
+   "source_sha256": "388e1488e0a919678bda2f6cd219cfc3f84d88cab2a8194bcd73780478601259",
+   "run_id": "20261024T204212Z_lamp_photometry_v1_full",
+   "slurm_job_id": "25834",
+   "run_mode": "full"
+  }
+ ]
+}

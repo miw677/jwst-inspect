@@ -1,0 +1,40 @@
+schema: digital-twin-experiment-v1
+id: render_throughput_v1
+study: render_fidelity_regression
+protocol: render_throughput_v1
+week_navigation: week_08
+inputs:
+  - role: retained_evidence
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders
+  - role: release_scene
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda
+  - role: sensor_reference
+    path: benchmark/interface/inspector_sensor_reference_v1.json
+outputs:
+  - reports/render_throughput_v1.csv
+  - reports/render_throughput_envelope.csv
+  - reports/render_throughput_frames.parquet
+  - figures/throughput_rate.png
+  - figures/throughput_envelope.png
+knobs:
+  DT_THROUGHPUT_EVIDENCE_ROOTS: trees searched for retained reports
+  DT_THROUGHPUT_ENVELOPE_FRAMES: job sizes the booking envelope is reported at
+  DT_THROUGHPUT_MEASURE_FRESH: whether the paired capture on the current card runs
+  DT_THROUGHPUT_SENSOR_WIDTH: inspector camera width from the published sensor reference
+  DT_THROUGHPUT_SENSOR_HEIGHT: inspector camera height from the published sensor reference
+  DT_THROUGHPUT_REQUIRED_MIB: budget asserted before the fresh capture
+serves:
+  - plan section 8.2 compute allocation by measured work
+  - G1-14 throughput report deliverable
+  - G1-27 valid output per GPU-hour and peak memory for actual sensor bundles
+  - X-09 measured compute and storage plan
+status: executed
+attempts:
+  - root: records/runs/render_fidelity_regression/render_throughput_v1__20261011T015408Z__apmc5__98a34b
+    note: "replicate of 52a8ff, job 13231 at 22397964, after the member card's clock lock was cleared: governor limit 150 to 161 W (snapshots_20261010/throughput_power_13231); sensor frame 15.44 s and 233.2 frames per GPU-hour, validation frame 8.647 s and 416.3; its sizing record names the held grant shard:admin; proof set docs/notebooks/render_throughput_v1_full_98a34b"
+  - root: records/runs/render_fidelity_regression/render_throughput_v1__20261010T162946Z__apmc5__52a8ff
+    note: "G1-27 render cost run: run 20261010T233830Z_render_throughput_v1_full, job 13043 at 049cf8a1, 6 admin-card slices, one launch owner, 2,679 retained reports over 53 configurations and the paired fresh capture on JWST v2; the inspector sensor frame (2464 by 2056, 128 samples, five annotators) at 14.12 s and 255.0 frames per GPU-hour with 6,689 MiB peak delta and 162 MB per sample, the validation frame at 6.538 s and 550.6, with the card at 100 percent utilization under a governor limit of 150 to 240 W (snapshots_20261010/throughput_power_13043); report docs/reports/g1_27_render_cost.md; proof set docs/notebooks/render_throughput_v1_full_52a8ff"
+  - root: render_throughput_v1__20260923T185013Z__sbaral__d2a7aa
+    note: "run of record: run 20260923T185019Z_render_throughput_v1_full, job 6513, the proposed configurations rendered and exported inside one execution of the notebook; proof set docs/notebooks/render_throughput_v1_full_d2a7aa; the attempt is in its owner's private scratch and is not sealed under records/"
+  - root: render_throughput_v1__20260922T093423Z__sbaral__fb78c5
+    note: "superseded: run 20260922T095535Z_render_throughput_v1_full, job 6334, retained evidence reduction plus the paired capture at 1920x1080 and 2464x2056; proof set docs/notebooks/render_throughput_v1_full_fb78c5, kept; not sealed under records/"

@@ -1,0 +1,6 @@
+Detectors trained on only one renderer lose about a third of their position fixes on the other.
+The flown detector, trained with domain randomisation, keeps 98.8% of its fixes on path-traced frames.
+With it in the loop, all 20 path-traced missions returned home with at least 2 m clearance.
+Cost of path tracing: 0.22 m less closest approach than the true-pose arm (raster: 0.13 m).
+Only 19 headline starts: a failure rate of up to 15% cannot be ruled out yet.
+Code, study configs and archive: autonomous/src/camera_nav on the JWST workstation

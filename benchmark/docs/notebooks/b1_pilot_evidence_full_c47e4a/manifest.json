@@ -1,0 +1,35 @@
+{
+ "schema": "benchmark-notebook-proof-set-v1",
+ "set": "b1_pilot_evidence_full_c47e4a",
+ "description": "b1_pilot_evidence full-mode run, job 6898",
+ "attempt_root": "/data/scratch/cseo/b1_evidence_nb/full_02",
+ "records_read": "/data/groups/benchmark/records/b1_pilots",
+ "created_utc": "2026-09-24T22:16:16Z",
+ "collected_by": "cseo",
+ "files": [
+  {
+   "path": "b1_pilot_evidence_full_c47e4a/b1_pilot_evidence.ipynb",
+   "kind": "ipynb",
+   "sha256": "c47e4a07a5073f7d4c51ea5dd49ecd171208b4386a6119d150548b68aa6e9fe0",
+   "bytes": 966433,
+   "slurm_job_id": "6898",
+   "run_mode": "full"
+  },
+  {
+   "path": "b1_pilot_evidence_full_c47e4a/b1_pilot_evidence.html",
+   "kind": "html",
+   "sha256": "c2288a72d2700075b88832fd5d52d84d352dca0d6a802fd8b6836efda1b5a4b6",
+   "bytes": 1363940,
+   "slurm_job_id": "6898",
+   "run_mode": "full"
+  },
+  {
+   "path": "b1_pilot_evidence_full_c47e4a/b1_pilot_evidence.pdf",
+   "kind": "pdf",
+   "sha256": "079d4f7a5409c63a10605057ae7839ccd38047caeb6ea4e8edba9b0eab16054b",
+   "bytes": 1929141,
+   "slurm_job_id": "6898",
+   "run_mode": "full"
+  }
+ ]
+}

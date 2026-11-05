@@ -1,0 +1,29 @@
+schema: digital-twin-experiment-v1
+id: inspector_v2_baseline_v1
+study: inspector_physics
+protocol: inspector_v2_baseline_v1
+week_navigation: week_14
+task_cards: [G1-23, G1-14, G1-27]
+inputs:
+  - role: published
+    path: /data/shared/assets/digital_twin/mission_scene/versions/v3 (VB_MISSION_SCENE)
+  - role: published
+    path: /data/shared/assets/digital_twin/inspector_microsat/versions/v2 (VB_ENGINEERING, VB_DESIGN)
+  - role: derived
+    path: shadow-side survey poses from tools/observatory/inspector_survey_poses.py (VB_POSES), hashed with their manifests
+  - role: configuration
+    path: config/experiments/inspector_v2_baseline_v1.yaml
+outputs:
+  - outputs/runs/<run>/stages/{mission_scene_v3_aim_candidate.usda,aim_candidate_receipt.json}
+  - outputs/runs/<run>/tables/{inputs.csv,capture_modes.csv,view_plan.csv,view_quality.csv,paired.csv,paired_intervals.csv}
+  - outputs/runs/<run>/figures/{v2_baseline.png,compute_usage.png} with their sidecars
+  - outputs/runs/<run>/reports/{acceptance.json,run_summary.json}
+knobs:
+  VB_*: see config/experiments/inspector_v2_baseline_v1.yaml
+serves:
+  - the inspector v3 plan, Phase 0 v2 proof run
+status: executed
+attempts:
+  - root: records/runs/inspector_physics/inspector_v2_baseline_v1__20261024T212428Z__apmc5__90bf57
+    sealed: /data/groups/digital_twin/records/runs/inspector_physics/inspector_v2_baseline_v1__20261024T212428Z__apmc5__90bf57
+    note: "full run 20261024T212438Z_inspector_v2_baseline_v1_full, acceptance green in reports/acceptance.json"

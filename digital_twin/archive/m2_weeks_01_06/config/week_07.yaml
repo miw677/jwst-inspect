@@ -1,0 +1,17 @@
+# Week 7 knobs. Every value the notebook resolves appears here with the unit and the reason it exists, and
+# every one is overridable from the environment with a DT_ prefix. Weeks 1 to 6 are closed and their configs
+# are frozen; this file is where week 7 tuning goes.
+week: week_07
+task: G1-09
+phase: 3
+window: 2026-09-07 to 2026-09-11
+
+knobs:
+  RUNS_ROOT: {value: /data/groups/digital_twin/runs, note: one timestamped run directory per execution}
+  MLFLOW_TASK_ID: {value: G1-09, note: the experiment this week logs to under digital_twin/}
+  INTERFACE_DIR: {value: /data/groups/digital_twin/interface, note: the live publish surface consumers read}
+  INTERFACE_DIR_TEST: {value: /data/groups/digital_twin/interface_test, note: test mode publishes here so a pre-check cannot overwrite the live interface}
+  ASSETS_ROOT: {value: /data/shared/assets, note: where a release is promoted for other teams to consume}
+  INHERITED_RELEASE: {value: jwst_inspect_scene_v1_1, note: the locked weeks 1 to 6 release the v2 assembly builds from}
+  AUDIT_REPORT: {value: /data/groups/digital_twin/docs/weeks1_6_audit_report.md, note: the audit that closed the previous phase and holds its open items}
+  SIGNOFF_RECORD: {value: cross_group_signoff_v1.json, note: the cross-group reviews weeks 1 to 6 left awaiting a named reviewer}

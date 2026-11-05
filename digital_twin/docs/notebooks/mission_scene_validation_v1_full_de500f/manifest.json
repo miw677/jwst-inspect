@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "mission_scene_validation_v1_full_de500f",
+ "description": "G1-14 mission scene validation set, run of record, job 14800",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/mission_scene_validation_v1__20261014T173557Z__sbaral__de500f",
+ "created_utc": "2026-10-14T18:05:07Z",
+ "collected_by": "sbaral",
+ "portable": {
+  "replacements": {
+   "mission_scene_validation_v1": {
+    "ipynb": 251,
+    "html": 249,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "mission_scene_validation_v1_full_de500f/mission_scene_validation_v1.ipynb",
+   "stage": "mission_scene_validation_v1",
+   "kind": "ipynb",
+   "sha256": "cede34d8db72f844855ee79534e99ef9c255415aff706878ed8e94b7217df77f",
+   "bytes": 13504206,
+   "source_sha256": "b1ac941f3b47caeba3e038ff38b1bb36c4840e008dd4027b813239223d0b4f4e",
+   "run_id": "20261014T173705Z_mission_scene_validation_v1_full",
+   "slurm_job_id": "14800",
+   "run_mode": "full"
+  },
+  {
+   "path": "mission_scene_validation_v1_full_de500f/mission_scene_validation_v1.html",
+   "stage": "mission_scene_validation_v1",
+   "kind": "html",
+   "sha256": "73e0410787fe2adfe6b86fbb9b07b58bfec74e416ef8451cb73e06424520eca8",
+   "bytes": 14006543,
+   "source_sha256": "68ff13dd0d3912aa31ca8e1662b2789ea2b74dfd8be4f7c10fe0da15e8ca2a2a",
+   "run_id": "20261014T173705Z_mission_scene_validation_v1_full",
+   "slurm_job_id": "14800",
+   "run_mode": "full"
+  },
+  {
+   "path": "mission_scene_validation_v1_full_de500f/mission_scene_validation_v1.pdf",
+   "stage": "mission_scene_validation_v1",
+   "kind": "pdf",
+   "sha256": "efcc4d9c7ffbde5b4c438f95480f75fbe9d2404d57da7cd17c4449dc43d39470",
+   "bytes": 10402993,
+   "source_sha256": "6c4158bd734bb50acb2109c498a0f930c7a672827d67be455b6f83bbe8ad31ce",
+   "run_id": "20261014T173705Z_mission_scene_validation_v1_full",
+   "slurm_job_id": "14800",
+   "run_mode": "full"
+  }
+ ]
+}

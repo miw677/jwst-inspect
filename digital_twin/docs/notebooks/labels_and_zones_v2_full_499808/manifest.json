@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "labels_and_zones_v2_full_499808",
+ "description": "G1-03 labels and zones v2 with swept clearance: CPU job 7222, 54 of 54 gates, the v6 JWST survey trajectory and the published VERITAS inspector",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/labels_and_zones_v2__20260925T110545Z__apmc5__499808",
+ "created_utc": "2026-09-25T11:10:35Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "labels_and_zones_v2_full_499808/labels_and_zones_v2.ipynb",
+   "stage": "labels_and_zones_v2",
+   "kind": "ipynb",
+   "sha256": "6d0ba16df242d1643209fc727fd849d700265db744aeb7d129230992f6ac5f22",
+   "bytes": 544533,
+   "run_id": "20260925T110613Z_labels_and_zones_v2_full",
+   "slurm_job_id": "7222",
+   "run_mode": "full",
+   "source_sha256": "569e3ca2adebbf923d4d663c71fb3127ea43c5b4b9810ade441a7256c182dffd"
+  },
+  {
+   "path": "labels_and_zones_v2_full_499808/labels_and_zones_v2.html",
+   "stage": "labels_and_zones_v2",
+   "kind": "html",
+   "sha256": "fe050130cbf2b177a1119f0a895577c38b985eb127039b49606df76ff7afd12b",
+   "bytes": 896070,
+   "run_id": "20260925T110613Z_labels_and_zones_v2_full",
+   "slurm_job_id": "7222",
+   "run_mode": "full",
+   "source_sha256": "8cf259250671922d0eea2093e12eb0b1a96fc5645bbddfb3050a2d9fa324b1c5"
+  },
+  {
+   "path": "labels_and_zones_v2_full_499808/labels_and_zones_v2.pdf",
+   "stage": "labels_and_zones_v2",
+   "kind": "pdf",
+   "sha256": "67da9acee6720b81e72d890dd39e199a5daa27548abb8db076328f36ff5980b2",
+   "bytes": 401681,
+   "run_id": "20260925T110613Z_labels_and_zones_v2_full",
+   "slurm_job_id": "7222",
+   "run_mode": "full",
+   "source_sha256": "1960679d844e65cae73f73cd762e9dbcf88c1a77ba98fdb4d0576225b488fffb"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "labels_and_zones_v2": {
+    "ipynb": 60,
+    "html": 60,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

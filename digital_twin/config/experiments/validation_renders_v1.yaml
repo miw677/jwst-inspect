@@ -1,0 +1,215 @@
+# Experiment layer for validation_renders_v1; overridable with DT_<NAME>. Carried forward from the frozen weeks 1 to 6 configs (decision D-155).
+layer: experiment
+experiment: validation_renders_v1
+knobs:
+  LOD_RENDER_WIDTH:
+    value: 1024
+    units: px
+    note: the plan's fixed LOD sweep resolution
+  LOD_RENDER_HEIGHT:
+    value: 1024
+    units: px
+  LOD_RENDER_TOTAL_SPP:
+    value: 64
+    units: samples
+    note: where the harness starts rather than where it is fixed; the count that resolves an LOD difference is measured by the noise-floor pilot
+  NOISE_FLOOR_REPEATS:
+    value: 3
+    units: renders
+    note: how many times one candidate is rendered under identical settings to measure within-condition noise
+  NOISE_FLOOR_REPEATS_TEST:
+    value: 2
+    units: renders
+  LOD_REQUIRED_MIB:
+    value: 11602
+    units: MiB
+    note: the budget the sweep asserts before launching; a shortfall blocks the sweep rather than shrinking it
+  LOD_SWEEP_SPP_LADDER:
+    value: 64,256,1024
+    units: samples
+  LOD_SWEEP_SPP_LADDER_TEST:
+    value: 64,256,1024
+    units: samples
+    note: the full ladder; the Roman pilot measured 256-spp floors either side of the admissibility bound across geometry rebuilds, so test mode searches every ratified rung rather than trusting a truncation that sits on the edge
+  LOD_FLOOR_ANCHOR_FACTOR:
+    value: 4
+    units: ratio
+    note: multiple of the top ladder rung the reference renders once as the convergence anchor; the deterministic accumulator makes repeats of a converged rung identical, so the noise floor falls back to
+      the residual against this anchor
+  LOD_DENOISER_OFF_REPEATS:
+    value: 2
+    units: renders
+    note: ratified floor; the reference is also rendered with the denoiser off so the denoiser is a declared condition rather than an undocumented default
+  LOD_DENOISER_OFF_REPEATS_TEST:
+    value: 2
+    units: renders
+  LOD_DETECT_RATIO:
+    value: 3.0
+    units: ratio
+    note: ratified floor; the working level is decided against it
+  LOD_FIDELITY_THRESHOLD:
+    value: 0.02
+    units: fraction
+    note: image difference against the highest-detail reference below which a candidate is indistinguishable, which is what makes a coarser level the working level
+  LOD_DELTA_REGION:
+    value: subject
+    valid: subject|frame
+  LOD_SWEEP_TIMEOUT_S:
+    value: 7200.0
+    units: s
+  LOD_CURVE_METRICS:
+    value: faces,points,bytes
+    note: the compute axes available without a device; the fidelity axes need the sweep
+  RENDER_BASELINE_FRAMES:
+    value: 8
+    units: frames
+    note: frames timed for the throughput baseline; the median of these sizes every later sweep
+  RENDER_BASELINE_FRAMES_TEST:
+    value: 2
+    units: frames
+  RENDER_BASELINE_WARMUP_FRAMES:
+    value: 1
+    units: frames
+    note: frames rendered and discarded so shader compilation is not counted as render time
+  RENDER_BASELINE_WIDTH:
+    value: 1024
+    units: px
+  RENDER_BASELINE_HEIGHT:
+    value: 1024
+    units: px
+  RENDER_BASELINE_TOTAL_SPP:
+    value: 64
+    units: samples
+    note: the plan's fixed baseline configuration; reached by repeating iterations because the per-iteration count is eight-bit
+  RENDER_BASELINE_TIMEOUT_S:
+    value: 3600.0
+    units: s
+    note: wall-clock ceiling covering container image import plus the render itself
+  RENDER_REQUIRED_MIB:
+    value: 11602
+    units: MiB
+    note: the budget the render step asserts before it launches, from the measured 7,735 MiB peak plus headroom; a shortfall blocks the stage rather than shrinking the render
+  RENDER_VALIDATE_VIEW_NAMES:
+    value: ''
+    note: empty renders every rig view; the quality floor is at least 12 path-traced renders per release, each with a complete sidecar
+  RENDER_VALIDATE_WIDTH:
+    value: 1920
+    units: px
+    note: the floor is 1080p or higher
+  RENDER_VALIDATE_HEIGHT:
+    value: 1080
+    units: px
+  RENDER_VALIDATE_TOTAL_SPP:
+    value: 128
+    units: samples
+  RENDER_VALIDATE_TIMEOUT_S:
+    value: 7200.0
+    units: s
+  RENDER_VALIDATE_REQUIRED_MIB:
+    value: 11602
+    units: MiB
+    note: asserted before launch; a 1080p path-traced set is the largest GPU ask in phase 2 and a shortfall blocks it
+  RENDER_EXPOSURE_SCOPE:
+    value: view
+    note: exposure ladder scope for the validation set; view brackets each camera under its own validationSun variant, set carries the calibration view's time to every view and fails on anti-sun views
+  RENDER_SUN_AZIMUTH_OFFSET_DEG:
+    value: 30.0
+    units: deg
+    note: validation sun azimuth offset from each camera direction; nonzero keeps shading form-revealing and steers the mirror's specular lobe off the lens
+  RENDER_SUN_ELEVATION_OFFSET_DEG:
+    value: 15.0
+    units: deg
+    note: validation sun elevation offset from each camera direction
+  RENDER_SUN_ELEVATION_LIMIT_DEG:
+    value: 85.0
+    units: deg
+    note: ceiling on the validation sun elevation magnitude
+    keeping the direction off the spherical parameterisation pole: null
+  RENDER_VARIANT_SETTLE_UPDATES:
+    value: 8
+    units: updates
+    note: app updates after each validationSun switch so composition and the RTX scene settle before posing
+  RELEASE_CALIBRATION_VIEW:
+    value: three_quarter_upper
+    note: the filmstrip view bracketed first and probed; preset metering views are computed per preset from the sun geometry instead, because metering a backlit preset on a shadow-side camera returns zero
+      at every ladder point
+  FILMSTRIP_SUN_AZIMUTH_OFFSET_DEG:
+    value: 30.0
+    units: deg
+    note: filmstrip sun azimuth offset from each camera direction; nonzero keeps shading form-revealing and steers the mirror's specular lobe off the lens
+  FILMSTRIP_SUN_ELEVATION_OFFSET_DEG:
+    value: 15.0
+    units: deg
+    note: filmstrip sun elevation offset from each camera direction
+  FILMSTRIP_SUN_ELEVATION_LIMIT_DEG:
+    value: 85.0
+    units: deg
+    note: ceiling on the filmstrip sun elevation magnitude
+    keeping the direction off the spherical parameterisation pole: null
+  FILMSTRIP_VARIANT_SETTLE_UPDATES:
+    value: 8
+    units: updates
+    note: app updates after each validationSun switch so composition and the RTX scene settle before posing
+  FILMSTRIP_CAPTURE_WORKERS:
+    value: 1
+    units: workers
+    note: the same-card eight-worker measurement increased per-capture time by six to ten times
+    so the compute-saturated reconstruction renderer stays serial: null
+  FILMSTRIP_CAPTURE_WORKERS_TEST:
+    value: 1
+    units: workers
+  NSYS_STAGE:
+    value: validation_set
+    note: capture stage wrapped in an in-container Nsight Systems profile; empty disables profiling
+  NSYS_STATS_REPORTS:
+    value: nvtx_pushpop_sum,cuda_api_sum,osrt_sum
+    note: nsys stats reports exported to CSV beside the profile; the RTX renderer submits GPU work via Vulkan so CUPTI kernel and memory reports carry no rows for this workload
+  LIGHTING_WIDTH:
+    value: 1920
+    units: px
+    note: the release preset floor is 1080p or higher
+  LIGHTING_HEIGHT:
+    value: 1080
+    units: px
+  LIGHTING_TOTAL_SPP:
+    value: 128
+    units: samples
+  LIGHTING_TOTAL_SPP_TEST:
+    value: 16
+    units: samples
+  LIGHTING_TIMEOUT_S:
+    value: 7200.0
+    units: s
+  LIGHTING_REQUIRED_MIB:
+    value: 11602
+    units: MiB
+    note: asserted before launch; a shortfall blocks the stage rather than shrinking it
+  RELEASE_CAPTURE_WORKERS:
+    value: 3
+    units: workers
+    note: one worker per independent lighting preset; all three reduced wall time without duplicating outputs
+  RELEASE_CAPTURE_WORKERS_TEST:
+    value: 2
+    units: workers
+  LIGHTING_REPRODUCTION_CHECK:
+    value: true
+    note: re-render one preset from its sidecar alone and compare, which is what makes the reproducibility claim measured rather than asserted
+  RELEASE_RENDER_VIEW_NAMES:
+    value: ''
+    note: empty renders every rig view per preset; the package floor is 12 renders in total
+  RELEASE_RENDER_VIEW_NAMES_TEST:
+    value: mirror_face_on,sunshield_top,three_quarter_upper
+  RELEASE_RENDER_PRESETS:
+    value: 0
+    units: presets
+    note: how many lighting presets the release set renders; zero renders every preset
+  RELEASE_RENDER_PRESETS_TEST:
+    value: 1
+    units: presets
+    note: test mode renders the first preset only
+  LIGHTING_WIDTH_TEST:
+    value: 640
+    units: px
+  LIGHTING_HEIGHT_TEST:
+    value: 360
+    units: px

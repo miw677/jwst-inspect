@@ -1,0 +1,124 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "World"
+{
+    def Mesh "GoldPlate" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        float3[] extent = [(0, -2.2, -1), (0, -0.2, 1)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        rel material:binding = </World/Materials/GoldPlateMat>
+        point3f[] points = [(0, -2.2, -1), (0, -0.2, -1), (0, -0.2, 1), (0, -2.2, 1)]
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+        custom string semantic:class = "material_plate_goldplate"
+    }
+
+    def "Materials"
+    {
+        def Material "GoldPlateMat"
+        {
+            token outputs:surface.connect = </World/Materials/GoldPlateMat/pbr.outputs:surface>
+
+            def Shader "pbr"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor.connect = </World/Materials/GoldPlateMat/tex.outputs:rgb>
+                float inputs:metallic = 0.9
+                float inputs:roughness = 0.35
+                token outputs:surface
+            }
+
+            def Shader "stReader"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                token inputs:varname = "st"
+                float2 outputs:result
+            }
+
+            def Shader "tex"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @/data/groups/digital_twin/phase_1_week_1_2/materials/textures_model_a/09_jwst_a_refl_gold01.png@
+                float2 inputs:st.connect = </World/Materials/GoldPlateMat/stReader.outputs:result>
+                color3f outputs:rgb
+            }
+        }
+
+        def Material "ShieldPlateMat"
+        {
+            token outputs:surface.connect = </World/Materials/ShieldPlateMat/pbr.outputs:surface>
+
+            def Shader "pbr"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor.connect = </World/Materials/ShieldPlateMat/tex.outputs:rgb>
+                float inputs:metallic = 0.9
+                float inputs:roughness = 0.35
+                token outputs:surface
+            }
+
+            def Shader "stReader"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                token inputs:varname = "st"
+                float2 outputs:result
+            }
+
+            def Shader "tex"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @/data/groups/digital_twin/phase_1_week_1_2/materials/textures_model_a/09_jwst_a_shield_wrinkled_v4_2k.png@
+                float2 inputs:st.connect = </World/Materials/ShieldPlateMat/stReader.outputs:result>
+                color3f outputs:rgb
+            }
+        }
+
+        def Material "ProbeMat"
+        {
+            token outputs:surface.connect = </World/Materials/ProbeMat/pbr.outputs:surface>
+
+            def Shader "pbr"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (1, 0.77, 0.34)
+                float inputs:metallic = 0.9
+                float inputs:roughness = 0.35
+                token outputs:surface
+            }
+        }
+    }
+
+    def Mesh "ShieldPlate" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        float3[] extent = [(0, 0.2, -1), (0, 2.2, 1)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        rel material:binding = </World/Materials/ShieldPlateMat>
+        point3f[] points = [(0, 0.2, -1), (0, 2.2, -1), (0, 2.2, 1), (0, 0.2, 1)]
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+            interpolation = "vertex"
+        )
+        custom string semantic:class = "material_plate_shieldplate"
+    }
+
+    def Sphere "MetalProbe" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </World/Materials/ProbeMat>
+        double radius = 0.5
+        custom string semantic:class = "material_probe"
+    }
+}
+

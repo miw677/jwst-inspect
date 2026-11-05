@@ -1,0 +1,90 @@
+# Thermal model of the Nancy Grace Roman Space Telescope for the inspector LWIR view (G1-26, G1-24), as data. The solver in src/dtlib/thermal_surface.py names no
+# target or material; this file maps the pinned scene onto it and points every number at a source in the sealed damage_sources_v1 record c586d3 or the Roman
+# technical-information repository. Values are never typed here: each names its source and the statement it is read from, or states the structural choice and why.
+schema: thermal_model_v1
+target: roman
+task_cards: [G1-26, G1-24]
+scene:
+  path: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/roman_inspect_scene_v5.usda
+  calibration: data/calibration/mission_frames_roman_v5.json
+  note: the per-face coating class is the material the scene itself binds (material_library_v1 of the release), so the thermal coating follows the appearance class the release already assigns
+sources:
+  record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/damage_sources_v1__20261025T141654Z__apmc5__c586d3/attempt
+  henninger_1984: outputs/raw/henninger_1984.pdf
+  roman_observatory_2021: outputs/raw/roman_observatory_2021.pdf
+  roman_mirror_tech_days_2022: outputs/raw/roman_mirror_tech_days_2022.pdf
+  ices_2018_otis: outputs/raw/ntrs_20180004588.pdf
+  facts: outputs/tables/facts.csv
+  technical_information: /data/shared/raw/roman_technical_information/14a9b0c98b0da723d0f2e4c6277956183c1fdd06/roman-technical-information.tar.gz
+  technical_member: RomanSpaceTelescope-roman-technical-information-14a9b0c/roman_technical_information/data/Observatory/MissionandObservatoryTechnicalOverview/MissionandObservatory.yaml
+coating_tables:
+  black_coatings: {start: 'BLACK\s+COATINGS', stop: 'ESH\s*=\s*equivalent'}
+  solar_cells: {start: 'SOLAR\s+CELLS', stop: '^\s*\d+\s*$|FILMS\s+AND\s+TAPES|THERMAL\s+CONTROL'}
+  vapor_deposited: {start: 'VAPOR-DEPOSITED\s+COATINGS', stop: 'Thickness|^\s*\d+\s*$'}
+  kapton_aluminum_backing: {start: 'Kapton Film \(Aluminum\s+Backing\)', stop: 'Kapton Film \(Chromium'}
+  teflon_aluminum_backing: {start: 'Aluminum\s+Backing', stop: 'Gold\s+Backing', after: '^\s*Teflon\s*$'}
+classes:
+  solar_cells:
+    role: solved
+    rows: [{table: solar_cells}]
+    note: Henninger's spacecraft solar cell rows; the electrical power the cells draw off is not removed, a named gap that makes the cell face warmer than flight
+  amber_kapton:
+    role: solved
+    blanket: true
+    rows: [{table: kapton_aluminum_backing, min_mil: 1.0}]
+    note: aluminium-backed Kapton seen through the film, the gauges from 1 mil up that a blanket's outer layer uses (engineering assumption on the gauge)
+  silver_mli:
+    role: solved
+    blanket: true
+    rows: [{table: teflon_aluminum_backing}, {table: vapor_deposited, item: Aluminum}]
+    note: the release renders this class with aluminium reflectance (Al_McPeak); a silvered outer layer is either aluminium-backed Teflon or bare vapour-deposited aluminium, so both bound it
+  black_paint:
+    role: solved
+    rows: [{table: black_coatings}]
+  silver_overcoated: {role: boundary_body}
+  carbon_composite: {role: boundary_body, otherwise: occluder}
+  white_radiator: {role: occluder, note: a radiator rejects internal power the sources do not give, so its temperature is not sourced}
+  aluminium_structure: {role: occluder, note: no source gives the structural aluminium finish}
+case_rule: per class the coldest row (lowest solar absorptance over emittance), the reference row at the lower median of that ratio and the hottest row; one case takes every class at the same end
+boundaries:
+  - name: telescope_mirrors
+    prims: [/World/PrimaryMirror, /World/SecondaryMirror]
+    temperature_k:
+      low: {source: roman_observatory_2021, pattern: 'Both mirrors operate at approximately (\d+) K'}
+      high: {source: roman_mirror_tech_days_2022, pattern: 'Temperature set to (\d+) K'}
+    emittance:
+      low: {table: vapor_deposited, item: Silver, field: epsilon_n, note: protected silver (Mirror Tech Days 2022); bare silver is the low bound}
+      high: {value: 1.0, note: a black body is the physical upper bound}
+  - name: instrument_carrier
+    prims: [/World/SupportTruss]
+    temperature_k: {source: roman_observatory_2021, pattern: 'and operates\s+at approximately (\d+) K'}
+    identification: the release's support_truss class is the composite truss between the telescope and the bus that the instruments mount to, the Instrument Carrier of Davis et al. 2021
+    emittance:
+      low: {table: vapor_deposited, item: Aluminum, field: epsilon_n, note: no source states the composite exterior emittance; vapour-deposited aluminium is the low bound}
+      high: {value: 1.0, note: a black body}
+blanket_leak:
+  effective_emittance:
+    low: {value: 0.0, note: a perfect blanket, the adiabatic outer layer}
+    high: {source: ices_2018_otis, pattern: 'conservative\s+ε\*\s+value of (0\.\d+)', note: the JWST flight-model through-thickness effective emissivity that OTIS testing showed too large, the conservative end}
+  interiors:
+    - {prims: [/World/Bus], temperature_k: {source: technical_information, key: Mission_and_Spacecraft_Parameters.operating_temperature, note: spacecraft operating temperature; avionics mount to the bus panels}}
+    - {prims: [/World/Instruments/Coronagraph], temperature_k: {source: roman_observatory_2021, pattern: 'operating at about (\d+) K', note: the coronagraph's relay optics, the near-room-temperature instrument}}
+    - {prims: [/World/Instruments], temperature_k: {source: roman_observatory_2021, pattern: 'and operates\s+at approximately (\d+) K', note: the instrument carrier the instrument enclosures mount to}}
+    - {prims: [/World/OpticalBarrel], temperature_k: {source: roman_observatory_2021, pattern: 'Both mirrors operate at approximately (\d+) K', note: the barrel's interior is the telescope cavity the heaters hold at the mirror temperature}}
+  note: bodies with no sourced interior (the solar array sun shield, the aperture cover, the antenna and the unclassified structure) keep an adiabatic outer layer in every case
+sun:
+  irradiance: {record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/damage_sources_v1__20261004T151137Z__apmc5__704629/attempt/outputs/tables/facts.csv, source: nasa_earth_factsheet, fact: solar_irradiance_wm2, distance_fact: semimajor_axis_1e6km, scaled: inverse square from the Earth orbit semimajor axis to Roman's heliocentric range at the flight-stage epoch, the catalog v10 record CP3 read}
+  attitude:
+    rule: the beam direction from the elongation e between the calibrated boresight and the Sun, s = cos(e) b + sin(e) u with u the sunward axis made orthogonal to b
+    reference: the flight-stage epoch attitude, whose target is the ecliptic pole, so e is computed from the Horizons states rather than assumed
+    bracket: [54.0, 126.0]
+    source: the elongation window the flight stage records (flight_state_roman.json attitude.elongation_window_deg)
+validation:
+  liss:
+    statement: {source: nasa_roman_liss_2025, fact: temperatures, note: 'up to 102 C on the Sun side, minus 135 C on the shaded side, for the Lower Instrument Sun Shade'}
+    location: {source: roman_observatory_2021, quote: 'two deployable panels mounted on the outside of the two Spacecraft bus panels directly below the lower deployed SASS panels'}
+    construction: {source: nasa_roman_liss_2025, fact: extension, note: the shade repeats the solar array panel construction without cells, blanketed 17 layers on the Sun side and one on the shaded side}
+    comparator: the blanket nodes of /World/Bus; the sun-side value against the hottest sunlit node and the shade-side value against the coldest unlit node, each bracketed over every case
+  gate_rule: each published value must fall inside the model's bracket over the coating, leak and attitude cases; nothing is tuned to meet it
+enclosed:
+  rule: a patch side whose infrared rays end unresolved more often than DT_SURFACE_ENCLOSED_FRAC is sealed inside another solid and becomes an occluder, unknown in the state

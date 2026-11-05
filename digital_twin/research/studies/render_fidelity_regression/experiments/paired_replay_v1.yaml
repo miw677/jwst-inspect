@@ -1,0 +1,30 @@
+schema: digital-twin-experiment-v1
+id: paired_replay_v1
+study: render_fidelity_regression
+protocol: paired_replay_v1
+week_navigation: week_12
+task_cards: [G1-27]
+inputs:
+  - role: trajectory
+    path: a sealed mission_scene_consumer_v1 run (REPLAY_CONSUMER_RUN)
+  - role: lanes
+    path: config/lanes/raster_lanes_v1.yaml
+  - role: specification
+    path: interface/v2/inspector_spec_v1_1.yaml
+outputs:
+  - outputs/captures/repeat_<k>/<lane>/
+  - outputs/runs/<run>/tables/{launches.csv,agreement.csv,agreement_summary.csv,camera_state.csv}
+  - outputs/runs/<run>/reports/{settings_lock.json,sensor_record.json,acceptance.json}
+  - outputs/runs/<run>/figures/paired_replay.png with its sidecar
+knobs:
+  REPLAY_CONSUMER_RUN, REPLAY_LANES, REPLAY_REPEATS, REPLAY_FRAMES, REPLAY_TOTAL_SPP, REPLAY_LABEL_AGREEMENT_MIN: see config/experiments/paired_replay_v1.yaml
+serves:
+  - G1-27 October 16 paired pilot evidence
+status: executed
+runs_of_record:
+  - attempt: paired_replay_v1__20261009T062702Z__apmc5__65eb46
+    slurm_job: 12616
+    commit: 074cc39f
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/render_fidelity_regression/paired_replay_v1__20261009T062702Z__apmc5__65eb46/attempt
+    note: "PR-01 to PR-05 green: 3 arms twice over 12 frames, labels at least 0.99981 against the path tracer, depth p95 at most 6e-6 m, repeats exact (docs/findings/g1_27_paired_pilot_finding.md)"

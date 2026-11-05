@@ -1,0 +1,89 @@
+schema: fault-pack-v2-stage-card-v1
+stage: perforation_scene
+task_card: G1-24
+owner: fp2-perf-scene
+checkpoint:
+  id: cp5b
+  decisions:
+  - D-apmc5-396
+  - D-apmc5-397
+  - D-apmc5-398
+  - D-apmc5-399
+  - D-apmc5-446
+  - D-apmc5-480
+  - D-apmc5-484
+  - D-apmc5-487
+  - D-apmc5-492
+notebook: notebooks/experiments/semantics_zones_anomalies/anomaly_scene_perforation_v2.py
+entry_point: sbatch/run_anomaly_scene_perforation_v2.sbatch
+target_knob: DT_TARGET
+cost:
+  # one row per view repeats its launch's wall time, so sum launch_elapsed_s once per launch
+  columns:
+  - launch_elapsed_s
+  per:
+  - launch
+lane:
+  branch: apmc5/fp2-perf-scene
+  commit: 42305ef6
+approval:
+  state: test_only
+  detail: test_content_only
+  decisions:
+  - D-apmc5-398
+  note: every draw lies outside the CP2 envelope in speed, film thickness and incidence, so no perforation number is cited outside test content until CP2 is extended (D-apmc5-398); the CP2 extension's 47:1
+    solver change and polymer EOS were stopped under D-apmc5-487
+runs:
+  jwst:
+  - attempt: anomaly_scene_perforation_v2__20261004T201901Z__apmc5__bab3a8
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_perforation_v2__20261004T201901Z__apmc5__bab3a8/attempt
+    role: test_run
+    note: job 10446 COMPLETED, test mode, commit 42305ef6; reproduced byte for byte on integration by test attempt 5009fd (D-apmc5-446)
+    digests:
+      outputs/run_summary.json: d4ef53bfd77b5716b72af0417959e860e3686033f17277c2a8425aafdf5db5b4
+      outputs/figures/hole_distribution.png: 9a183db3ffabf16129c4237689b2f91eeb26f66f34e562d838abe2668db16da8
+      exports/anomaly_scene_perforation_v2/anomaly_scene_perforation_v2.ipynb: 035194dc03d7792356d0a29c5b6c0f0c8dd5bdf30ad9c2563fef280aaf2c9598
+  - attempt: anomaly_scene_perforation_v2__20261005T031244Z__apmc5__e7e77e
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_perforation_v2__20261005T031244Z__apmc5__e7e77e/attempt
+    role: run_of_record
+    note: full mode, job 10634, commit 103a7cee, ids 1 to 6 across the 1, 10 and 100 year bands (D-apmc5-508, D-apmc5-509)
+    digests:
+      outputs/run_summary.json: 62483681bf6e5abdf428c524be70bd93c07a2c62e4afbff191e924bf062000dd
+      outputs/figures/hole_distribution.png: 9a183db3ffabf16129c4237689b2f91eeb26f66f34e562d838abe2668db16da8
+      exports/anomaly_scene_perforation_v2/anomaly_scene_perforation_v2.ipynb: 15c92fe6cfb80a438a7a866ae8394f37917402d6c1a3b54d923b6d80b6c7592f
+    primary: true
+  - attempt: anomaly_scene_perforation_v2__20261005T031729Z__apmc5__105e8c
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_perforation_v2__20261005T031729Z__apmc5__105e8c/attempt
+    role: run_of_record
+    note: full mode, job 10638, commit 103a7cee, new-site ids 21 to 26 (D-apmc5-509)
+    digests:
+      outputs/run_summary.json: b8e04d12820510dbd4fd6ad990dea233ebeb0f0d0275772f180fbd8addb602e4
+      outputs/figures/hole_distribution.png: 1547009ee4e80300a15a277c009dc0a4441b0d2f8d1382c395c293042a297611
+      exports/anomaly_scene_perforation_v2/anomaly_scene_perforation_v2.ipynb: 13a8af5138ee822ec776c27a13145e8ab66897638ffadf9aa229d0679c9550f0
+gates: null
+summary: outputs/run_summary.json
+figure: outputs/figures/hole_distribution.png
+gaps: null
+headline:
+- label: run mode
+  file: outputs/run_summary.json
+  key: run_mode
+- label: draws per recurrence band
+  file: outputs/run_summary.json
+  key: draws_per_band
+- label: film through-cut
+  file: outputs/run_summary.json
+  key: through_cut
+- label: 1-year p50 closeup hole (um)
+  file: outputs/tables/observability_summary.csv
+  column: hole_um
+  where:
+    scene: jwst_perforation_once_per_1_years_p50
+    view: closeup
+named_gaps:
+- No full-mode run of record exists; bab3a8 is test mode and its draws lie outside CP2 (D-apmc5-398).
+- The layer-1 film cut holds only for views on the camera line through the face hole (D-apmc5-396).
+- No public polymer-film hole data covers projectile larger than film above 7 km/s (D-apmc5-480); perforation draws above CP2 stay extrapolated (D-apmc5-492).
+- Each scene folder's REPRODUCE.json names a private path (run summary private_path_files), so the scenes are not publishable as written.
+- The run writes no gates table or gaps table.
+note: 46 min of wall clock were lost to job 10427 on the semantic-class guard before this rerun (D-apmc5-399).

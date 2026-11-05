@@ -1,0 +1,43 @@
+schema: digital-twin-experiment-v1
+id: roman_replay_drill_v1
+study: reuse_reproduction
+protocol: jwst_replay_drill_v1
+week_navigation: week_13
+task_cards: [G1-19]
+inputs:
+  - role: published_release
+    path: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v4
+  - role: reproduction_record
+    path: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/REPRODUCE.json
+  - role: publisher_run
+    path: /data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261011T012911Z__apmc5__9b9b89
+  - role: member_checkout
+    path: a detached worktree of the member's own clone at commit 7ff0fc93dc5ab40d7774f225d14796183721dd0d
+  - role: golden_set
+    path: /data/shared/assets/digital_twin/roman_render_regression_golden/versions/v2
+outputs:
+  - outputs/runs/ledger.csv
+  - outputs/runs/<run>/ of each stage of the chain
+  - comparison/comparison.json and comparison/comparison.csv from tools/compare_rebuilt_package.py
+  - reports/acceptance_report.json and reports/named_checks.json on the rebuild
+  - regression/<candidate>/<preset>/check_report.json and view_verdicts.csv from programs.regression_check against the pinned golden set, and regression_vs_published/ against the published renders
+  - the defect list and stage timings as a finding
+knobs:
+  DT_REPLAY_RENDERED_SUFFIXES, DT_REPLAY_RECORD_SUFFIXES, DT_REPLAY_CUSTODY_FILES, DT_REPLAY_MANIFEST, DT_REPLAY_TEXT_DIFF_MAX_BYTES, DT_REPLAY_PROVENANCE_KEYS: see tools/compare_rebuilt_package.py
+  DT_TARGET, DT_RELEASE_NAME, DT_RUN_MODE, DT_STAGES, DT_LOOKDEV_RENDER_WORKERS, DT_RELEASE_CAPTURE_WORKERS: see sbatch/run_pipeline.sbatch
+  REGRESSION_DETECT_RATIO, REGRESSION_TIE_DEPTH_M, REGRESSION_RELABEL_MIN_PIXELS, REGRESSION_EMBED_*: see src/programs/regression_check.py and the golden set's thresholds
+serves:
+  - G1-19 Roman expanded replay, October 23 handoff to Crystal and David
+status: executed
+attempts:
+  - root: records/runs/reuse_reproduction/target_build_v1__20261021T014909Z__sdaingade__001f91
+    note: "the drill: full mode at 7ff0fc93 from a detached worktree on 6 member slices with DT_LOOKDEV_RENDER_WORKERS=2 and DT_RELEASE_CAPTURE_WORKERS=1: job 24915 refused at its first container step (CPU binding inherited from an editor job), job 24916 stages 1 to 7 green, release gate not green (GATE-04 and GATE-08 not measured for a member rebuild, GATE-09 blocked) after 05:30:23; sealed October 21 without the validation runs' Nsight profiles, which embed the job environment; finding docs/findings/g1_19_roman_replay_drill_finding.md; proof set docs/notebooks/roman_full_001f91"
+  - root: records/runs/reuse_reproduction/roman_replay_drill_v1__20261021T232606Z__apmc5__980aae
+    note: "the judgement of the sealed copy: compare_rebuilt_package (job 25120) and the provenance check (job 25121) at main 30ed5c82, and the frozen G1-18 regression check of the rebuild against roman_render_regression_golden v2 and against the published validation renders (job 25118)"
+  - root: records/runs/reuse_reproduction/roman_replay_drill_v1__20261021T234804Z__apmc5__f49245
+    note: "the 22 outside inputs REPRODUCE.json pins, re-hashed: 22 of 22 match (job 25126)"
+controls:
+  - "target_build_v1__20261011T012911Z__apmc5__9b9b89: publisher's Roman v4 build (7 jobs: 13223 to 13277 on 12 member slices, 13294 and 13388 on 6 administrative slices; stages ran at d39a6555, fe647c6b, 92a37e98 and 7ff0fc93; sealed; REPRODUCE.json pins only 7ff0fc93)"
+  - "the published v4 validation renders against the golden frames: 34 of 36 views pass, the control for judging the rebuild's renders (record 980aae)"
+  - "D-apmc5-634 and D-apmc5-635: Roman v4 renders repeat bit for bit within a job and differ between jobs; the golden set's floors pool repeats from separate jobs"
+  - "D-apmc5-631: primary renders black under mirror_specular and grazing_relief; not a rebuild defect"

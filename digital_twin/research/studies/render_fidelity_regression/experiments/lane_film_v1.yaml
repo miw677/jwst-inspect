@@ -1,0 +1,38 @@
+schema: digital-twin-experiment-v1
+id: lane_film_v1
+study: render_fidelity_regression
+protocol: lane_film_v1
+week_navigation: week_09
+inputs:
+  - role: release_scene
+    path: /data/shared/assets/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda
+  - role: retained_views
+    path: /data/shared/assets/jwst_inspect_scene_v1_1/validation_renders/mirror_specular/capture_report.json
+outputs:
+  - renders/<lane>/capture_report.json
+  - reports/camera_path.csv
+  - reports/frame_lanes.csv
+  - figures/camera_path.png
+  - figures/frame_difference.png
+  - film/lane_film.mp4
+  - film/lane_film.sidecar.json
+knobs:
+  DT_FILM_KEYFRAMES: retained view names the camera path passes through, in order
+  DT_FILM_FPS: film frame rate
+  DT_FILM_SECONDS: film length; frames are fps times seconds
+  DT_FILM_LANES: render modes rendered and composed, left to right
+  DT_FILM_PANEL_WIDTH: width of each lane's panel in the composed film
+  DT_FILM_REQUIRED_MIB: budget asserted before any lane renders
+serves:
+  - G1-27 sensor and renderer alignment, difference-attribution evidence in motion
+  - G1-15S hero renders and cinematics, a labelled lane comparison shot
+status: executed
+attempts:
+  - root: records/runs/render_fidelity_regression/lane_film_v1__20260930T150744Z__apmc5__96ed03
+    note: "run of record on JWST v2: job 8717, interactive tier, 3 of 3 lanes rendered over 288 views, 4 of 4 criteria, preflight GO; proof set docs/notebooks/lane_film_v1_full_96ed03; sealed under records/runs/render_fidelity_regression without the capture cache and the three film_0227 depth arrays (D-apmc5-256)"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_film_v1__20260926T150914Z__apmc5__0e9404
+    note: "run of record: job 7770 at 692b770 with a clean worktree, three slices of the interactive tier, one launch at a time with no other process beside any lane, 288 frames per lane at 1920x1080 and 128 samples, acceptance 4/4, PASSED in 25 min 7 s; film sha256 992e88d8, 3840x868 at 24 fps; proof set docs/notebooks/lane_film_v1_full_0e9404. The first frame's path-tracer time is low because the exposure probe renders at that pose just before it, as in paired_render_v1, and the last two frames share one pose where the speed profile comes to rest, so the path tracer returns its converged image for the last frame; neither changes the film's appearance"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_film_v1__20260926T150534Z__apmc5__07dee8
+    note: "test mode, job 7769, 6 frames per lane at 16 samples, acceptance 4/4"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_film_v1__20260926T150355Z__apmc5__d8f2db
+    note: "test mode, job 7768, refused: an RGB-only capture cannot run the exposure probe, which masks its subject with the distance buffer; FILM_ANNOTATORS now carries it"

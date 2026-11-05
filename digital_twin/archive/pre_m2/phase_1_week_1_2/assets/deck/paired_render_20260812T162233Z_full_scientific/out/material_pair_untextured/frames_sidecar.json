@@ -1,0 +1,127 @@
+{
+  "job": "material_pair_untextured",
+  "view": "material_layer_ablation_untextured",
+  "param_hash": "84a4740e2fe98df5921c94ee038fd641bd1becdd54c5535692a9577348b238d6",
+  "resumed_frames": 0,
+  "environment": {
+    "sun": {
+      "prim": "/World/_Capture/Sun",
+      "intensity": 227058.40815315768,
+      "angular_diameter_deg": 0.5198378835290943,
+      "direction_to_source": [
+        0.5785,
+        0.4051,
+        0.708
+      ],
+      "irradiance_w_m2": 629.2160490617924
+    },
+    "dome": {
+      "prim": "/World/_Capture/Dome",
+      "intensity": 0.49359782900811283,
+      "texture": "starmap_2020_8k.exr",
+      "irradiance_w_m2": 6.292160490617924e-06
+    },
+    "earthshine": {
+      "prim": "/World/_Capture/Earthshine",
+      "intensity": 0.2595985089251242,
+      "angular_diameter_deg": 0.44300159991685145,
+      "direction_to_source": [
+        -0.06046217940357905,
+        0.41585586809849184,
+        -0.9074184381143128
+      ],
+      "irradiance_w_m2": 0.000719389999501886
+    }
+  },
+  "display": {
+    "exposure_scale": 0.004992867963673431,
+    "tonemap_white_scale": 4.0,
+    "transfer": "srgb",
+    "source_buffer": "HdrColor scene-linear, encoded in this script",
+    "auto_exposure": false
+  },
+  "phase_angle_deg": null,
+  "presentation_lights": {
+    "fill_intensity": 0.0,
+    "rim_intensity": 0.0,
+    "fill_solar_frac": null,
+    "note": "camera-mounted lights; the frame's radiometry is not a measurement of the epoch illumination when either is nonzero"
+  },
+  "render_mode": "PathTracing",
+  "requested_mode": "pt",
+  "spp": 128,
+  "priming": {
+    "real_time_frames": 1,
+    "brightest": 0.0004353523254394531,
+    "reached_first_light": true,
+    "dark_allowed": false
+  },
+  "renderer": {
+    "rt_subframes": 1,
+    "warm_subframes": 4,
+    "sample_count_recipe": "omni.replicator.core.settings.set_render_pathtraced",
+    "capture_on_play": false,
+    "wait_for_render": true,
+    "wait_until_complete_per_frame": true,
+    "render_product_lifetime": "created for this job and destroyed at the end of it; the framework exposes no separate update-enable switch, so capture-on-play off plus a completion wait per frame is what confines rendering to the capture window",
+    "accumulation_policy": "a single frame from a fixed view, so no accumulation reset is needed and none is applied"
+  },
+  "camera": {
+    "focal_mm": 35.0,
+    "h_aperture_mm": 36.0,
+    "frame_margin": 1.26,
+    "center": [
+      -4.4596465199087305,
+      5.3174345020501335e-06,
+      5.229489890411881
+    ],
+    "bound_radius_units": 17.084,
+    "frame_on_paths": [
+      "/World/Target"
+    ],
+    "az_deg": 35.0,
+    "elev_deg": 20.0,
+    "seed_az_deg": 35.0,
+    "seed_elev_deg": 20.0,
+    "direction_search": [],
+    "autofit": {
+      "target_frac": 0.0,
+      "fit_distance_units": 77.462,
+      "final_distance_units": 77.462,
+      "measured_against": "instance-id segmentation pixels under the frame targets of this view",
+      "iterations": []
+    }
+  },
+  "illumination": {
+    "min_lit_fraction_bar": 0.002,
+    "lit_fraction_by_azimuth": [
+      [
+        35.0,
+        0.029315
+      ]
+    ],
+    "note": "the bar is on the brightest frame of the series, not on each frame: an orbit at a fixed Sun looks at the unlit side of the subject for part of its turn, and that frame is a correct picture rather than a failed one"
+  },
+  "frames": [
+    {
+      "frame": 0,
+      "az_deg": 35.0,
+      "elev_deg": 20.0,
+      "distance_units": 77.462,
+      "spp": 128,
+      "attempts": 1,
+      "rt_subframes": 1,
+      "frame_digest": "cfac4bdfa03d7ed8",
+      "frame_s": 3.24,
+      "phase_angle_deg": null,
+      "radiometry": {
+        "lit_fraction": 0.029315,
+        "lit_radiance_floor_w_m2_sr": 4.005713779237472,
+        "linear_mean": 0.592812,
+        "linear_p50": 0.0,
+        "linear_p99": 13.8776,
+        "linear_max": 88.1458
+      }
+    }
+  ]
+}

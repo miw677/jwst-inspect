@@ -1,0 +1,27 @@
+schema: digital-twin-experiment-v1
+id: gpu_windows_v1
+study: render_fidelity_regression
+protocol: gpu_windows_v1
+week_navigation: week_10
+inputs:
+  - role: scheduler_accounting
+    path: sacct for accounts digital_twin, benchmark and autonomous
+  - role: booking_envelope
+    path: docs/reports/gpu_throughput/2026-09-22_g1_gpu_throughput.md
+outputs:
+  - outputs/team_card_<start>_<end>_jobs.csv
+  - outputs/team_card_<start>_<end>_workloads.csv
+  - outputs/team_card_<start>_<end>_occupancy.csv
+  - outputs/team_card_<start>_<end>.sidecar.json
+knobs:
+  DT_WINDOW_ACCOUNTS: accounts whose jobs are read
+  DT_WINDOW_PARTITIONS: partitions that reach the team card
+  DT_WINDOW_SHARD_TYPE: slice type naming the team card
+  DT_WINDOW_CARD_SLICES: slices the team card is published as
+serves:
+  - plan section 8.2 recurring GPU windows, due September 25
+  - X-09 measured compute and storage plan
+status: executed
+attempts:
+  - root: records/runs/render_fidelity_regression/gpu_windows_v1__20260930T154210Z__apmc5__644d2d
+    note: "run of record: September 23 to 30, 916 team-card jobs, peak hour 31.1 of 32 slices, 168 of 168 weekday-hour cells; read from scheduler accounting at faeae0e0 outside a GPU grant because it opens no image, tensor or dataframe work; sealed under records/runs/render_fidelity_regression"

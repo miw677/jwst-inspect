@@ -1,0 +1,9 @@
+{
+  "schema": "observatory-film-layout-v1",
+  "mode": "graphics",
+  "purpose": "Graphics-only cut of the survey film: Kit hide-UI on so the viewport fills the fullscreen window with no menu, docks or toolbars, and every viewport HUD readout the owner turned on (FPS, Device Memory, Process Memory, Resolution, Progress, Camera Speed; owner 2026-09-25) stays over the scene; the Console and Director are in the application cut.",
+  "viewport": "Viewport",
+  "hud": {"renderFPS": true, "deviceMemory": true, "processMemory": true, "renderResolution": true, "renderProgress": true, "cameraSpeed": true},
+  "fill_tolerance_px": 8.0,
+  "settle_frames": 3
+}

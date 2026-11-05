@@ -1,0 +1,42 @@
+{
+  "schema": "observatory-startup-view-v1",
+  "purpose": "The composition the application opens on once the stage, terrain and physical epoch are ready: the solar overview under the dark-sky camera and the enhanced sky, fitted to the working window, paused at realtime. Applied through the same waited actions as the Director buttons, before the first-frame capture, so the first frame the operator sees is this view and manual takeover stays available.",
+  "actions": [
+    [
+      "rate",
+      {
+        "value": 1.0
+      }
+    ],
+    [
+      "pause",
+      {}
+    ],
+    [
+      "sky",
+      {
+        "enhanced": true
+      }
+    ],
+    [
+      "exposure",
+      {
+        "mode": "dark_sky"
+      }
+    ],
+    [
+      "focus",
+      {
+        "target": "Sun",
+        "preset": "solar_system"
+      }
+    ]
+  ],
+  "transition_s": 0.5,
+  "settle_frames": 30,
+  "notes": {
+    "rate": "realtime; the operator chooses a coast rate from the Director",
+    "sky_rule": "a zoomed-out composition runs the dark-sky camera and the enhanced sky (film sky rule); a body focus returns to the daylight camera",
+    "settle_frames": "frames the renderer accumulates after the camera arrives before the first frame is captured"
+  }
+}

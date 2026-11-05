@@ -1,0 +1,40 @@
+schema: digital-twin-experiment-v1
+id: damage_detection_v2
+study: inspector_physics
+protocol: damage_detection_v2
+week_navigation: week_14
+task_cards: [G1-23, G1-24, G1-27]
+inputs:
+  - role: published
+    path: /data/shared/assets/digital_twin/mission_scene/versions/v3 (DD_MISSION_SCENE)
+  - role: published
+    path: /data/shared/assets/digital_twin/inspector_microsat/versions/v2 (DD_V2_ENGINEERING, DD_V2_DESIGN, DD_V2_ASSET)
+  - role: published
+    path: /data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v3 (DD_FAULT_SCENE, DD_DAMAGE_LABELS, DD_PACK_REPRODUCE)
+  - role: sealed record
+    path: the CP3 thermal record named in the pack's REPRODUCE.json lwir.cp3_record
+  - role: sealed record
+    path: inspector_v3_build_v2 full run package with the thermal zoom (DD_V3_PACKAGE), payload_trade_v1 selection (DD_SELECTION) and thermal_zoom_sweep_v1 selection (DD_SWEEP_SELECTION)
+  - role: derived
+    path: recorded JWST survey poses (DD_SURVEY_POSES) with their manifest
+  - role: configuration
+    path: config/experiments/damage_detection_v1.yaml, interface/v2/label_zone_contract_v1.yaml
+outputs:
+  - outputs/runs/<run>/stages/{poses.csv,line_of_sight.csv,mission_scene_v3_v2_candidate.usda,mission_scene_v3_v3_candidate.usda,aim_v2_receipt.json,aim_v3_receipt.json,vehicle_sheet.usda}
+  - outputs/runs/<run>/tables/{inputs.csv,truth_check.csv,exposures.csv,view_plan.csv,frames.csv,verdicts.csv,lwir_verdicts.csv,zoom_verdicts.csv,counts.csv,target.csv,site_matrix.csv,ecc.csv}
+  - outputs/runs/<run>/pairs/<pair>/ (matched buffers and damage masks)
+  - outputs/runs/<run>/crops/*.png with crops.sidecar.json
+  - outputs/runs/<run>/figures/{detection_matrix.png,site_crops.png,field_scale.png,shadow_crater.png,thermal_windows_*.png,vehicle_sheet.png,compute_usage.png} with their sidecars
+  - outputs/runs/<run>/reports/{acceptance.json,run_summary.json}
+knobs:
+  DD_*: see config/experiments/damage_detection_v2.yaml
+serves:
+  - the keep-or-drop decision on the redesigned v3 with the thermal zoom; the pre-registered target of protocol Section 6
+status: executed
+attempts:
+  - root: records/runs/inspector_physics/damage_detection_v2__20261025T170400Z__apmc5__d2ca5d
+    sealed: /data/groups/digital_twin/records/runs/inspector_physics/damage_detection_v2__20261025T170400Z__apmc5__d2ca5d
+    note: "full run 20261025T170408Z_damage_detection_v2_full, acceptance green in reports/acceptance.json"
+  - root: records/runs/inspector_physics/damage_detection_v2__20261025T152951Z__apmc5__9d2aa0
+    sealed: /data/groups/digital_twin/records/runs/inspector_physics/damage_detection_v2__20261025T152951Z__apmc5__9d2aa0
+    note: "test run 20261025T152956Z_damage_detection_v2_test, acceptance green in reports/acceptance.json"

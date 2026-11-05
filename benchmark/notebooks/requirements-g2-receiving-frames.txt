@@ -1,0 +1,2 @@
+-r requirements-g2-frame-quality.txt
+pyarrow==24.0.0

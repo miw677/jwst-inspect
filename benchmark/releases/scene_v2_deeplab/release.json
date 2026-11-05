@@ -1,0 +1,308 @@
+{
+  "schema": "benchmark-development-model-release-v1",
+  "release_id": "scene_v2_deeplab_20261015",
+  "scope": "Development-only deeplabv3_r50 component-segmentation pilot trained on the scene v2 10K candidate; not a v2 release acceptance",
+  "model": "deeplabv3_r50",
+  "tier": 2,
+  "checkpoint_file": "unet_best.pt",
+  "model_seeds": [
+    1,
+    2,
+    3
+  ],
+  "recommended_model_seed": 1,
+  "seed_selection": "recommended seed has the highest best-validation mIoU_core; test scores never select",
+  "training_commit": "327857181f4f020e90d539c5d70be3f739d5d952",
+  "training_data": {
+    "shared_dataset_root": "/data/shared/datasets/benchmark_scene_v2_10k_candidate_20261014",
+    "dataset_fingerprint": "85efaef619602227",
+    "split_fingerprint": "125c099bd9e47c84",
+    "class_table_digest": "58feaa1e7f8a",
+    "img": "1920x1080",
+    "taxonomy": "group2",
+    "renderer": "rt",
+    "note": "The seeds were trained on a byte-identical working copy of the shared candidate (same renderer run); fingerprints are the trainer's over the indexed frames and the split file."
+  },
+  "backbone": {
+    "path": "/data/shared/assets/digital_twin/resnet50_imagenet1k_v1_weights/resnet50-0676ba61.pth",
+    "sha256": "0676ba61b6795bbe1773cffd859882e5e297624d384b6993f7c9e683e722fb8a",
+    "bytes": 102530333,
+    "licence_note": "torchvision ResNet-50 IMAGENET1K_V1 weights, pinned in the trainer (BACKBONE_SHA256); shared asset, no download at train or inference time"
+  },
+  "seed_summary": {
+    "1": {
+      "mIoU_core": 0.8413,
+      "mIoU_all": 0.6178,
+      "best_val_mIoU_core": 0.8437,
+      "bootstrap_ci_core": {
+        "lo": 0.8340694802713177,
+        "hi": 0.848003532195682,
+        "level": 0.95,
+        "n_frames": 1480,
+        "n_boot": 2000
+      },
+      "per_class_IoU": {
+        "background": 0.9863,
+        "mirror": 0.9494,
+        "structure": 0.8299,
+        "sunshield": 0.8368,
+        "bus": 0.7379,
+        "solar_array": 0.39,
+        "antenna": 0.2427,
+        "sensor": 0.2177,
+        "mli": 0.7378
+      },
+      "core_classes_missing": [],
+      "recipe": {
+        "lr": 0.001,
+        "lr_schedule": "cosine",
+        "warmup_epochs": 1.0,
+        "class_weights": "median_freq",
+        "aug": "none",
+        "batch": 1,
+        "accum_steps": 1,
+        "amp": "bf16",
+        "channels_last": true,
+        "epochs_completed": 30,
+        "train_fraction": null,
+        "train_frames": null
+      },
+      "inference_latency_ms": {
+        "frames_timed": 32,
+        "mean_ms": 44.14,
+        "p95_ms": 46.87
+      },
+      "peak_vram_gb": 5.113,
+      "slurm_job": "13875",
+      "created_utc": "2026-10-14T15:27:36Z"
+    },
+    "2": {
+      "mIoU_core": 0.8055,
+      "mIoU_all": 0.5306,
+      "best_val_mIoU_core": 0.8058,
+      "bootstrap_ci_core": {
+        "lo": 0.7987156232002608,
+        "hi": 0.8120912006536329,
+        "level": 0.95,
+        "n_frames": 1480,
+        "n_boot": 2000
+      },
+      "per_class_IoU": {
+        "background": 0.9781,
+        "mirror": 0.9679,
+        "structure": 0.8379,
+        "sunshield": 0.7626,
+        "bus": 0.686,
+        "solar_array": 0.0637,
+        "antenna": 0.1059,
+        "sensor": 0.1571,
+        "mli": 0.6639
+      },
+      "core_classes_missing": [],
+      "recipe": {
+        "lr": 0.001,
+        "lr_schedule": "cosine",
+        "warmup_epochs": 1.0,
+        "class_weights": "median_freq",
+        "aug": "none",
+        "batch": 1,
+        "accum_steps": 1,
+        "amp": "bf16",
+        "channels_last": true,
+        "epochs_completed": 30,
+        "train_fraction": 1.0,
+        "train_frames": 7038
+      },
+      "inference_latency_ms": {
+        "frames_timed": 32,
+        "mean_ms": 48.14,
+        "p95_ms": 49.8
+      },
+      "peak_vram_gb": 5.113,
+      "slurm_job": "15195",
+      "created_utc": "2026-10-15T01:30:32Z"
+    },
+    "3": {
+      "mIoU_core": 0.8008,
+      "mIoU_all": 0.4737,
+      "best_val_mIoU_core": 0.8,
+      "bootstrap_ci_core": {
+        "lo": 0.7939142190855013,
+        "hi": 0.8073673602934771,
+        "level": 0.95,
+        "n_frames": 1480,
+        "n_boot": 2000
+      },
+      "per_class_IoU": {
+        "background": 0.946,
+        "mirror": 0.9626,
+        "structure": 0.8145,
+        "sunshield": 0.7847,
+        "bus": 0.6552,
+        "solar_array": 0.095,
+        "antenna": 0.1041,
+        "sensor": 0.1354,
+        "mli": 0.2382
+      },
+      "core_classes_missing": [],
+      "recipe": {
+        "lr": 0.001,
+        "lr_schedule": "cosine",
+        "warmup_epochs": 1.0,
+        "class_weights": "median_freq",
+        "aug": "none",
+        "batch": 1,
+        "accum_steps": 1,
+        "amp": "bf16",
+        "channels_last": true,
+        "epochs_completed": 30,
+        "train_fraction": 1.0,
+        "train_frames": 7038
+      },
+      "inference_latency_ms": {
+        "frames_timed": 32,
+        "mean_ms": 46.8,
+        "p95_ms": 49.12
+      },
+      "peak_vram_gb": 5.113,
+      "slurm_job": "15195",
+      "created_utc": "2026-10-15T06:31:55Z"
+    }
+  },
+  "scope_card": {
+    "development_only": true,
+    "model": "deeplabv3_r50",
+    "tier": 2,
+    "training_scene": "jwst_inspect_scene_v2 10K candidate (group1_v2_10k_11173), RT renders, D-chuang-010 split membership",
+    "known_defects": [
+      "hot-side components (antenna, sensor, solar_array) are unlit in nearly every training and test frame; their predictions are context guesses (solar_array recall < 0.10)",
+      "seeds 2 and 3 oscillate after epoch 10; seed 3 loses mli (IoU 0.24)",
+      "rear-low views (elevation -40..-20, |azimuth| > 135) have 12-18 train frames per bin and every class collapses there",
+      "no light or material randomisation in the training data"
+    ],
+    "do_not_use_on": [
+      "Roman renders (G2-25 quarantine)",
+      "scene v1 renders",
+      "any claim of calibrated confidence",
+      "antenna, sensor or solar_array decisions until the lighting fix and G2-26 scoring position land"
+    ]
+  },
+  "decisions": [
+    "D-cseo-007",
+    "D-cseo-008",
+    "D-cseo-009",
+    "D-cseo-010"
+  ],
+  "source_records": [
+    "/data/groups/benchmark/records/g2_v2_recipe_13725_13875",
+    "/data/groups/benchmark/records/g2_v2_required_15195",
+    "/data/groups/benchmark/records/g2_v2_coverage_report_14891"
+  ],
+  "created_utc": "2026-10-16T05:31:42+00:00",
+  "pins": {
+    "scoring_profile": {
+      "kind": "repository",
+      "path": "benchmark/releases/scene_v2_deeplab/scoring.json",
+      "sha256": "a946b88791dee201f294bf68fcce665d166d072eaa137528e6fa485b79763f75",
+      "bytes": 1660
+    },
+    "semantic_contract": {
+      "kind": "repository",
+      "path": "digital_twin/interface/v1/semantic_labels_v1.json",
+      "sha256": "58feaa1e7f8aa4f2cd492dcc7df38e5661e5e09b466c7dc8f888cd89d34ed2f0",
+      "bytes": 5299
+    },
+    "class_alias_map": {
+      "kind": "repository",
+      "path": "benchmark/interface/class_alias_map.json",
+      "sha256": "06151e6a215797bfd628a93179955749248dfdd1346bc51f069c043aca58b852",
+      "bytes": 8351
+    },
+    "dataset_schema": {
+      "kind": "repository",
+      "path": "benchmark/interface/synthetic_schema_v2.json",
+      "sha256": "258ec398512967ffdf39b57ebb87d3f518480e96086699cce3c48c7ffd037d6b",
+      "bytes": 37740
+    },
+    "model_and_evaluation": {
+      "kind": "repository",
+      "path": "benchmark/src/perception/perception_baseline.py",
+      "sha256": "4b9bc533c866a9d120f05a1c310aa0702968978bc369149402c5e2a26bf85b4b",
+      "bytes": 72853,
+      "commit": "327857181f4f020e90d539c5d70be3f739d5d952"
+    },
+    "scorer": {
+      "kind": "repository",
+      "path": "benchmark/src/perception/metrics.py",
+      "sha256": "ca0274b8654876d510a3ac5f8b9a0e5533d96f3c2f9a59603f55298fd33655d9",
+      "bytes": 8023,
+      "commit": "327857181f4f020e90d539c5d70be3f739d5d952"
+    },
+    "split": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/b6_split_10k_1080p_8470/splits.json",
+      "sha256": "5db78ca4dac899739acae856d61b264964f5f2fabba490ddfa4bf9bba29490fd",
+      "bytes": 165154
+    },
+    "seed_1_checkpoint": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/g2_v2_recipe_13725_13875/recipe/cosine_classweights/unet_best.pt",
+      "sha256": "034e6b1383906b4770b97f2937642941eb551e41e7ab234bcba43ab5877cbaf9",
+      "bytes": 158894411
+    },
+    "seed_1_metrics": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/g2_v2_recipe_13725_13875/recipe/cosine_classweights/perception_metrics.json",
+      "sha256": "a2a67812190d961bda22762890834407918a78c042b40b55f092967697a95464",
+      "bytes": 3638
+    },
+    "seed_1_throughput": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/g2_v2_recipe_13725_13875/recipe/cosine_classweights/throughput.json",
+      "sha256": "7331b6923bf0fdbb9e583e525bf4fcc96019313f30d4997fb1ad96f840a9f377",
+      "bytes": 10419
+    },
+    "seed_2_checkpoint": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/g2_v2_required_15195/required/seed2_full/unet_best.pt",
+      "sha256": "855fc36025fabeeb7ac8fed5e348000935264a3f173a3e483de2bf2b139030a2",
+      "bytes": 158894411
+    },
+    "seed_2_metrics": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/g2_v2_required_15195/required/seed2_full/perception_metrics.json",
+      "sha256": "f3a5c1ff46331830a29dd186bcbd6d1745ea48d5896b816254551a5ec7aefdf5",
+      "bytes": 3647
+    },
+    "seed_2_throughput": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/g2_v2_required_15195/required/seed2_full/throughput.json",
+      "sha256": "7090c3ff5904d610a596dbba78d3e5395ffc2b268479ba50170f9fdb1a9c3a72",
+      "bytes": 10500
+    },
+    "seed_3_checkpoint": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/g2_v2_required_15195/required/seed3_full/unet_best.pt",
+      "sha256": "245f2402c27f009f134762f033ac88c337df3ef0805fe2593f89271093b8e304",
+      "bytes": 158894411
+    },
+    "seed_3_metrics": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/g2_v2_required_15195/required/seed3_full/perception_metrics.json",
+      "sha256": "2153a0b82d35a099766826638ae95c121a36b5021484ce9e941801a12aa59445",
+      "bytes": 3653
+    },
+    "seed_3_throughput": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/g2_v2_required_15195/required/seed3_full/throughput.json",
+      "sha256": "25d882aa0cac1b1d6adbd5a8499daaa90ffd97a878df3f67272adb35e3af82a8",
+      "bytes": 10513
+    },
+    "model_card": {
+      "kind": "repository",
+      "path": "benchmark/releases/scene_v2_deeplab/model_card.md",
+      "sha256": "970d99956c2cec504a9e0f30f391064bffb92c0786a5154b08d1c7739818f798",
+      "bytes": 5879
+    }
+  }
+}

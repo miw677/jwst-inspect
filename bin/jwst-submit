@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# jwst-submit - ask for the GPU slices that are actually free right now.
+# Slurm cannot shrink a request after you submit it, so a job that asks for more
+# than is available waits for the whole amount. This wrapper looks at the shared
+# team GPU first, picks a slice count inside the range you give it, and hands the
+# job to sbatch or srun with that --gres=shard:N already set.
+#
+# Usage:
+#   jwst-submit --status                      what is free right now
+#   jwst-submit --min 2 --max 8 sbatch job.sbatch
+#   jwst-submit --min 1 --max 4 srun -p interactive --pty bash
+#   jwst-submit --max 4 sbatch --wrap="python train.py"
+#
+# With no --min the job still queues rather than shrinking below what you need;
+# with --min 1 it starts as soon as a single slice frees up.
+set -uo pipefail
+
+SHARD_ENV="${JWST_SHARD_ENV:-/etc/jwst/gpu-shard.env}"
+POLICY_ENV="${JWST_GPU_POLICY:-/etc/slurm/jwst_gpu_policy.conf}"
+POLICY_DOC="/data/shared/project/slurm_policy.md"
+
+die() {
+  echo "" >&2
+  echo "ERROR: $1" >&2
+  [ -n "${2:-}" ] && echo "FIX:   $2" >&2
+  exit 1
+}
+
+[ -r "${SHARD_ENV}" ] \
+  || die "cannot read the GPU slice settings at ${SHARD_ENV}" \
+         "this is a workstation fault, not yours; tell the admin (apmc5)"
+# shellcheck disable=SC1090
+. "${SHARD_ENV}"
+[ -r "${POLICY_ENV}" ] && . "${POLICY_ENV}"
+
+SHARD_TOTAL="${GPU_SHARD_COUNT:-16}"
+USER_TYPE="${GPU_SHARD_USER_TYPE:-user}"
+SHARD_BUDGET_MIB="${GPU_SHARD_BUDGET_MIB:-0}"
+CEIL_DEFAULT="${GPU_SHARD_MAX_PER_JOB:-8}"
+CEIL_INTERACTIVE="${GPU_SHARD_MAX_INTERACTIVE:-4}"
+
+command -v scontrol >/dev/null 2>&1 \
+  || die "Slurm client commands are not on this machine" "log in to the workstation and retry"
+scontrol ping >/dev/null 2>&1 \
+  || die "the Slurm controller is not responding - no GPU jobs can start" \
+         "this is a workstation fault, not yours; tell the admin (apmc5)"
+
+gb() { awk -v m="$1" 'BEGIN{printf "%.1f", m/1024}'; }
+
+# slices of the shared team GPU already handed out. Both cards are sharded, so
+# the typed counter is the only one that answers "how full is the team card":
+# plain gres/shard= is the total across both.
+allocated_shards() {
+  scontrol -o show node 2>/dev/null \
+    | grep -o 'AllocTRES=[^ ]*' | grep -o "gres/shard:${USER_TYPE}=[0-9]*" | cut -d= -f2 | head -1
+}
+
+# slices this account is already holding in running jobs
+my_shards() {
+  squeue -h -u "${USER}" -t RUNNING -O 'tres-alloc:300' 2>/dev/null \
+    | grep -o "gres/shard:${USER_TYPE}=[0-9]*" | cut -d= -f2 | awk '{s+=$1} END{print s+0}'
+}
+
+ceiling_for() {
+  case "$1" in
+    interactive) echo "${CEIL_INTERACTIVE}" ;;
+    *) echo "${CEIL_DEFAULT}" ;;
+  esac
+}
+
+# partition named in the job arguments, else the cluster default
+partition_of() {
+  local prev="" a
+  for a in "$@"; do
+    case "${a}" in
+      --partition=*) echo "${a#--partition=}"; return ;;
+      -p*) [ "${a}" != "-p" ] && { echo "${a#-p}"; return ; } ;;
+    esac
+    [ "${prev}" = "-p" ] || [ "${prev}" = "--partition" ] && { echo "${a}"; return; }
+    prev="${a}"
+  done
+  sinfo -h -o '%P' 2>/dev/null | grep '\*' | tr -d '*' | head -1
+}
+
+MIN=""
+MAX=""
+STATUS=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --status) STATUS=1; shift ;;
+    --min) MIN="${2:-}"; shift 2 ;;
+    --min=*) MIN="${1#--min=}"; shift ;;
+    --max) MAX="${2:-}"; shift 2 ;;
+    --max=*) MAX="${1#--max=}"; shift ;;
+    --shards-min) MIN="${2:-}"; shift 2 ;;
+    --shards-max) MAX="${2:-}"; shift 2 ;;
+    -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --) shift; break ;;
+    *) break ;;
+  esac
+done
+
+ALLOC="$(allocated_shards)"; ALLOC="${ALLOC:-0}"
+FREE=$(( SHARD_TOTAL - ALLOC ))
+MINE="$(my_shards)"
+
+if [ "${STATUS}" = "1" ]; then
+  echo "Shared team GPU: ${FREE} of ${SHARD_TOTAL} slices free ($(gb $(( FREE * SHARD_BUDGET_MIB ))) GB), 1 slice = $(gb "${SHARD_BUDGET_MIB}") GB"
+  echo "You are holding: ${MINE} slices"
+  echo "Per-job ceiling: ${CEIL_DEFAULT} slices on batch and long, ${CEIL_INTERACTIVE} on interactive"
+  echo ""
+  squeue -o '%.8i %.10u %.12P %.14b %.9T %.10M %R' 2>/dev/null
+  exit 0
+fi
+
+[ $# -gt 0 ] || die "no job command given" \
+  "put your normal command after the options, for example: jwst-submit --min 2 --max 8 sbatch job.sbatch"
+case "$1" in
+  sbatch|srun|salloc) ;;
+  *) die "the command must start with sbatch, srun, or salloc (got '$1')" \
+         "example: jwst-submit --min 2 --max 8 sbatch job.sbatch" ;;
+esac
+
+for a in "$@"; do
+  case "${a}" in
+    --gres=*|--gpus=*|--gpus-per-node=*|--gpus-per-task=*)
+      die "your command already asks for GPU resources with '${a}'" \
+          "drop that flag and let jwst-submit size the request, or submit with sbatch directly" ;;
+  esac
+done
+
+PART="$(partition_of "$@")"; PART="${PART:-batch}"
+CEIL="$(ceiling_for "${PART}")"
+MAX="${MAX:-${CEIL}}"
+MIN="${MIN:-${MAX}}"
+case "${MIN}${MAX}" in *[!0-9]*) die "--min and --max must be whole numbers of slices" \
+  "example: jwst-submit --min 2 --max 8 sbatch job.sbatch" ;; esac
+[ "${MIN}" -ge 1 ] || die "--min must be at least 1 slice" "use --min 1 to start on a single slice"
+[ "${MAX}" -ge "${MIN}" ] || die "--max (${MAX}) is below --min (${MIN})" "raise --max or lower --min"
+
+# start at the requested maximum and lower it to each limit that binds; the
+# last one to bind is the one worth telling the user about
+HEADROOM=$(( CEIL - MINE ))
+WANT="${MAX}"
+REASON="your --max"
+if [ "${WANT}" -gt "${CEIL}" ]; then
+  WANT="${CEIL}"; REASON="the per-job ceiling on ${PART}"
+fi
+if [ "${HEADROOM}" -lt "${WANT}" ]; then
+  WANT="${HEADROOM}"; REASON="your remaining allowance (${MINE} of ${CEIL} slices already held)"
+fi
+if [ "${FREE}" -lt "${WANT}" ]; then
+  WANT="${FREE}"; REASON="what is free right now"
+fi
+if [ "${WANT}" -lt "${MIN}" ]; then
+  WANT="${MIN}"
+  REASON="below your --min of ${MIN}, so this job queues until ${MIN} slices are available to you"
+fi
+
+echo "GPU slices: ${FREE} of ${SHARD_TOTAL} free, you hold ${MINE}, ceiling ${CEIL} on ${PART}"
+echo "Requesting ${WANT} slices ($(gb $(( WANT * SHARD_BUDGET_MIB ))) GB of VRAM) - ${REASON}"
+echo "Policy: ${POLICY_DOC}"
+
+CMD="$1"; shift
+exec "${CMD}" "--gres=shard:${WANT}" "$@"

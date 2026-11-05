@@ -1,0 +1,147 @@
+{
+  "run_id": "20260905T120722Z_week_04_full",
+  "week": "week_04",
+  "config_hash": "87c44bbaf129051492fdd9b6cd2df48ce1a7704042081218770e5a4b4e75955e",
+  "schema_version": "semantic_labels_v1",
+  "frozen_by_run": "20260905T120722Z_week_04_full",
+  "change_control": "a change after the September 4 freeze is a versioned interface change announced at the all-hands",
+  "background_id": 0,
+  "label_attribute": "semantic:class",
+  "renderer_schema": "UsdSemantics LabelsAPI instance class (semantics:labels:class) authored beside the label attribute; the semanticClass token carries the same value for the Benchmark generator",
+  "group2_mapping": {
+    "rule": "group2_mask is the mask family the Benchmark schema consumes; ids here are v1 ids and are never reused once published"
+  },
+  "classes": {
+    "primary_mirror_segment": {
+      "id": 1,
+      "subtree": "primary_mirror_segments",
+      "evidence": "recovered shading network binds 09_jwst_a_refl_gold01 as bump on the mirror materials",
+      "group2_mask": "mirror"
+    },
+    "secondary_mirror": {
+      "id": 2,
+      "subtree": "secondary_mirror",
+      "evidence": "the omnimirror_blinnSG shading group is the convex secondary and its mount at the top of the tripod",
+      "group2_mask": "mirror"
+    },
+    "secondary_support_strut": {
+      "id": 3,
+      "subtree": "secondary_support",
+      "evidence": "09_jwst_a_brushed02_1k bound as bump on the boom and truss materials",
+      "group2_mask": "structure"
+    },
+    "sunshield_membrane": {
+      "id": 4,
+      "subtree": "sunshield_layers",
+      "evidence": "09_jwst_a_shield_wrinkled_v4_2k bound as bump on the pink and silver shield faces",
+      "group2_mask": "sunshield"
+    },
+    "spacecraft_bus": {
+      "id": 5,
+      "subtree": "spacecraft_bus",
+      "evidence": "09_jwst_a_f1_b_1k bound as bump across the MLI cover materials",
+      "group2_mask": "bus"
+    },
+    "isim_enclosure": {
+      "id": 6,
+      "subtree": "isim",
+      "evidence": "constant-colour instrument enclosure materials in the recovered network",
+      "group2_mask": "bus"
+    },
+    "solar_array_panel": {
+      "id": 7,
+      "subtree": "solar_array",
+      "evidence": "09_jwst_a_sa_c3 is the only colour map in the corpus and binds to the solar cells",
+      "group2_mask": "solar_array"
+    },
+    "antenna_dish": {
+      "id": 8,
+      "subtree": "antenna",
+      "evidence": "omni and high-gain antenna materials with the f3_b bump path",
+      "group2_mask": "antenna"
+    },
+    "star_tracker": {
+      "id": 9,
+      "subtree": "star_trackers",
+      "evidence": "named star tracker head geometry in the print-kit reference",
+      "group2_mask": "sensor"
+    },
+    "thermal_blanket": {
+      "id": 10,
+      "subtree": "thermal_blanketing",
+      "evidence": "pink, silver and black MLI reflection families in the recovered network",
+      "group2_mask": "mli"
+    },
+    "inspector_body": {
+      "id": 11,
+      "subtree": "inspector",
+      "evidence": "authored by this team from the heritage references, not present in the NASA export",
+      "group2_mask": "inspector"
+    },
+    "unclassified_structure": {
+      "id": 12,
+      "subtree": "residual_structure",
+      "evidence": "meshes outside the recovered shading network, bound only to the exporter's default lambert1 material; the contract holds this class below a declared fraction ceiling",
+      "group2_mask": "structure"
+    },
+    "mirror_backplane_support": {
+      "id": 13,
+      "subtree": "mirror_backplane",
+      "evidence": "mirror_blinnSG meshes remaining after the 18 optical faces are claimed, plus the bipod_post_pmliSG actuator posts",
+      "group2_mask": "structure"
+    },
+    "sunshield_boom": {
+      "id": 14,
+      "subtree": "sunshield_boom",
+      "evidence": "the mboom-prefixed shading groups cover the deployable mid-booms, their MLI wraps and the cover cleats",
+      "group2_mask": "sunshield"
+    },
+    "deployment_tower": {
+      "id": 15,
+      "subtree": "deployment_tower",
+      "evidence": "the tower and twr prefixed shading groups cover the deployable tower tubes, wraps and painted cleats",
+      "group2_mask": "structure"
+    },
+    "propulsion_component": {
+      "id": 16,
+      "subtree": "propulsion_module",
+      "evidence": "the prop_alumSG and prop_drkalumSG groups are the tanks, thruster hardware and plumbing",
+      "group2_mask": "bus"
+    },
+    "stray_light_baffle": {
+      "id": 17,
+      "subtree": "stray_light_baffle",
+      "evidence": "the straylgt and bafl prefixed groups are the black optical control surfaces around the aperture",
+      "group2_mask": "structure"
+    }
+  },
+  "zone_classes": {
+    "approach_corridor": {
+      "id": 101,
+      "kind": "safety",
+      "consumer": "group3 safety gate"
+    },
+    "keep_out_shell": {
+      "id": 102,
+      "kind": "safety",
+      "consumer": "group3 safety gate"
+    },
+    "standoff_shell": {
+      "id": 103,
+      "kind": "safety",
+      "consumer": "group3 safety gate"
+    },
+    "mirror_survey_zone": {
+      "id": 104,
+      "kind": "task",
+      "consumer": "group2 coverage sampling"
+    },
+    "sunshield_survey_zone": {
+      "id": 105,
+      "kind": "task",
+      "consumer": "group2 coverage sampling"
+    }
+  },
+  "classes_present_in_hierarchy": 16,
+  "classes_total": 17
+}

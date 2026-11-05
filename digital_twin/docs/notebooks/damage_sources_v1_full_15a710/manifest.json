@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "damage_sources_v1_full_15a710",
+ "description": "damage sources environment catalog, job 10112",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/damage_sources_v1__20261004T030812Z__apmc5__15a710",
+ "created_utc": "2026-10-05T15:54:27Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "damage_sources_v1": {
+    "ipynb": 58,
+    "html": 58,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "damage_sources_v1_full_15a710/damage_sources_v1.ipynb",
+   "stage": "damage_sources_v1",
+   "kind": "ipynb",
+   "sha256": "f5c5b0730aa88422b43c3da70603e6658224a7f57c39aafef3ed54a889345993",
+   "bytes": 3212691,
+   "source_sha256": "9063a15657008b680c6552a846e528cc45b23126edf703a73a59e8e4ae54b550",
+   "run_id": "damage_sources_v1__20261004T030812Z__apmc5__15a710",
+   "slurm_job_id": "10112",
+   "run_mode": "full"
+  },
+  {
+   "path": "damage_sources_v1_full_15a710/damage_sources_v1.html",
+   "stage": "damage_sources_v1",
+   "kind": "html",
+   "sha256": "0f234f739dc326856ac8d04b207030276488cd40526af2407fb3c0fe287d7f33",
+   "bytes": 3640079,
+   "source_sha256": "ae8e72e96e668e1fae3036b928ace631bb36751600fdadbd87056534cbebc158",
+   "run_id": "damage_sources_v1__20261004T030812Z__apmc5__15a710",
+   "slurm_job_id": "10112",
+   "run_mode": "full"
+  },
+  {
+   "path": "damage_sources_v1_full_15a710/damage_sources_v1.pdf",
+   "stage": "damage_sources_v1",
+   "kind": "pdf",
+   "sha256": "e367338300b3b507b8f1b5c22912018d6936a8a2b4f209f67c895d0887072876",
+   "bytes": 2280652,
+   "source_sha256": "9a60562720ca043bd814aa4b866e48c817b8bc5446c9d4fd84ff4fc9e34c2195",
+   "run_id": "damage_sources_v1__20261004T030812Z__apmc5__15a710",
+   "slurm_job_id": "10112",
+   "run_mode": "full"
+  }
+ ]
+}

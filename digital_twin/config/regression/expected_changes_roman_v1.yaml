@@ -1,0 +1,14 @@
+# Expected-change annotations for the render regression suite on Roman (G1-18), the Roman counterpart of
+# expected_changes_v1.yaml. Roman's primary carries the class primary_mirror, and the silver_overcoated shader binds the primary and
+# the secondary mirror, so the material fixture's accepted region names both. A region is named by semantic class or by
+# prim path, never by pixel box; the label_drift fixture stays unannotated so the suite shows it failing.
+schema: render-regression-expected-changes-v1
+changes:
+  - arm: segment_tilt
+    reason: one primary mirror segment tilted about its own centre as an accepted geometry change
+    region:
+      prims: [/World/PrimaryMirror/Segment_00]
+  - arm: gold_roughness
+    reason: the silver_overcoated material's roughness raised as an accepted material change, on every surface that binds it
+    region:
+      classes: [primary_mirror, secondary_mirror]

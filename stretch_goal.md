@@ -274,3 +274,12 @@ the first run.
 None of this is required to pass the baseline. It is where the project goes if you
 want to push it to a real publication, the GTC showcase, and something the space
 industry could actually use.
+
+## 12. SpaceNemotron: the AI stretch goal (program-wide, admin-run)
+
+There is no public model today that is pretrained end to end on the physics this program lives in: orbital mechanics and reference frames, Clohessy-Wiltshire and nonlinear relative dynamics, rendezvous and proximity operations, 6-DoF free-flying, docking and station-keeping, thruster allocation and fuel limits, and spacecraft perception and inspection. The available models are fragmented: astronomy models, satellite-communications models, space-systems document encoders, small control experiments, and perception datasets. The stretch goal is to create the missing model, SpaceNemotron, on top of this program's own outputs.
+
+- **How it is built:** multi-teacher, solver-verified distillation. Language teachers (astronomy and spacecraft-systems models plus our own strongest local model) propose; deterministic physics solvers, optimal controllers, and the Isaac Lab environment execute and verify; only verified artifacts (answer, units, frame, tolerance, tool trace) enter training. A held-out benchmark with per-topic gates (relative motion, eclipse, frames, safety) decides every release, alongside a confidently-wrong-rate ceiling and a no-regression rule on general ability.
+- **What your work contributes:** every published, versioned artifact from the three groups (scene releases, labeled datasets, trajectories, evaluation records) becomes training and evaluation substrate through the published interfaces. No group does extra work for this and no group is ever blocked by it.
+- **What ships if it succeeds:** a space-tuned adapter serving as the program's fast expert assistant, plus the verified space-autonomy corpus, benchmark, and teacher architecture, which are themselves the potentially publishable contribution.
+- **Who runs it:** program administration, on the side machines and in announced maintenance windows, at below-simulation priority. The three team deliverables and their definitions of done are unchanged.

@@ -1,0 +1,68 @@
+[
+  {
+    "source": "isaac-sim/extscache/omni.graph.tools-1.81.0+00c488ae/omni/graph/tools/_impl/internal/versions.py",
+    "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/attempt/outputs/validation/vendor_compatibility/b3f5355c1ae0455eb5b20393b0556d87/sources/isaac-sim/extscache/omni.graph.tools-1.81.0+00c488ae/omni/graph/tools/_impl/internal/versions.py",
+    "sha256": "de37f1d1c1eb694b4254fde32a3bfab97de774d775ae74f05b5b4a8913ebfa57",
+    "bytes": 15051
+  },
+  {
+    "source": "isaac-sim/extscache/omni.graph.tools-1.81.0+00c488ae/omni/graph/tools/_impl/internal/node_type_definition.py",
+    "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/attempt/outputs/validation/vendor_compatibility/b3f5355c1ae0455eb5b20393b0556d87/sources/isaac-sim/extscache/omni.graph.tools-1.81.0+00c488ae/omni/graph/tools/_impl/internal/node_type_definition.py",
+    "sha256": "4377d715e58519d4cdf093ab1c3fe0a354479a170cc7c5d99905246acbb8b033",
+    "bytes": 25043
+  },
+  {
+    "source": "isaac-sim/extscache/omni.kit.converter.hoops_core-512.0.0+110.1.2.lx64.r.cp312.u7f4/omni/converter/hoops/__init__.py",
+    "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/attempt/outputs/validation/vendor_compatibility/b3f5355c1ae0455eb5b20393b0556d87/sources/isaac-sim/extscache/omni.kit.converter.hoops_core-512.0.0+110.1.2.lx64.r.cp312.u7f4/omni/converter/hoops/__init__.py",
+    "sha256": "30befcabf8abb6409ee29f1b195b65ed89e281fb559f2fe193072fc388bfe805",
+    "bytes": 2729
+  },
+  {
+    "source": "isaac-sim/extscache/omni.kit.converter.hoops_core-512.0.0+110.1.2.lx64.r.cp312.u7f4/config/extension.toml",
+    "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/attempt/outputs/validation/vendor_compatibility/b3f5355c1ae0455eb5b20393b0556d87/sources/isaac-sim/extscache/omni.kit.converter.hoops_core-512.0.0+110.1.2.lx64.r.cp312.u7f4/config/extension.toml",
+    "sha256": "9dfc1cb01979864b472cc8834602dcae69573dccdb995e27095b5d766d2487a9",
+    "bytes": 2113
+  },
+  {
+    "source": "isaac-sim/extscache/omni.kit.converter.hoops_core-512.0.0+110.1.2.lx64.r.cp312.u7f4/docs/LICENSE.md",
+    "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/attempt/outputs/validation/vendor_compatibility/b3f5355c1ae0455eb5b20393b0556d87/sources/isaac-sim/extscache/omni.kit.converter.hoops_core-512.0.0+110.1.2.lx64.r.cp312.u7f4/docs/LICENSE.md",
+    "sha256": "d69a83f79ac65b5c9fadff1bec5dd3ec38ff64492eeb7d2c7975e7fe6db93efe",
+    "bytes": 923
+  },
+  {
+    "source": "isaac-sim/extscache/omni.graph.tools-1.81.0+00c488ae/omni/graph/tools/_impl/internal/extension_contents_1_18.py",
+    "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/attempt/outputs/validation/vendor_compatibility/b3f5355c1ae0455eb5b20393b0556d87/sources/isaac-sim/extscache/omni.graph.tools-1.81.0+00c488ae/omni/graph/tools/_impl/internal/extension_contents_1_18.py",
+    "sha256": "5b52c74afee631a66a3e5cd07b1447d438266bb54ee76df2e61507e9bcba99c5",
+    "bytes": 33079
+  },
+  {
+    "source": "isaac-sim/extscache/omni.graph.tools-1.81.0+00c488ae/omni/graph/tools/_impl/internal/extension_contents_1_19.py",
+    "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/attempt/outputs/validation/vendor_compatibility/b3f5355c1ae0455eb5b20393b0556d87/sources/isaac-sim/extscache/omni.graph.tools-1.81.0+00c488ae/omni/graph/tools/_impl/internal/extension_contents_1_19.py",
+    "sha256": "857820bc28cd596106780459fcc87abc4968b77b254be5c73c75737d11092b3c",
+    "bytes": 1973
+  },
+  {
+    "source": "isaac-sim/extscache/omni.graph.tools-1.81.0+00c488ae/omni/graph/tools/_impl/internal/extension_contents_base.py",
+    "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/attempt/outputs/validation/vendor_compatibility/b3f5355c1ae0455eb5b20393b0556d87/sources/isaac-sim/extscache/omni.graph.tools-1.81.0+00c488ae/omni/graph/tools/_impl/internal/extension_contents_base.py",
+    "sha256": "178d72394d826717d6df7b90d903b45dafad739888e0e141a2c6899ed0449335",
+    "bytes": 21172
+  },
+  {
+    "source": "isaac-sim/extscache/omni.graph.tools-1.81.0+00c488ae/omni/graph/tools/_impl/internal/extension_contents_factory.py",
+    "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/attempt/outputs/validation/vendor_compatibility/b3f5355c1ae0455eb5b20393b0556d87/sources/isaac-sim/extscache/omni.graph.tools-1.81.0+00c488ae/omni/graph/tools/_impl/internal/extension_contents_factory.py",
+    "sha256": "17300c4560a67e07828eaad3de635afe10ec8ea63b4e7e5e596e9abb36e3d79d",
+    "bytes": 4233
+  },
+  {
+    "source": "isaac-sim/extscache/omni.graph.tools-1.81.0+00c488ae/omni/graph/tools/_impl/internal/file_utils.py",
+    "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/attempt/outputs/validation/vendor_compatibility/b3f5355c1ae0455eb5b20393b0556d87/sources/isaac-sim/extscache/omni.graph.tools-1.81.0+00c488ae/omni/graph/tools/_impl/internal/file_utils.py",
+    "sha256": "2cfc17d5b4998a26d49253cf27b557e1098969ba0106ce96d1e963070f0113b5",
+    "bytes": 19258
+  },
+  {
+    "source": "isaac-sim/extscache/omni.graph.tools-1.81.0+00c488ae/omni/graph/tools/_impl/internal/cache_utils.py",
+    "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/attempt/outputs/validation/vendor_compatibility/b3f5355c1ae0455eb5b20393b0556d87/sources/isaac-sim/extscache/omni.graph.tools-1.81.0+00c488ae/omni/graph/tools/_impl/internal/cache_utils.py",
+    "sha256": "e1ea1a36eeea93d1c9632950bcef03906edc8d306f8f67729d726594446f25fe",
+    "bytes": 3234
+  }
+]

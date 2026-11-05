@@ -1,0 +1,95 @@
+{
+  "schema": "observatory-encounter-config-v1",
+  "qualification": "development scripted physical encounter; explicit local seed, not an Earth launch or rendezvous solution; G1-03 recorded inner-zone encounter",
+  "target": "JWST",
+  "seed": 50,
+  "safety_source": "/data/shared/docs/project_alignment.md#measurement-specification",
+  "model": "double precision relative COM dynamics; differential point gravity from declared source centers, box-projected SRP and finite cold gas; locked articulation; spherical conservative clearance and plume bounds",
+  "parameters": {
+    "integration_step_s": 0.01,
+    "control_period_s": 0.2,
+    "maximum_environment_interval_s": 5.0,
+    "initial_surface_clearance_m": 60.0,
+    "survey_surface_clearance_m": 7.8231577088823805,
+    "position_gain_s2": 0.0001,
+    "velocity_gain_s": 0.02,
+    "approach_speed_m_s": 0.0096,
+    "survey_speed_m_s": 0.02,
+    "survey_angle_rad": 6.283185307179586,
+    "arrival_position_tolerance_m": 0.5,
+    "arrival_speed_tolerance_m_s": 0.005,
+    "attitude_gain_s2": 0.002,
+    "angular_rate_gain_s": 0.08,
+    "maximum_angular_rate_rad_s": 0.02,
+    "maximum_command_angular_rate_rad_s": 0.01,
+    "maximum_command_torque_nm": 0.02,
+    "camera_sun_exclusion_deg": 15.0,
+    "minimum_surface_clearance_m": 5.0,
+    "maximum_relative_speed_m_s": 0.1,
+    "position_uncertainty_margin_m": 1.0,
+    "braking_acceleration_fraction": 0.25,
+    "attitude_recovery_allowance_s": 180.0,
+    "abort_extra_clearance_m": 20.0,
+    "srp_reflectivity": 1.3,
+    "solar_panel_area_each_m2": 0.3,
+    "solar_cell_efficiency": 0.28,
+    "battery_capacity_wh": 1720.0,
+    "initial_battery_fraction": 1.0,
+    "battery_abort_fraction": 0.1,
+    "avionics_power_w": 20.0,
+    "valve_power_each_w": 10.0,
+    "allocation_torque_length_m": 1.0,
+    "gravity_closure_warning_m_s": 0.001,
+    "survey_passes": 2,
+    "survey_pass_tilt_rad": 1.5707963267948966,
+    "attitude_up_reference": "ecliptic_north",
+    "solar_panel_count": 2,
+    "solar_array_drive_limit_rad": 1.3962634015954636,
+    "solar_rear_array_area_each_m2": 0.2304,
+    "solar_rear_array_count": 2,
+    "attitude_mode_settle_rad": 0.05,
+    "attitude_mode_settle_rate_rad_s": 0.002,
+    "slew_braking_authority_fraction": 0.25
+  },
+  "parameter_basis": "Engineering assumptions for a development pilot. Published safety proposal supplies the minimum geometric clearance and maximum relative speed; integration, feedback, power, SRP, plume and margin parameters require convergence/sensitivity and native acceptance. Every parameter resolves from OBS_ENCOUNTER_<UPPERCASE_KEY> before initialization and is recorded. The survey is survey_passes rings; each completed ring tilts the ring plane about the current radial by survey_pass_tilt_rad so the second pass sees the components the first grazed edge-on (two orthogonal rings cover a convex hull from every side above the horizon of each ring).",
+  "prohibited_claims": [
+    "flight qualification",
+    "complete mission propulsion",
+    "learned autonomous policy",
+    "measured sensor noise",
+    "actual plume contamination prediction",
+    "collision acceptance from a sphere alone"
+  ],
+  "limits": [
+    "target/body source bounds conservatively enclosed by spheres",
+    "no contact bounce; collision is terminal",
+    "finite slew can make camera imagery invalid during maneuvers",
+    "force and torque share thrusters and fuel",
+    "battery/solar model is an explicit assumed energy budget",
+    "target external dynamics owns target trajectory; inspector never changes it",
+    "maneuver attitude bisects the three source-verified nozzle axes; camera validity is evaluated from actual pose"
+  ],
+  "parameter_basis_v4": {
+    "attitude_up_reference": "ecliptic_north: the boresight roll follows ECLIPJ2000 north so the H reads upright in every north-up view (owner requirement 2026-09-21); target_ring is the legacy roll that followed the tilted survey ring basis",
+    "solar_panel_count": "two hinged arm wings, both faces carry cells (inspector_design_v2 solar_wing)",
+    "solar_array_drive_limit_rad": "single-axis drive about the arm hinge, limit from inspector_design_v2.solar_wing.drive_limit_rad",
+    "solar_rear_array_area_each_m2": "trapezoid area from inspector_design_v2.rear_arrays via inspector_asset.power_model_v4 (0.2304 m2)",
+    "solar_rear_array_count": "two rear arrays above and below the axle (inspector_design_v2.rear_arrays)"
+  },
+  "parameter_basis_slew": {
+    "attitude_mode_settle_rad": "a survey change between the pointing and maneuver attitudes waits until the body is within this angle of its current mode's attitude, inside the proportional regime of the attitude law (the command saturates beyond maximum_command_angular_rate_rad_s times angular_rate_gain_s over attitude_gain_s2, 0.4 rad); a change made mid-slew reversed a slew the plume-masked thrusters could not brake and aborted Inspect JWST on the angular rate limit (D-381)",
+    "attitude_mode_settle_rate_rad_s": "the mode change also waits until the body rate is below this; the attitude law commands about 0.00125 rad/s at the settle angle",
+    "slew_braking_authority_fraction": "the slew rate command is capped at the rate the plume-enabled thrusters can stop within the remaining attitude error, counting this share of their braking torque (capped at maximum_command_torque_nm) and leaving the rest to the translation demand that shares the thrusters; the same share as braking_acceleration_fraction"
+  },
+  "parameter_basis_v6": {
+    "battery_capacity_wh": "5 GomSpace NanoPower BPX 100 Wh packs at 86 Wh each in the recommended operating range and 0.5 kg each (datasheet DS-1076870, https://gomspace.com/product/nanopower-bpx/): the four floodlights (91.47 W each, inspector_geometry.floodlight_photometry) with the 20 W avionics draw 385.9 W, 169.0 W above the recorded JWST survey's median array output of 216.9 W (R/outputs/encounters/ee1960f4df604d81ab55c7149cab9597/1ec6731de95545b489dd23362a528108, 80,772 samples); the battery carries that deficit for the cold-side half of one survey pass (6,838 s of the recorded 13,675 s pass), 321 Wh, above the 10% abort floor, so 357 Wh rounds up to 5 packs; the lamps start off and the operator switches them on"
+  },
+  "parameter_basis_v7": {
+    "battery_capacity_wh": "20 GomSpace NanoPower BPX 100 Wh packs at 86 Wh each in the recommended operating range and 0.5 kg each (datasheet DS-1076870, https://gomspace.com/product/nanopower-bpx/): the four floodlights (248.27 W each, inspector_geometry.floodlight_photometry, nineteen LEDs) with the 20 W avionics draw 1013.1 W, 796.2 W above the recorded JWST survey's median array output of 216.9 W (parameter_basis_v6 record); the battery carries that deficit for the cold-side half of one survey pass (6,838 s of the recorded 13,675 s pass), 1512 Wh, above the 10% abort floor, so 1680 Wh rounds up to 20 packs; the automatic lamps switch on only on the unlit side (OBS_LAMP_AUTO)"
+  },
+  "parameter_basis_g103": {
+    "survey_surface_clearance_m": "G1-03 encounter A: the survey ring radius about the solver centre equals label_zone_contract v2's standoff_shell radius_m (26.688870261796154); survey_surface_clearance_m is that radius less the solver's target radius (17.08427702679092, half the diagonal of JWST v4's bounds_body_m in the v7_r2 session) and the VERITAS H enclosing radius about its centre of mass (1.7814355261228516, inspector v3 adapter b33eb7c3), both read from the recorded v7_r2 JWST encounter 873d6587; every other parameter is encounter_jwst.json's",
+    "survey_ring_radius_m": 26.688870261796154,
+    "approach_speed_m_s": "encounter_jwst.json's 0.03 m/s approach trips the stopping-margin abort near 27 m surface clearance on any ring inside 21.29 m (flown as G1-03 encounter A on session 8ff2d2c8, encounter 1e8631f3, aborted at step 133000); the approach law is linear in the cap, so the completed v7_r2 encounter 873d6587's measured approach profile scaled by 0.320967 keeps 0.25 m above the solver's fitted required clearance (6.0 + 185.276 v + 17491.4 v^2, residual 9.6e-5 m over 130,143 steps) down to this ring; 0.009629 m/s rounded down to 0.0096"
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "width": 1920,
+  "height": 1080,
+  "seed": 50,
+  "distance_m": 10.0,
+  "sphere_radius_m": 2.0,
+  "sphere_segments": 256,
+  "square_m": 0.5,
+  "board_rows": 6,
+  "board_cols": 8,
+  "focal_mm": 24.0,
+  "aperture_mm": 36.0,
+  "near_m": 0.1,
+  "far_m": 100.0,
+  "subframes": 16,
+  "light_intensity": 1000.0,
+  "depth_convention": "radial_range_m",
+  "camera_convention": "USD camera looks along -Z with +Y up; pixel edges origin top left",
+  "source_kind": "simulated_physics",
+  "intended_use": "analytic fixture labels, not flight sensor observations",
+  "cases": {
+    "plane": {
+      "object": "plane",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "near_m": 0.1,
+      "exposure_time": 0.019999999552965164
+    },
+    "sphere": {
+      "object": "sphere",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "near_m": 0.1,
+      "exposure_time": 0.019999999552965164
+    },
+    "checkerboard": {
+      "object": "checkerboard",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "near_m": 0.1,
+      "exposure_time": 0.019999999552965164
+    },
+    "translated": {
+      "object": "checkerboard",
+      "translation": [
+        0.5,
+        0.25,
+        0
+      ],
+      "near_m": 0.1,
+      "exposure_time": 0.019999999552965164
+    },
+    "clipped": {
+      "object": "plane",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "near_m": 11.0,
+      "exposure_time": 0.019999999552965164
+    },
+    "exposure_low": {
+      "object": "checkerboard",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "near_m": 0.1,
+      "exposure_time": 0.009999999776482582
+    },
+    "exposure_high": {
+      "object": "checkerboard",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "near_m": 0.1,
+      "exposure_time": 0.03999999910593033
+    }
+  },
+  "exposure_setting": "/rtx/post/tonemap/exposureTime"
+}

@@ -1,0 +1,29 @@
+schema: digital-twin-experiment-v1
+id: force_attitude_dynamics_v1
+study: inspector_physics
+protocol: force_attitude_dynamics_v1
+week_navigation: week_07
+inputs:
+  - role: jwst_sun_ephemeris
+    path: /data/shared/raw/jwst_ephemeris/jwst_horizons_vectors_sun_2022-01-01_2026-12-31_6h.csv
+  - role: jwst_earth_ephemeris
+    path: /data/shared/raw/jwst_ephemeris/jwst_horizons_vectors_earth_2022-01-01_2026-12-31_6h.csv
+  - role: mission_frames
+    path: data/calibration/mission_frames_jwst.json
+  - role: flight_stage
+    path: /data/shared/assets/digital_twin/flight_stages/versions/v1/flight_stage_jwst_epoch.usda
+outputs:
+  - reports/propagation_residuals.parquet
+  - reports/attitude_report.json
+  - reports/step_ladder.csv
+  - reports/acceptance.json
+knobs:
+  DT_FD_PROP_DAYS: held-out propagation window, default documented at the call site
+  DT_FD_SRP_CR: cannonball radiation coefficient, default documented at the call site
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: executed
+attempts:
+  - root: records/runs/inspector_physics/force_attitude_dynamics_v1__20261009T000034Z__apmc5__b617c6
+    note: "run of record: job 12526 on 6 admin slices under its measured plan, at eb198cd1, clean; 7/7 with FD-07 the PhysX step ladder at 60, 120, 240 and 480 Hz; FD-01 to FD-06 reproduce 41ed19; run 20261009T000042Z and the executed notebook's run 20261009T000245Z identical; proof set docs/notebooks/force_attitude_dynamics_v1_full_b617c6; finding research/studies/inspector_physics/findings/force_attitude_dynamics_v1.md"
+  - root: records/runs/inspector_physics/force_attitude_dynamics_v1__20260913T014202Z__apmc5__41ed19
+    note: "first run of record, superseded by b617c6 for the G1-23 bar: job 4825 at 638db1ea, clean; 6/6 at a single 60 Hz PhysX step with no timestep convergence; proof set docs/notebooks/force_attitude_dynamics_v1_full_41ed19; sealed 2026-10-08"

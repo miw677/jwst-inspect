@@ -1,0 +1,59 @@
+# What each interface claim asserts and which certified measurement settles it.
+#
+# Each item names the current interface artifact, the acceptance criterion that measured the same property,
+# and any structural fields the artifact must declare. The verifier also matches current bytes to the
+# certified chain manifest, so a stale replacement cannot inherit an earlier verdict.
+
+schema: interface_verification_v1
+
+items:
+  - id: SO-01
+    subject: semantic label taxonomy v1
+    plan_task: G1-03
+    discharges: label taxonomy agreed with the Benchmark group, sign-off recorded
+    artifact: interface/semantic_labels_v1.json
+    check: taxonomy_matches_measurement
+    corroborated_by: W4-02
+    consumer_group: benchmark
+
+  - id: SO-02
+    subject: inspection zone semantics
+    plan_task: G1-03
+    discharges: zone semantics agreed with the Autonomous group, sign-off recorded
+    artifact: interface/semantic_labels_v1.json
+    check: zones_match_measurement
+    corroborated_by: W2-04
+    required_zone_fields: [id, kind, consumer]
+    consumer_group: autonomous
+
+  - id: SO-03
+    subject: glare consistency on the release masks
+    plan_task: G1-05, G1-07
+    discharges: glare behaviour on the gold segments consistent with the measured reflectances, recorded
+    artifact: interface/glare_review_record.json
+    check: glare_within_measured_tolerance
+    corroborated_by: W6-04
+    scene_artifact: /data/shared/assets/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda
+    tonemap_op: 1
+    relative_tolerance: 1.0e-9
+    consumer_group: benchmark
+
+  - id: SO-04
+    subject: scene contract v1 non-author review
+    plan_task: G1-06
+    discharges: the contract is reviewed for discrimination and parameterisation, findings recorded
+    artifact: interface/scene_contract_v1.yaml
+    check: contract_discriminates_and_is_parameterised
+    corroborated_by: W1-04, W5-01
+    required_component_fields: [name, pattern, count, compare]
+    consumer_group: digital_twin
+
+  - id: SO-05
+    subject: downstream labeled sample and scripted episode
+    plan_task: G1-07
+    discharges: both published consumer paths execute against the release
+    artifact: interface/downstream_smoke_records.json
+    check: downstream_matches_measurement
+    corroborated_by: W6-03
+    scene_artifact: /data/shared/assets/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda
+    consumer_group: benchmark,autonomous

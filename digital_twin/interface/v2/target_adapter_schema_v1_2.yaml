@@ -1,0 +1,91 @@
+# G1-25 target adapter schema v1.2, frozen October 10, 2026. It supersedes the frozen v1.1 of September 30 beside it, which stays unaltered. The target adapter is the per-target layer
+# config/targets/<target>/target.yaml plus the files it names; this schema says which keys every target declares,
+# which keys are target-specific, what each section means for a consumer, and which sections the adapter does not
+# carry yet. tests/test_target_adapter_schema.py checks both targets against the newest version. A later change is a new version.
+schema: target_adapter_schema_v1_2
+task_card: G1-25
+status: frozen
+frozen_on: '2026-10-10'
+supersedes: interface/v2/target_adapter_schema_v1_1.yaml
+changes_from_v1_1:
+  - classifies the texture and material-role keys as target-specific materials keys, moved from the measured_materials experiment layer into each target layer because the sources differ (Maya iff maps with height-field bump roles for JWST, embedded glTF JPEG and PNG maps with tangent-space normal roles for Roman V004) and the experiment layer overrides the target
+  - classifies RELEASE_EXTERNAL_ROOTS and RELEASE_CARRIED_LAYERS as target-specific source_release keys, for a release that references a published reference model instead of copying it and carries that model's metadata and flight-track layers (Roman v4, D-apmc5-577)
+  - classifies RAW_ALIGN_ROTATE_X_DEG as a target-specific geometry key, for a reference that keeps its source's axes instead of the Y-up to Z-up turn
+  - classifies EXPOSURE_LADDER the calibration views and test view lists of the first-look, label-coverage and validation sets, the rebuild filmstrip stages that bracket their own exposure, and the release arms' exposure mode, as target-specific render overrides, moved from the experiment layers, because the view that meters well depends on the target's materials (Roman V004's black MLI and glossy cells meter on the approach view)
+  - no required key moved; both target layers still declare every required key of v1.1
+authority:
+  owner: Swapnil Daingade
+  reviewer: Seema Kavatkar
+  target_physics: Michal Maciejewski
+  target_taxonomy: Chenchen Shen
+  recipients: [Arturo M. Gamboa, Justin Wei]
+  sign_off_rule: publication puts the file in force; a recipient who finds a problem reports it and gets a new version
+layer_contract:
+  file: config/targets/<target>/target.yaml
+  required_top_level: {layer: target, target: the target id}
+  override: every key is overridable at runtime with DT_<NAME>
+  relative_paths: resolve against the package root
+shape_rule: a target's shape bars (segment and membrane counts, span shape) are values of that target's layer; shared code reads them from the layer and never supplies a telescope's count as a working default, so every target declares them explicitly
+sections:
+  identity:
+    meaning: which target this is and which release names it publishes under
+    required: [TARGET_ID, TARGET_DISPLAY_NAME, RELEASE_NAME, RELEASE_POINTER_NAME]
+  source_release:
+    meaning: the delivered source the rebuild starts from and its provenance record
+    required: [REFERENCE_STAGE, RAW_GLB, SHADING_NETWORK_JSON, SOURCE_IMAGES_DIR, RELEASE_PROVENANCE]
+    target_specific: [RELEASE_EXTERNAL_ROOTS, RELEASE_CARRIED_LAYERS]
+    claim: source identity only; scientific validity is established by the validation records, not by the source
+  taxonomy:
+    meaning: component classes, their assembly order and the coverage the labels must reach
+    required: [TAXONOMY, SCENE_COMPONENTS, SUBTREE_SPEC, ASSEMBLY_CLASS_ORDER, LABEL_COVERAGE_FLOOR, RESIDUAL_FRACTION_CEILING]
+  geometry_and_shape:
+    meaning: published dimensions with citations, shape bars and the geometry held at full resolution
+    required: [REFERENCE_DIMENSIONS, PUBLISHED_PRIMARY_DIAMETER_M, SEGMENT_FLAT_TO_FLAT_M, PRIMARY_MIRROR_SEGMENTS, SUNSHIELD_LAYERS, LOD_PROTECT_PATTERNS, LOD_REQUIRE_PROTECTED, RIG_WORLD_PRIM, RIG_EXCLUDE]
+    target_specific: [PUBLISHED_SUNSHIELD_LONG_M, PUBLISHED_SUNSHIELD_SHORT_M, SEGMENT_SPAN_SHAPE, SEGMENT_CLAIM_MATERIALS, SEGMENT_SEMANTIC_CLASS, SCENE_CONTRACT, SEGMENT_RESOLVE_OPTICAL_FACE, PARAMETRIC_PARTS, LOD_SWEEP_VIEW_NAMES, LOD_SWEEP_VIEW_NAMES_TEST, RAW_ALIGN_ROTATE_X_DEG]
+    claim: a corrected model is a new version; model deviations stay visible as model_deviation rows (D-164)
+  mass_and_inertia:
+    meaning: the mass budget the target carries
+    required: [MASS_BUDGET]
+    claim: a mass distributed over mesh volumes from a reference total is a simulation assumption, not a measured mass distribution
+  materials:
+    meaning: the measured optical-constant tables each material family is grounded on, and the glare classes
+    required: [OPTICAL_CONSTANTS_DIR, REQUIRED_COATING_ELEMENTS, MIRROR_TABLE, KAPTON_ALUMINIUM_TABLE, MLI_ALUMINIUM_TABLE, TRUSS_ALUMINIUM_TABLE, BUS_ALUMINIUM_TABLE, BUS_SEMANTIC_CLASS, GLARE_NUMERATOR_CLASSES, GLARE_DENOMINATOR_CLASSES]
+    target_specific: [GLARE_BASELINE_RECORD, GLARE_BASELINE_PACKAGE, MATERIALS_SPEC_SCHEMA, APPEARANCE_SPEC, APPEARANCE_OPTICAL_CLASSES, APPEARANCE_FACETING_CLASSES, APPEARANCE_FIXES, TEXTURE_GLOB, TEXTURE_PATHTRACED_ROLES, TEXTURE_LEGACY_ROLES, MATERIAL_ROLE_TO_USDSHADE, MATERIAL_RAW_COLORSPACE_ROLES, MATERIAL_NORMAL_ROLES, MATERIAL_TANGENT_NORMAL_ROLES]
+    claim: optical constants ground the colour; roughness and surface detail are appearance assumptions
+  environment_and_epoch:
+    meaning: ephemeris, solar spectrum, star map, default epoch and the lighting presets
+    required: [EPHEMERIS_DIR, EPHEMERIS_EPOCH_UTC, SOLAR_SPECTRUM_CSV, STARMAP_DIR, LIGHTING_PRESETS]
+  safety_regions:
+    meaning: keep-out, standoff, corridor and survey shells as multiples of the measured bounding radius, so the zones follow the asset
+    required: [ZONE_KEEPOUT_ENVELOPE_RATIO, ZONE_STANDOFF_ENVELOPE_RATIO, ZONE_CORRIDOR_ENVELOPE_RATIO, ZONE_SURVEY_ENVELOPE_RATIO]
+    claim: conservative benchmark assumptions, not mission safety requirements
+  ownership_and_gate:
+    meaning: component owners, the curated validator warning allowlist, and the appearance audit and declared glare change the release gate reads
+    required: [OWNERS, VALIDATOR_ALLOWLIST]
+    target_specific: [APPEARANCE_GATE, GLARE_EXPECTED_CHANGE, AUDIT_STAGE, AUDIT_RENDER_DIR, AUDIT_EXAMPLE_VIEWS]
+  render_overrides:
+    meaning: per-target exposure settings where the published calibration differs from the common layer, and a target's own camera rig
+    target_specific: [EXPOSURE_CLIPPED_MAX, EXPOSURE_LADDER, EXPOSURE_LADDER_TEST, CAMERA_RIG_CONFIG, FIRSTLOOK_CALIBRATION_VIEW, FIRSTLOOK_VIEW_NAMES_TEST, RENDER_EXPOSURE_CALIBRATION_VIEW, RENDER_VALIDATE_VIEW_NAMES_TEST, FILMSTRIP_OWN_EXPOSURE_STAGES, FILMSTRIP_OWN_EXPOSURE_CALIBRATION_VIEW, RELEASE_EXPOSURE_MODE]
+  faults:
+    meaning: the G1-24 fault registry a target's damaged-target scenario draws its variants from
+    target_specific: [FAULT_REGISTRY]
+    claim: a target without a registry carries no damaged-target scenario; the transfer scenario runs the nominal survey on it
+not_yet_in_adapter:
+  - section: reference_trajectory_and_attitude
+    carried_by: config/experiments/flight_epoch_replay.yaml and the published flight stages /data/shared/assets/digital_twin/flight_stages/versions/v5
+    due: G1-22 reference contract, 2026-09-25
+  - section: frames
+    carried_by: the release package coordinate_frames.md of each target
+    due: G1-22 reference contract, 2026-09-25
+  - section: observable_surfaces
+    carried_by: the frozen G1-03 contract interface/v2/label_zone_contract_v1.yaml on request 78, which lands with or before this file; its observable_surfaces regions list the component-grounded meshes of each survey zone over the classes of interface/v1/semantic_labels_v1.json, and the publication current at the freeze is the one the handoff bundle's provenance.json names among its companions
+    due: frozen 2026-09-25 with the G1-03 contract; a target adapter names its own contract of the same schema
+discrepancy_disclosure:
+  rule: every consumer of a target sees its model deviations before using the asset
+  cards:
+    jwst:
+      path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/coordinate_frames.md
+      section: Scale Against Published Dimensions
+    roman:
+      path: docs/findings/roman_source_discrepancy_card.md
+  generated_cards: tools/build_discrepancy_card.py writes docs/findings/<target>_source_discrepancy_card.md from each target's reference_dimensions.yaml; both merged with request 65, and tests/test_discrepancy_card.py holds each to a fresh render

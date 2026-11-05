@@ -1,0 +1,177 @@
+{
+  "run_id": "20261011T124023Z_mission_frames_v1_full",
+  "stage": "mission_frames_v1",
+  "config_hash": "b537c86691147efceb9717bf77456eb0b85725e028db240dfeda609e08f992a3",
+  "schema": "digital-twin-mission-frames-v1",
+  "craft": "Roman",
+  "scene_package": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/roman_inspect_scene_v4.usda",
+  "scene_package_computed_on": "staged copy bound for scene_package",
+  "scene_package_sha256": "da12c1363d88eee5411b31dcd93bd6de48f7c0fb2f4ebe3bc5f0d91d8c0f5a25",
+  "r_ba_rows": [
+    [
+      -0.07940728764470636,
+      0.9968135216507098,
+      0.007568733263938354
+    ],
+    [
+      -0.09321243919199129,
+      0.0001344622598084197,
+      -0.995646233910308
+    ],
+    [
+      -0.9924746464513793,
+      -0.07976706697760969,
+      0.09290474248927952
+    ]
+  ],
+  "alignment_quat_wxyz": [
+    0.5033964434479999,
+    0.45484983994891254,
+    0.4966480160574578,
+    -0.541335747913016
+  ],
+  "com_m": [
+    -0.11663019890344489,
+    -0.6222539752735757,
+    -0.003418974205236364
+  ],
+  "mass_kg": 9155.500071280167,
+  "inertia_kg_m2": [
+    [
+      21985.11261083123,
+      5652.930112688068,
+      -33.0323494748782
+    ],
+    [
+      5652.930112688068,
+      66715.40066819514,
+      101.24294833348648
+    ],
+    [
+      -33.0323494748782,
+      101.24294833348648,
+      67790.44260259575
+    ]
+  ],
+  "mass_model": "cited per-mesh masses spread over triangle areas as a thin shell; volume effects unmodelled",
+  "boresight_asset": [
+    -0.9924746464513793,
+    -0.07976706697760969,
+    0.09290474248927952
+  ],
+  "sunward_asset": [
+    -0.00036059833519547175,
+    0.9999999207361009,
+    0.00016880945642958178
+  ],
+  "raw_sunward_boresight_angle_deg": 94.55370454156694,
+  "mirror_span_m": 2.1203330897720947,
+  "mirror_reference_m": 2.4,
+  "classes": {
+    "mirror": [
+      "optical_barrel"
+    ],
+    "toward": [
+      "spacecraft_bus"
+    ],
+    "shield": [
+      "solar_array_sunshield"
+    ],
+    "cold": [
+      "primary_mirror",
+      "wide_field_instrument",
+      "coronagraph"
+    ]
+  },
+  "occlusion_sweep": [
+    {
+      "elongation_deg": 54.0,
+      "unshaded_fraction": 0.0,
+      "unshaded_points": 0,
+      "sample_points": 400,
+      "disk_directions": 9
+    },
+    {
+      "elongation_deg": 61.2,
+      "unshaded_fraction": 0.0,
+      "unshaded_points": 0,
+      "sample_points": 400,
+      "disk_directions": 9
+    },
+    {
+      "elongation_deg": 68.4,
+      "unshaded_fraction": 0.0,
+      "unshaded_points": 0,
+      "sample_points": 400,
+      "disk_directions": 9
+    },
+    {
+      "elongation_deg": 75.6,
+      "unshaded_fraction": 0.0,
+      "unshaded_points": 0,
+      "sample_points": 400,
+      "disk_directions": 9
+    },
+    {
+      "elongation_deg": 82.8,
+      "unshaded_fraction": 0.0,
+      "unshaded_points": 0,
+      "sample_points": 400,
+      "disk_directions": 9
+    },
+    {
+      "elongation_deg": 90.0,
+      "unshaded_fraction": 0.0,
+      "unshaded_points": 0,
+      "sample_points": 400,
+      "disk_directions": 9
+    },
+    {
+      "elongation_deg": 97.2,
+      "unshaded_fraction": 0.0,
+      "unshaded_points": 0,
+      "sample_points": 400,
+      "disk_directions": 9
+    },
+    {
+      "elongation_deg": 104.4,
+      "unshaded_fraction": 0.0,
+      "unshaded_points": 0,
+      "sample_points": 400,
+      "disk_directions": 9
+    },
+    {
+      "elongation_deg": 111.6,
+      "unshaded_fraction": 0.0,
+      "unshaded_points": 0,
+      "sample_points": 400,
+      "disk_directions": 9
+    },
+    {
+      "elongation_deg": 118.8,
+      "unshaded_fraction": 0.0,
+      "unshaded_points": 0,
+      "sample_points": 400,
+      "disk_directions": 9
+    },
+    {
+      "elongation_deg": 126.0,
+      "unshaded_fraction": 0.0,
+      "unshaded_points": 0,
+      "sample_points": 400,
+      "disk_directions": 9
+    }
+  ],
+  "shading_verdict": "PASS",
+  "elongation_window_deg": [
+    54.0,
+    126.0
+  ],
+  "produced_by": {
+    "experiment": "mission_frames_v1",
+    "attempt": "mission_frames_v1__20261011T123714Z__apmc5__9a55c4",
+    "run_id": "20261011T124023Z_mission_frames_v1_full",
+    "code_commit": "7999257f33b075c9da8f9589b0bda0edf869453f",
+    "config_hash": "b537c86691147efceb9717bf77456eb0b85725e028db240dfeda609e08f992a3"
+  }
+}

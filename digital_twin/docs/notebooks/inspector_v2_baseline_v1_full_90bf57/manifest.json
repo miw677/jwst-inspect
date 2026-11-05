@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "inspector_v2_baseline_v1_full_90bf57",
+ "description": "inspector_v2_baseline_v1 run of record: job 25855, VB-01 to VB-05 met; the v2 camera on six cold-side poses of JWST and Roman",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/inspector_v2_baseline_v1__20261024T212428Z__apmc5__90bf57",
+ "created_utc": "2026-10-24T22:56:30Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "inspector_v2_baseline_v1": {
+    "ipynb": 39,
+    "html": 35,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "inspector_v2_baseline_v1_full_90bf57/inspector_v2_baseline_v1.ipynb",
+   "stage": "inspector_v2_baseline_v1",
+   "kind": "ipynb",
+   "sha256": "34459589b161db5567fbaa66a19f562ad47518c2b40ff136fd1bfa250854aa92",
+   "bytes": 545194,
+   "source_sha256": "27cbadfb2793b200391e8704700f58e49ecf8138934a50a42f2c58f7008afbb8",
+   "run_id": "20261024T212438Z_inspector_v2_baseline_v1_full",
+   "slurm_job_id": "25855",
+   "run_mode": "full"
+  },
+  {
+   "path": "inspector_v2_baseline_v1_full_90bf57/inspector_v2_baseline_v1.html",
+   "stage": "inspector_v2_baseline_v1",
+   "kind": "html",
+   "sha256": "6914875838681cf01fdc3df6dca8bf45abd7f1313ce0c02cffc3b7da83065dc7",
+   "bytes": 958531,
+   "source_sha256": "2dfe7b844cdde92fe295a38c3a0bf7e629a88760191a29b118ae8d77fdf42182",
+   "run_id": "20261024T212438Z_inspector_v2_baseline_v1_full",
+   "slurm_job_id": "25855",
+   "run_mode": "full"
+  },
+  {
+   "path": "inspector_v2_baseline_v1_full_90bf57/inspector_v2_baseline_v1.pdf",
+   "stage": "inspector_v2_baseline_v1",
+   "kind": "pdf",
+   "sha256": "2cef9b17d9df1d27305d66459350d542021e870285a48cf8c61cbad3b771a627",
+   "bytes": 548772,
+   "source_sha256": "d0c46e4e0db3367d5b8abc74cc22843ec8b1e95e86d1834f7a7f072cd6debc7c",
+   "run_id": "20261024T212438Z_inspector_v2_baseline_v1_full",
+   "slurm_job_id": "25855",
+   "run_mode": "full"
+  }
+ ]
+}

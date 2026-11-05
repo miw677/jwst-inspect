@@ -1,0 +1,50 @@
+schema: digital-twin-experiment-v1
+id: sim_to_real_gap_analysis
+study: lighting_epochs
+protocol: sim_to_real_gap_analysis_v1
+task_cards: [G1-04]
+inputs:
+  - role: reference_photograph
+    path: /data/shared/raw/telescope_photos/jwst_clean_room/JWST_Full_Mirror.jpg
+    source: https://commons.wikimedia.org/wiki/File:JWST_Full_Mirror.jpg
+    sha256: 6e9fc8f530bf70c338e1c7a74c9c2e94f3f8c8f0deb74b7daf9a7109ac2e87e4
+    note: NASA, public domain; ingested October 21 with its download URL and retrieved-at in /data/shared/raw/manifest.csv and /data/shared/raw/provenance/telescope_photos_s2r_20261021_record.json; the runs of record read the same bytes from the member's copy
+  - role: scene
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda
+  - role: embedding_weights
+    path: /data/shared/assets/digital_twin/resnet50_imagenet1k_weights/versions/v2/resnet50-0676ba61.pth
+outputs:
+  - tables/inputs.csv
+  - tables/camera_fit.csv
+  - tables/lighting_search.parquet
+  - tables/material_search.parquet
+  - tables/material_measured_vs_tuned.csv
+  - figures/photo_mirror_mask.png, camera_fit_overlay.png, search_trajectory.png, embedding_convergence.png, best_match.png, material_convergence.png, material_best_match.png, compute_usage.png, each with its sidecar
+  - reports/baseline.json, reports/acceptance.csv, reports/run_summary.json
+knobs:
+  DT_S2R_PHOTO, DT_S2R_PHOTO_SHA256: reference photograph and its pin, defaults documented in config/experiments/sim_to_real_gap_analysis.yaml
+  DT_S2R_CEM_GENERATIONS, DT_S2R_CEM_POPULATION, DT_S2R_CEM_ELITE_FRACTION, DT_S2R_CEM_INIT_STD, DT_S2R_CEM_MIN_STD, DT_S2R_CEM_SMOOTHING: lighting search
+  DT_S2R_DOME_*, DT_S2R_KEY_*: lighting bounds
+  DT_S2R_MAT_GENERATIONS, DT_S2R_MAT_POPULATION, DT_S2R_MAT_INIT_STD: gold search
+  DT_S2R_GOLD_VALUE, DT_S2R_GOLD_GREEN_RATIO, DT_S2R_GOLD_BLUE_RATIO, DT_S2R_GOLD_ROUGHNESS, DT_S2R_GOLD_METALLIC: gold bounds about the measured values
+  DT_S2R_LIGHTING_SOURCE_RUN: a finished full run whose lighting the gold search holds
+  DT_S2R_KIT_SESSION: on serves each phase's generations from one Kit process per worker, swapping the generation's sublayers in place, and took 612 s against 928 s per run on the matched arms (records c1f7c3, 3c98c6, ef651e, c51711); off (default, for runs of record) starts Kit per generation, because a session's first two or three views of a generation differ from a fresh launch's by up to nine times the repeat floor while acceptance and the S2R verdicts stay the same; the gold search always opens a fresh process so S2R-06's cross-launch floor is measured across processes
+  DT_CAPTURE_SESSION_POLL_S, DT_CAPTURE_SESSION_HEARTBEAT_S, DT_CAPTURE_SESSION_IDLE_S: session queue poll, idle heartbeat and idle close window (dtlib.renderstage, programs.capture_suite)
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: executed
+attempts:
+  - root: records/runs/lighting_epochs/sim_to_real_gap_analysis__20261019T205834Z__mmaciejewski__0cdf07
+    note: "lighting run of record: run 20261019T205909Z_sim_to_real_gap_analysis_full, job 23155, commit 486e9b1b, acceptance 5 of 5; proof set docs/notebooks/sim_to_real_gap_analysis_full_0cdf07"
+  - root: records/runs/lighting_epochs/sim_to_real_gap_analysis__20261019T213718Z__mmaciejewski__47c108
+    note: "gold run of record: run 20261019T214226Z_sim_to_real_gap_analysis_full, job 23168, commit 5751a032, lighting held from 0cdf07, acceptance 6 of 6 with S2R-06 judged against the in-launch repeat; proof set docs/notebooks/sim_to_real_gap_analysis_full_47c108"
+  - root: records/runs/lighting_epochs/sim_to_real_gap_analysis__20261026T023021Z__apmc5__f20b23
+    note: "held-out pair, Goddard 2016 photograph: run 20261026T023130Z_sim_to_real_gap_analysis_full, job 26366, commit 535b4eed, profile goddard_2016, administrator card, acceptance 8 of 8; proof set docs/notebooks/sim_to_real_goddard_full_f20b23"
+  - root: records/runs/lighting_epochs/sim_to_real_gap_analysis__20261026T023021Z__apmc5__ddc8d5
+    note: "held-out pair, Chamber A 2017 photograph with the Goddard gold of f20b23: run 20261026T040315Z_sim_to_real_gap_analysis_full, job 26367, commit 535b4eed, profile chamber_a_2017, administrator card, acceptance 8 of 8; proof set docs/notebooks/sim_to_real_chamber_a_full_ddc8d5"
+test_runs:
+  - "records/runs/lighting_epochs/sim_to_real_gap_analysis__20261019T204935Z__mmaciejewski__3364db and ...__ae2e28: the one- and two-worker ladder (job 23154); one worker was faster"
+  - "records/runs/lighting_epochs/sim_to_real_gap_analysis__20261021T233900Z__apmc5__aaf21d: refusal at f86cdefd, another photograph against the default pin (job 25122)"
+  - "records/runs/lighting_epochs/sim_to_real_gap_analysis__20261021T233900Z__apmc5__c99a9a: test mode at f86cdefd on the ingested photograph, 6 of 6, S2R-06 against the cross-launch floor (job 25122)"
+  - "records/runs/lighting_epochs/sim_to_real_gap_analysis__20261025T160014Z__apmc5__ecae8a and ...__0321c3: the repeat launch of the held-out pair at fc43eb48, one commit before the progress bar (jobs 26059, 26060), 8 of 8 each; every lighting and measured-gold distance within 8.2e-06 of the head runs, the transfer 89.5 against 89.0 percent"
+  - "records/runs/lighting_epochs/sim_to_real_gap_analysis__20261025T144400Z__apmc5__93facd, ...__150516Z__apmc5__cb5dc7 and ...__153440Z__apmc5__10b3f4: the bounded one-, two- and three-worker ladder on the Goddard profile (jobs 26021, 26024, 26042), 8 of 8 each; one worker was fastest"
+  - "records/runs/lighting_epochs/sim_to_real_gap_analysis__20261023T175800Z__mmaciejewski__a399cd and ...__20261023T182847Z__mmaciejewski__97a6ec: the member's Goddard and Chamber A runs at 70858554 (jobs 25582, 25585), superseded by the head runs and sealed without renders"

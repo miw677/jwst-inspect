@@ -1,0 +1,124 @@
+{
+ "created_utc": "2026-08-07T02:56:11+00:00",
+ "data": {
+  "baseline_launch_gates": [
+   {
+    "gates_ok": false,
+    "kind": "cache_warm_launch",
+    "stage": "material_check",
+    "subject_lum_p50": 9.0
+   },
+   {
+    "gates_ok": false,
+    "kind": "cold_launch",
+    "stage": "material_check",
+    "subject_lum_p50": 9.0
+   },
+   {
+    "gates_ok": true,
+    "kind": "cache_warm_launch",
+    "stage": "scene_check_model_a",
+    "subject_lum_p50": 36.0
+   },
+   {
+    "gates_ok": true,
+    "kind": "cold_launch",
+    "stage": "scene_check_model_a",
+    "subject_lum_p50": 36.0
+   }
+  ],
+  "failing_checks": {
+   "material_plates": [
+    "edge_density_floor"
+   ],
+   "safety_zone": [
+    "median_luminance_floor"
+   ]
+  },
+  "gamma_boost": 3.2,
+  "material_plates_gates": {
+   "checks": {
+    "edge_density_floor": false,
+    "frustum_margin_cap": true,
+    "highlight_sat_cap": true,
+    "local_contrast_floor": true,
+    "median_luminance_floor": true,
+    "occupancy_in_range": true,
+    "shadow_clip_cap": true
+   },
+   "edge_density": 0.011724561142517107,
+   "frustum_margin_clip": 0.0,
+   "gates_ok": false,
+   "highlight_sat_frac": 0.02011120202320738,
+   "local_contrast": 66.0349349975586,
+   "lum_p05": 0.0,
+   "lum_p50": 50.0,
+   "lum_p95": 206.0,
+   "occupancy": 0.15560185185185185,
+   "overlay_frac": 0.0,
+   "shadow_clip_frac": 0.19155695229594366,
+   "subject_source": "segmentation target mask",
+   "thresholds": {
+    "contrast_min": 8.0,
+    "edge_clip_max": 0.02,
+    "edge_density_min": 0.02,
+    "lum_p50_min": 18.0,
+    "occupancy_max": 0.65,
+    "occupancy_min": 0.08,
+    "overlay_occlusion_max": 0.35,
+    "sat_max": 0.2,
+    "shadow_clip_max": 0.35
+   },
+   "view": "scientific_validation",
+   "zone_visibility_frac": 0.0
+  },
+  "safety_view_gates": {
+   "checks": {
+    "edge_density_floor": true,
+    "frustum_margin_cap": true,
+    "highlight_sat_cap": true,
+    "local_contrast_floor": true,
+    "median_luminance_floor": false,
+    "occupancy_in_range": true,
+    "overlay_occlusion_cap": true,
+    "shadow_clip_cap": true
+   },
+   "edge_density": 0.001212085809833959,
+   "frustum_margin_clip": 0.9701467645096731,
+   "gates_ok": false,
+   "highlight_sat_frac": 0.0,
+   "local_contrast": 4.995040416717529,
+   "lum_p05": 4.0,
+   "lum_p50": 4.0,
+   "lum_p95": 20.0,
+   "occupancy": 0.03302324459876543,
+   "overlay_frac": 0.33139594316339793,
+   "shadow_clip_frac": 0.014355184952611826,
+   "subject_source": "segmentation target mask",
+   "thresholds": {
+    "contrast_min": 4,
+    "edge_clip_max": 1.0,
+    "edge_density_min": 0.001,
+    "lum_p50_min": 8,
+    "occupancy_max": 0.65,
+    "occupancy_min": 0.02,
+    "overlay_occlusion_max": 0.6,
+    "sat_max": 0.2,
+    "shadow_clip_max": 0.35
+   },
+   "view": "safety_zone",
+   "zone_visibility_frac": 0.016032503858024693
+  }
+ },
+ "dpi": 170,
+ "figure": "exposure_gap_dark.png",
+ "generator": "assets/deck/build_figures.py",
+ "run_id": "20260803T211030Z_full_scientific",
+ "seed": 50,
+ "sha256": "18aa3af3e5155d08f48e6887f7052c88facd9c26f3b6f54cce8261e19476f502",
+ "sources": [
+  "runs/20260803T211030Z_full_scientific/outputs/capture/material_plates/rgb_f000.png",
+  "runs/20260803T211030Z_full_scientific/outputs/capture/annotated_view/rgb_f000.png",
+  "runs/20260803T211030Z_full_scientific/outputs/figures/material_plates.png.sidecar.json"
+ ]
+}

@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "flight_physics_validation_full_4e0877",
+ "description": "flight_physics_validation green run (9 of 9 PASS) on flight_stages_v3: gravity residual, barycentre re-query, interpolant, L2 and transfer scale, attitude, dual geometry, live seat readback, telemetry identity",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/flight_physics_validation__20260916T150752Z__apmc5__4e0877",
+ "created_utc": "2026-09-16T16:33:44Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "flight_physics_validation_full_4e0877/flight_physics_validation.ipynb",
+   "stage": "flight_physics_validation",
+   "kind": "ipynb",
+   "sha256": "e1151b41c9d7dd1e752ca760fa1a2248e9f1d2b5875556a02532e82d9ce40bd8",
+   "bytes": 965147,
+   "run_id": "20260916T150857Z_flight_physics_validation_full",
+   "slurm_job_id": "5039",
+   "run_mode": "full",
+   "source_sha256": "146a13b09739b797d2f9cdbc64058b020e19b8d35cc1f564b35b53d675b3cc68"
+  },
+  {
+   "path": "flight_physics_validation_full_4e0877/flight_physics_validation.html",
+   "stage": "flight_physics_validation",
+   "kind": "html",
+   "sha256": "83adbdd7e1c120cf68a514c8bd8f1df4f5854efc7e457f9cb069e85cc258b211",
+   "bytes": 1452645,
+   "run_id": "20260916T150857Z_flight_physics_validation_full",
+   "slurm_job_id": "5039",
+   "run_mode": "full",
+   "source_sha256": "9bff697f36effeef9f0afa3979f76d674de0bf552d20746c01a79803e7dd47c1"
+  },
+  {
+   "path": "flight_physics_validation_full_4e0877/flight_physics_validation.pdf",
+   "stage": "flight_physics_validation",
+   "kind": "pdf",
+   "sha256": "3650d66d4a84424ef1c66eded3bf67a2b58ea867e13f309a64dfc093a32de052",
+   "bytes": 742622,
+   "run_id": "20260916T150857Z_flight_physics_validation_full",
+   "slurm_job_id": "5039",
+   "run_mode": "full",
+   "source_sha256": "5f659abbb3722c0a6f02422c086e479f25122fcb330839d7b02ccccdd7ead94b"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "flight_physics_validation": {
+    "ipynb": 381,
+    "html": 366,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

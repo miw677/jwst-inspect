@@ -1,0 +1,818 @@
+{
+  "schema": "inspector-design-v2",
+  "name": "inspector_microsat_v2",
+  "reference_design": "VERITAS H image-derived reconstruction (supplied usdz sha256 fffaf6f8843bee3590da3cb13da620038b88abd8b01b682d3c1fd7d2a936db29) and two supplied design renders",
+  "frame": {
+    "meters_per_unit": 1.0,
+    "up_axis": "Z",
+    "optical_front": "+Y",
+    "right": "+X"
+  },
+  "basis_vocabulary": {
+    "source_envelope": "dimension read from the retained source geometry bounds; preserved exactly",
+    "reference_ratio": "dimension derived from a pixel ratio in outputs/design/reference_measurements.csv against a source_envelope length",
+    "design_assumption": "dimension chosen to read like the supplied renders where neither source nor measurement fixes it"
+  },
+  "skeleton": {
+    "note": "prims whose world axis-aligned bounds the rebuilt exterior fills exactly; the engineering derivation reads these bounds",
+    "exact_bounds_suffixes": [
+      "/Structure",
+      "/Bell",
+      "/DarkThroat",
+      "/Lens",
+      "/BlackBaffle"
+    ],
+    "bounds_tolerance_m": 1e-06,
+    "preserved_xform_prims": [
+      "LeftArmPivot",
+      "RightArmPivot",
+      "CenterBusPivot",
+      "LeftArmPivot/RotaryJoint",
+      "LeftArmPivot/Arm",
+      "RightArmPivot/RotaryJoint",
+      "RightArmPivot/Arm",
+      "CenterBusPivot/Bus/RearAssembly",
+      "PhysicsJoints"
+    ],
+    "declared_envelope_growth": {
+      "basis": "the rear arrays (standoff, panel, skin, cell and busbar relief) grow the envelope behind the bus and the floodlight keep volumes (from the arm-end cover plate the lamp base bolts to, through the gimbal centre height, keep radius and lip) grow it past both arm ends; inspector_geometry.envelope_growth derives the metres from these entries and the skeleton, the engineering body bounds are this declared envelope, and the builder refuses a rest pose or an articulation sweep that leaves it"
+    },
+    "relocated_source_prims": {
+      "/AxialPort": "the source's four axial ports exhausted straight out of the arm-end caps the lamps stand on (D-338, D-371); by the owner's decision each axial thruster is embedded inside its arm end and exhausts through a tailpipe out of the outboard face (thruster_cluster.axial_exhaust), so the rebuilt nozzle no longer fills the source port bounds and records its own exit and exhaust axis for the engineering derivation"
+    }
+  },
+  "panels": {
+    "bevel_m": {
+      "value": 0.006,
+      "basis": "design_assumption"
+    },
+    "seam_width_m": {
+      "value": 0.0035,
+      "basis": "reference_ratio",
+      "note": "seam lines read 1 to 2 px at 0.00266 m/px on the front render"
+    },
+    "seam_depth_m": {
+      "value": 0.0025,
+      "basis": "design_assumption"
+    },
+    "arm_panel_rows": {
+      "value": 6,
+      "basis": "reference_ratio",
+      "note": "five horizontal seams across the 651 px arm face"
+    },
+    "fastener_head_radius_m": {
+      "value": 0.0035,
+      "basis": "reference_ratio"
+    },
+    "fastener_head_height_m": {
+      "value": 0.002,
+      "basis": "design_assumption"
+    },
+    "fastener_edge_inset_m": {
+      "value": 0.011,
+      "basis": "design_assumption"
+    },
+    "fastener_pitch_m": {
+      "value": 0.085,
+      "basis": "reference_ratio",
+      "note": "about 30 px between fastener heads along the arm edge"
+    },
+    "bracket_size_m": {
+      "value": [
+        0.022,
+        0.016,
+        0.012
+      ],
+      "basis": "reference_ratio",
+      "note": "gold edge brackets about 8 px square"
+    },
+    "bracket_pitch_m": {
+      "value": 0.17,
+      "basis": "design_assumption"
+    }
+  },
+  "stripe": {
+    "width_fraction_of_face": {
+      "value": 0.32,
+      "basis": "reference_ratio",
+      "note": "stripe 24 px over a 79 px arm face"
+    },
+    "centre_offset_fraction": {
+      "value": 0.1,
+      "basis": "reference_ratio",
+      "note": "stripe centre 217 px against face centre 208 px, offset toward the bus"
+    },
+    "z_extent_m": {
+      "value": [
+        -0.865,
+        0.82
+      ],
+      "basis": "reference_ratio",
+      "note": "stripe from row 55 to 676 with the arm face spanning rows 38 to 688"
+    },
+    "faces": [
+      "-Y",
+      "+Y"
+    ]
+  },
+  "arm_radiator": {
+    "z_extent_m": {
+      "value": [
+        -0.66,
+        -0.3
+      ],
+      "basis": "reference_ratio",
+      "note": "stripe interruption rows 477 to 612"
+    },
+    "width_fraction_of_face": {
+      "value": 0.7,
+      "basis": "reference_ratio"
+    },
+    "plate_thickness_m": {
+      "value": 0.012,
+      "basis": "design_assumption"
+    },
+    "hole_pitch_m": {
+      "value": 0.009,
+      "basis": "reference_ratio",
+      "note": "about 3.4 px pitch on the perforated plate"
+    },
+    "hole_radius_m": {
+      "value": 0.003,
+      "basis": "design_assumption"
+    },
+    "hole_depth_m": {
+      "value": 0.004,
+      "basis": "design_assumption"
+    },
+    "faces": [
+      "-Y",
+      "+Y"
+    ]
+  },
+  "arm_side_bays": {
+    "count": 6,
+    "basis": "source_envelope",
+    "note": "six side covers on the inboard face of each arm",
+    "inset_m": {
+      "value": 0.008,
+      "basis": "design_assumption"
+    },
+    "latch_size_m": {
+      "value": [
+        0.02,
+        0.022,
+        0.028
+      ],
+      "basis": "source_envelope"
+    },
+    "outboard_latch_basis": "latches on the outboard face sit within the equipment cover reach, because the hinged wing sweeps that face"
+  },
+  "solar_wing": {
+    "cell_columns": {
+      "value": 4,
+      "basis": "reference_ratio",
+      "note": "four cell columns across the 18 px array strip"
+    },
+    "cell_rows": {
+      "value": 24,
+      "basis": "reference_ratio",
+      "note": "cell pitch about 21 px along the 500 px array"
+    },
+    "cell_gap_m": {
+      "value": 0.0025,
+      "basis": "design_assumption"
+    },
+    "cell_relief_m": {
+      "value": 0.0012,
+      "basis": "design_assumption"
+    },
+    "busbar_width_m": {
+      "value": 0.0018,
+      "basis": "design_assumption"
+    },
+    "frame_width_m": {
+      "value": 0.008,
+      "basis": "reference_ratio"
+    },
+    "drive_limit_rad": 1.3962634015954636,
+    "drive_basis": "single-axis array drive about the vertical hinge line off the arm's outboard face (reference photograph: hinged wing on the arm's outer edge); the 80 degree Sun-tracking limit is the encounter power model's drive authority",
+    "stow_angle_rad": 1.5707963267948966,
+    "stow_basis": "closed: the wing folds aft through a quarter turn and lies flat over the outboard equipment bays, cells outward",
+    "hinge_clearance_m": {
+      "value": 0.003,
+      "basis": "design_assumption",
+      "note": "gap between the folded wing and the outboard equipment covers, and between the wing barrel and the covers at every drive angle"
+    },
+    "end_clearance_m": {
+      "value": 0.003,
+      "basis": "design_assumption",
+      "note": "gap between the wing ends and the outboard-reaching thruster bells at every drive angle"
+    },
+    "bracket_width_m": {
+      "value": 0.014,
+      "basis": "design_assumption",
+      "note": "hinge brackets stand in the 20 mm gaps between the outboard equipment bays, one per gap"
+    }
+  },
+  "articulation_ring": {
+    "flanges": {
+      "value": [
+        {
+          "radius_m": 0.153,
+          "thickness_m": 0.018,
+          "material": "DarkAnodised"
+        },
+        {
+          "radius_m": 0.146,
+          "thickness_m": 0.026,
+          "material": "BrushedAluminium",
+          "bolt_circle": true
+        },
+        {
+          "radius_m": 0.138,
+          "thickness_m": 0.014,
+          "material": "GoldAnodised"
+        },
+        {
+          "radius_m": 0.15,
+          "thickness_m": 0.03,
+          "material": "BrushedAluminium",
+          "bolt_circle": true
+        },
+        {
+          "radius_m": 0.142,
+          "thickness_m": 0.02,
+          "material": "DarkAnodised"
+        },
+        {
+          "radius_m": 0.153,
+          "thickness_m": 0.018,
+          "material": "BrushedAluminium",
+          "bolt_circle": true
+        }
+      ],
+      "basis": "reference_ratio",
+      "note": "alternating dark, brushed and gold bands read across the 160 px ring crop; radii bounded by the source drum radius 0.153 m"
+    },
+    "bolt_count": {
+      "value": 24,
+      "basis": "reference_ratio"
+    },
+    "bolt_radius_m": {
+      "value": 0.004,
+      "basis": "design_assumption"
+    },
+    "drum_radius_m": {
+      "value": 0.126,
+      "basis": "source_envelope",
+      "note": "inner drum between the flanges"
+    },
+    "harness_loops": {
+      "value": 3,
+      "basis": "reference_ratio",
+      "note": "gold cable loops draped over the ring"
+    },
+    "harness_radius_m": {
+      "value": 0.0045,
+      "basis": "design_assumption"
+    },
+    "conduit_radius_m": {
+      "value": 0.007,
+      "basis": "design_assumption"
+    }
+  },
+  "thruster_cluster": {
+    "bell_profile": {
+      "value": [
+        [
+          0.0,
+          0.2
+        ],
+        [
+          0.12,
+          0.22
+        ],
+        [
+          0.35,
+          0.32
+        ],
+        [
+          0.6,
+          0.55
+        ],
+        [
+          0.82,
+          0.82
+        ],
+        [
+          0.94,
+          0.96
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "basis": "design_assumption",
+      "note": "normalised (axial, radial) bell profile from throat to exit; scaled into the exact source bell bounds"
+    },
+    "bell_segments": {
+      "value": 48,
+      "basis": "design_assumption"
+    },
+    "bell_lip_thickness_m": {
+      "value": 0.0015,
+      "basis": "design_assumption"
+    },
+    "valve_block_size_m": {
+      "value": [
+        0.052,
+        0.052,
+        0.052
+      ],
+      "basis": "reference_ratio",
+      "note": "dark cube between the aft bells about 20 px"
+    },
+    "manifold_bevel_m": {
+      "value": 0.006,
+      "basis": "design_assumption"
+    },
+    "feed_line_radius_m": {
+      "value": 0.003,
+      "basis": "design_assumption"
+    },
+    "axial_exhaust": {
+      "basis": "owner's decision: the axial thruster sits inside the arm end under the lamp and exhausts like a car, through a tailpipe out of the outboard face behind a louvred grille, then a nozzle canted up the arm axis; the lamps keep the arm-end caps",
+      "cant_deg": 30.0,
+      "cant_basis": "equal to propulsion.plume_half_angle_deg in veritas_engineering.json, the smallest cant whose exclusion cone's inner edge runs parallel to the arm axis, so no height of the lamp above can enter it; the builder refuses a mismatch; thrust along the arm is cos(cant) of the nominal thrust and the outboard components of a left and right pair cancel",
+      "plume_clearance_m": 0.012,
+      "plume_clearance_basis": "design_assumption: the nozzle's inboard exit rim stands this far outboard of the lamp's design swept radius (inspector_geometry.floodlight_pan_radius), so a cone drawn from the rim still misses the lamp; the builder's plume check measures the real margin from the exit centre the engineering record carries",
+      "exit_below_face_m": 0.004,
+      "nozzle_length_m": 0.022,
+      "bend_length_m": 0.012,
+      "converging_fraction": 0.3,
+      "pipe_radius_m": 0.008,
+      "throat_radius_m": 0.0035,
+      "exit_radius_m": 0.011,
+      "entry_inset_m": 0.03,
+      "size_basis": "design_assumption: the exit radius matches the source axial port's 12 mm radius and the pipe carries the same 25 mN cold-gas flow; the entry starts inside the manifold, hidden",
+      "grille": {
+        "half_width_m": 0.016,
+        "half_height_m": 0.012,
+        "proud_m": 0.003,
+        "frame_bar_m": 0.002,
+        "louvres_each_side": 2,
+        "louvre_thickness_m": 0.0012,
+        "collar_m": 0.002,
+        "basis": "design_assumption: a dark frame with louvres above and below a collar round the tailpipe where it leaves the arm, narrower than the gap between the outboard bells"
+      }
+    }
+  },
+  "bus": {
+    "face_bevel_m": {
+      "value": 0.014,
+      "basis": "reference_ratio",
+      "note": "chamfered bus corners about 5 px"
+    },
+    "rear_plate_hole_pitch_m": {
+      "value": 0.0085,
+      "basis": "reference_ratio"
+    },
+    "rear_plate_hole_radius_m": {
+      "value": 0.0028,
+      "basis": "design_assumption"
+    },
+    "rear_plate_frame_m": {
+      "value": 0.012,
+      "basis": "design_assumption"
+    },
+    "rear_plate_relief_m": {
+      "value": 0.01,
+      "basis": "design_assumption"
+    },
+    "camera_box_bevel_m": {
+      "value": 0.004,
+      "basis": "design_assumption"
+    },
+    "camera_lens_rings": {
+      "value": 3,
+      "basis": "reference_ratio"
+    },
+    "display_window_size_m": {
+      "value": [
+        0.11,
+        0.004,
+        0.03
+      ],
+      "basis": "reference_ratio",
+      "note": "teal display below the hood about 45 by 12 px in the oblique render"
+    },
+    "display_centre_m": {
+      "value": [
+        0.045,
+        0.204,
+        -0.19
+      ],
+      "basis": "reference_ratio"
+    },
+    "label_text": "VERITAS H",
+    "label_height_m": {
+      "value": 0.05,
+      "basis": "reference_ratio",
+      "note": "letters about 20 px tall against a 0.51 m bus face in the oblique render"
+    },
+    "label_width_m": {
+      "value": 0.3,
+      "basis": "reference_ratio"
+    },
+    "label_centre_m": {
+      "value": [
+        0.045,
+        0.204,
+        0.165
+      ],
+      "basis": "reference_ratio",
+      "note": "centred above the hood on the +Y face"
+    }
+  },
+  "hood": {
+    "outer_radius_m": {
+      "value": 0.125,
+      "basis": "source_envelope",
+      "note": "barrel 0.242 m across"
+    },
+    "front_y_m": {
+      "value": 0.422,
+      "basis": "source_envelope",
+      "note": "root bounds maximum preserved"
+    },
+    "wall_m": {
+      "value": 0.006,
+      "basis": "design_assumption"
+    },
+    "chamfer_m": {
+      "value": 0.012,
+      "basis": "design_assumption"
+    },
+    "inner_ring_count": {
+      "value": 5,
+      "basis": "reference_ratio",
+      "note": "stepped internal baffle rings visible in the oblique render"
+    },
+    "lens_radius_m": {
+      "value": 0.062,
+      "basis": "reference_ratio"
+    },
+    "lens_recess_m": {
+      "value": 0.135,
+      "basis": "source_envelope"
+    }
+  },
+  "dish": {
+    "radius_m": {
+      "value": 0.112,
+      "basis": "source_envelope"
+    },
+    "depth_m": {
+      "value": 0.018,
+      "basis": "reference_ratio",
+      "note": "shallow dish, 44 px tall rim including thickness"
+    },
+    "rim_thickness_m": {
+      "value": 0.006,
+      "basis": "design_assumption"
+    },
+    "mast_radius_m": {
+      "value": 0.028,
+      "basis": "source_envelope"
+    },
+    "mast_flanges": {
+      "value": 3,
+      "basis": "reference_ratio"
+    },
+    "strut_radius_m": {
+      "value": 0.005,
+      "basis": "source_envelope"
+    }
+  },
+  "top_posts": {
+    "count": 4,
+    "basis": "source_envelope",
+    "shaft_radius_m": {
+      "value": 0.011,
+      "basis": "source_envelope"
+    },
+    "cap_radius_m": {
+      "value": 0.019,
+      "basis": "source_envelope"
+    },
+    "collar_count": {
+      "value": 2,
+      "basis": "reference_ratio"
+    }
+  },
+  "harness": {
+    "tube_radius_m": {
+      "value": 0.0045,
+      "basis": "design_assumption"
+    },
+    "tube_segments": {
+      "value": 12,
+      "basis": "design_assumption"
+    },
+    "clip_pitch_m": {
+      "value": 0.09,
+      "basis": "design_assumption"
+    },
+    "bus_rear_loops": {
+      "value": 4,
+      "basis": "reference_ratio",
+      "note": "gold cable loops under the rear face"
+    },
+    "arm_runs": {
+      "value": 2,
+      "basis": "reference_ratio",
+      "note": "gold conduit runs along each arm edge"
+    }
+  },
+  "materials": {
+    "WhitePaint": "white thermal control paint, clear-coated, panel grime in ambient occlusion",
+    "Crimson": "crimson stripe paint",
+    "BrushedAluminium": "brushed aluminium, anisotropic roughness",
+    "Titanium": "machined titanium fittings and bell nozzles",
+    "DarkAnodised": "dark anodised aluminium equipment covers and valve blocks",
+    "GoldAnodised": "gold anodised brackets, latches and bolt bands",
+    "GoldKapton": "gold multilayer insulation, measured Au reflectance, wrinkle normal",
+    "SilverBlanket": "aluminised blanket",
+    "SolarCell": "dark blue triple-junction cell under coverglass",
+    "SolarBusbar": "silver busbar strips",
+    "RadiatorPlate": "white perforated radiator plate",
+    "RadiatorHoleBlack": "dark recess behind radiator perforations",
+    "OpticalBlack": "optical black baffle coating",
+    "LensGlass": "opaque reflective lens surrogate; no measured transmission",
+    "LidarGlass": "opaque reflective window surrogate",
+    "DisplayTeal": "emissive-free teal display window surrogate",
+    "HarnessBlack": "black cable insulation",
+    "HarnessGold": "gold cable insulation",
+    "Label": "printed label decal, VERITAS H",
+    "FloodGlass": "clear crown-glass lamp cover plate, transmissive",
+    "FloodReflector": "polished aluminium lamp reflector cone",
+    "FloodEmitter": "warm-white LED phosphor domes, emissive while the lamp is on",
+    "FloodPhosphor": "the same LED phosphor unlit, bound while the lamp is off"
+  },
+  "semantic_classes": {
+    "inspector_bus": [
+      "CenterBusPivot/Bus/Structure",
+      "CenterBusPivot/Bus/RearAssembly",
+      "CenterBusPivot/Bus/Insulation",
+      "CenterBusPivot/Bus/Labels",
+      "CenterBusPivot/Bus/BottomInterface",
+      "CenterBusPivot/Bus/TopSensors"
+    ],
+    "inspector_arm": [
+      "LeftArmPivot/Arm/Structure",
+      "LeftArmPivot/Arm/Cladding",
+      "LeftArmPivot/Arm/Equipment",
+      "LeftArmPivot/Arm/JointMount",
+      "RightArmPivot/Arm/Structure",
+      "RightArmPivot/Arm/Cladding",
+      "RightArmPivot/Arm/Equipment",
+      "RightArmPivot/Arm/JointMount"
+    ],
+    "solar_array": [
+      "LeftArmPivot/Arm/SolarWing",
+      "RightArmPivot/Arm/SolarWing",
+      "CenterBusPivot/Bus/RearArrays"
+    ],
+    "thruster": [
+      "LeftArmPivot/Arm/Thrusters",
+      "RightArmPivot/Arm/Thrusters"
+    ],
+    "radiator": [
+      "LeftArmPivot/Arm/Radiators",
+      "RightArmPivot/Arm/Radiators",
+      "CenterBusPivot/Bus/RearAssembly/Radiators"
+    ],
+    "optical_payload": [
+      "CenterBusPivot/Bus/PrimaryTelescope",
+      "CenterBusPivot/Bus/Sensors",
+      "CenterBusPivot/Bus/RearAssembly/RearNavigation",
+      "LeftArmPivot/Arm/Thrusters/Top/Navigation",
+      "LeftArmPivot/Arm/Thrusters/Bottom/Navigation",
+      "RightArmPivot/Arm/Thrusters/Top/Navigation",
+      "RightArmPivot/Arm/Thrusters/Bottom/Navigation"
+    ],
+    "antenna": [
+      "CenterBusPivot/Bus/Communications"
+    ],
+    "harness": [
+      "CenterBusPivot/Bus/Harness",
+      "LeftArmPivot/Arm/Harness",
+      "RightArmPivot/Arm/Harness",
+      "LeftArmPivot/RotaryJoint/Harness",
+      "RightArmPivot/RotaryJoint/Harness",
+      "CenterBusPivot/Bus/RearAssembly/Harness"
+    ],
+    "articulation": [
+      "LeftArmPivot/RotaryJoint",
+      "RightArmPivot/RotaryJoint"
+    ],
+    "floodlight": [
+      "LeftArmPivot/Arm/Floodlights",
+      "RightArmPivot/Arm/Floodlights"
+    ]
+  },
+  "measurements": "outputs/design/reference_measurements.csv in the allocated attempt, produced by tools/observatory/measure_reference.py",
+  "rear_arrays": {
+    "standoff_m": 0.03,
+    "thickness_m": 0.018,
+    "frame_width_m": 0.012,
+    "inner_half_width_m": 0.26,
+    "outer_half_width_m": 0.38,
+    "z_inner_m": 0.24,
+    "z_outer_m": 0.6,
+    "cell_columns": 8,
+    "cell_rows": 6,
+    "cell_gap_m": 0.004,
+    "cell_relief_m": 0.0012,
+    "busbar_width_m": 0.0015,
+    "standoff_radius_m": 0.007,
+    "basis": "reference photograph (back view): two trapezoid arrays above and below the axle, narrow edge toward the axle at about two thirds of the bus half-width, wide edge at about the bus half-width, each about 0.36 m tall; standing off the rear plate so they shade the rear camera and the payload from a Sun behind the vehicle",
+    "areal_density_kg_m2": {
+      "value": 3.2,
+      "basis": "assumed rigid honeycomb array panel with cells, typical for small-satellite body-mounted arrays; no measured mass exists"
+    }
+  },
+  "floodlights": {
+    "count": 4,
+    "keep_radius_m": 0.2295,
+    "keep_length_m": 0.459,
+    "keep_lip_m": 0.01,
+    "keep_basis": "each lamp's declared keep volume about its gimbal centre, a sphere holding the head's swept radius and the fork cheeks under every pan and tilt: the mass lump dimensions and the vehicle envelope past the arm ends",
+    "cap_clearance_m": 0.0,
+    "gimbal_height_m": 0.297,
+    "gimbal_basis": "gimbal centre above the arm-end cap plane, high enough that the head's swept sphere clears the fork crossbar, the pan turntable and the bearing drum on the base plate; pan turns the yoke about the arm axis, tilt turns the head about the trunnion across the arm",
+    "pan_limit_deg": [
+      -170.0,
+      170.0
+    ],
+    "tilt_limit_deg": [
+      -90.0,
+      90.0
+    ],
+    "articulation_basis": "pan about body Z within the cable wrap, tilt about body X a quarter turn either way; positive pan turns the beam toward the left arm, positive tilt raises it toward body +Z",
+    "head": {
+      "housing_radius_m": 0.135,
+      "fin_radius_m": 0.15525,
+      "bezel_radius_m": 0.1512,
+      "front_m": 0.1485,
+      "rear_m": 0.135,
+      "bezel_depth_m": 0.0351,
+      "bezel_chamfer_m": 0.0054,
+      "aperture_radius_m": 0.1188,
+      "glass_thickness_m": 0.0054,
+      "glass_recess_m": 0.0081,
+      "reflector_depth_m": 0.10125,
+      "reflector_throat_radius_m": 0.03958,
+      "reflector_facets": 36,
+      "fin_count": 6,
+      "fin_thickness_m": 0.0027,
+      "fin_start_m": 0.0162,
+      "fin_span_m": 0.1215,
+      "rear_cap_radius_m": 0.108,
+      "rear_chamfer_m": 0.0108,
+      "light_offset_m": 0.001,
+      "gland_radius_m": 0.0189,
+      "gland_length_m": 0.0216,
+      "segments": 96,
+      "basis": "owner's spotlight reference image at the size the inspection task needs: a 0.27 m brushed aluminium head (the 0.2 m head scaled 1.35, the largest whose axial thruster reach adds no plume impingement and whose vehicle stays inside its declared envelope; 2.0 left it by 6.5 cm) whose annular ribs radiate the lamp's dissipation to space (floodlight_thermal margin 1.25), a thick dark bezel, a deep faceted polished reflector around the nineteen-LED cluster and a fused-silica cover glass"
+    },
+    "emitters": {
+      "ring_count": 18,
+      "ring_radius_m": 0.03008,
+      "dome_radius_m": 0.0028,
+      "package_half_m": 0.0035,
+      "package_height_m": 0.0014,
+      "board_radius_m": 0.03758,
+      "board_thickness_m": 0.002,
+      "basis": "nineteen XLamp XHP70.3 HI packages (7.0 mm square, 5.55 mm optical source per the datasheet), one centred and eighteen on a ring of 30.1 mm radius at a 10.5 mm pitch, on a round metal-core board at the reflector throat; the seven-LED head delivered 0.84 of the intensity floodlight_requirement asks at the survey standoff, nineteen deliver 21988 lm per beam"
+    },
+    "yoke": {
+      "cheek_gap_m": 0.0081,
+      "cheek_thickness_m": 0.0216,
+      "cheek_width_m": 0.0675,
+      "hub_radius_m": 0.0459,
+      "hub_thickness_m": 0.0135,
+      "hub_bolt_radius_m": 0.0081,
+      "crossbar_thickness_m": 0.0189,
+      "head_clearance_m": 0.00675,
+      "basis": "U fork with round trunnion hubs on the outer cheek faces (reference image), cheeks sized to carry the 0.27 m head; the crossbar sits under the head's swept sphere"
+    },
+    "base": {
+      "plate_half_extent_m": [
+        0.08,
+        0.07
+      ],
+      "plate_thickness_m": 0.012,
+      "drum_radius_m": 0.06,
+      "turntable_radius_m": 0.08,
+      "turntable_thickness_m": 0.012,
+      "bearing_gap_m": 0.0015,
+      "bolt_count": 8,
+      "bolt_radius_m": 0.006,
+      "basis": "bracket plate bolted to the arm-end cover plate inside its edges and between its corner fasteners, fixed bearing drum and rotating pan turntable under the fork (reference image)"
+    },
+    "beam_axis": "+Y",
+    "cone_half_angle_deg": 22.0,
+    "colour_temperature_k": 4000.0,
+    "basis": "reference photograph (front view) and the owner's spotlight image: one articulated inspection floodlight on a pan base and yoke at each arm end, beam toward the camera boresight at rest, sized from the navigation camera's shadow exposure, the LED datasheet, its heat rejection and the power budget",
+    "led": {
+      "part": "Cree LED XLamp XHP70.3 HI, 12 V configuration, 4000 K, 90 CRI minimum, flux group M2",
+      "order_code": "XHP70D-H0-0000-0D0UM240H",
+      "source": {
+        "url": "https://downloads.cree-led.com/files/ds/x/XLamp-XHP70.3.pdf",
+        "title": "XLamp XHP70.3 LED Data Sheet"
+      },
+      "flux_lm": 1380.0,
+      "forward_voltage_v": 11.2,
+      "current_a": 1.05,
+      "junction_temperature_c": 85.0,
+      "thermal_resistance_c_w": 0.2,
+      "package_mass_kg": {
+        "value": 0.005,
+        "basis": "7 mm by 7 mm by 3 mm ceramic and silicone package; distributor listing of the part (cutter.com.au XHP70D-H0-0000-0D0ZK440H), no manufacturer mass is published"
+      },
+      "basis": "the datasheet's binning condition (12 V, 1050 mA, 85 degree junction): the M2 group's minimum flux and the typical forward voltage; flux and power are therefore the part's minimum output at its rated binning point, not a derated or overdriven estimate"
+    },
+    "optics": {
+      "cover_glass": {
+        "material": "fused silica",
+        "refractive_index": 1.458,
+        "density_kg_m3": 2201.0,
+        "basis": "Malitson (1965) index at the sodium D line; Fresnel loss at both uncoated faces at normal incidence"
+      },
+      "reflector_efficiency": {
+        "value": 0.9,
+        "basis": "assumed share of the LED flux the polished aluminium reflector and throat deliver into the beam; no measured reflector exists"
+      },
+      "beam_profile": "the renderer's shaping cone at OBS_INSPECTOR_FLOODLIGHT_CONE_SOFTNESS, whose on-axis intensity the lamp authoring probe measures against a hard cone of the same flux"
+    },
+    "electrical": {
+      "driver_efficiency": {
+        "value": 0.9,
+        "basis": "assumed constant-current LED driver efficiency; no qualified driver is selected"
+      },
+      "basis": "input power per lamp is the LED count times the datasheet forward voltage and current over the driver efficiency (floodlight_photometry)"
+    },
+    "thermal": {
+      "housing_emissivity": {
+        "value": 0.88,
+        "basis": "assumed white-anodised aluminium head; no measured coating"
+      },
+      "view_factor_to_space": {
+        "value": 0.8,
+        "basis": "assumed share of the head's radiating area that sees deep space at an arm end; the vehicle and the target take the rest"
+      },
+      "maximum_housing_temperature_c": {
+        "value": 70.0,
+        "basis": "housing limit that keeps the junction at or below the datasheet's 85 degree binning temperature across the LED's 0.2 C/W junction resistance and a board interface"
+      },
+      "basis": "every watt the lamp draws is rejected by radiation from its housing, ribs, bezel and rear cap (floodlight_thermal); the light that leaves the aperture is not credited, so the check is conservative"
+    },
+    "structure": {
+      "density_kg_m3": 2700.0,
+      "wall_thickness_m": 0.002,
+      "driver_and_harness_kg": {
+        "value": 0.35,
+        "basis": "assumed driver board, connector and cable budget per lamp"
+      },
+      "drives_kg": {
+        "value": 0.6,
+        "basis": "assumed pan and tilt drive motors, gears and position sensors per lamp"
+      },
+      "basis": "the vehicle mass model's method: hollow aluminium shells at the declared wall for the housing, bezel, rear cap, reflector, drum and turntable, solid parts for the ribs, fork cheeks, hubs, crossbar, base plate and LED board, the solid cover glass, the LED packages and the declared driver and drive budgets (floodlight_mass)"
+    },
+    "requirement": {
+      "standoff_m": 25.0,
+      "standoff_basis": "the survey clearance both encounter configurations fly (survey_surface_clearance_m)",
+      "camera_mount": "PortNavigation",
+      "shadow_f_number": {
+        "value": 1.6,
+        "basis": "the reference lens's widest aperture (source_f_number_range of the mounted camera record)"
+      },
+      "shadow_blur_px": {
+        "value": 0.5,
+        "basis": "largest image motion accepted during one exposure"
+      },
+      "survey_rate_rad_s": {
+        "value": 0.00054,
+        "basis": "survey speed 0.02 m/s over the survey ring radius, about 37 m (JWST's enclosing radius plus the 25 m clearance)"
+      },
+      "lamps_overlapping": 4,
+      "rule": "a lamp-lit surface at the standoff, photographed through the shadow f-number at the longest exposure the survey rate allows for the accepted blur, reaches the exposure a sunlit surface reaches at the camera's daylight settings (floodlight_requirement)"
+    },
+    "cone_basis": "half the mounted camera's diagonal field of view plus the largest lamp-to-camera parallax at the standoff, so the four overlapping beams fill the navigation frame (floodlight_requirement)",
+    "cap_basis": "the lamp base plate bolts straight onto the cover plate that closes the arm end over the thruster manifold (inspector_geometry.cluster_blocks), between that plate's corner fasteners; the axial thruster exhausts out of the side instead of the cap"
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "subject": "one fixture edge in every lane with its projected and measured positions, and each lane's certificate",
+  "figure": "fixture_edges.png",
+  "fixture_run": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_fixtures_v1__20260929T032911Z__apmc5__e42b5e/outputs/runs/20260929T033517Z_lane_fixtures_v1_full",
+  "certificate": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_fixtures_v1__20260929T032911Z__apmc5__e42b5e/outputs/runs/20260929T033517Z_lane_fixtures_v1_full/reports/fixture_certificate.json",
+  "rows": [
+    {
+      "lane": "pt_mdl",
+      "fixture_lane": "pt_mdl",
+      "view": "fixture_r005",
+      "target": "r005_cm",
+      "expected_u_left": 1172.444444,
+      "measured_u_left": 1172.44671,
+      "error_u_left_px": 0.002266,
+      "worst_edge_error_px": 0.018156,
+      "edge_floor_px": 0.0,
+      "encoding": "linear",
+      "verdict": "PASS"
+    },
+    {
+      "lane": "rt2",
+      "fixture_lane": "rt2",
+      "view": "fixture_r005",
+      "target": "r005_cm",
+      "expected_u_left": 1172.444444,
+      "measured_u_left": 1172.757904,
+      "error_u_left_px": 0.31346,
+      "worst_edge_error_px": 0.929869,
+      "edge_floor_px": 1.027457,
+      "encoding": "linear",
+      "verdict": "UNMEASURABLE"
+    },
+    {
+      "lane": "legacy",
+      "fixture_lane": "legacy",
+      "view": "fixture_r005",
+      "target": "r005_cm",
+      "expected_u_left": 1172.444444,
+      "measured_u_left": 1172.789937,
+      "error_u_left_px": 0.345493,
+      "worst_edge_error_px": 0.971069,
+      "edge_floor_px": 1.225794,
+      "encoding": "linear",
+      "verdict": "UNMEASURABLE"
+    },
+    {
+      "lane": "minimal_m3",
+      "fixture_lane": "minimal_m3",
+      "view": "fixture_r005",
+      "target": "r005_cm",
+      "expected_u_left": 1172.444444,
+      "measured_u_left": 1172.0,
+      "error_u_left_px": -0.444444,
+      "worst_edge_error_px": 0.444444,
+      "edge_floor_px": 0.0,
+      "encoding": "srgb",
+      "verdict": "PASS"
+    },
+    {
+      "lane": "storm_preview_normals",
+      "fixture_lane": "storm_preview",
+      "view": "fixture_r005",
+      "target": "r005_cm",
+      "expected_u_left": 1172.444444,
+      "measured_u_left": 1172.499864,
+      "error_u_left_px": 0.05542,
+      "worst_edge_error_px": 0.111111,
+      "edge_floor_px": 0.0,
+      "encoding": "linear",
+      "verdict": "PASS"
+    },
+    {
+      "lane": "nvdiffrast_preview_normals",
+      "fixture_lane": "nvdiffrast_preview",
+      "view": "fixture_r005",
+      "target": "r005_cm",
+      "expected_u_left": 1172.444444,
+      "measured_u_left": 1172.5,
+      "error_u_left_px": 0.055556,
+      "worst_edge_error_px": 0.222222,
+      "edge_floor_px": 0.0,
+      "encoding": "linear",
+      "verdict": "PASS"
+    }
+  ]
+}

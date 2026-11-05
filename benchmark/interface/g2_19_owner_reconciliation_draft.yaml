@@ -1,0 +1,204 @@
+schema: g2_19_owner_reconciliation_draft
+task: G2-19
+owner: Yaimara Gonzalez Pineiro
+reviewer: Chi Chun Siu
+group1_counterpart: Chenchen Shen
+task_complete: false
+pilot_acceptance: pending
+status: proposed_reconciliation
+operational_taxonomy_replacement: false
+sources: sources.yaml
+authority:
+  original_owner_draft: b980f5a4dac417a15c4a72d12a2ed917f110983d
+  implementation_reference: 6bcdc211bade7fe90c098ee7215807f6af497228
+  producer_evidence: retained_g1_pilot
+  scientific_class_freeze: pending_owner_review
+  core_review_proposals:
+  - mli_missing
+  - sunshield_tear
+  - c3_micrometeoroid
+  upstream_contract_taxonomy: g1_pr76
+interface_mapping:
+  hidden_truth: simulator_truth.damage_labels
+  prediction: damage_estimates.damage_type
+  prediction_taxonomy_version: damage_estimates.taxonomy_version
+  adapter_status: proposed_not_implemented
+demonstrated_moderate_pilot_families:
+- g1_family: mli_missing
+  original_candidate: mli_missing
+  proposed_damage_type: mli_missing
+  reconciliation: "The identifier and missing-material meaning align with the inspected family."
+  semantic_class: thermal_blanket
+  group2_mask_family: mli
+  definition: expected_blanket_material_removed_from_a_local_patch
+  achieved_quantity: characteristic_size_m
+  quantity_meaning: square_root_of_removed_blanket_area
+  unit: m
+  r10_status: implemented
+  producer_evidence_status: moderate_closeup_visible_under_retained_contrast_test
+  g2_19_acceptance: pending
+  exclusions:
+  - mli_degradation_without_material_removal
+  - occlusion
+  - crop
+  - glare
+  - shadow
+  - incomplete_rendering
+  onset:
+    definition: pre_existing_before_episode
+    source_wording: present for the whole episode (pre-existing damage)
+    numeric_onset_s: unresolved
+  duration:
+    definition: whole_episode_design_assumption
+    numeric_duration_s: unresolved
+    episode_horizon_s: unresolved
+  affected_sensor_channels:
+  - camera_rgb
+  - range
+  timing_and_channels_source: reviewed_r10:faults/fault_registry.yaml#families.visual.mli_missing
+  channel_evidence_scope: retained_RGB_contrast_only_no_range_damage_validation_claimed
+  exclusion_scope: "listed appearances alone do not establish the defined physical damage; glare, shadow and occlusion can coexist with damage"
+- g1_family: sunshield_tear
+  original_candidate: sunshield_tear
+  proposed_damage_type: sunshield_tear
+  reconciliation: "The pilot represents a synthetic slit with lifted flaps. It does not cover every tear or puncture candidate."
+  semantic_class: sunshield_membrane
+  group2_mask_family: sunshield
+  definition: synthetic_local_membrane_slit_and_lifted_flaps
+  achieved_quantity: tear_length_m
+  normalized_receiver_quantity: characteristic_size_m
+  unit: m
+  r10_status: specified_without_representable_bands
+  producer_evidence_status: moderate_closeup_visible_under_retained_contrast_test
+  g2_19_acceptance: pending
+  exclusions:
+  - normal_seam
+  - normal_fold
+  - healthy_deployed_curvature
+  - shadow
+  - glare
+  - perspective
+  onset:
+    definition: pre_existing_before_episode
+    source_wording: present for the whole episode (pre-existing damage)
+    numeric_onset_s: unresolved
+  duration:
+    definition: whole_episode_design_assumption
+    numeric_duration_s: unresolved
+    episode_horizon_s: unresolved
+  affected_sensor_channels:
+  - camera_rgb
+  - range
+  timing_and_channels_source: reviewed_r10:faults/fault_registry.yaml#families.visual.sunshield_tear
+  channel_evidence_scope: retained_RGB_contrast_only_no_range_damage_validation_claimed
+  exclusion_scope: "listed appearances alone do not establish the defined physical damage; glare, shadow and occlusion can coexist with damage"
+- g1_family: c3_micrometeoroid
+  original_candidate: mmod_strike
+  proposed_damage_type: c3_micrometeoroid
+  reconciliation: "Restrict the broad impact candidate to the inspected synthetic C3 variant."
+  semantic_class: primary_mirror_segment
+  group2_mask_family: mirror
+  definition: synthetic_local_crater_bowl_on_the_derived_c3_segment_with_exposed_beryllium_material
+  achieved_quantity: crater_diameter_m
+  normalized_receiver_quantity: characteristic_size_m
+  unit: m
+  r10_status: specified_without_representable_bands
+  producer_evidence_status: moderate_closeup_and_reference_visible_under_retained_contrast_test
+  g2_19_acceptance: pending
+  exclusions:
+  - generic_orbital_debris_class_claim
+  - inferred_real_crater_size
+  - inferred_wavefront_error
+  - inferred_subsurface_damage
+  - inferred_flight_condition
+  onset:
+    definition: pre_existing_before_episode
+    source_wording: present for the whole episode (pre-existing damage)
+    numeric_onset_s: unresolved
+  duration:
+    definition: whole_episode_design_assumption
+    numeric_duration_s: unresolved
+    episode_horizon_s: unresolved
+  affected_sensor_channels:
+  - camera_rgb
+  timing_and_channels_source: reviewed_r10:faults/fault_registry.yaml#families.visual.c3_micrometeoroid
+  channel_evidence_scope: retained_RGB_contrast_only_no_range_damage_validation_claimed
+research_candidates:
+- original_candidate: sunshield_deformation
+  g1_family: null
+  status: candidate_without_inspected_matching_family_or_pilot
+  proposed_disposition: retain_in_research_backlog
+  reason: "Deformation of tear flaps does not establish a separate deformation class."
+  accepted_core_class: false
+  onset: unresolved
+  duration: unresolved
+  affected_sensor_channels: unresolved
+- original_candidate: mli_degraded
+  g1_family: null
+  status: candidate_without_inspected_matching_family_or_pilot
+  proposed_disposition: retain_in_research_backlog
+  reason: "Missing material does not establish degradation of material that remains present."
+  accepted_core_class: false
+  onset: unresolved
+  duration: unresolved
+  affected_sensor_channels: unresolved
+- original_candidate: mmod_strike
+  g1_family: c3_micrometeoroid
+  status: broader_candidate_only_partially_reconciled
+  proposed_disposition: use_exact_c3_identifier_for_the_inspected_pilot
+  reason: "The inspected C3 variant does not cover a generic MMOD family."
+  accepted_generic_core_class: false
+other_research_candidates:
+  status: not_promoted
+  source: owner_draft.rationale
+  rule: "A candidate needs a supported definition, producer mapping and evidence before core adoption."
+no_fault:
+  g1_identifier: no_fault
+  physical_state: healthy_target
+  observed_state: may_be_affected_by_viewing_conditions
+symptom_states:
+  retained_producer_states:
+  - visible
+  - unresolved
+  - occluded
+  - below_resolution
+  receiver_states_available_in_pr87:
+  - healthy
+  - visible
+  - occluded
+  - below_resolution
+  - unknown
+  - unsupported
+  unresolved_mapping: preserve_and_exclude_from_receiver_scoring_until_agreed_contract_supports_it
+  unsupported_meaning: receiver_representation_or_implementation_support_not_physical_health
+  proposed_contract_extension: explicit_unresolved_state_for_discussion_with_Chi_no_schema_change
+viewing_conditions:
+  r10_confounder_identifiers:
+  - specular_glare
+  - shadow
+  - grazing_relief
+  - exposure_change
+  original_rationale_candidates:
+  - partial_occlusion
+  - reflection
+  reconciliation_status: proposed
+  rule: "A lighting preset name alone does not establish a confounder label."
+  damage_relationship: "glare, shadow and occlusion alone do not establish damage; they can coexist with physical damage"
+temporal_families:
+  status: retain_separately_through_chi_exporter
+  rule: "Temporal commands are not demonstrated camera-visible damage."
+acceptance_rule:
+  family_names_matching: insufficient
+  moderate_examples: producer_demonstration_only
+  core_class_freeze: pending
+  full_severity_support: not_established_by_this_inventory
+  contrast_rule_adoption: pending_G2_scientific_review
+  sampling_and_realization_budgets: pending_agreement
+unknown_out_of_taxonomy:
+  definition_status: pending_scientific_definition
+  accepted_definition: null
+  relationship_to_unresolved_visibility: "distinct; unresolved concerns insufficient visibility evidence, not class membership"
+  relationship_to_unsupported_implementation: "distinct; unsupported concerns representation or implementation support"
+  relationship_to_research_candidates: "distinct; named candidates remain hypotheses, not automatically unknown-class labels"
+  labelling_and_scoring_contract: "pending; no accepted labels or scoring rule introduced"
+  chi_schema_changed: false

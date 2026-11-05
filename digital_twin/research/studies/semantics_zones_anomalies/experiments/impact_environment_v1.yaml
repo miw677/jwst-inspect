@@ -1,0 +1,53 @@
+schema: digital-twin-experiment-v1
+id: impact_environment_v1
+study: semantics_zones_anomalies
+protocol: impact_environment_v1
+week_navigation: week_10
+inputs:
+  - role: environment_facts
+    path: the damage_sources_v1 attempt of config/damage/sources_environment_v1.yaml named by DT_DAMAGE_SOURCES_ATTEMPT (TM 4527 Gruen coefficients, speed distribution, densities, shielding and focusing; Rigby et al. 2023 area, count and window; Moorhead et al. 2023 thresholds, pointing and avoidance zone; Roman primary diameter; Horizons states of the targets and Earth)
+  - role: targets
+    path: config/targets/<target>/impact_environment_v1.yaml for every target in DT_ENV_TARGETS, with the target.yaml knob the Roman diameter is checked against
+  - role: sampler
+    path: src/dtlib/impact_env.py, CuPy relative-velocity pools, cuBLAS rate products and counter-based impactor draws
+  - role: mission_contract
+    path: interface/v2/mission_contract_v1.yaml, the episode horizon and its sensitivity range read as exposure lengths
+outputs:
+  - outputs/tables/{speed_checks,rate_cost,exceedance_curves,gate_unnormalised,moorhead_comparison,normalisation,bracket,gate_a,gate_b,gate_c,max_energy_cdf,recurrence,sample_summary,gaps,gates,gates_reported,bands,episode_exposure}.csv and relative_<states>.csv
+  - outputs/figures/{trajectories,speed_distribution,gruen_flux,pointing_map,gates,exceedance,impactors,compute_usage}.png with sidecars
+  - outputs/samples/<target>__<attitude>.parquet
+  - outputs/severity/<target>_impact_severity_v3.yaml, proposed recurrence-defined severity bands with episode exposure and provenance
+  - outputs/compute.parquet and outputs/run_summary.json
+knobs:
+  DT_SEED, DT_ATTEMPT_ROOT, DT_DAMAGE_SOURCES_ATTEMPT: seed, attempt root and the catalog attempt
+  DT_ENV_TARGETS, DT_ENV_TARGET_CONFIG: targets, default jwst,roman, and their config file, default impact_environment_v1.yaml
+  DT_ENV_PROPOSALS, DT_ENV_CHUNK: relative-velocity draws per pool, default 4194304 (test 262144), and draws per GPU batch, default 8192
+  DT_ENV_POINTINGS: surface normals on the ram-frame Fibonacci sphere, default 2048 (test 256)
+  DT_ENV_ENERGY_GRID_J: exceedance thresholds lowest:highest:count, default 1e-3:1e4:57 (test 1e-2:1e3:11)
+  DT_ENV_MASS_GRID, DT_ENV_SAMPLE_EVENTS, DT_ENV_SAMPLE_ROUNDS: Gruen inverse nodes, default 4096; impactors per target and attitude, default 65536 (test 4096); rejection rounds, default 4096
+  DT_ENV_RECURRENCE_PER_YEAR: the exceedance rate whose energy is reported, default 1 (once per mission-year)
+  DT_IMPACT_ENERGY_THRESHOLD_J: threshold of the un-normalised Rigby row and the normalisation fallback, default 1 (Moorhead et al. 2023, about 1 J is measurable)
+  DT_ENV_NORM_THRESHOLD: normalisation threshold route, kmin_to_date (default, the Moorhead et al. kmin of the seventeen-month count), kmin_first_months, or knob (DT_IMPACT_ENERGY_THRESHOLD_J)
+  DT_ENV_BAND_RECURRENCE_YEARS: severity bands as the energy exceeded once per this many mission-years, default 1,10,100
+  DT_ENV_HORIZON_IDS, DT_ENV_SEVERITY_FILE: contract quantities read as episode lengths, default mission_horizon and its sensitivity min and max; severity file name, default impact_severity_v3.yaml
+  DT_ENV_MAX_GRID: log-spaced energies of the largest-energy distribution of gate C, default 4000
+  DT_EXPECTED_GPUS, DT_SOURCES_POLL_S: visible devices asserted at start, default 1, and the catalog poll interval, default 5 s
+  DT_GATE_POISSON_CL: exact Poisson interval level, default 0.95
+status: executed
+runs_of_record:
+  - attempt: impact_environment_v1__20261004T042713Z__apmc5__5a9592
+    slurm_job: 10166
+    commit: c417378d
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/impact_environment_v1__20261004T042713Z__apmc5__5a9592/attempt
+    proof_set: docs/notebooks/impact_environment_v1_full_5a9592
+    note: "impact environment run the perforation scenes consumed, job 10166 (dirty checkout, reproduced by a1bf8d)"
+  - attempt: impact_environment_v1__20261005T151928Z__apmc5__a1bf8d
+    slurm_job: 10866
+    commit: 5687b080
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/impact_environment_v1__20261005T151928Z__apmc5__a1bf8d/attempt
+    proof_set: docs/notebooks/impact_environment_v1_full_a1bf8d
+    note: "clean rerun of 5a9592 at 5687b080, 21 of 21 science outputs byte-identical (D-apmc5-521)"
+source: notebooks/experiments/semantics_zones_anomalies/impact_environment_v1.py
+entrypoint: sbatch/run_impact_environment_v1.sbatch

@@ -1,0 +1,15 @@
+{
+  "standard_air": {
+    "model": "Edlen 1966 dry standard air, reproduced by NBS",
+    "source": "https://nvlpubs.nist.gov/nistpubs/jres/086/1/V86-1.pdf",
+    "formula": "n-1 = scale * (constant + sum(numerator / (denominator - inverse_vacuum_micrometres_squared)))",
+    "scale": 1e-8,
+    "constant": 8342.13,
+    "terms": [[2406030.0, 130.0], [15997.0, 38.9]],
+    "nanometres_per_micrometre": 1000.0,
+    "use": "Convert standard-air colour-matching wavelength coordinates; this is not an Earth atmosphere scattering model."
+  },
+  "cie_wavelength_source": "https://www.cie.co.at/publications/colorimetry-part-2-cie-standard-illuminants-colorimetry-0",
+  "solar_wavelength": "vacuum, as defined in the retained HSRS publication",
+  "integration": "Retain every solar spectral sample inside the complete CIE response, insert converted CIE knots, and integrate products of linear interpolants exactly on each interval. Integrate over vacuum wavelength so no spectral-density Jacobian is omitted."
+}

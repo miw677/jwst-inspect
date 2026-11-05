@@ -1,0 +1,28 @@
+{
+  "schema": "brief-demo-drive-v1",
+  "note": "one continuous live inspection per target for the demo recordings: the encounter epochs and configurations of the v7 release tour, the areas each target's tracking catalogue names, the thermal zoom and the sensor the survey returns to",
+  "targets": {
+    "JWST": {
+      "utc": "2026-07-16T12:10:50",
+      "config": "encounter_jwst.json",
+      "approach_rate": 60.0,
+      "survey_rate": 10.0,
+      "tour_rate": 60.0,
+      "tour_s": 120.0,
+      "areas": ["secondary_mirror", "sunshield_membrane", "sunshield_boom"],
+      "thermal_sensor": "ZoomLWIR",
+      "return_sensor": "PortTelephoto"
+    },
+    "Roman": {
+      "utc": "2026-10-06T12:10:50",
+      "config": "encounter_roman.json",
+      "approach_rate": 60.0,
+      "survey_rate": 10.0,
+      "tour_rate": 60.0,
+      "tour_s": 120.0,
+      "areas": ["primary_mirror", "solar_array_sunshield", "high_gain_antenna"],
+      "thermal_sensor": "ZoomLWIR",
+      "return_sensor": "PortTelephoto"
+    }
+  }
+}

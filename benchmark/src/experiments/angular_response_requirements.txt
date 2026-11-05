@@ -1,0 +1,6 @@
+torch==2.12.1+cu130
+matplotlib==3.11.0
+tqdm==4.68.3
+nbconvert==7.17.1
+ipykernel==7.3.0
+jupytext==1.19.5

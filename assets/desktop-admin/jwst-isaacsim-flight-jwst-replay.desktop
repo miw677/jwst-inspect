@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Isaac Sim - JWST Flight Replay
+Comment=JWST one-year L2 halo replay at 6 h per frame - press play; time code 0 is the window start
+Exec=/usr/bin/env JWST_GUI_TRANSPORT=local JWST_GUI_PICK_GPU=1 JWST_OPEN_STAGE=/data/shared/assets/digital_twin/flight_stages/current/flight_stage_jwst.usda /usr/local/bin/jwst-gui isaac
+Icon=/data/shared/assets/_workstation/icons/isaacsim.png
+Terminal=true
+Categories=Science;
+StartupNotify=false

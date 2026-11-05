@@ -1,0 +1,72 @@
+# Experiment layer for measured_materials_v1; overridable with DT_<NAME>. Carried forward from the frozen weeks 1 to 6 configs (decision D-155).
+# The texture container glob and the role maps live in each target layer, because the experiment layer overrides the target and the sources differ (Maya iff maps for JWST, embedded glTF maps for Roman V004).
+layer: experiment
+experiment: measured_materials_v1
+knobs:
+  TEXTURE_LDR_FORMAT:
+    value: png
+  TEXTURE_HDR_FORMAT:
+    value: exr
+  TEXTURE_LIMIT:
+    value: 0
+    units: maps
+    note: 0 converts every discovered map; the test mode reduction sets this instead of skipping the stage
+  TEXTURE_LIMIT_TEST:
+    value: 3
+    units: maps
+  CONVERSION_FIDELITY_FLOOR:
+    value: 1.0
+    units: fraction
+    note: every referenced map converts at native resolution; a downscale is a failure, not a tradeoff
+  REGENERATION_RUNS:
+    value: 2
+    units: runs
+    note: how many independent conversions are compared for byte identity; the G1-01 bar is that the script alone reproduces the set
+  STARMAP_SAMPLE_ROWS:
+    value: 64
+    units: scanlines
+    note: how many scanlines of each all-sky map are read for luminance statistics; the maps reach 443 MB so the whole image is not loaded
+  SPECTRUM_SAMPLE_ROWS:
+    value: 0
+    units: rows
+    note: 0 reads the whole 2.5 million row spectrum; a positive value samples evenly for a faster pre-check
+  SPECTRUM_BAND_NM_LOW:
+    value: 400.0
+    units: nm
+    note: lower edge of the visible band the render integrates over
+  SPECTRUM_BAND_NM_HIGH:
+    value: 700.0
+    units: nm
+  SOLAR_CONSTANT_REFERENCE_W_M2:
+    value: 1361.0
+    units: W/m^2
+    note: total solar irradiance at 1 AU, the published value the integrated spectrum is checked against
+  SOLAR_CONSTANT_TOLERANCE:
+    value: 0.15
+    units: fraction
+    note: the spectrum covers 202 nm upward rather than the whole solar range, so the integral is expected below the constant
+  MATERIAL_REFERENCE_WAVELENGTH_NM:
+    value: 550.0
+    units: nm
+  MLI_ROUGHNESS:
+    value: 0.35
+    units: dimensionless
+    note: crinkled foil scatters far more than a polished mirror; a parameter because week 6 tunes it against reference imagery
+  TRUSS_ROUGHNESS:
+    value: 0.55
+    units: dimensionless
+    note: composite truss surfaces are matte
+  BUS_ROUGHNESS:
+    value: 0.45
+    units: dimensionless
+    note: between the crinkled foil and the matte truss; a parameter because it is a finish rather than an optical constant
+  LIBRARY_SIZE_FLOOR:
+    value: 5
+    units: materials
+    note: the ratified library is gold mirror, aluminised kapton, MLI foil, truss composite and bus surface
+  FIGURE_BAND_NM_LOW:
+    value: 380.0
+    units: nm
+  FIGURE_BAND_NM_HIGH:
+    value: 780.0
+    units: nm

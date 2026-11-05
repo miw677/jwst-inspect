@@ -1,0 +1,164 @@
+{
+  "schema": "observatory-design-trajectories-v1",
+  "guide": {
+    "url": "https://ntrs.nasa.gov/api/citations/20200000563/downloads/20200000563.txt",
+    "file": "mem_guide.txt",
+    "coordinate_convention": "MEM 3 section 3.3, J2000/ICRF equatorial or ecliptic state vectors"
+  },
+  "prediction": {
+    "body": "Roman",
+    "source_csv": "inputs/horizons/Roman_transfer.csv",
+    "source_audit": "inputs/horizons/Roman_transfer.audit.json",
+    "classification": "Conditional engineering coast prediction from the last retained official transfer state",
+    "future_maneuvers": "No future maneuvers or stationkeeping are asserted. This branch is conditional on uninterrupted coast; it is not the expected controlled mission trajectory.",
+    "uncertainty": "No state covariance, future maneuver schedule, or measured Roman SRP coefficient is supplied. Unit perturbations and SRP variations are deterministic sensitivities, not confidence intervals.",
+    "design_policy": "Retain the NASA MEM trajectory at its original 2028 epochs separately. Never shift, rotate, translate, splice, or target the new branch to that curve."
+  },
+  "trajectories": [
+    {
+      "body": "Roman",
+      "url": "https://fireballs.ndc.nasa.gov/mem/library/files/rst/rst.txt",
+      "file": "roman_design.txt",
+      "source_page": "https://fireballs.ndc.nasa.gov/mem/library/rst.html",
+      "source_frame": "J2000",
+      "source_origin": "Earth",
+      "source_axes": "equatorial",
+      "classification": "NASA MEM example mission-design reference",
+      "qualification": "Original source epochs retained. This is a separate design trajectory, not current tracking, not an operational continuation of the transfer, and not a fitted launch-to-orbit solution.",
+      "uncertainty": "No covariance or maneuver uncertainty is supplied with this source. Do not interpret the curve as a confidence region."
+    }
+  ],
+  "controlled": {
+    "body": "Roman",
+    "classification": "Source-constrained engineering insertion and stationkeeping design, not flight commands",
+    "launch_utc": "2026-08-30T11:26:04",
+    "qualification": "Historical design constraints and current published mission context constrain an engineering solution. Exact operational maneuvers, attitude limits, plate coefficients, engine performance and navigation covariance are unavailable. Impulsive targeting is an intermediate only; finite-thrust, attitude and independent trajectory acceptance remain separate. The 2028 MEM reference is never fitted or shifted.",
+    "sources": [
+      {
+        "url": "https://ntrs.nasa.gov/api/citations/20205005722/downloads/Schlenker_2020_FINAL.pdf",
+        "sha256": "4fe77603badc0c245a72018271ee4707abfb8a286713c12b845956b46833797d",
+        "file": "inputs/mission_design/controlled/roman_size_constrained_design_2020.pdf"
+      },
+      {
+        "url": "https://ntrs.nasa.gov/api/citations/20250002150/downloads/AAS2025_SWFO_RST_Navigation_Final.pdf",
+        "sha256": "661183eacf39cfb76443c681a11e859f10ca989ccf3596e5de14b59d8f155a41",
+        "file": "inputs/mission_design/controlled/roman_navigation_2025.pdf"
+      },
+      {
+        "url": "https://ntrs.nasa.gov/api/citations/20240008727/downloads/Perkins%20SPIE%20proceeding%20paper.pdf",
+        "sha256": "f9d97ed1d1cc40dc588e9667407b465d4d1558e366c6af434b9bc06f15a9229f",
+        "file": "inputs/mission_design/controlled/roman_observatory_2024.pdf"
+      },
+      {
+        "url": "https://science.nasa.gov/blogs/roman/2026/09/14/fuel-savings-double-potential-lifetime-for-nasas-roman-mission/",
+        "sha256": "f77d4c3c9b29ccf05f14c14b2ad130a5a637f3db54a86f5c74925e8f70d6c1be",
+        "file": "inputs/mission_design/controlled/roman_fuel_2026.html"
+      }
+    ],
+    "historical_constraints": {
+      "source": "roman_size_constrained_design_2020.pdf",
+      "pages": [
+        4,
+        5,
+        14,
+        15
+      ],
+      "loi_days_after_launch": [
+        95.0,
+        127.0
+      ],
+      "loi_budget_m_s": 22.0,
+      "crossing_abs_vx_m_s": 5.0,
+      "lev_deg": [
+        0.5,
+        36.0
+      ],
+      "stationkeeping_cadence_days": 28.0,
+      "initial_abs_vz_m_s": 5.0
+    },
+    "propulsion_context": {
+      "source": "roman_observatory_2024.pdf",
+      "thruster_classes_N": [
+        5.0,
+        22.0
+      ],
+      "counts": [
+        16,
+        8
+      ],
+      "mass_source": "roman_fuel_2026.html",
+      "reported_launch_mass_kg": 8056.0,
+      "reported_mcc1_fuel_kg": 18.0,
+      "Isp_s": null,
+      "active_thrust_vector": null,
+      "attitude_limits": null,
+      "qualification": "Published aggregate classes and rounded masses do not define an exact burn model or current mass."
+    },
+    "frame_convention": "Osculating Sun-Earth rotating frame centered on the instantaneous circular collinear L2 root using pinned Sun/Earth GM and actual separation/radial velocity. X follows Sun to Earth, Z follows instantaneous orbital angular momentum. The historical paper uses the ecliptic normal; quantify that axis difference and ground-station/eclipse consequences before mission acceptance. This diagnostic origin is not an additional gravitating body.",
+    "finite_burn_proxy": {
+      "classification": "dated-design engineering propulsion proxy, not actual Roman flight hardware or mass",
+      "sources": [
+        {
+          "url": "https://ntrs.nasa.gov/api/citations/20240004298/downloads/SP_2024_00239_20240410_Final.pdf",
+          "file": "gsfc_propulsion_2024.pdf",
+          "sha256": "782e561f1701a080e972dc2bd67a2ebb4e0bd3c1775aa1dc58f0b5cf434374e2"
+        },
+        {
+          "url": "https://satcatalog.s3.amazonaws.com/components/845/SatCatalog_-_Aerojet_Rocketdyne_-_MR-106L_22N_-_Datasheet.pdf?lastmod=20210710010020",
+          "file": "manufacturer_mr106_catalog_2020.pdf",
+          "sha256": "dd1696f91ba2d8a922f5825731678ce26879dd46f139ac6feda192aec8c5758c"
+        },
+        {
+          "url": "https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/specific-impulse/",
+          "file": "specific_impulse.html",
+          "sha256": "40bb30c53157bb1813024000d46673df8225753d7c2347f29db2bc9b313bbee4"
+        },
+        {
+          "url": "https://www.nist.gov/pml/special-publication-811/nist-guide-si-appendix-b-conversion-factors/nist-guide-si-appendix-b9",
+          "file": "nist_units.html",
+          "sha256": "0920d40e9aec6e4302be323a9da66097e94c75a88002b05c09c9f5268ae97600"
+        }
+      ],
+      "vehicle": {
+        "dry_mass_kg": 8137.0,
+        "propellant_capacity_kg": 1116.0,
+        "reserve_kg": 0.0,
+        "standard_gravity_m_s2": 9.80665,
+        "active_engine_count": 2,
+        "available_engine_count": 8,
+        "engine_thrust_range_n": [
+          10.0,
+          34.0
+        ],
+        "specific_impulse_range_s": [
+          228.0,
+          235.0
+        ],
+        "single_firing_limit_s": 4000.0,
+        "engine_total_impulse_n_s": 561388.0,
+        "engine_firing_count_limit": 120511
+      },
+      "nominal_engine_thrust_n": 22.0,
+      "mass_source": "GSFC Space Propulsion 2024 paper, Table 1, Roman SC dry mass and propellant load; not the later NASA flight-weight report",
+      "engine_source": "Aerojet Rocketdyne In-Space Propulsion Data Sheets, updated 2020-04-08, PDF page 8, MR-106L; original manufacturer document mirrored by SatCatalog; this compatible engine is not identified as the Roman flight engine",
+      "bank_assumption": "Two parallel engine resultants placed symmetrically about the center of mass, with ideal zero net torque and a fixed inertial thrust direction; a translational engineering idealization, not a reconstruction of actual Roman placement, plume limits or attitude authority",
+      "inventory_qualification": "The dated design propellant capacity is assumed available at the exact official source boundary and unchanged during the validated no-thrust coast. This deliberately explicit initial inventory is not actual remaining flight fuel; prior launch/correction/attitude consumption is unknown and no round-trip resource claim follows. No operational reserve allocation is established.",
+      "qualification": "Constant thrust and Isp bound a finite-duration translational seed. Blowdown/feed-pressure correlation, thermal recovery, actual firing geometry, pointing/plume constraints, dry/wet flight mass and power closure remain unvalidated. Endpoint-range sensitivity is not covariance. The nominal Isp is the arithmetic midpoint of the sourced interval, not an engine operating-point measurement."
+    },
+    "stationkeeping": {
+      "classification": "Finite-thrust engineering feedback continuation of the validated insertion, not actual Roman operations",
+      "mission_horizon_calendar_years": 5,
+      "horizon_source": "roman_size_constrained_design_2020.pdf, mission overview and five-year design horizon",
+      "cadence_days": 28.0,
+      "cadence_source": "roman_navigation_2025.pdf, Roman orbit-maintenance section",
+      "intermediate_elapsed_days": [
+        365.0
+      ],
+      "next_crossing_abs_vz_m_s": 5.0,
+      "vertical_constraint_qualification": "Engineering bound on the next section crossing; reused scale from the historical insertion constraint, not a published operational stationkeeping tolerance. No initial vertical-speed bound is imposed away from the section.",
+      "engine_total_on_time_policy": "Derive a conservative same-bank on-time ceiling from the manufacturer total impulse divided by the fixed nominal per-engine thrust; also enforce cumulative impulse independently. This is a constant-thrust proxy limit, not a separately published lifetime-time rating.",
+      "control_policy": "At fixed cadence predict the next rotating-plane crossing. Coast when crossing radial speed is inside the historical bound and directed toward L2, the declared engineering vertical bound passes, and the sampled LEV envelope passes. Otherwise solve a bounded finite burn targeting zero next-crossing radial and vertical rates. Carry mass and the original optical cross-section through every preview and committed arc. Fuel minimization is separate and not required to test this policy.",
+      "qualification": "Ideal torque balance and fixed inertial resultant; sampled LEV checks are not continuous angular-extremum certification. Momentum unload impulses, navigation error, operational attitude/plume/power and thermal constraints remain unvalidated. Five-year nominal persistence never alone establishes independent closed-loop or actual mission acceptance."
+    }
+  }
+}

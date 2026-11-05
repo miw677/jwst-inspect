@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "telescope_package_handoff_v1_full_c83503",
+ "description": "telescope_package_handoff_v1 full-mode run, job 6893 at 21d7358: fixity of 1189 files across five packages (the inspector at v6), consumer-view receiving loads of five stages in a headless Isaac Sim application in the pinned container with the published-root rule and dependency lock, fixture check of the rule, receipts G1-07 and G1-25 with result issues for the two Roman stages, acceptance 7/7",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/telescope_package_handoff_v1__20260924T221051Z__apmc5__c83503",
+ "created_utc": "2026-09-24T22:12:38Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "telescope_package_handoff_v1_full_c83503/telescope_package_handoff_v1.ipynb",
+   "stage": "telescope_package_handoff_v1",
+   "kind": "ipynb",
+   "sha256": "dff4a9af4cfec4278c22b7d8b02bd85b610c20dfbc25629b16d836300f80d8ff",
+   "bytes": 323473,
+   "run_id": "20260924T221056Z_telescope_package_handoff_v1_full",
+   "slurm_job_id": "6893",
+   "run_mode": "full",
+   "source_sha256": "f18f405a0b3f484fac5c225bbd8d40a684e8b5a777f711b1420508f92f6504fb"
+  },
+  {
+   "path": "telescope_package_handoff_v1_full_c83503/telescope_package_handoff_v1.html",
+   "stage": "telescope_package_handoff_v1",
+   "kind": "html",
+   "sha256": "2fa2c43f60b86d90026b57f0b29a00d29f5ef4c25058927bd9aa539522a92ee2",
+   "bytes": 677369,
+   "run_id": "20260924T221056Z_telescope_package_handoff_v1_full",
+   "slurm_job_id": "6893",
+   "run_mode": "full",
+   "source_sha256": "de28249e9ccc104a848894e31032f8cbc68716fbdc7a51375006b580b61fb207"
+  },
+  {
+   "path": "telescope_package_handoff_v1_full_c83503/telescope_package_handoff_v1.pdf",
+   "stage": "telescope_package_handoff_v1",
+   "kind": "pdf",
+   "sha256": "e277f213a3e0dc2250b8756e10eb22c4ce7dafd222a4dc0cd8e5b525f67eec5e",
+   "bytes": 321535,
+   "run_id": "20260924T221056Z_telescope_package_handoff_v1_full",
+   "slurm_job_id": "6893",
+   "run_mode": "full",
+   "source_sha256": "97abb5bd51468a17e25794b390614ba97ad662ec1a70d31c396ce50af7ab558a"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "telescope_package_handoff_v1": {
+    "ipynb": 81,
+    "html": 67,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:48Z"
+ }
+}

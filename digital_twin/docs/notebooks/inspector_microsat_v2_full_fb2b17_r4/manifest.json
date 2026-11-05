@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "inspector_microsat_v2_full_fb2b17_r4",
+ "description": "inspector_microsat_v2 full-mode run on candidate_04 against judgement_c04_r2 (job 6818, contact sheets beside it) and the candidate_04 fixture receipt inspector_physics_c04, job 6820 at efadb10 (clean); supersedes the job 6210 set",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/inspector_microsat_v2__20260921T212136Z__apmc5__fb2b17",
+ "created_utc": "2026-09-24T20:24:19Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "inspector_microsat_v2_full_fb2b17_r4/inspector_microsat_v2.ipynb",
+   "stage": "inspector_microsat_v2",
+   "kind": "ipynb",
+   "sha256": "fb0578426f4b9b7f0e6c639d6dc4329bb04d3c66ca40a4af09ef751c14fd47f5",
+   "bytes": 4189673,
+   "run_id": "20260924T202330Z_inspector_microsat_v2_full",
+   "slurm_job_id": "6820",
+   "run_mode": "full",
+   "source_sha256": "78e5ea2cb86acd83a5ff197a6de371fe037010bd265883663d7957b6c3e1f055"
+  },
+  {
+   "path": "inspector_microsat_v2_full_fb2b17_r4/inspector_microsat_v2.html",
+   "stage": "inspector_microsat_v2",
+   "kind": "html",
+   "sha256": "fefea5d57321c1b1ebdabb60bc08cf42afca2a00a5721aa7b5755ee06646fab9",
+   "bytes": 4528122,
+   "run_id": "20260924T202330Z_inspector_microsat_v2_full",
+   "slurm_job_id": "6820",
+   "run_mode": "full",
+   "source_sha256": "faa25d4203d9754fe792569b9762398d41cf49277b655f1cbe21fd9d0ce32b59"
+  },
+  {
+   "path": "inspector_microsat_v2_full_fb2b17_r4/inspector_microsat_v2.pdf",
+   "stage": "inspector_microsat_v2",
+   "kind": "pdf",
+   "sha256": "5529edfa065e559ac3cf2646b87f52e504bdaaf3faff0b4e3b9a1f3667916069",
+   "bytes": 3534043,
+   "run_id": "20260924T202330Z_inspector_microsat_v2_full",
+   "slurm_job_id": "6820",
+   "run_mode": "full",
+   "source_sha256": "80fd90a2db759c99f86c1a838226e612eaf7fce2ecf189bbe132bd6394820a0b"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "inspector_microsat_v2": {
+    "ipynb": 119,
+    "html": 96,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

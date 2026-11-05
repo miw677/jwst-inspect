@@ -1,0 +1,101 @@
+# Experiment layer for stardome_alignment_v1; overridable with DT_<NAME>.
+layer: experiment
+experiment: stardome_alignment_v1
+knobs:
+  ENVIRONMENT_LAYER:
+    value: /data/shared/assets/jwst_inspect_scene_v1_1/layers/environment_epoch.usda
+    note: the published environment layer whose star dome is being aligned; both scene packages carry the same map
+  GAIA_TAP_URL:
+    value: "https://gea.esac.esa.int/tap-server/tap/sync"
+    note: Gaia archive TAP synchronous query endpoint
+  GAIA_TIMEOUT_S:
+    value: 120.0
+    units: s
+    note: HTTP client deadline the transport requires
+  SD_FIELD1_RA_DEG:
+    value: 90.0
+    units: deg
+    note: first field centre; an arbitrary equatorial field, since any cone holding the match count works
+  SD_FIELD1_DEC_DEG:
+    value: 0.0
+    units: deg
+  SD_FIELD2_RA_DEG:
+    value: 200.0
+    units: deg
+    note: second field centre, independent of the first for the agreement check
+  SD_FIELD2_DEC_DEG:
+    value: -30.0
+    units: deg
+  SD_MAG_LIMIT:
+    value: 5.5
+    note: Gaia G magnitude cut of the all-sky verification catalog
+  SD_MAX_ROWS:
+    value: 8000
+    note: catalog row ceiling; the all-sky sky holds under four thousand stars at the default cut
+  SD_MIN_BLOBS:
+    value: 8
+    note: star blobs each rendered field must yield for a defensible fit
+  SD_TOP_BLOBS:
+    value: 15
+    note: brightest blobs carried into the solve per field
+  SD_THRESHOLD_PERCENTILE:
+    value: 99.9
+    units: percentile
+    note: luminance percentile separating star blobs from the diffuse background; percentile form keeps the cut scale-invariant
+  SD_MIN_BLOB_PIXELS:
+    value: 2
+    units: px
+  SD_TRIANGLE_BRIGHT_COUNT:
+    value: 350
+    note: brightest catalog stars forming the triangle reference set
+  SD_SIDE_TOL_DEG:
+    value: 0.05
+    units: deg
+    note: triangle side-length match tolerance
+  SD_MIN_SIDE_DEG:
+    value: 1.5
+    units: deg
+    note: smallest usable observed triangle side; tiny triangles carry no orientation information
+  SD_VERIFY_RADIUS_DEG:
+    value: 0.12
+    units: deg
+    note: tight-match radius for verifying a rotation hypothesis against the all-sky catalog
+  SD_MAX_TRIANGLES:
+    value: 1200
+    note: seeded observed-triangle budget per parity
+  SD_REFINE_ROUNDS:
+    value: 3
+    note: Wahba refinement rounds over the matched pairs
+  SD_MATCHED_FRACTION_MIN:
+    value: 0.8
+    units: fraction
+    note: blobs the consensus rotation must match for a defensible fit
+  SD_RESIDUAL_TOLERANCE_DEG:
+    value: 0.05
+    units: deg
+    note: allowed median matched error, under one map pixel at the 16k equirectangular resolution
+  SD_POLE_TILT_MAX_DEG:
+    value: 0.1
+    units: deg
+    note: allowed pole tilt for the pure-spin model to stand; a larger tilt is a named finding
+  SD_RENDER_WIDTH:
+    value: 1600
+    units: px
+  SD_RENDER_HEIGHT:
+    value: 1200
+    units: px
+  SD_RENDER_SPP:
+    value: 64
+    units: samples
+    note: a star field needs few samples; the blobs are bright against black
+  SD_REQUIRED_MIB:
+    value: 11602
+    units: MiB
+    note: the budget the field renders assert; matches the measured render baseline requirement
+  SD_TIMEOUT_S:
+    value: 3600.0
+    units: s
+  SD_EXPOSURE_TIME_S:
+    value: 100.0
+    units: s
+    note: display exposure lifting the map's relative values into the 8-bit range; the solve uses the linear HDR buffer with a percentile cut, so the absolute scale cancels

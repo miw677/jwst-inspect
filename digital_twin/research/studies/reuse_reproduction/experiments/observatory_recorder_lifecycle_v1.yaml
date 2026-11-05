@@ -1,0 +1,26 @@
+schema: digital-twin-experiment-v1
+id: observatory_recorder_lifecycle_v1
+study: reuse_reproduction
+protocol: native_observatory_v1
+week_navigation: week_08
+inputs:
+- role: observatory_world_publication
+  path: /data/shared/assets/digital_twin/solar_system_observatory_v1
+- role: development_attempt
+  path: /data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/attempt
+- role: runtime_configuration
+  path: config/observatory/observatory.json
+outputs:
+- outputs/validation/native_recording/<session>/<id>/result.json
+- outputs/captures/<id>.sidecar.json
+- outputs/scientific/<session>/
+knobs:
+  OBS_CAPTURE_RENDER_POLICY: synchronous or application_default
+  OBS_CAPTURE_WRITE_STALL_S: stall window on the capture writer
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: defined_not_executed
+requirements:
+- OBS-15
+successor_step: 4
+goal: 'Sustained scientific capture in an identified healthy session: verify the read-only synchronous render policy and mounted camera calibration, run the approved capture, Play and Pause lifecycle under a moving inspector, validate every buffer, and watch the actual logs; a genuine stall requires retained evidence before any renderer setting changes.'
+evidence_bar: native receipts in the allocated attempt, the OBS ledger axes advanced in the handoff record, and an executed notebook set; a directory that exists is not a pass

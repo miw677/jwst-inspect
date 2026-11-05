@@ -1,0 +1,51 @@
+{
+  "contract_version": "observation_contract_v1",
+  "privilege_profile": "sensor_conditioned",
+  "temporal": {
+    "clock": {"domain": "simulation", "epoch": "episode_start", "reset_id": "reset-1"},
+    "episode_id": "episode-0001",
+    "scenario_family_id": "inspection-nominal",
+    "step_index": 0,
+    "decision_time": {"sec": 1, "nanosec": 30000000},
+    "fault_status": "not_emitted",
+    "fault_event_ids": null,
+    "channels": {
+      "camera_rgb": {
+        "availability": "available",
+        "valid": true,
+        "reason": "RGB observation delivered for the current decision.",
+        "acquisition_time": {"sec": 1, "nanosec": 0},
+        "arrival_time": {"sec": 1, "nanosec": 20000000},
+        "estimate_time": {"sec": 1, "nanosec": 25000000},
+        "delivery_latency_ns": 20000000,
+        "inference_latency_ns": 5000000,
+        "max_age_ns": 50000000
+      }
+    }
+  },
+  "camera_observation": {
+    "image_id": "episode-0001/PortNavigation/000000",
+    "camera_id": "PortNavigation",
+    "image_asset_ref": "rgb_rt_0000.png",
+    "calibration_id": "inspector_sensor_reference_v1",
+    "capture_time": {"sec": 1, "nanosec": 0}
+  },
+  "pose_estimate": {
+    "estimate_id": "pose-000000",
+    "source_image_id": "episode-0001/PortNavigation/000000",
+    "reference_frame": "jwst_body",
+    "camera_frame": "PortNavigation-optical",
+    "transform_direction": "reference_to_camera",
+    "position_m": [12.0, -3.0, 4.0],
+    "orientation_xyzw": [0.0, 0.0, 0.7071067811865476, 0.7071067811865476],
+    "valid": true,
+    "status": "valid",
+    "confidence": null,
+    "confidence_definition": "not_available",
+    "pose_covariance": null,
+    "uncertainty_status": "not_available",
+    "model_id": "interface-smoke",
+    "model_revision": "fixture-only"
+  },
+  "damage_estimates": []
+}

@@ -1,0 +1,10 @@
+{
+  "schema": "observatory-film-layout-v1",
+  "purpose": "Screen layout every film is recorded under and the Director starts in: the Console is the bottom panel and readable, the Content browser and the stage editing tabs are hidden, every viewport HUD readout is off so no text sits over the live scene (owner 2026-09-22), the Director is the whole right dock with every control visible, the viewport HUD shows the rendered frame rate.",
+  "viewport": "Viewport",
+  "console": {"window": "Console", "dock": "bottom", "fraction": 0.26, "minimum_level": "info"},
+  "hidden_windows": ["Content", "Stage", "Layer", "Render Settings", "Property", "Robot Inspector", "Semantics Schema Editor", "Physics Debug"],
+  "director": {"dock": "right", "fraction": 0.6, "require_no_scroll": true, "scroll_tolerance_px": 1.0, "min_headroom_px": 8.0},
+  "hud": {"renderFPS": false, "renderResolution": false, "deviceMemory": false, "hostMemory": false, "processMemory": false, "renderProgress": false, "cameraSpeed": false},
+  "settle_frames": 3
+}

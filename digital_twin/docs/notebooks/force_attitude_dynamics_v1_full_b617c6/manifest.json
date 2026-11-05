@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "force_attitude_dynamics_v1_full_b617c6",
+ "description": "force_attitude_dynamics_v1 full-mode run with the PhysX step ladder, job 12526",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/force_attitude_dynamics_v1__20261009T000034Z__apmc5__b617c6",
+ "created_utc": "2026-10-09T00:05:32Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "force_attitude_dynamics_v1": {
+    "ipynb": 68,
+    "html": 60,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "force_attitude_dynamics_v1_full_b617c6/force_attitude_dynamics_v1.ipynb",
+   "stage": "force_attitude_dynamics_v1",
+   "kind": "ipynb",
+   "sha256": "025dae36b248da59e2ce5a7f398736e8ebf9eb406241e231a6953b1c683417d4",
+   "bytes": 538212,
+   "source_sha256": "e1bc94bca9c6e27499e460f3ec5387b565ea399fb4f84675e939d10f5a360ca1",
+   "run_id": "20261009T000245Z_force_attitude_dynamics_v1_full",
+   "slurm_job_id": "12526",
+   "run_mode": "full"
+  },
+  {
+   "path": "force_attitude_dynamics_v1_full_b617c6/force_attitude_dynamics_v1.html",
+   "stage": "force_attitude_dynamics_v1",
+   "kind": "html",
+   "sha256": "c409825699f561bd9861ca7bcc5fa9fc25584c5d7e18029193c2926541481283",
+   "bytes": 979019,
+   "source_sha256": "66bdea7171a7288c22099d47ad958a239ad4199cb7c3a64a68a1acd8cfbe5de9",
+   "run_id": "20261009T000245Z_force_attitude_dynamics_v1_full",
+   "slurm_job_id": "12526",
+   "run_mode": "full"
+  },
+  {
+   "path": "force_attitude_dynamics_v1_full_b617c6/force_attitude_dynamics_v1.pdf",
+   "stage": "force_attitude_dynamics_v1",
+   "kind": "pdf",
+   "sha256": "fecedd2cb8749a151075440f9eec910229d3eb313ad650443a15dd7b393a6c69",
+   "bytes": 521193,
+   "source_sha256": "9b9b5b4f0889cc52ca9eb59965f80c4c8e78ed8539c602494ccd8474b6c1e661",
+   "run_id": "20261009T000245Z_force_attitude_dynamics_v1_full",
+   "slurm_job_id": "12526",
+   "run_mode": "full"
+  }
+ ]
+}

@@ -1,0 +1,141 @@
+# Experiment layer for release_gate_v1; overridable with DT_<NAME>. Carried forward from the frozen weeks 1 to 6 configs (decision D-155).
+layer: experiment
+experiment: release_gate_v1
+knobs:
+  ACCEPTANCE_MIN_RENDERS:
+    value: 12
+    units: renders
+    note: the release floor on sidecar-complete validation renders
+  ACCEPTANCE_MIN_RENDERS_TEST:
+    value: 3
+    units: renders
+  ACCEPTANCE_MIN_BOUND_FRACTION:
+    value: 0.95
+    units: fraction
+    note: share of meshes that must reach a material that resolves
+  MANIFEST_CONVERGENCE_MAX_PASSES:
+    value: 4
+    units: passes
+    note: fail-fast ceiling while the deterministic acceptance report is incorporated into its package manifest
+  PUBLISH_ON_GREEN_ONLY:
+    value: true
+    note: promotion to the shared asset tree happens only on a green report; turning this off would make the gate advisory, which is the one thing it must never be
+  PUBLISH_ENABLED:
+    value: true
+    note: test mode never promotes to the shared asset tree
+  PUBLISH_ENABLED_TEST:
+    value: false
+  CONSUMABILITY_SAMPLE_FRAMES:
+    value: 10
+    units: frames
+    note: the labelled sample size the Benchmark team's smoke asks for, used here to prove the package can produce it
+  CONSUMABILITY_SAMPLE_FRAMES_TEST:
+    value: 3
+    units: frames
+  VALIDATOR_ISSUE_SAMPLE:
+    value: 25
+    units: messages
+    note: issue messages kept per rule so a failing rule names its prims
+  SAMPLE_FRAME_DT_S:
+    value: 2.0
+    units: s
+    note: the time step between sample frames along the scripted approach
+  SAMPLE_TASK_LABEL:
+    value: mirror_inspection
+    valid: approach_hold|sunshield_survey|mirror_inspection|anomaly_detection
+  SAMPLE_PRESET:
+    value: mirror_specular
+    note: the lighting preset the labelled sample is rendered under
+  SAMPLE_RENDER_CATEGORY:
+    value: mission_physics
+    valid: mission_physics|controlled_variation|presentation
+    note: mission sample export requires mission_physics and refuses presentation or controlled variations
+  ASSEMBLY_RENDER_CATEGORY:
+    value: presentation
+    valid: mission_physics|controlled_variation|presentation
+    note: assembly animation is a presentation render, never mission training or evaluation data
+  SAMPLE_WIDTH:
+    value: 1920
+    units: px
+  SAMPLE_HEIGHT:
+    value: 1080
+    units: px
+  SAMPLE_TOTAL_SPP:
+    value: 128
+    units: samples
+  SAMPLE_WIDTH_TEST:
+    value: 640
+    units: px
+  SAMPLE_HEIGHT_TEST:
+    value: 360
+    units: px
+  SAMPLE_TOTAL_SPP_TEST:
+    value: 16
+    units: samples
+  SAMPLE_TIMEOUT_S:
+    value: 7200.0
+    units: s
+  SAMPLE_REQUIRED_MIB:
+    value: 11602
+    units: MiB
+  SAMPLE_START_RADIUS_FRACTION:
+    value: 0.9
+    units: fraction
+    note: where the scripted approach starts, as a fraction of the corridor radius
+  SAMPLE_ELEVATION_DEG:
+    value: 15.0
+    units: deg
+  SAMPLE_AZIMUTH_START_DEG:
+    value: 20.0
+    units: deg
+  SAMPLE_AZIMUTH_SWEEP_DEG:
+    value: 120.0
+    units: deg
+    note: the orbit swept at standoff after the approach
+  SAMPLE_SPECULAR_SCALE:
+    value: 1.0
+    note: the material_params specular scale the sample records; the release renders at the authored materials
+  BENCHMARK_SCHEMA:
+    value: /data/groups/benchmark/jwst_inspect/benchmark/interface/synthetic_schema_v0.json
+    note: the Benchmark team's published schema the labelled sample is validated against
+  GLARE_REVIEWERS:
+    value: ''
+    note: comma-separated reviewer names; empty resolves to the invoking account at runtime
+  GLARE_REVIEWERS_MIN:
+    value: 1
+    units: reviewers
+    note: the executed-by-this-team reading of the review criterion (D-045)
+  GLARE_RATIO_TOL_STOPS:
+    value: 0.002013304800287266
+    units: stops
+    note: "the G1-11S measured tolerance under the section 5 floor rule (floor = max(|stratum median|, bootstrap standard error over views)), the largest over the runs whose noise-arm launches all started normally (shader_warmup at most GLARE_TOL_MAX_SHADER_WARMUP_S, 60 s): the run of record d16dc6 (job 6804, 1.814e-3) and the noise-arm owner ladder 1826ca at one, two and four owners (1.236e-3, 0.934e-3, 2.013e-3, jobs 6786 to 6789), derived by tools/derive_glare_tolerance.py from the sealed copies into /data/groups/digital_twin/records/runs/materials_radiometry/derivations/glare_gate_tolerance_v3.json (D-apmc5-034, D-apmc5-041, superseding D-apmc5-019's 1.662e-3); f1d4c8 (2.447e-2) is refused by that rule, 18 of its 28 launches having started degraded for a cause not yet established"
+  GLARE_HIGHLIGHT_LEVEL:
+    value: 0.9
+    units: fraction
+    note: display luma above which a pixel counts as a highlight
+  SCALE_TOLERANCE_FRACTION:
+    value: 0.05
+    units: fraction
+    note: how far a measured extent may sit from its published figure and still pass; a visual asset is not a metrology product, so the bar is a percentage rather than a millimetre
+  EPISODE_STEPS:
+    value: 2400
+    units: steps
+  EPISODE_STEPS_TEST:
+    value: 200
+    units: steps
+  EPISODE_SEED:
+    value: 50
+  EPISODE_ABORT_INJECT_STEP:
+    value: 600
+    units: step
+    note: the step at which an abort trigger is injected to prove the controller aborts
+  EPISODE_ABORT_INJECT_STEP_TEST:
+    value: 50
+    units: step
+  EPISODE_ABORT_FRACTION:
+    value: 0.9
+    units: fraction
+    note: abort radius as a fraction of the keep-out radius
+  RELEASE_NATIVE_MODULES:
+    value: OmniPBR.mdl,OmniPBR_ClearCoat.mdl,OmniSurface.mdl,pbr.mdl
+    note: material modules the renderer resolves from its own install, allowed unresolved outside the container only as search-path references; the handoff dependency lock of run c83503 (docs/handoffs/telescope_packages/receipts) found OmniPBR.mdl, OmniSurface.mdl and gltf/pbr.mdl under /isaac-sim/kit/mdl

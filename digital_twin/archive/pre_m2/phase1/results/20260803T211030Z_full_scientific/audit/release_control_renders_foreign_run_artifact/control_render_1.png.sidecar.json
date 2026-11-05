@@ -1,0 +1,10 @@
+{
+  "run_id": "20990101T000000Z_full",
+  "created_utc": "2026-08-03T21:10:48+00:00",
+  "parameter_hash": "e01126848ec68a5b137380e532ae0deee5466671c1ba6748118d2a36d7aa9634",
+  "image_sha256": "aee6f8e9f1c106df4f38bebdf5f91e517f7b333972039e7c0e9396a8f6b33a9f",
+  "data": {
+    "content_ok": true,
+    "note": "synthetic release-control render evidence"
+  }
+}

@@ -15,7 +15,13 @@ set -euo pipefail
 DATA_ROOT="${DATA_ROOT:-/data}"
 IMG="${ISAAC_SIM_IMAGE:-${DATA_ROOT}/shared/containers/isaac-sim.sqsh}"
 ISAAC_PYTHON="${ISAAC_PYTHON:-/isaac-sim/python.sh}"
-SRC="$(cd "$(dirname "$0")/../src" && pwd)"
+REPO="${JWST_REPO:-${SLURM_SUBMIT_DIR:-${PWD}}}"
+SRC="${SRC:-${REPO}/benchmark/src/generation/legacy}"
+# Historical episode generator. Current Factory: group1_review.sbatch with a prepared bundle.
+if [ ! -f "${SRC}/replicator_generate.py" ]; then
+  echo "Set JWST_REPO to the repository root containing the legacy generator." >&2
+  exit 1
+fi
 OVC="${DATA_ROOT}/shared/ov-cache"; mkdir -p "${OVC}/kit"
 
 export SCENE="${SCENE:-${DATA_ROOT}/shared/assets/jwst_inspect_scene_v1.usd}"

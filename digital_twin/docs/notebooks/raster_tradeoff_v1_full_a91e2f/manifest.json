@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "raster_tradeoff_v1_full_a91e2f",
+ "description": "Raster trade-off run of record on Roman v3, job 8490",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/raster_tradeoff_v1__20260929T180848Z__apmc5__a91e2f",
+ "created_utc": "2026-09-29T23:33:29Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "raster_tradeoff_v1_full_a91e2f/raster_tradeoff_v1.ipynb",
+   "stage": "raster_tradeoff_v1",
+   "kind": "ipynb",
+   "sha256": "40aedef44371c55df0e6245de7f1f6311b52238eef3a55e69d82960241fb0932",
+   "bytes": 860947,
+   "run_id": "20260929T220243Z_raster_tradeoff_v1_full",
+   "slurm_job_id": "8490",
+   "run_mode": "full",
+   "source_sha256": "96646feb0353b1a4562b11fe2b4c6c65ce15e3ff1725e7ea90c5ccae6f43c911"
+  },
+  {
+   "path": "raster_tradeoff_v1_full_a91e2f/raster_tradeoff_v1.html",
+   "stage": "raster_tradeoff_v1",
+   "kind": "html",
+   "sha256": "60c1b7ca9520a84dab9bc23b15da1d3312a5f80483b153fc8a045507a846c0c7",
+   "bytes": 1370072,
+   "run_id": "20260929T220243Z_raster_tradeoff_v1_full",
+   "slurm_job_id": "8490",
+   "run_mode": "full",
+   "source_sha256": "3b7b2f572a38a30d8d3309f172c0e61ed1c7c677fa80d978436d41e061ef1799"
+  },
+  {
+   "path": "raster_tradeoff_v1_full_a91e2f/raster_tradeoff_v1.pdf",
+   "stage": "raster_tradeoff_v1",
+   "kind": "pdf",
+   "sha256": "f7c42b548bf83721c5bfdd33f8090d27f1b7dd2d781dff874fccbf15e951ba79",
+   "bytes": 716599,
+   "run_id": "20260929T220243Z_raster_tradeoff_v1_full",
+   "slurm_job_id": "8490",
+   "run_mode": "full",
+   "source_sha256": "916ab6d8356dc958cf5e6485920774469006524f900e2798bd7ff6456f74488c"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "raster_tradeoff_v1": {
+    "ipynb": 465,
+    "html": 462,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

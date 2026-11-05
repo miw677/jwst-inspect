@@ -1,0 +1,281 @@
+# G1-23 inspector sensor, actuator and observability specification, frozen v1 of September 25, 2026 (the measurement
+# specification). It supersedes the v0 draft beside it, which stays unaltered. It extends the published inspector sheet, which stays the geometric and actuator authority, with the
+# measurement fields G1-23 requires: per sensor the units, a calibration source or explicit assumption, a noise
+# model, a validity flag and a timestamp convention; the per-sample record mapped onto the Group 2 measurement
+# register; and the pixel footprint against range. src/dtlib/inspector_spec.py validates it, and the footprint table
+# beside it is generated from the published intrinsics, never typed. Group 2 owns generation and noise validation;
+# Group 3 owns runtime application and estimator integration. A later change is a new version.
+schema: inspector_measurement_spec_v1
+task_card: G1-23
+status: frozen
+frozen_on: '2026-09-25'
+supersedes: interface/v2/inspector_spec_v0.yaml
+authority:
+  owner: Michal Maciejewski
+  reviewer: Chi Chun Siu
+  actuator_and_safety_review: Jonathan Cirone
+  completeness_review: Seema Kavatkar
+  sign_off:
+    - {role: owner, name: Michal Maciejewski, status: requested 2026-09-25}
+    - {role: reviewer, name: Chi Chun Siu, status: requested 2026-09-25}
+    - {role: actuator_and_safety_review, name: Jonathan Cirone, status: requested 2026-09-25}
+    - {role: completeness_review, name: Seema Kavatkar, status: requested 2026-09-25}
+    - {role: recipient, name: Yaimara Gonzalez Pineiro, status: requested 2026-09-25}
+    - {role: recipient, name: Gwen Sarapata, status: requested 2026-09-25}
+  sign_off_rule: the file is frozen on its date; a named owner or reviewer who asks for a change gets a new version, and each approval is recorded on the canonical request that merges this file
+  fixtures: the analytic camera, range, force and torque fixtures are the October 2 deliverable of this card and join as a new version
+extends:
+  path: /data/shared/assets/digital_twin/inspector_microsat_v2/inspector_spec.yaml
+  sha256: e498af83749e288d742cc3f4301aa94afbf957fd14cec8e837b08164feda52c1
+  publication: 20260924T214203Z-digital_twin-inspector_microsat_v2-0367f447 (v6, candidate_09, the G1-23 sheet of September 25)
+  superseded:
+    - sha256: 4e86d38e116e9f8bccc4e7091b832e2ad2a915bac95f7905b8a48ea3bad3f09a
+      publication: 20260922T054230Z-digital_twin-inspector_microsat_v2-f4cd4e79 (v4, candidate_05)
+      readable_copy: /data/shared/assets/digital_twin/inspector_microsat/versions/v2.replaced_20260924T215627Z/inspector_spec.yaml
+      differs_in: [actuators.cold_gas.axes_basis, actuators.thrusters, mass.center_of_mass_wet_body_m, mass.dry_kg, mass.inertia_wet_com_body_kg_m2, mass.initial_wet_kg, stores.hydrazine_kg.initial_kg]
+      unchanged: the camera, and the cold-gas thrust, minimum impulse and command delay this specification restates
+    - sha256: abc89ed2f263d18ca16e970ca43871ef094e57f45f2e4cc228c61205bf1b7d35
+      publication: 20260921T231253Z-digital_twin-inspector_microsat_v2-1cb13848 (first publication, candidate_04)
+      readable_copy: /data/shared/assets/digital_twin/inspector_microsat/versions/v2.replaced_20260922T054256Z/inspector_spec.yaml
+      retained_copy: /data/shared/assets/digital_twin/inspector_microsat/versions/v2.replaced_20260922T054256Z/inspector_spec.yaml
+      differs_in: [actuators.cold_gas.axes_basis, actuators.thrusters, mass.center_of_mass_wet_body_m, mass.dry_kg, mass.inertia_wet_com_body_kg_m2, mass.initial_wet_kg, stores.hydrazine_kg.initial_kg]
+      unchanged: the camera, the exclusions, radiation pressure and the observable and truth-only field lists
+      note: benchmark/interface/inspector_sensor_reference_v1.json still pins this digest; every field it copies (schema, qualification, frame, camera, observable and truth-only fields) is unchanged in the current sheet, so only the pinned digest is stale
+aligned_with:
+  measurement_register: benchmark/interface/measurement_register_v1.yaml
+  measurement_register_sha256: af38ca8e75782ffa7a860a4a4397347e0bb7b47ba81698b38869977b6d054d09
+  measurement_register_note: read from the monorepo beside this package, or from DT_MEASUREMENT_REGISTER when the package is checked out alone; a register whose digest differs from the pin is a changed Group 2 interface and fails validation until this specification is realigned
+  observation_contract: benchmark/interface/observation_contract_v1.json
+  temporal_contract: benchmark/interface/temporal_contract_v1.schema.json
+sources:
+  camera_datasheet:
+    url: https://www.alliedvision.com/assets/support/Camera-Documentation/Allied-Vision/Cameras/Alvium/Alvium-USB/Data-Sheets/Alvium_1800_U-507_DataSheet_en.pdf
+    revision: V1.3.0, 2024-Jun-13
+    retrieved_utc: '2026-09-23T23:58:07Z'
+    bytes: 1693170
+    sha256: a0fd4a7d7b07ba8f4ce76a01f7c4a05163d62d0b7a0f80770bec6bde9cfbb216
+    note: EMVA 1288 Release 3.1 typical values for monochrome models measured without optical filter
+timing:
+  clock_domain: simulation
+  capture_convention: exposure midpoint
+  timestamp_representation: normalized sec and nanosec
+  source: benchmark/interface/measurement_register_v1.yaml protocol block
+  sample_times: every sample carries t_acquired_s and t_received_s; t_received_s is t_acquired_s plus the sensor latency below, and an actor may use a sample only at or after t_received_s (project_alignment.md section 5.2)
+  sampling_chart:
+    camera:
+      device_maximum_hz: {value: 34.0, basis: datasheet, source: camera_datasheet}
+      capture_cadence_hz: {value: 0.2, basis: configuration, source: config/common/mission_envelope.yaml#SURVEY_CAPTURE_RATE_HZ, note: survey cadence; timestamped close-up requests add captures up to the device maximum}
+      latency_s: {value: 0.0319, basis: derived, derivation: half the exposure (sensors.camera.exposure_s) to the exposure midpoint plus one frame transfer at the device maximum rate, 0.0025 + 1/34}
+    range:
+      rate_hz: {value: 10.0, basis: design_assumption, source: sensors.range.sample_rate_hz}
+      latency_s: {value: 0.1, basis: derived, derivation: one sample period at the declared rate}
+    inertial:
+      rate_hz: {value: 100.0, basis: design_assumption, source: sensors.inertial.sample_rate_hz}
+      latency_s: {value: 0.01, basis: derived, derivation: one sample period at the declared rate}
+    attitude_estimate:
+      rate_hz: {value: 5.0, basis: design_assumption, source: sensors.attitude_estimate.sample_rate_hz, note: faster than the 1 Hz section 5.1 proposes}
+      latency_s: {value: 0.2, basis: derived, derivation: one update period at the declared rate}
+    actuation:
+      control_rate_hz: {value: 5.0, basis: configuration, source: config/observatory/encounter_jwst.json#parameters.control_period_s, note: half the 10 Hz section 5.1 proposes; the mission contract excludes claims at 10 Hz}
+      command_delay_s: {value: 0.05, basis: published, source: actuators.cold_gas_command_delay_s}
+mounts:
+  camera:
+    value: the PortNavigation and every other entry of the published camera mounts, each with camera_to_body_rotation, optical_axis_body, up_body, position_body_m and source_prim
+    basis: published
+    source: /data/shared/assets/digital_twin/inspector_microsat_v2/inspector_spec.yaml#camera.mounts
+  range:
+    value: the lidar housings on the published exterior, boresight along the navigation camera's optical axis
+    basis: design_assumption
+    source: /data/shared/assets/digital_twin/inspector_microsat_v2/inspector_spec.yaml#camera.other_visible_sensors
+  inertial:
+    value: at the body origin, axes aligned with the body frame
+    basis: design_assumption
+    source: /data/shared/assets/digital_twin/inspector_microsat_v2/inspector_spec.yaml#frame
+  attitude_estimate:
+    value: expressed in the body frame
+    basis: design_assumption
+    source: /data/shared/assets/digital_twin/inspector_microsat_v2/inspector_spec.yaml#frame
+sensors:
+  camera:
+    measurement: RGB image at the declared mounts
+    units: display-encoded pixel value 0 to 255 per channel, linear electrons before encoding
+    geometry:
+      value: published intrinsics, resolution, pixel pitch, focal length and mount transforms
+      basis: published
+      source: /data/shared/assets/digital_twin/inspector_microsat_v2/inspector_spec.yaml camera block
+    sample_rate_hz:
+      value: 34.0
+      basis: datasheet
+      source: camera_datasheet (maximum frame rate at full resolution, Mono8)
+    exposure_s:
+      value: 0.005
+      basis: published
+      source: /data/shared/assets/digital_twin/inspector_microsat_v2/inspector_spec.yaml camera.resolved.exposure_s
+    noise_model:
+      form: signal electrons Poisson with mean QE times photon count, plus Gaussian temporal dark noise, clipped at saturation, quantised by the ADC
+      quantum_efficiency:
+        value: 0.64
+        units: fraction at 529 nm
+        basis: datasheet
+        source: camera_datasheet
+      temporal_dark_noise_e:
+        value: 2.1
+        units: electrons
+        basis: datasheet
+        source: camera_datasheet
+      saturation_capacity_e:
+        value: 10400
+        units: electrons
+        basis: datasheet
+        source: camera_datasheet
+      adc_bits:
+        value: 12
+        units: bits
+        basis: datasheet
+        source: camera_datasheet
+      spectral_response:
+        value: single-wavelength QE applied to all channels
+        basis: design_assumption
+        note: the datasheet gives a monochrome curve; a colour filter array response is not modelled
+    unmodeled:
+      - lens distortion and MTF
+      - hot pixels and fixed-pattern noise
+      - rolling artefacts (the sensor is global shutter)
+      - radiation and thermal effects on noise
+    validity_flag: temporal.channels.camera_rgb.availability
+    timestamp: camera_observation.capture_time at the exposure midpoint
+    register_fields:
+      - camera_observation.image_asset_ref
+      - camera_observation.capture_time
+      - temporal.channels.camera_rgb.availability
+  range:
+    measurement: scalar range along the lidar-surrogate boresight to the first target surface
+    units: m
+    geometry:
+      value: the lidar housings on the published exterior, geometry only
+      basis: published
+      source: /data/shared/assets/digital_twin/inspector_microsat_v2/inspector_spec.yaml camera.other_visible_sensors
+    noise_model:
+      form: Gaussian with standard deviation the larger of an absolute floor and a fraction of range; dropout with a fixed probability on returns from the mirror classes
+      sigma_floor_m:
+        value: 0.01
+        units: m
+        basis: design_assumption
+        note: no certified range channel exists on the vehicle; the value makes the modelled channel coarser than the proposed 1 mm geometric depth fixture bar so the two are never confused
+      sigma_fraction_of_range:
+        value: 0.001
+        units: fraction
+        basis: design_assumption
+      dropout:
+        value: 0.2
+        units: probability per sample on specular classes
+        basis: design_assumption
+        note: stands for loss of return on the mirror; the affected classes are the target layer's glare numerator classes
+      maximum_range_m:
+        value: 100.0
+        units: m
+        basis: design_assumption
+    sample_rate_hz:
+      value: 10.0
+      basis: design_assumption
+    validity_flag: availability in available, missing, invalid, stale, not_emitted
+    timestamp: sample time on the simulation clock
+    register_fields: []
+    register_gap: the Group 2 measurement register v1 carries no range field; a range channel needs a register revision before it can be consumed
+  inertial:
+    measurement: body angular rate and specific force
+    units: rad/s and m/s^2
+    noise_model:
+      form: white noise plus a random-walk bias per axis
+      gyro_angle_random_walk:
+        value: 0.0015
+        units: rad/sqrt(h)
+        basis: design_assumption
+      gyro_bias_instability:
+        value: 1.0e-5
+        units: rad/s
+        basis: design_assumption
+      accel_velocity_random_walk:
+        value: 0.0012
+        units: m/s/sqrt(h)
+        basis: design_assumption
+      accel_bias_instability:
+        value: 1.0e-4
+        units: m/s^2
+        basis: design_assumption
+    sample_rate_hz:
+      value: 100.0
+      basis: design_assumption
+    validity_flag: availability in available, missing, invalid, stale, not_emitted
+    timestamp: sample time on the simulation clock
+    register_fields: []
+    register_gap: consumed through the Group 3 estimator; the register carries only its pose estimate outputs
+  attitude_estimate:
+    measurement: inertial attitude quaternion of the inspector body
+    units: unit quaternion, xyzw
+    noise_model:
+      form: small-angle Gaussian rotation per axis
+      sigma_cross_boresight_rad:
+        value: 2.5e-5
+        units: rad
+        basis: design_assumption
+      sigma_about_boresight_rad:
+        value: 1.5e-4
+        units: rad
+        basis: design_assumption
+    sample_rate_hz:
+      value: 5.0
+      basis: design_assumption
+    validity_flag: availability in available, missing, invalid, stale, not_emitted
+    timestamp: sample time on the simulation clock
+    register_fields: []
+    register_gap: inspector inertial attitude is not a register field; relative pose comes from pose_estimate
+actuators:
+  source: /data/shared/assets/digital_twin/inspector_microsat_v2/inspector_spec.yaml actuators block
+  cold_gas_nominal_thrust_n:
+    value: 0.025
+    basis: published
+    source: /data/shared/assets/digital_twin/inspector_microsat_v2/inspector_spec.yaml actuators.cold_gas.nominal_thrust_n
+  cold_gas_minimum_impulse_ns:
+    value: 0.00025
+    basis: published
+    source: /data/shared/assets/digital_twin/inspector_microsat_v2/inspector_spec.yaml actuators.cold_gas.minimum_impulse_ns
+  cold_gas_command_delay_s:
+    value: 0.05
+    basis: published
+    source: /data/shared/assets/digital_twin/inspector_microsat_v2/inspector_spec.yaml actuators.cold_gas.command_delay_s
+  resource_accounting: battery state of charge only; propellant accounting is out of scope (D-360)
+observability:
+  footprint_table: interface/v2/pixel_footprint_v1.csv
+  footprint_rule: footprint equals range times pixel pitch over focal length at the image centre; a defect is resolvable when it spans at least the configured number of pixels
+  resolvable_pixels:
+    value: 2
+    basis: design_assumption
+    note: the sampling limit of two pixels per smallest resolvable feature
+  ranges:
+    mission_contract: interface/v2/mission_contract_v1.yaml
+    mission_quantities: [minimum_clearance, survey_clearance, initial_clearance]
+    published_standoff: exclusions.safety.surface_standoff_m
+record_fields:
+  - {field: camera_observation.image_asset_ref, access: permitted_observation, source: camera}
+  - {field: camera_observation.capture_time, access: metadata_only, source: camera}
+  - {field: temporal.channels.camera_rgb.availability, access: permitted_observation, source: camera}
+  - {field: pose_estimate.position_m, access: model_output, source: perception}
+  - {field: pose_estimate.orientation_xyzw, access: model_output, source: perception}
+  - {field: simulator_truth.true_camera_pose, access: forbidden_at_sensor_conditioned_inference, source: simulator}
+  - {field: simulator_truth.perfect_depth, access: forbidden_at_sensor_conditioned_inference, source: simulator}
+  - {field: simulator_truth.damage_labels, access: forbidden_at_sensor_conditioned_inference, source: simulator}
+observable_allowlist:
+  - camera_observation.image_asset_ref
+  - temporal.channels.camera_rgb.availability
+  - range
+  - inertial
+  - attitude_estimate
+truth_only:
+  - simulator_truth.true_camera_pose
+  - simulator_truth.perfect_depth
+  - simulator_truth.damage_labels
+  - target_internal_telemetry
+masked:
+  - field: target_internal_telemetry
+    reason: an external inspector cannot read the telescope's internal telemetry without a modelled cooperative link (mission contract observation_access)

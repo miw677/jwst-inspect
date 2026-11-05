@@ -1,0 +1,14 @@
+# Experiment layer for guide_walkthrough_v2 (G1-16 executable guide v2); overridable with DT_<NAME>.
+# The notebook executes every Python block of the v2 guides and checks every path they name; it renders nothing.
+layer: experiment
+experiment: guide_walkthrough_v2
+knobs:
+  GUIDE_WALKTHROUGH_DIR:
+    value: docs/guides/v2
+    note: the guide folder whose blocks the run executes, relative to the package root
+  GUIDE_WALKTHROUGH_PRIVATE_PATTERN:
+    value: /(?:data/scratch|home)/[A-Za-z0-9_.-]+
+    note: a private home or scratch folder; a guide naming one fails GW-02
+  GUIDE_WALKTHROUGH_FIGURE_DPI:
+    value: 150
+    note: resolution of the summary and compute figures

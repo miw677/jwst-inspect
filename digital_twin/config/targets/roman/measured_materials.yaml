@@ -1,0 +1,47 @@
+# Measured material families for the Nancy Grace Roman Space Telescope target, as data rather than literals
+# inside a notebook cell. The same three layer slots the pipeline consumes by name: the primary optics layer
+# carries the protected-silver monolithic mirror (NASA Roman primary mirror completion release), the structure
+# layer the aluminium truss and antenna surfaces, and the body layer the bus and the silicon solar cells.
+# Every family derives its colour by CIE integration of the named measured n and k table from the raw
+# optical-constants set; numeric values resolve through the named knob with the registration default here.
+schema: 1
+layers:
+  measured_materials_v1.usda:
+    slot: primary optics
+    families:
+      - name: silver_mirror
+        table_knob: MIRROR_TABLE
+        table_default: Ag_Johnson
+        roughness_knob: MIRROR_ROUGHNESS
+        roughness_default: 0.08
+        applies_to_class: primary_mirror
+  mli_and_truss_v1.usda:
+    slot: structure
+    families:
+      - name: truss_aluminium
+        table_knob: TRUSS_ALUMINIUM_TABLE
+        table_default: Al_Mathewson
+        roughness_knob: TRUSS_ROUGHNESS
+        roughness_default: 0.55
+        applies_to_class: support_truss
+      - name: antenna_aluminium
+        table_knob: ANTENNA_ALUMINIUM_TABLE
+        table_default: Al_McPeak
+        roughness_knob: ANTENNA_ROUGHNESS
+        roughness_default: 0.35
+        applies_to_class: high_gain_antenna
+  bus_surface_v1.usda:
+    slot: body
+    families:
+      - name: bus_surface
+        table_knob: BUS_ALUMINIUM_TABLE
+        table_default: Al_McPeak
+        roughness_knob: BUS_ROUGHNESS
+        roughness_default: 0.45
+        applies_to_class: spacecraft_bus
+      - name: solar_cell_silicon
+        table_knob: SOLAR_CELL_TABLE
+        table_default: Si_Aspnes
+        roughness_knob: SOLAR_CELL_ROUGHNESS
+        roughness_default: 0.3
+        applies_to_class: solar_array_sunshield

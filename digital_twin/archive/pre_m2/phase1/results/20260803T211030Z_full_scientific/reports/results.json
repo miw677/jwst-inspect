@@ -1,0 +1,2055 @@
+{
+  "run_id": "20260803T211030Z_full_scientific",
+  "run_mode": "full_scientific",
+  "seed": 50,
+  "gpu_profile": "single",
+  "generated_utc": "2026-08-03T21:57:57+00:00",
+  "plan": {
+    "expected_sha256": "e8f722272b5b2faaace9eb7fe045aa01124ec2794a708c01d4b57aca485e77e6",
+    "measured_sha256": "e8f722272b5b2faaace9eb7fe045aa01124ec2794a708c01d4b57aca485e77e6",
+    "state": "verified"
+  },
+  "hashes": {
+    "config": "a5aa15fa4d49245d35e3197066968039ab1c9c116715d7d8a293b880878620ee",
+    "notebook_src": "939e490f285a4a4e753cefa6fbb63c2495a207ed51f03ebc56f50c4d0afc46ae",
+    "input_manifest": "d637ddf77bebe32ba7ad40683b131cc6914fb59c08ca26fb4a11df71c93e78dd"
+  },
+  "states": {
+    "plan_baseline": "plan_baseline_verified",
+    "technical_preflight": "technical_preflight_pass",
+    "g1_01_conversion": "g1_01_conversion_fail",
+    "validator_discrimination": "validator_discrimination_fail",
+    "configuration_policy": "configuration_policy_verified",
+    "scene_release_gate": "scene_release_gate_fail",
+    "scale_validation": "scale_validation_pass",
+    "scale_anisotropy": "uniform_scale_not_separable_population_underdetermines_axes",
+    "geometry_fidelity": "geometry_fidelity_shape_mismatch",
+    "frame_mapping": "frame_mapping_pending",
+    "hierarchy_instance_counts": "hierarchy_instance_counts_pass",
+    "class_visibility": "class_visibility_pass",
+    "label_audit": "label_audit_reviewed",
+    "hierarchy_rebuild": "hierarchy_rebuild_pending",
+    "image_quality": "image_quality_fail",
+    "week2": "week2_not_completed",
+    "m1": "m1_incomplete",
+    "release": "release_not_approved"
+  },
+  "state_vector": [
+    {
+      "state": "plan_baseline",
+      "value": "plan_baseline_verified",
+      "evidence": "expected e8f722272b5b2faa"
+    },
+    {
+      "state": "technical_preflight",
+      "value": "technical_preflight_pass",
+      "evidence": "doctor exit, integrity re-hash, smoke validator, negative controls"
+    },
+    {
+      "state": "g1_01_conversion",
+      "value": "g1_01_conversion_fail",
+      "evidence": "required maps 13/13 converted, pixel 13/13 bit-exact, 1 unresolved stage dependency after authoring"
+    },
+    {
+      "state": "validator_discrimination",
+      "value": "validator_discrimination_fail",
+      "evidence": "contract control exit 2, release base release_pass, 10 authored release controls"
+    },
+    {
+      "state": "configuration_policy",
+      "value": "configuration_policy_verified",
+      "evidence": "22 ratified floors checked against the effective knobs, policy 03e99ec46395d0c3"
+    },
+    {
+      "state": "scene_release_gate",
+      "value": "scene_release_gate_fail",
+      "evidence": "release profile exit 2, failing checks L01, SC01, C-secondary_support_strut, C-secondary_mirror, C-star_tracker, C-backplane"
+    },
+    {
+      "state": "scale_validation",
+      "value": "scale_validation_pass",
+      "evidence": "best fit 0.9985 (cluster CI 0.9946-1.0002) from plane-fit and hull landmarks, worst admissible residual 0.39%, holdout ok True"
+    },
+    {
+      "state": "scale_anisotropy",
+      "value": "uniform_scale_not_separable_population_underdetermines_axes",
+      "evidence": "F 7.03 p 0.0070 at alpha 0.05; axes below the leverage floor: x"
+    },
+    {
+      "state": "geometry_fidelity",
+      "value": "geometry_fidelity_shape_mismatch",
+      "evidence": "2 landmark(s) failed a scale-free shape check: sunshield deployed length, sunshield deployed width"
+    },
+    {
+      "state": "frame_mapping",
+      "value": "frame_mapping_pending",
+      "evidence": "machinery dual-implementation verified; V1/V2/V3 stage mapping unresolved"
+    },
+    {
+      "state": "hierarchy_instance_counts",
+      "value": "hierarchy_instance_counts_pass",
+      "evidence": "primary_mirror_segment 18, sunshield_layer 5 from material-plus-name rules, 43 exclusive transformable roots"
+    },
+    {
+      "state": "class_visibility",
+      "value": "class_visibility_pass",
+      "evidence": "6 class-targeted views, 23/23 instances separably visible"
+    },
+    {
+      "state": "label_audit",
+      "value": "label_audit_reviewed",
+      "evidence": "matcher precision 1.00 to 1.00 against the material-anchored reference, conflict rate 0.199, unmatched mesh rate 0.562"
+    },
+    {
+      "state": "hierarchy_rebuild",
+      "value": "hierarchy_rebuild_pending",
+      "evidence": "2697 unmatched prims and the zero-evidence classes belong to G1-02 (weeks 3-5)"
+    },
+    {
+      "state": "image_quality",
+      "value": "image_quality_fail",
+      "evidence": "per-view gates: baseline False, plates False, safety view False"
+    },
+    {
+      "state": "week2",
+      "value": "week2_not_completed",
+      "evidence": "open release rows: W2-A, W2-C, W2-D, W2-G, W2-I"
+    },
+    {
+      "state": "m1",
+      "value": "m1_incomplete",
+      "evidence": "open release rows: W1-A, W2-A, W2-C, W2-D, W2-G, W2-I; evidence_only rows never count"
+    },
+    {
+      "state": "release",
+      "value": "release_not_approved",
+      "evidence": "decided by outputs/reports/release_gate.json after packaging; notebook-side states not at a pass value: g1_01_conversion, scene_release_gate, frame_mapping, image_quality"
+    }
+  ],
+  "acceptance": [
+    {
+      "id": "W1-A",
+      "tier": "release",
+      "criterion": "access checklist per member (SSH, JupyterHub, Slurm GPU job, MLflow run)",
+      "plan_ref": "week 1: Every member has SSH, JupyterHub, a Slurm GPU job, and an MLflow run working, or a dated blocker in front of Arthur",
+      "evidence": "member evidence table (live sacct and MLflow)",
+      "measured": "3/6 members show a completed Slurm GPU job since 2026-07-27 and 0/6 show both a GPU job and an MLflow run; members run their own access checklist and provide evidence; review scheduled at the next all-hands (Saturday 08:00 PT)",
+      "status": "pending",
+      "owner": "Arthur"
+    },
+    {
+      "id": "W1-B",
+      "tier": "evidence_only",
+      "criterion": "team infrastructure live: decisions log, checklist, conventions README",
+      "plan_ref": "week 1: decisions.md, progress_checklist.md, and notebooks/README.md exist with first entries",
+      "evidence": "decisions.md, progress_checklist.md (run tree), README.md (folder root)",
+      "measured": "3/3 files (existence is evidence, not acceptance)",
+      "status": "pass",
+      "owner": "Arthur"
+    },
+    {
+      "id": "W1-C",
+      "tier": "release",
+      "criterion": "texture pipeline re-runs end to end with the three-way dependency manifest (regex-derived lower bound)",
+      "plan_ref": "week 1: The texture inventory notebook re-runs end to end from a clean kernel and writes its manifest",
+      "evidence": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/materials/textures_model_a/texture_dependency_manifest.csv",
+      "measured": "authoritative OpenUSD audit: 0 resolved, 1 unresolved layer-level, 0 unresolved shader-level; classified referenced_by_usdc 0, bound_by_authored_material 13, intentionally_unused 0, unresolved 1, run mode full_scientific",
+      "status": "pass",
+      "owner": "Swapnil"
+    },
+    {
+      "id": "W1-D",
+      "tier": "evidence_only",
+      "criterion": "contract draft reviewed by two non-authors with findings recorded (admin-recorded, not reviewer-authenticated)",
+      "plan_ref": "week 1: The contract draft is reviewed by two non-authors (Chenchen, Michal) with findings recorded",
+      "evidence": "reviews/contract_review_*.json bound to the contract stable sha",
+      "measured": "review records not valid yet: reviewed content hash 3cedd031e6661726 does not match this run's b6405d9dfe97fbc7: content drifted after review, gate reopens; reviewed content hash 3cedd031e6661726 does not match this run's b6405d9dfe97fbc7: content drifted after review, gate reopens",
+      "status": "pending",
+      "owner": "Chenchen, Michal"
+    },
+    {
+      "id": "W1-E",
+      "tier": "evidence_only",
+      "criterion": "taxonomy v1 defines a class for every planned component (schema definition completeness, floor 1.0)",
+      "plan_ref": "week 1: The taxonomy draft covers 100 percent of the planned hierarchy subtrees",
+      "evidence": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/interface/semantic_labels_v1_draft.json",
+      "measured": "definition completeness 1.000 (a class-list property, never scene coverage); vocabulary alignment 0.833; 98 unresolved conflicts queued",
+      "status": "pass",
+      "owner": "Chenchen"
+    },
+    {
+      "id": "W2-A",
+      "tier": "release",
+      "criterion": "G1-01 bar: every referenced texture converted at native resolution with pixel fidelity, attribute checks, and byte-identical script regeneration (floor 1.0)",
+      "plan_ref": "week 2: G1-01 bar: 100 percent of referenced textures converted at native resolution (no downscaling), spot-check render reviewed (the render review leg is W2-H), conversion re-runs from the script alone",
+      "evidence": "texture_dependency_manifest.csv, model_a_materials.usda, convert_textures.py drill",
+      "measured": "required maps converted 13/13, pixel-verified 13/13, authored library binds 1516 mesh(es) with 0 unresolved, regeneration identical 13/13",
+      "status": "fail",
+      "owner": "Swapnil"
+    },
+    {
+      "id": "W2-B",
+      "tier": "evidence_only",
+      "criterion": "dtkit smoke profile green within the governed allowlist, negative controls failing via exit codes (an expected-gap smoke result, never structural completeness)",
+      "plan_ref": "week 2: The structural stage exits nonzero on a missing contract item and green on the allowlisted stub gaps (recorded deviation: Group 1 consumes no stub by owner decision 2026-08-01)",
+      "evidence": "validator_scene_check_model_a.json, validator_negative_control.json, release control reports, src/dtkit.py",
+      "measured": "smoke expected_gap_smoke_pass (0 hard fails, exit 0), contract control exit 2, release base release_pass, 28/10 release controls failed as designed",
+      "status": "pass",
+      "owner": "Seema, Sarthak"
+    },
+    {
+      "id": "W2-C",
+      "tier": "release",
+      "criterion": "render baseline measured below 1800s with warm statistics, image quality gates, lane attribution, the isolated spp sweep with confidence intervals, and MLflow logging",
+      "plan_ref": "week 2: The render baseline run is in MLflow with its sidecar archived",
+      "evidence": "render_baseline_sidecar.json, persistent_render_sweep.json, MLflow child run",
+      "measured": "max launch latency 402.2s, cold median 386.8s against cache-warm 70.8s, renderer median 1.381s per frame per stage-device pair, sweep median at 128 spp 2.241s per frame (isolated methodology), content pass, gates fail; MLflow credentials absent in environment, tracking off for this run and recorded as deferred",
+      "status": "deferred",
+      "owner": "Sarthak"
+    },
+    {
+      "id": "W2-D",
+      "tier": "release",
+      "criterion": "M1 evidence: Slurm GPU job and MLflow run per member, decision log live",
+      "plan_ref": "week 2: M1 exit: every member ran a Slurm GPU job and logged an MLflow run; the decision log exists with entries",
+      "evidence": "member evidence table, decisions.md",
+      "measured": "3/6 members show a completed Slurm GPU job since 2026-07-27 and 0/6 show both a GPU job and an MLflow run; members run their own access checklist and provide evidence; review scheduled at the next all-hands (Saturday 08:00 PT); decision log live",
+      "status": "pending",
+      "owner": "Arthur"
+    },
+    {
+      "id": "W2-E",
+      "tier": "evidence_only",
+      "criterion": "taxonomy alignment session 1 held and recorded (admin-recorded review evidence)",
+      "plan_ref": "week 2: Alignment session 1 held and recorded",
+      "evidence": "reviews/taxonomy_alignment_session_1.json bound to the labels stable sha",
+      "measured": "Chenchen Shen with Yaimara Gonzalez Pineiro (Group 2) on 2026-08-02T21:34:08+00:00 (3 findings, recorded by apmc5 on behalf)",
+      "status": "pass",
+      "owner": "Chenchen"
+    },
+    {
+      "id": "W2-F",
+      "tier": "evidence_only",
+      "criterion": "doctor preflight green for the render lane",
+      "plan_ref": "notebook-local addition (verdict-driven): platform preflight evidence for the render lane",
+      "evidence": "outputs/reports/doctor.log",
+      "measured": "exit 0",
+      "status": "pass",
+      "owner": "Sarthak"
+    },
+    {
+      "id": "W2-G",
+      "tier": "release",
+      "criterion": "gold and sunshield maps bound to materials and rendered under RTX path tracing with image quality gates",
+      "plan_ref": "notebook-local addition (verdict-driven): the automated render leg of the week 2 spot-check-render wording",
+      "evidence": "capture_suite_sidecar.json, material plates sidecar",
+      "measured": "material plates rendered with gates fail; preview-surface tier, MDL library is G1-05 week 3-6 scope",
+      "status": "fail",
+      "owner": "Swapnil, Michal"
+    },
+    {
+      "id": "W2-H",
+      "tier": "evidence_only",
+      "criterion": "gold and sunshield renders reviewed by the named reviewers (admin-recorded)",
+      "plan_ref": "notebook-local addition (verdict-driven): the human review leg of the week 2 spot-check-render wording",
+      "evidence": "reviews/material_review_gold_sunshield.json",
+      "measured": "Seema Kavatkar with Yaimara Gonzalez Pineiro (Group 2) on 2026-08-02T21:34:08+00:00 (3 findings, recorded by apmc5 on behalf)",
+      "status": "pass",
+      "owner": "Seema plus one Group 2 member"
+    },
+    {
+      "id": "W2-I",
+      "tier": "release",
+      "criterion": "non-administrator reproduction drill recorded against a current-parameter run and the sharing gate staged",
+      "plan_ref": "notebook-local addition (verdict-driven): any-user reproducibility; the folder-level release replaces team-tree promotion by owner decision 2026-08-01",
+      "evidence": "reviews/reproduction_drill.json, share.sh",
+      "measured": "drill record not valid yet: drill reproduced run 20260801T214642Z_full, not this run; rerun it against this run's verified bundle after packaging; share.sh staged",
+      "status": "pending",
+      "owner": "Arthur"
+    },
+    {
+      "id": "W2-J",
+      "tier": "release",
+      "criterion": "component instance identity resolves exactly 18 primary_mirror_segment, 5 sunshield_layer from parameterized material-plus-name rules, each on exclusive transformable roots",
+      "plan_ref": "week 2: the semantics layer carries a class per component and the rebuild plan addresses the 18 segments and 5 layers as separable parts",
+      "evidence": "interface/component_instances.csv, interface/component_hierarchy.csv, reports/component_instances.json",
+      "measured": "primary_mirror_segment 18/18, sunshield_layer 5/5; 43 exclusive roots, zero cross-nested, all transformable",
+      "status": "pass",
+      "owner": "Swapnil"
+    },
+    {
+      "id": "W2-K",
+      "tier": "release",
+      "criterion": "every instanced class is evidenced by a class-targeted render occupying at least 5 percent of frame with every instance separably visible above 64 px",
+      "plan_ref": "notebook-local addition (review-driven): per-class and per-instance pixel visibility cannot be evidenced from full-frame views",
+      "evidence": "interface/instance_visibility.csv, reports/class_visibility.json, figures/class_targeted_views.png",
+      "measured": "6 view(s), occupancy 7.8 to 21.2 percent, 23/23 instances separable",
+      "status": "pass",
+      "owner": "Swapnil, Seema"
+    },
+    {
+      "id": "W2-L",
+      "tier": "release",
+      "criterion": "the label matcher is scored against an independent material-anchored reference with precision, recall, conflict rate, and unmatched rate reported",
+      "plan_ref": "week 1: the taxonomy draft covers the planned hierarchy; week 2: alignment session records the disagreements",
+      "evidence": "reports/label_audit_metrics.csv, reports/label_audit_sample.csv",
+      "measured": "2 class(es) scored, precision 1.00 to 1.00, recall 1.00 to 1.00, conflict rate 0.199, unmatched mesh rate 0.562; reviewer verdicts reviewed",
+      "status": "pass",
+      "owner": "Seema"
+    }
+  ],
+  "blockers": [
+    "W1-A",
+    "W1-D",
+    "W2-A",
+    "W2-C",
+    "W2-D",
+    "W2-G",
+    "W2-I"
+  ],
+  "textures": {
+    "usd_resolved_assets": 0,
+    "usd_unresolved_assets": 1,
+    "shader_asset_unresolved": 0,
+    "classification": {
+      "referenced_by_usdc": 0,
+      "bound_by_authored_material": 13,
+      "intentionally_unused": 0,
+      "unresolved": 1
+    },
+    "required_converted": 13,
+    "required_total": 13,
+    "pixel_ok": 13,
+    "pixel_total": 13,
+    "regen_identical": 13,
+    "authored_material_bound_meshes": 1516,
+    "authored_stage_resolves": true,
+    "dependency_audit": {
+      "stage": "/data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc",
+      "stage_sha256": "2ef613a2213de7b26a12a6e36ff80e536b4c096fa03d85ceae7e0755f04faf65",
+      "meters_per_unit": 1.0,
+      "up_axis": "Z",
+      "default_prim": "/root",
+      "layers": [
+        "/data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc"
+      ],
+      "resolved_assets": [],
+      "unresolved_assets": [
+        "/data/shared/raw/jwst_geometry/model_a/textures/color_0C0C0C.exr"
+      ],
+      "materials": 47,
+      "meshes": 1601,
+      "meshes_with_bound_material": 1601,
+      "meshes_with_uv_primvar": 1549,
+      "shader_asset_inputs": 0,
+      "shader_asset_unresolved": [],
+      "method": "UsdUtils.ComputeAllDependencies over the composed stage plus a UsdShade asset-input traversal, every path resolved through the stage asset resolver",
+      "diagnostics": [
+        "Warning: in _EnqueueDependency at line 104 of /opt/USD/pxr/usd/usdUtils/assetLocalization.cpp -- Failed to resolve reference @./textures/color_0C0C0C.exr@ with computed asset path @/data/shared/raw/jwst_geometry/model_a/textures/color_0C0C0C.exr@ found in layer @/data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc@."
+      ],
+      "classification_counts": {
+        "referenced_by_usdc": 0,
+        "bound_by_authored_material": 13,
+        "intentionally_unused": 0,
+        "unresolved": 1
+      },
+      "unresolved_files": [
+        "color_0C0C0C.exr"
+      ],
+      "supplemental_archive_scan": {
+        "method": "printable ASCII run scan of the archived authoring scene, supplemental lower bound, gates nothing",
+        "names": [
+          "09_jwst_a_brushed02_1k.iff",
+          "09_jwst_a_f1_b_1k.iff",
+          "09_jwst_a_f3_b_1k.iff",
+          "09_jwst_a_refl_beams01.hdr",
+          "09_jwst_a_refl_beams01.iff",
+          "09_jwst_a_refl_black02.iff",
+          "09_jwst_a_refl_gold01.iff",
+          "09_jwst_a_refl_pink01.iff",
+          "09_jwst_a_refl_silver01.iff",
+          "09_jwst_a_sa_b3.iff",
+          "09_jwst_a_sa_c3.iff",
+          "09_jwst_a_shield_wrinkled_v4_2k.iff",
+          "09_jwst_a_ssm.iff"
+        ],
+        "udim_patterns_seen": []
+      },
+      "controls": [
+        {
+          "control": "unresolved_shader_asset",
+          "detected_count": 1,
+          "diagnostics": 1,
+          "caught": true
+        },
+        {
+          "control": "unresolved_reference",
+          "detected_count": 1,
+          "diagnostics": 2,
+          "caught": true
+        },
+        {
+          "control": "unbound_material",
+          "detected_count": 1,
+          "diagnostics": 0,
+          "caught": true
+        },
+        {
+          "control": "missing_uv_primvar",
+          "detected_count": 1,
+          "diagnostics": 0,
+          "caught": true
+        }
+      ]
+    }
+  },
+  "taxonomy": {
+    "definition_completeness": 1.0,
+    "vocab_alignment": 0.8333333333333334,
+    "unmatched_prims": 2697,
+    "review_queue_rows": 98,
+    "multiview_pixel_fraction": 0.033152006172839504,
+    "classes_seen": 6,
+    "matcher_metrics": [
+      {
+        "class": "primary_mirror_segment",
+        "reference_meshes": 36,
+        "predicted_meshes": 36,
+        "true_positive": 36,
+        "precision": 1.0,
+        "recall": 1.0,
+        "reference": "material-anchored instance rules"
+      },
+      {
+        "class": "sunshield_layer",
+        "reference_meshes": 7,
+        "predicted_meshes": 7,
+        "true_positive": 7,
+        "precision": 1.0,
+        "recall": 1.0,
+        "reference": "material-anchored instance rules"
+      }
+    ],
+    "conflict_rate": 0.19878296146044624,
+    "unmatched_mesh_rate": 0.561524047470331,
+    "audit_state": "label_audit_reviewed"
+  },
+  "components": {
+    "state": "component_instances_pass",
+    "counts": {
+      "primary_mirror_segment": 18,
+      "sunshield_layer": 5
+    },
+    "required": {
+      "primary_mirror_segment": 18,
+      "sunshield_layer": 5
+    },
+    "roots": 43,
+    "instances": [
+      {
+        "component_instance_id": "primary_mirror_segment_01",
+        "semantic_class": "primary_mirror_segment",
+        "instance_key": "1",
+        "meshes": 2,
+        "roots": 2,
+        "faces": 216,
+        "transformable": true,
+        "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_wing1/James_Webb_Space_Telescope_wing2_pc1/James_Webb_Space_Telescope_wing_mirrorside1/James_Webb_Space_Telescope_mirror1"
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_02",
+        "semantic_class": "primary_mirror_segment",
+        "instance_key": "2",
+        "meshes": 2,
+        "roots": 2,
+        "faces": 216,
+        "transformable": true,
+        "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_wing1/James_Webb_Space_Telescope_wing2_pc1/James_Webb_Space_Telescope_wing_mirrorside1/James_Webb_Space_Telescope_mirror2"
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_03",
+        "semantic_class": "primary_mirror_segment",
+        "instance_key": "3",
+        "meshes": 2,
+        "roots": 2,
+        "faces": 232,
+        "transformable": true,
+        "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror3"
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_04",
+        "semantic_class": "primary_mirror_segment",
+        "instance_key": "4",
+        "meshes": 2,
+        "roots": 2,
+        "faces": 216,
+        "transformable": true,
+        "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror4"
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_05",
+        "semantic_class": "primary_mirror_segment",
+        "instance_key": "5",
+        "meshes": 2,
+        "roots": 2,
+        "faces": 216,
+        "transformable": true,
+        "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror5"
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_06",
+        "semantic_class": "primary_mirror_segment",
+        "instance_key": "6",
+        "meshes": 2,
+        "roots": 2,
+        "faces": 232,
+        "transformable": true,
+        "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror6"
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_07",
+        "semantic_class": "primary_mirror_segment",
+        "instance_key": "7",
+        "meshes": 2,
+        "roots": 2,
+        "faces": 216,
+        "transformable": true,
+        "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror7"
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_08",
+        "semantic_class": "primary_mirror_segment",
+        "instance_key": "8",
+        "meshes": 2,
+        "roots": 2,
+        "faces": 216,
+        "transformable": true,
+        "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror8"
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_09",
+        "semantic_class": "primary_mirror_segment",
+        "instance_key": "9",
+        "meshes": 2,
+        "roots": 2,
+        "faces": 232,
+        "transformable": true,
+        "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror9"
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_10",
+        "semantic_class": "primary_mirror_segment",
+        "instance_key": "10",
+        "meshes": 2,
+        "roots": 2,
+        "faces": 216,
+        "transformable": true,
+        "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror10"
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_11",
+        "semantic_class": "primary_mirror_segment",
+        "instance_key": "11",
+        "meshes": 2,
+        "roots": 2,
+        "faces": 216,
+        "transformable": true,
+        "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_wing2/James_Webb_Space_Telescope_wing2_pc1__1_/James_Webb_Space_Telescope_wing_mirrorside2/James_Webb_Space_Telescope_mirror11"
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_12",
+        "semantic_class": "primary_mirror_segment",
+        "instance_key": "12",
+        "meshes": 2,
+        "roots": 2,
+        "faces": 232,
+        "transformable": true,
+        "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_wing2/James_Webb_Space_Telescope_wing2_pc1__1_/James_Webb_Space_Telescope_wing_mirrorside2/James_Webb_Space_Telescope_mirror12"
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_13",
+        "semantic_class": "primary_mirror_segment",
+        "instance_key": "13",
+        "meshes": 2,
+        "roots": 2,
+        "faces": 216,
+        "transformable": true,
+        "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror13"
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_14",
+        "semantic_class": "primary_mirror_segment",
+        "instance_key": "14",
+        "meshes": 2,
+        "roots": 2,
+        "faces": 216,
+        "transformable": true,
+        "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror14"
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_15",
+        "semantic_class": "primary_mirror_segment",
+        "instance_key": "15",
+        "meshes": 2,
+        "roots": 2,
+        "faces": 216,
+        "transformable": true,
+        "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror15"
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_16",
+        "semantic_class": "primary_mirror_segment",
+        "instance_key": "16",
+        "meshes": 2,
+        "roots": 2,
+        "faces": 232,
+        "transformable": true,
+        "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror16"
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_17",
+        "semantic_class": "primary_mirror_segment",
+        "instance_key": "17",
+        "meshes": 2,
+        "roots": 2,
+        "faces": 216,
+        "transformable": true,
+        "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_wing2/James_Webb_Space_Telescope_wing2_pc1__1_/James_Webb_Space_Telescope_wing_mirrorside2/James_Webb_Space_Telescope_mirror17"
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_18",
+        "semantic_class": "primary_mirror_segment",
+        "instance_key": "18",
+        "meshes": 2,
+        "roots": 2,
+        "faces": 216,
+        "transformable": true,
+        "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_wing1/James_Webb_Space_Telescope_wing2_pc1/James_Webb_Space_Telescope_wing_mirrorside1/James_Webb_Space_Telescope_mirror18"
+      },
+      {
+        "component_instance_id": "sunshield_layer_01",
+        "semantic_class": "sunshield_layer",
+        "instance_key": "1",
+        "meshes": 2,
+        "roots": 2,
+        "faces": 36608,
+        "transformable": true,
+        "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_shield/James_Webb_Space_Telescope_lft_master_part3/James_Webb_Space_Telescope_poly_p2_l1"
+      },
+      {
+        "component_instance_id": "sunshield_layer_02",
+        "semantic_class": "sunshield_layer",
+        "instance_key": "2",
+        "meshes": 2,
+        "roots": 2,
+        "faces": 36608,
+        "transformable": true,
+        "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_shield/James_Webb_Space_Telescope_lft_master_part3/James_Webb_Space_Telescope_poly_p2_l2"
+      },
+      {
+        "component_instance_id": "sunshield_layer_03",
+        "semantic_class": "sunshield_layer",
+        "instance_key": "3",
+        "meshes": 1,
+        "roots": 1,
+        "faces": 18304,
+        "transformable": true,
+        "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_shield/James_Webb_Space_Telescope_lft_master_part3/James_Webb_Space_Telescope_poly_p2_l3"
+      },
+      {
+        "component_instance_id": "sunshield_layer_04",
+        "semantic_class": "sunshield_layer",
+        "instance_key": "4",
+        "meshes": 1,
+        "roots": 1,
+        "faces": 18304,
+        "transformable": true,
+        "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_shield/James_Webb_Space_Telescope_lft_master_part3/James_Webb_Space_Telescope_poly_p2_l4"
+      },
+      {
+        "component_instance_id": "sunshield_layer_05",
+        "semantic_class": "sunshield_layer",
+        "instance_key": "5",
+        "meshes": 1,
+        "roots": 1,
+        "faces": 18304,
+        "transformable": true,
+        "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_shield/James_Webb_Space_Telescope_lft_master_part3/James_Webb_Space_Telescope_poly_p2_l5"
+      }
+    ],
+    "visibility_state": "class_visibility_pass",
+    "class_visibility": [
+      {
+        "class": "primary_mirror_segment",
+        "view": "class_view_primary_mirror_segment",
+        "az_deg": 0.0,
+        "elev_deg": 30.0,
+        "target_px": 347855,
+        "target_frac": 0.21231,
+        "labeled_px_frac": 0.52315,
+        "instances_in_class": 18,
+        "instances_visible": 18,
+        "meets_occupancy": true
+      },
+      {
+        "class": "sunshield_layer",
+        "view": "class_view_sunshield_layer",
+        "az_deg": 315.0,
+        "elev_deg": 30.0,
+        "target_px": 177624,
+        "target_frac": 0.10841,
+        "labeled_px_frac": 0.13212,
+        "instances_in_class": 5,
+        "instances_visible": 5,
+        "meets_occupancy": true
+      },
+      {
+        "class": "spacecraft_bus",
+        "view": "class_view_spacecraft_bus",
+        "az_deg": 90.0,
+        "elev_deg": -30.0,
+        "target_px": 133074,
+        "target_frac": 0.08122,
+        "labeled_px_frac": 0.52018,
+        "instances_in_class": 0,
+        "instances_visible": 0,
+        "meets_occupancy": true
+      },
+      {
+        "class": "instrument_housing",
+        "view": "class_view_instrument_housing",
+        "az_deg": 180.0,
+        "elev_deg": 30.0,
+        "target_px": 214497,
+        "target_frac": 0.13092,
+        "labeled_px_frac": 0.91697,
+        "instances_in_class": 0,
+        "instances_visible": 0,
+        "meets_occupancy": true
+      },
+      {
+        "class": "high_gain_antenna",
+        "view": "class_view_high_gain_antenna",
+        "az_deg": 250.0,
+        "elev_deg": 15.0,
+        "target_px": 136795,
+        "target_frac": 0.08349,
+        "labeled_px_frac": 0.39053,
+        "instances_in_class": 0,
+        "instances_visible": 0,
+        "meets_occupancy": true
+      },
+      {
+        "class": "truss",
+        "view": "class_view_truss",
+        "az_deg": 180.0,
+        "elev_deg": 30.0,
+        "target_px": 127078,
+        "target_frac": 0.07756,
+        "labeled_px_frac": 0.47435,
+        "instances_in_class": 0,
+        "instances_visible": 0,
+        "meets_occupancy": true
+      }
+    ],
+    "instance_visibility": [
+      {
+        "component_instance_id": "primary_mirror_segment_01",
+        "semantic_class": "primary_mirror_segment",
+        "view": "class_view_primary_mirror_segment",
+        "pixels": 23651,
+        "frac_of_frame": 0.014435,
+        "frac_of_class": 0.06799,
+        "visible": true
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_02",
+        "semantic_class": "primary_mirror_segment",
+        "view": "class_view_primary_mirror_segment",
+        "pixels": 19638,
+        "frac_of_frame": 0.011986,
+        "frac_of_class": 0.05645,
+        "visible": true
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_03",
+        "semantic_class": "primary_mirror_segment",
+        "view": "class_view_primary_mirror_segment",
+        "pixels": 15895,
+        "frac_of_frame": 0.009702,
+        "frac_of_class": 0.04569,
+        "visible": true
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_04",
+        "semantic_class": "primary_mirror_segment",
+        "view": "class_view_primary_mirror_segment",
+        "pixels": 17726,
+        "frac_of_frame": 0.010819,
+        "frac_of_class": 0.05096,
+        "visible": true
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_05",
+        "semantic_class": "primary_mirror_segment",
+        "view": "class_view_primary_mirror_segment",
+        "pixels": 20545,
+        "frac_of_frame": 0.01254,
+        "frac_of_class": 0.05906,
+        "visible": true
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_06",
+        "semantic_class": "primary_mirror_segment",
+        "view": "class_view_primary_mirror_segment",
+        "pixels": 24968,
+        "frac_of_frame": 0.015239,
+        "frac_of_class": 0.07178,
+        "visible": true
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_07",
+        "semantic_class": "primary_mirror_segment",
+        "view": "class_view_primary_mirror_segment",
+        "pixels": 24795,
+        "frac_of_frame": 0.015134,
+        "frac_of_class": 0.07128,
+        "visible": true
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_08",
+        "semantic_class": "primary_mirror_segment",
+        "view": "class_view_primary_mirror_segment",
+        "pixels": 19073,
+        "frac_of_frame": 0.011641,
+        "frac_of_class": 0.05483,
+        "visible": true
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_09",
+        "semantic_class": "primary_mirror_segment",
+        "view": "class_view_primary_mirror_segment",
+        "pixels": 24977,
+        "frac_of_frame": 0.015245,
+        "frac_of_class": 0.0718,
+        "visible": true
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_10",
+        "semantic_class": "primary_mirror_segment",
+        "view": "class_view_primary_mirror_segment",
+        "pixels": 20544,
+        "frac_of_frame": 0.012539,
+        "frac_of_class": 0.05906,
+        "visible": true
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_11",
+        "semantic_class": "primary_mirror_segment",
+        "view": "class_view_primary_mirror_segment",
+        "pixels": 23636,
+        "frac_of_frame": 0.014426,
+        "frac_of_class": 0.06795,
+        "visible": true
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_12",
+        "semantic_class": "primary_mirror_segment",
+        "view": "class_view_primary_mirror_segment",
+        "pixels": 19639,
+        "frac_of_frame": 0.011987,
+        "frac_of_class": 0.05646,
+        "visible": true
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_13",
+        "semantic_class": "primary_mirror_segment",
+        "view": "class_view_primary_mirror_segment",
+        "pixels": 17727,
+        "frac_of_frame": 0.01082,
+        "frac_of_class": 0.05096,
+        "visible": true
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_14",
+        "semantic_class": "primary_mirror_segment",
+        "view": "class_view_primary_mirror_segment",
+        "pixels": 12145,
+        "frac_of_frame": 0.007413,
+        "frac_of_class": 0.03491,
+        "visible": true
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_15",
+        "semantic_class": "primary_mirror_segment",
+        "view": "class_view_primary_mirror_segment",
+        "pixels": 12104,
+        "frac_of_frame": 0.007388,
+        "frac_of_class": 0.0348,
+        "visible": true
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_16",
+        "semantic_class": "primary_mirror_segment",
+        "view": "class_view_primary_mirror_segment",
+        "pixels": 15894,
+        "frac_of_frame": 0.009701,
+        "frac_of_class": 0.04569,
+        "visible": true
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_17",
+        "semantic_class": "primary_mirror_segment",
+        "view": "class_view_primary_mirror_segment",
+        "pixels": 17449,
+        "frac_of_frame": 0.01065,
+        "frac_of_class": 0.05016,
+        "visible": true
+      },
+      {
+        "component_instance_id": "primary_mirror_segment_18",
+        "semantic_class": "primary_mirror_segment",
+        "view": "class_view_primary_mirror_segment",
+        "pixels": 17449,
+        "frac_of_frame": 0.01065,
+        "frac_of_class": 0.05016,
+        "visible": true
+      },
+      {
+        "component_instance_id": "sunshield_layer_01",
+        "semantic_class": "sunshield_layer",
+        "view": "class_view_sunshield_layer",
+        "pixels": 10346,
+        "frac_of_frame": 0.006315,
+        "frac_of_class": 0.05825,
+        "visible": true
+      },
+      {
+        "component_instance_id": "sunshield_layer_02",
+        "semantic_class": "sunshield_layer",
+        "view": "class_view_sunshield_layer",
+        "pixels": 10019,
+        "frac_of_frame": 0.006115,
+        "frac_of_class": 0.05641,
+        "visible": true
+      },
+      {
+        "component_instance_id": "sunshield_layer_03",
+        "semantic_class": "sunshield_layer",
+        "view": "class_view_sunshield_layer",
+        "pixels": 9529,
+        "frac_of_frame": 0.005816,
+        "frac_of_class": 0.05365,
+        "visible": true
+      },
+      {
+        "component_instance_id": "sunshield_layer_04",
+        "semantic_class": "sunshield_layer",
+        "view": "class_view_sunshield_layer",
+        "pixels": 8243,
+        "frac_of_frame": 0.005031,
+        "frac_of_class": 0.04641,
+        "visible": true
+      },
+      {
+        "component_instance_id": "sunshield_layer_05",
+        "semantic_class": "sunshield_layer",
+        "view": "class_view_sunshield_layer",
+        "pixels": 139487,
+        "frac_of_frame": 0.085136,
+        "frac_of_class": 0.78529,
+        "visible": true
+      }
+    ]
+  },
+  "validator": {
+    "smoke_verdict": "expected_gap_smoke_pass",
+    "smoke_exit": 0,
+    "control_exit": 2,
+    "release_verdict": "fail",
+    "release_exit": 2,
+    "release_failing": [
+      "L01",
+      "SC01",
+      "C-secondary_support_strut",
+      "C-secondary_mirror",
+      "C-star_tracker",
+      "C-backplane",
+      "C-inspector",
+      "R-count-primary_mirror_segment",
+      "R-count-sunshield_layer",
+      "R-distinct-primary_mirror_segment",
+      "R-distinct-sunshield_layer",
+      "R-shieldaxis",
+      "R-handed",
+      "R-id-present",
+      "R-id-count",
+      "R-uv",
+      "R-sidecar"
+    ],
+    "negative_controls": [
+      {
+        "control": "missing_mirror_segment",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "C-primary_mirror_segment, R-count-primary_mirror_segment, R-id-count"
+      },
+      {
+        "control": "duplicate_mirror_assembly",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "R-dup-primary_mirror_segment, R-canon"
+      },
+      {
+        "control": "collapsed_sunshield_layers",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "R-distinct-sunshield_layer, R-shieldaxis"
+      },
+      {
+        "control": "wrong_up_axis",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "S02"
+      },
+      {
+        "control": "wrong_scale",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "SC01"
+      },
+      {
+        "control": "missing_sublayer",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "R-comp"
+      },
+      {
+        "control": "broken_reference",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "R-comp"
+      },
+      {
+        "control": "missing_material",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "R-segmat, R-mat"
+      },
+      {
+        "control": "compound_label",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "C-primary_mirror_segment, R-count-primary_mirror_segment, R-canon, R-id-count"
+      },
+      {
+        "control": "missing_render_sidecar",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "R-sidecar"
+      },
+      {
+        "control": "anisotropic_scale",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "R-uniscale"
+      },
+      {
+        "control": "wrong_child_meters_per_unit",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "R-sublayer-meta"
+      },
+      {
+        "control": "wrong_child_up_axis",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "R-sublayer-meta"
+      },
+      {
+        "control": "wrong_axis_mapping",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "R-shieldaxis"
+      },
+      {
+        "control": "handedness_flip",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "R-handed"
+      },
+      {
+        "control": "quaternion_order",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "R-orient"
+      },
+      {
+        "control": "duplicate_instance_id",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "R-id-unique, R-id-count"
+      },
+      {
+        "control": "missing_instance_id",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "R-id-present, R-id-count"
+      },
+      {
+        "control": "split_instance",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "R-count-primary_mirror_segment, R-distinct-primary_mirror_segment, R-id-count"
+      },
+      {
+        "control": "wrong_material_subset",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "R-segmat"
+      },
+      {
+        "control": "missing_uvs",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "R-uv"
+      },
+      {
+        "control": "wrong_texture_colorspace",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "S06, R-colorspace"
+      },
+      {
+        "control": "stale_sidecar_hash",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "R-sidecar-current"
+      },
+      {
+        "control": "render_hash_mismatch",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "R-render-hash"
+      },
+      {
+        "control": "foreign_run_artifact",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "R-sidecar-current"
+      },
+      {
+        "control": "partial_checkpoint_complete",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "R-checkpoint"
+      },
+      {
+        "control": "manifest_missing_license",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "R-manifest"
+      },
+      {
+        "control": "duplicate_class_contract",
+        "exit": 2,
+        "verdict": "fail",
+        "failing_checks": "R-classes-unique"
+      }
+    ]
+  },
+  "render": {
+    "max_launch_s": 402.2,
+    "cold_median_launch_s": 386.79999999999995,
+    "cache_warm_median_launch_s": 70.8,
+    "cache_warm_speedup": 5.463276836158192,
+    "persistent_frame_median_s": 1.38076,
+    "persistent_stats_per_stage_device": [
+      {
+        "stage": "material_check",
+        "device_uuid": "GPU-6fef62e5-5a2d-df2f-5d7c-322253bec328",
+        "device_name": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "frames": 24,
+        "median_s": 0.7,
+        "p95_s": 0.723,
+        "min_s": 0.668,
+        "max_s": 0.725,
+        "cv": 0.0219
+      },
+      {
+        "stage": "scene_check_model_a",
+        "device_uuid": "GPU-6fef62e5-5a2d-df2f-5d7c-322253bec328",
+        "device_name": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "frames": 24,
+        "median_s": 2.066,
+        "p95_s": 2.089,
+        "min_s": 2.037,
+        "max_s": 2.113,
+        "cv": 0.0092
+      }
+    ],
+    "kit_startups": 5,
+    "startup_overhead_frames": 51.276108809641066,
+    "sweep_stats": [
+      {
+        "device_name": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "device_uuid": "GPU-6fef62e5-5a2d-df2f-5d7c-322253bec328",
+        "spp": 16,
+        "blocks": 3,
+        "frames": 60,
+        "median_s": 0.33362,
+        "p95_s": 0.38150399999999995,
+        "iqr_s": 0.008110000000000006,
+        "within_block_cv": 0.06182774133162974,
+        "between_block_cv": 0.006368856680436353,
+        "ci95_lo_s": 0.32996000000000003,
+        "ci95_hi_s": 0.33498,
+        "mpixels_per_s": 6.22,
+        "pixel_samples_per_s": 99447275.3,
+        "joules_per_frame": 146.34,
+        "mpixel_samples_per_joule": 0.23,
+        "median_power_w": 414.2,
+        "peak_power_w": 440.8,
+        "temp_rise_c": 0.0,
+        "sm_clock_median_mhz": 2827,
+        "sm_clock_std_mhz": 6.3,
+        "clock_events_active_frac": 0.0,
+        "peak_gpu_mem_mb": 13212
+      },
+      {
+        "device_name": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "device_uuid": "GPU-6fef62e5-5a2d-df2f-5d7c-322253bec328",
+        "spp": 32,
+        "blocks": 3,
+        "frames": 60,
+        "median_s": 0.6063000000000001,
+        "p95_s": 0.6613789999999999,
+        "iqr_s": 0.014589999999999992,
+        "within_block_cv": 0.03370337708319806,
+        "between_block_cv": 0.002633835352952949,
+        "ci95_lo_s": 0.60305,
+        "ci95_hi_s": 0.6065499999999999,
+        "mpixels_per_s": 3.42,
+        "pixel_samples_per_s": 109442850.1,
+        "joules_per_frame": 271.08,
+        "mpixel_samples_per_joule": 0.24,
+        "median_power_w": 434.8,
+        "peak_power_w": 462.3,
+        "temp_rise_c": 3.0,
+        "sm_clock_median_mhz": 2842,
+        "sm_clock_std_mhz": 6.0,
+        "clock_events_active_frac": 0.0,
+        "peak_gpu_mem_mb": 13242
+      },
+      {
+        "device_name": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "device_uuid": "GPU-6fef62e5-5a2d-df2f-5d7c-322253bec328",
+        "spp": 64,
+        "blocks": 3,
+        "frames": 60,
+        "median_s": 1.141,
+        "p95_s": 1.201684,
+        "iqr_s": 0.015755000000000186,
+        "within_block_cv": 0.0188864244877643,
+        "between_block_cv": 0.006447777028069993,
+        "ci95_lo_s": 1.127655,
+        "ci95_hi_s": 1.14475,
+        "mpixels_per_s": 1.82,
+        "pixel_samples_per_s": 116310604.7,
+        "joules_per_frame": 520.5,
+        "mpixel_samples_per_joule": 0.25,
+        "median_power_w": 453.3,
+        "peak_power_w": 464.4,
+        "temp_rise_c": 3.0,
+        "sm_clock_median_mhz": 2827,
+        "sm_clock_std_mhz": 0.0,
+        "clock_events_active_frac": 0.0,
+        "peak_gpu_mem_mb": 13252
+      },
+      {
+        "device_name": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "device_uuid": "GPU-6fef62e5-5a2d-df2f-5d7c-322253bec328",
+        "spp": 128,
+        "blocks": 3,
+        "frames": 60,
+        "median_s": 2.241045,
+        "p95_s": 2.3177735,
+        "iqr_s": 0.07094249999999969,
+        "within_block_cv": 0.018675087270815748,
+        "between_block_cv": 0.015984385612722626,
+        "ci95_lo_s": 2.1939450000000003,
+        "ci95_hi_s": 2.28152,
+        "mpixels_per_s": 0.93,
+        "pixel_samples_per_s": 118436176.0,
+        "joules_per_frame": 1030.25,
+        "mpixel_samples_per_joule": 0.26,
+        "median_power_w": 454.9,
+        "peak_power_w": 474.5,
+        "temp_rise_c": 3.0,
+        "sm_clock_median_mhz": 2827,
+        "sm_clock_std_mhz": 0.0,
+        "clock_events_active_frac": 0.0,
+        "peak_gpu_mem_mb": 13260
+      }
+    ],
+    "content_ok": true,
+    "gates_ok": false
+  },
+  "scale": {
+    "best_fit_mpu": 0.9984651271737873,
+    "ci": [
+      0.9946343085350251,
+      1.000239606840671
+    ],
+    "worst_admissible_residual": 0.0039,
+    "state": "scale_validation_pass",
+    "authored_mpu": 1.0,
+    "authored_agrees": true,
+    "anisotropy": {
+      "state": "uniform_scale_not_separable_population_underdetermines_axes",
+      "f_stat": 7.0343158197210345,
+      "p_value": 0.006998420428193763,
+      "axes": [
+        {
+          "axis": "x",
+          "mpu": 0.89063,
+          "deviation_from_uniform": -0.10906,
+          "leverage_share": 0.01125,
+          "identifiable": false
+        },
+        {
+          "axis": "y",
+          "mpu": 1.00079,
+          "deviation_from_uniform": 0.00114,
+          "leverage_share": 0.49355,
+          "identifiable": true
+        },
+        {
+          "axis": "z",
+          "mpu": 1.00087,
+          "deviation_from_uniform": 0.00121,
+          "leverage_share": 0.49519,
+          "identifiable": true
+        }
+      ]
+    },
+    "fidelity": {
+      "state": "geometry_fidelity_shape_mismatch",
+      "defects": [
+        {
+          "landmark": "sunshield deployed length",
+          "shape_err": 0.0666,
+          "residual": -0.0579
+        },
+        {
+          "landmark": "sunshield deployed width",
+          "shape_err": 0.0666,
+          "residual": 0.0093
+        }
+      ]
+    },
+    "landmarks": [
+      {
+        "landmark": "primary_mirror_segment_01 flat-to-flat",
+        "family": "mirror_segment_flat",
+        "role": "fit",
+        "construction": "least-squares plane fit, convex hull of the in-plane projection, minimum hull width",
+        "measured_units": 1.322,
+        "published_m": 1.32,
+        "implied_mpu": 0.9985,
+        "residual_at_best_fit": -0.0,
+        "within_tolerance": true,
+        "shape_check": "hull diameter over minimum width against the regular-hexagon two over root three",
+        "shape_measured": 1.1562,
+        "shape_err": 0.0013,
+        "admissible_for_scale": true,
+        "planarity": 0.074646
+      },
+      {
+        "landmark": "primary_mirror_segment_02 flat-to-flat",
+        "family": "mirror_segment_flat",
+        "role": "fit",
+        "construction": "least-squares plane fit, convex hull of the in-plane projection, minimum hull width",
+        "measured_units": 1.317,
+        "published_m": 1.32,
+        "implied_mpu": 1.0023,
+        "residual_at_best_fit": -0.0038,
+        "within_tolerance": true,
+        "shape_check": "hull diameter over minimum width against the regular-hexagon two over root three",
+        "shape_measured": 1.1609,
+        "shape_err": 0.0053,
+        "admissible_for_scale": true,
+        "planarity": 0.070865
+      },
+      {
+        "landmark": "primary_mirror_segment_03 flat-to-flat",
+        "family": "mirror_segment_flat",
+        "role": "fit",
+        "construction": "least-squares plane fit, convex hull of the in-plane projection, minimum hull width",
+        "measured_units": 1.3173,
+        "published_m": 1.32,
+        "implied_mpu": 1.002,
+        "residual_at_best_fit": -0.0036,
+        "within_tolerance": true,
+        "shape_check": "hull diameter over minimum width against the regular-hexagon two over root three",
+        "shape_measured": 1.1606,
+        "shape_err": 0.0051,
+        "admissible_for_scale": true,
+        "planarity": 0.074113
+      },
+      {
+        "landmark": "primary_mirror_segment_04 flat-to-flat",
+        "family": "mirror_segment_flat",
+        "role": "fit",
+        "construction": "least-squares plane fit, convex hull of the in-plane projection, minimum hull width",
+        "measured_units": 1.322,
+        "published_m": 1.32,
+        "implied_mpu": 0.9985,
+        "residual_at_best_fit": 0.0,
+        "within_tolerance": true,
+        "shape_check": "hull diameter over minimum width against the regular-hexagon two over root three",
+        "shape_measured": 1.1562,
+        "shape_err": 0.0013,
+        "admissible_for_scale": true,
+        "planarity": 0.076256
+      },
+      {
+        "landmark": "primary_mirror_segment_05 flat-to-flat",
+        "family": "mirror_segment_flat",
+        "role": "fit",
+        "construction": "least-squares plane fit, convex hull of the in-plane projection, minimum hull width",
+        "measured_units": 1.3221,
+        "published_m": 1.32,
+        "implied_mpu": 0.9984,
+        "residual_at_best_fit": 0.0,
+        "within_tolerance": true,
+        "shape_check": "hull diameter over minimum width against the regular-hexagon two over root three",
+        "shape_measured": 1.1562,
+        "shape_err": 0.0013,
+        "admissible_for_scale": true,
+        "planarity": 0.074505
+      },
+      {
+        "landmark": "primary_mirror_segment_06 flat-to-flat",
+        "family": "mirror_segment_flat",
+        "role": "fit",
+        "construction": "least-squares plane fit, convex hull of the in-plane projection, minimum hull width",
+        "measured_units": 1.3174,
+        "published_m": 1.32,
+        "implied_mpu": 1.002,
+        "residual_at_best_fit": -0.0035,
+        "within_tolerance": true,
+        "shape_check": "hull diameter over minimum width against the regular-hexagon two over root three",
+        "shape_measured": 1.1605,
+        "shape_err": 0.005,
+        "admissible_for_scale": true,
+        "planarity": 0.074165
+      },
+      {
+        "landmark": "primary_mirror_segment_07 flat-to-flat",
+        "family": "mirror_segment_flat",
+        "role": "fit",
+        "construction": "least-squares plane fit, convex hull of the in-plane projection, minimum hull width",
+        "measured_units": 1.322,
+        "published_m": 1.32,
+        "implied_mpu": 0.9985,
+        "residual_at_best_fit": 0.0,
+        "within_tolerance": true,
+        "shape_check": "hull diameter over minimum width against the regular-hexagon two over root three",
+        "shape_measured": 1.1562,
+        "shape_err": 0.0013,
+        "admissible_for_scale": true,
+        "planarity": 0.074522
+      },
+      {
+        "landmark": "primary_mirror_segment_08 flat-to-flat",
+        "family": "mirror_segment_flat",
+        "role": "fit",
+        "construction": "least-squares plane fit, convex hull of the in-plane projection, minimum hull width",
+        "measured_units": 1.322,
+        "published_m": 1.32,
+        "implied_mpu": 0.9985,
+        "residual_at_best_fit": 0.0,
+        "within_tolerance": true,
+        "shape_check": "hull diameter over minimum width against the regular-hexagon two over root three",
+        "shape_measured": 1.1562,
+        "shape_err": 0.0013,
+        "admissible_for_scale": true,
+        "planarity": 0.073551
+      },
+      {
+        "landmark": "primary_mirror_segment_09 flat-to-flat",
+        "family": "mirror_segment_flat",
+        "role": "fit",
+        "construction": "least-squares plane fit, convex hull of the in-plane projection, minimum hull width",
+        "measured_units": 1.3174,
+        "published_m": 1.32,
+        "implied_mpu": 1.002,
+        "residual_at_best_fit": -0.0035,
+        "within_tolerance": true,
+        "shape_check": "hull diameter over minimum width against the regular-hexagon two over root three",
+        "shape_measured": 1.1605,
+        "shape_err": 0.005,
+        "admissible_for_scale": true,
+        "planarity": 0.075342
+      },
+      {
+        "landmark": "primary_mirror_segment_10 flat-to-flat",
+        "family": "mirror_segment_flat",
+        "role": "fit",
+        "construction": "least-squares plane fit, convex hull of the in-plane projection, minimum hull width",
+        "measured_units": 1.3221,
+        "published_m": 1.32,
+        "implied_mpu": 0.9984,
+        "residual_at_best_fit": 0.0,
+        "within_tolerance": true,
+        "shape_check": "hull diameter over minimum width against the regular-hexagon two over root three",
+        "shape_measured": 1.1562,
+        "shape_err": 0.0013,
+        "admissible_for_scale": true,
+        "planarity": 0.07442
+      },
+      {
+        "landmark": "primary_mirror_segment_11 flat-to-flat",
+        "family": "mirror_segment_flat",
+        "role": "fit",
+        "construction": "least-squares plane fit, convex hull of the in-plane projection, minimum hull width",
+        "measured_units": 1.3221,
+        "published_m": 1.32,
+        "implied_mpu": 0.9984,
+        "residual_at_best_fit": 0.0,
+        "within_tolerance": true,
+        "shape_check": "hull diameter over minimum width against the regular-hexagon two over root three",
+        "shape_measured": 1.1563,
+        "shape_err": 0.0013,
+        "admissible_for_scale": true,
+        "planarity": 0.073888
+      },
+      {
+        "landmark": "primary_mirror_segment_12 flat-to-flat",
+        "family": "mirror_segment_flat",
+        "role": "fit",
+        "construction": "least-squares plane fit, convex hull of the in-plane projection, minimum hull width",
+        "measured_units": 1.3173,
+        "published_m": 1.32,
+        "implied_mpu": 1.0021,
+        "residual_at_best_fit": -0.0036,
+        "within_tolerance": true,
+        "shape_check": "hull diameter over minimum width against the regular-hexagon two over root three",
+        "shape_measured": 1.1606,
+        "shape_err": 0.0051,
+        "admissible_for_scale": true,
+        "planarity": 0.074258
+      },
+      {
+        "landmark": "primary_mirror_segment_13 flat-to-flat",
+        "family": "mirror_segment_flat",
+        "role": "fit",
+        "construction": "least-squares plane fit, convex hull of the in-plane projection, minimum hull width",
+        "measured_units": 1.322,
+        "published_m": 1.32,
+        "implied_mpu": 0.9985,
+        "residual_at_best_fit": 0.0,
+        "within_tolerance": true,
+        "shape_check": "hull diameter over minimum width against the regular-hexagon two over root three",
+        "shape_measured": 1.1562,
+        "shape_err": 0.0013,
+        "admissible_for_scale": true,
+        "planarity": 0.074505
+      },
+      {
+        "landmark": "primary_mirror_segment_14 flat-to-flat",
+        "family": "mirror_segment_flat",
+        "role": "fit",
+        "construction": "least-squares plane fit, convex hull of the in-plane projection, minimum hull width",
+        "measured_units": 1.322,
+        "published_m": 1.32,
+        "implied_mpu": 0.9985,
+        "residual_at_best_fit": 0.0,
+        "within_tolerance": true,
+        "shape_check": "hull diameter over minimum width against the regular-hexagon two over root three",
+        "shape_measured": 1.1562,
+        "shape_err": 0.0013,
+        "admissible_for_scale": true,
+        "planarity": 0.074676
+      },
+      {
+        "landmark": "primary_mirror_segment_15 flat-to-flat",
+        "family": "mirror_segment_flat",
+        "role": "fit",
+        "construction": "least-squares plane fit, convex hull of the in-plane projection, minimum hull width",
+        "measured_units": 1.322,
+        "published_m": 1.32,
+        "implied_mpu": 0.9985,
+        "residual_at_best_fit": 0.0,
+        "within_tolerance": true,
+        "shape_check": "hull diameter over minimum width against the regular-hexagon two over root three",
+        "shape_measured": 1.1562,
+        "shape_err": 0.0013,
+        "admissible_for_scale": true,
+        "planarity": 0.074463
+      },
+      {
+        "landmark": "primary_mirror_segment_16 flat-to-flat",
+        "family": "mirror_segment_flat",
+        "role": "fit",
+        "construction": "least-squares plane fit, convex hull of the in-plane projection, minimum hull width",
+        "measured_units": 1.3173,
+        "published_m": 1.32,
+        "implied_mpu": 1.002,
+        "residual_at_best_fit": -0.0036,
+        "within_tolerance": true,
+        "shape_check": "hull diameter over minimum width against the regular-hexagon two over root three",
+        "shape_measured": 1.1606,
+        "shape_err": 0.0051,
+        "admissible_for_scale": true,
+        "planarity": 0.073394
+      },
+      {
+        "landmark": "primary_mirror_segment_17 flat-to-flat",
+        "family": "mirror_segment_flat",
+        "role": "fit",
+        "construction": "least-squares plane fit, convex hull of the in-plane projection, minimum hull width",
+        "measured_units": 1.322,
+        "published_m": 1.32,
+        "implied_mpu": 0.9985,
+        "residual_at_best_fit": -0.0,
+        "within_tolerance": true,
+        "shape_check": "hull diameter over minimum width against the regular-hexagon two over root three",
+        "shape_measured": 1.1562,
+        "shape_err": 0.0013,
+        "admissible_for_scale": true,
+        "planarity": 0.073888
+      },
+      {
+        "landmark": "primary_mirror_segment_18 flat-to-flat",
+        "family": "mirror_segment_flat",
+        "role": "fit",
+        "construction": "least-squares plane fit, convex hull of the in-plane projection, minimum hull width",
+        "measured_units": 1.322,
+        "published_m": 1.32,
+        "implied_mpu": 0.9985,
+        "residual_at_best_fit": -0.0,
+        "within_tolerance": true,
+        "shape_check": "hull diameter over minimum width against the regular-hexagon two over root three",
+        "shape_measured": 1.1562,
+        "shape_err": 0.0013,
+        "admissible_for_scale": true,
+        "planarity": 0.073569
+      },
+      {
+        "landmark": "primary aperture tip-to-tip",
+        "family": "mirror_span",
+        "role": "fit",
+        "construction": "convex hull diameter of the union of all segment surfaces projected on their common best-fit plane",
+        "measured_units": 6.6356,
+        "published_m": 6.6,
+        "implied_mpu": 0.9946,
+        "residual_at_best_fit": 0.0039,
+        "within_tolerance": true,
+        "shape_check": "none defined for a segmented aperture outline",
+        "shape_measured": null,
+        "shape_err": null,
+        "admissible_for_scale": true,
+        "planarity": 0.061827
+      },
+      {
+        "landmark": "sunshield deployed length",
+        "family": "sunshield_length",
+        "role": "fit",
+        "construction": "extent along the first in-plane principal axis of the membrane-stack union",
+        "measured_units": 19.9996,
+        "published_m": 21.197,
+        "implied_mpu": 1.0599,
+        "residual_at_best_fit": -0.0579,
+        "within_tolerance": false,
+        "shape_check": "in-plane principal aspect against the published length over width",
+        "shape_measured": 1.397,
+        "shape_err": 0.0666,
+        "admissible_for_scale": false,
+        "planarity": 0.103057
+      },
+      {
+        "landmark": "sunshield deployed width",
+        "family": "sunshield_width",
+        "role": "holdout",
+        "construction": "extent along the second in-plane principal axis of the membrane-stack union",
+        "measured_units": 14.3158,
+        "published_m": 14.162,
+        "implied_mpu": 0.9893,
+        "residual_at_best_fit": 0.0093,
+        "within_tolerance": true,
+        "shape_check": "in-plane principal aspect against the published length over width",
+        "shape_measured": 1.397,
+        "shape_err": 0.0666,
+        "admissible_for_scale": false,
+        "planarity": 0.103057
+      },
+      {
+        "landmark": "nominal collecting aperture",
+        "family": "optical_effective",
+        "role": "informational",
+        "construction": "no geometric landmark exists; an effective optical area expressed as a diameter",
+        "measured_units": 6.6356,
+        "published_m": 6.5,
+        "implied_mpu": 0.9796,
+        "residual_at_best_fit": 0.0193,
+        "within_tolerance": true,
+        "shape_check": "not applicable",
+        "shape_measured": null,
+        "shape_err": null,
+        "admissible_for_scale": false,
+        "planarity": 0.061827
+      }
+    ]
+  },
+  "frames": {
+    "state": "frame_mapping_pending",
+    "max_impl_diff": 2.220446049250313e-16
+  },
+  "capture": {
+    "wall_s": 542.2,
+    "jobs": 12,
+    "resume_drill": {
+      "criterion_id": "W2-I",
+      "drill_user": "dtdrill",
+      "slurm_job": "1151",
+      "drill_root": "${DT_PRIVATE_SCRATCH}",
+      "source_run_id": "20260801T214642Z_full",
+      "compared": 21,
+      "matched": 21,
+      "mismatched": [],
+      "status": "reproduced",
+      "scope_note": "infrastructure verification of the release artifact (paths, shared environment, permissions, determinism) executed by an unprivileged non-member account; not member onboarding evidence; MLflow off by design because credentials are personal",
+      "date": "2026-08-02T00:12:38+00:00",
+      "recorded_by": "apmc5",
+      "attestation": "admin_recorded_on_behalf"
+    }
+  },
+  "resume_drill": {
+    "run_id": "20260803T211030Z_full_scientific",
+    "generated_utc": "2026-08-03T21:49:59+00:00",
+    "job": "resume_drill",
+    "frames": 5,
+    "checkpoints_at_kill": 1,
+    "first_checkpoint": "frame_000.state.json",
+    "killed_utc": "2026-08-03T21:45:24+00:00",
+    "first_pass_exit": 137,
+    "resume_exit": 0,
+    "resumed_frames": 1,
+    "resume_wall_s": 272.3,
+    "kill_after_checkpoints": 1,
+    "tamper_cases": [
+      {
+        "case": "corrupt_checkpoint",
+        "relaunch_exit": 0,
+        "resumed_frames": 4,
+        "expected_resumed": 4
+      },
+      {
+        "case": "missing_output",
+        "relaunch_exit": 0,
+        "resumed_frames": 4,
+        "expected_resumed": 4
+      },
+      {
+        "case": "config_hash_change",
+        "relaunch_exit": 0,
+        "resumed_frames": 0,
+        "expected_resumed": 0
+      },
+      {
+        "case": "code_hash_change",
+        "relaunch_exit": 0,
+        "resumed_frames": 0,
+        "expected_resumed": 0
+      }
+    ],
+    "note": "first pass killed by process-group SIGTERM at a seeded-random checkpoint position; the relaunch validated checkpoint hashes and skipped finished frames, corrupt and missing evidence recomputed exactly one frame each, and a configuration or code hash change invalidated every checkpoint; downstream consumers re-read capture artifacts every run, so no stale downstream reuse path exists"
+  },
+  "experiments": [
+    {
+      "id": "E1",
+      "task": "G1-01 conversion probe",
+      "hypothesis": "every image the composed OpenUSD stage or the authored material library depends on resolves through the asset resolver and converts to PNG or EXR at native resolution with pixel fidelity preserved",
+      "design": "seed 50; UsdUtils.ComputeAllDependencies plus a UsdShade asset-input traversal over nasa-jwst-model-a.usdc, then knobs TEX_GLOB=*.iff,*.hdr, ldr=png, hdr=exr, pixel tolerance 0.0",
+      "run_artifact": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/materials/textures_model_a/texture_dependency_manifest.csv",
+      "measured": "stage unresolved 1 layer-level and 0 shader-level; required maps converted 13/13, pixel-verified 13/13; authored material library binds 1516 mesh(es); script regeneration byte-identical 13/13",
+      "bar": "zero unresolved dependencies once the authored material library is composed, every required map converted with pixel fidelity within tolerance, and regeneration from the script alone (floor 1.0)",
+      "decision": "iterate"
+    },
+    {
+      "id": "E2",
+      "task": "G1-06 validator discrimination",
+      "hypothesis": "the standalone dtkit structural stage passes the authored scene check only through the documented allowlist of real model A gaps and hard-fails a mutated contract through its exit code, proving the stage discriminates outside the notebook",
+      "design": "contract stable sha b6405d9dfe97fbc7; allowlist classes 4; allowlist checks ['L01', 'S06']; src/dtkit.py subprocess runs",
+      "run_artifact": "validator_scene_check_model_a.json, validator_model_a.json, validator_negative_control.json",
+      "measured": "scene verdict expected_gap_smoke_pass (0 hard fails, exit 0); negative control verdict fail (exit 2)",
+      "bar": "authored scene exit 0 without hard failures; negative control nonzero exit",
+      "decision": "advance"
+    },
+    {
+      "id": "E3",
+      "task": "G1-06 render throughput baseline",
+      "hypothesis": "the authored check stages render path-traced at the fixed configuration inside the interactive-partition budget across parallel GPU lanes, with job latency and renderer-only cost separated and the evidence logged to MLflow",
+      "design": "1920x1080 at 128 spp over ['scene_check_model_a', 'material_check'] in 1 lanes: 2 launch(es) per stage (cold_launch, cache_warm_launch) each resolving a 9-milestone waterfall then holding a persistent renderer for 12 timed frames after 2 discarded; persistent sweep at [16, 32, 64, 128] spp",
+      "run_artifact": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/outputs/reports/render_baseline_sidecar.json, /data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/outputs/reports/persistent_render_sweep.json",
+      "measured": "max launch latency 402.2s (ceiling 1800s); cold median 386.8s against cache-warm median 70.8s; renderer median 1.38s per frame from the persistent process across 2 stage-device pair(s); 5 Kit startup(s) total; MLflow credentials absent in environment, tracking off for this run and recorded as deferred",
+      "bar": "every launch below 1800s, renderer cost measured separately from launch latency and reported per stage and per device rather than pooled, and the sidecars plus metrics logged to MLflow (the plan's week 2 render bar)",
+      "decision": "iterate"
+    },
+    {
+      "id": "E4",
+      "task": "semantics bridge for segmentation annotators (smoke evidence, never release acceptance)",
+      "hypothesis": "applying Isaac semantics derived from the canonical semantic:class labels yields non-empty clean class masks from the segmentation annotator across multiple views",
+      "design": "capture suite mosaic on scene_check_model_a, 4 views, semantics applied in-container from the taxonomy map, compound labels asserted absent",
+      "run_artifact": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/outputs/reports/capture_suite_sidecar.json",
+      "measured": "6 distinct canonical classes, mean labeled pixel fraction 0.0332 across 4 views",
+      "bar": "at least one canonical class with a nonzero labeled pixel fraction in more than one view; this bar proves the bridge operates and nothing more",
+      "decision": "advance"
+    }
+  ],
+  "reviews": [
+    {
+      "record": "contract_review_chenchen.json",
+      "criterion": "W1-D",
+      "reviewer": "Chenchen Shen",
+      "date": "2026-08-02T21:34:08+00:00",
+      "findings": 4,
+      "content_bound": "invalid",
+      "valid": false,
+      "problems": "reviewed content hash 3cedd031e6661726 does not match this run's b6405d9dfe97fbc7: content drifted after review, gate reopens"
+    },
+    {
+      "record": "contract_review_michal.json",
+      "criterion": "W1-D",
+      "reviewer": "Michal Maciejewski",
+      "date": "2026-08-02T21:34:08+00:00",
+      "findings": 3,
+      "content_bound": "invalid",
+      "valid": false,
+      "problems": "reviewed content hash 3cedd031e6661726 does not match this run's b6405d9dfe97fbc7: content drifted after review, gate reopens"
+    },
+    {
+      "record": "taxonomy_alignment_session_1.json",
+      "criterion": "W2-E",
+      "reviewer": "Chenchen Shen with Yaimara Gonzalez Pineiro (Group 2)",
+      "date": "2026-08-02T21:34:08+00:00",
+      "findings": 3,
+      "content_bound": "stable sha verified",
+      "valid": true,
+      "problems": ""
+    },
+    {
+      "record": "material_review_gold_sunshield.json",
+      "criterion": "W2-H",
+      "reviewer": "Seema Kavatkar with Yaimara Gonzalez Pineiro (Group 2)",
+      "date": "2026-08-02T21:34:08+00:00",
+      "findings": 3,
+      "content_bound": "run id pinned",
+      "valid": true,
+      "problems": ""
+    },
+    {
+      "record": "reproduction_drill.json",
+      "criterion": "W2-I",
+      "reviewer": "dtdrill",
+      "date": "2026-08-02T00:12:38+00:00",
+      "findings": 0,
+      "content_bound": "invalid",
+      "valid": false,
+      "problems": "drill reproduced run 20260801T214642Z_full, not this run; rerun it against this run's verified bundle after packaging"
+    }
+  ],
+  "deliverables": {
+    "expected": 36,
+    "verified": 36,
+    "registry_rows": 454,
+    "tree_files": 488
+  },
+  "release_gate": {
+    "gate_version": 1,
+    "authority": "this file is the only input a promotion may read; a promotion script that consults any other artifact is out of policy",
+    "run_id": "20260803T211030Z_full_scientific",
+    "run_mode": "full_scientific",
+    "gpu_profile": "single",
+    "written_utc": "2026-08-03T22:07:38+00:00",
+    "written_by": "notebook",
+    "required_states": [
+      {
+        "state": "plan_baseline",
+        "required": "plan_baseline_verified",
+        "measured": "plan_baseline_verified",
+        "holds": true,
+        "decided_by": "notebook",
+        "note": "expected e8f722272b5b2faa"
+      },
+      {
+        "state": "configuration_policy",
+        "required": "configuration_policy_verified",
+        "measured": "configuration_policy_verified",
+        "holds": true,
+        "decided_by": "notebook",
+        "note": "22 ratified floors checked against the effective knobs, policy 03e99ec46395d0c3"
+      },
+      {
+        "state": "g1_01_conversion",
+        "required": "g1_01_conversion_pass",
+        "measured": "g1_01_conversion_fail",
+        "holds": false,
+        "decided_by": "notebook",
+        "note": "required maps 13/13 converted, pixel 13/13 bit-exact, 1 unresolved stage dependency after authoring"
+      },
+      {
+        "state": "scene_release_gate",
+        "required": "scene_release_gate_pass",
+        "measured": "scene_release_gate_fail",
+        "holds": false,
+        "decided_by": "notebook",
+        "note": "release profile exit 2, failing checks L01, SC01, C-secondary_support_strut, C-secondary_mirror, C-star_tracker, C-backplane"
+      },
+      {
+        "state": "scale_validation",
+        "required": "scale_validation_pass",
+        "measured": "scale_validation_pass",
+        "holds": true,
+        "decided_by": "notebook",
+        "note": "best fit 0.9985 (cluster CI 0.9946-1.0002) from plane-fit and hull landmarks, worst admissible residual 0.39%, holdout ok True"
+      },
+      {
+        "state": "frame_mapping",
+        "required": "frame_mapping_verified",
+        "measured": "frame_mapping_pending",
+        "holds": false,
+        "decided_by": "notebook",
+        "note": "machinery dual-implementation verified; V1/V2/V3 stage mapping unresolved"
+      },
+      {
+        "state": "hierarchy_instance_counts",
+        "required": "hierarchy_instance_counts_pass",
+        "measured": "hierarchy_instance_counts_pass",
+        "holds": true,
+        "decided_by": "notebook",
+        "note": "primary_mirror_segment 18, sunshield_layer 5 from material-plus-name rules, 43 exclusive transformable roots"
+      },
+      {
+        "state": "image_quality",
+        "required": "image_quality_pass",
+        "measured": "image_quality_fail",
+        "holds": false,
+        "decided_by": "notebook",
+        "note": "per-view gates: baseline False, plates False, safety view False"
+      },
+      {
+        "state": "artifact_registry_coverage",
+        "required": "artifact_registry_coverage_pass",
+        "measured": "not_evaluated_in_notebook",
+        "holds": false,
+        "decided_by": "src/package_run.py",
+        "note": "packaging has not run yet; the gate stays closed until it does"
+      },
+      {
+        "state": "mlflow",
+        "required": "mlflow_closed",
+        "measured": "not_evaluated_in_notebook",
+        "holds": false,
+        "decided_by": "src/package_run.py",
+        "note": "packaging has not run yet; the gate stays closed until it does"
+      },
+      {
+        "state": "package",
+        "required": "package_verified",
+        "measured": "not_evaluated_in_notebook",
+        "holds": false,
+        "decided_by": "src/package_run.py",
+        "note": "packaging has not run yet; the gate stays closed until it does"
+      }
+    ],
+    "release_rows": {
+      "total": 10,
+      "by_status": {
+        "pass": 4,
+        "fail": 2,
+        "pending": 3,
+        "deferred": 1
+      },
+      "blocking": [
+        {
+          "id": "W1-A",
+          "status": "pending",
+          "criterion": "access checklist per member (SSH, JupyterHub, Slurm GPU job, MLflow run)"
+        },
+        {
+          "id": "W2-A",
+          "status": "fail",
+          "criterion": "G1-01 bar: every referenced texture converted at native resolution with pixel fidelity, attribute checks, and byte-identical script regeneration (floor 1.0)"
+        },
+        {
+          "id": "W2-C",
+          "status": "deferred",
+          "criterion": "render baseline measured below 1800s with warm statistics, image quality gates, lane attribution, the isolated spp sweep with confidence intervals, and MLflow logging"
+        },
+        {
+          "id": "W2-D",
+          "status": "pending",
+          "criterion": "M1 evidence: Slurm GPU job and MLflow run per member, decision log live"
+        },
+        {
+          "id": "W2-G",
+          "status": "fail",
+          "criterion": "gold and sunshield maps bound to materials and rendered under RTX path tracing with image quality gates"
+        },
+        {
+          "id": "W2-I",
+          "status": "pending",
+          "criterion": "non-administrator reproduction drill recorded against a current-parameter run and the sharing gate staged"
+        }
+      ]
+    },
+    "hash_chain": {
+      "plan_sha256": "e8f722272b5b2faaace9eb7fe045aa01124ec2794a708c01d4b57aca485e77e6",
+      "plan_revision": 3,
+      "bar_policy_sha256": "03e99ec46395d0c3a9cd45ccb3b4d68479046327a94f281711acf7b39b268222",
+      "config_sha256": "a5aa15fa4d49245d35e3197066968039ab1c9c116715d7d8a293b880878620ee",
+      "notebook_src_sha256": "939e490f285a4a4e753cefa6fbb63c2495a207ed51f03ebc56f50c4d0afc46ae",
+      "input_manifest_sha256": "d637ddf77bebe32ba7ad40683b131cc6914fb59c08ca26fb4a11df71c93e78dd",
+      "bundle_sha256": null,
+      "final_manifest_sha256": null
+    },
+    "registry": {
+      "tree_files": 488,
+      "countable_files": 447,
+      "registered": 447,
+      "coverage_at_notebook_exit": 1.0,
+      "floor": 1.0,
+      "volatile_globs": "**/.ipynb_checkpoints/**,**/*.tmp,**/cufile.log,outputs/logs/run_*.log,outputs/reports/artifact_registry.*,checkpoints/**",
+      "unregistered_examples": [],
+      "orphan_registry_examples": [],
+      "note": "coverage is finalized by packaging, which counts the exports and its own telemetry too"
+    },
+    "metadata": {
+      "expected_phase_gap": true,
+      "expected_phase_gap_reason": "the delivered archive misses release-profile checks L01, SC01, C-secondary_support_strut, C-secondary_mirror, C-star_tracker, C-backplane, which the G1-02 rebuild owns; the state name still reads as the failure it is",
+      "informational_states": {
+        "technical_preflight": "technical_preflight_pass",
+        "validator_discrimination": "validator_discrimination_fail",
+        "scale_anisotropy": "uniform_scale_not_separable_population_underdetermines_axes",
+        "geometry_fidelity": "geometry_fidelity_shape_mismatch",
+        "class_visibility": "class_visibility_pass",
+        "label_audit": "label_audit_reviewed",
+        "hierarchy_rebuild": "hierarchy_rebuild_pending",
+        "week2": "week2_not_completed",
+        "m1": "m1_incomplete",
+        "release": "release_not_approved"
+      }
+    },
+    "release_ready": false,
+    "release_ready_reason": "the notebook never declares a release; packaging decides after the bundle verifies"
+  },
+  "telemetry": {
+    "samples": 3215,
+    "sections": 34,
+    "steps_timed": 52
+  },
+  "elapsed_s": 3443.7
+}

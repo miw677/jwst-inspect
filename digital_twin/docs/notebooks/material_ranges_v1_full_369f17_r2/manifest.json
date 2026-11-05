@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "material_ranges_v1_full_369f17_r2",
+ "description": "G1-05 material randomization range sweep, full mode, attempt 369f17, re-executed after the per-parameter sampler change of 10ae423 (review 100 on request 81): every measured launch a capture-cache hit from jobs 7293 and 7338, and the Roman solar-cell lower endpoint and its midpoint rung, which a refusal never caches, refused again, executed end to end in job 7374 at 150d2b1 with one capture worker, acceptance green MR-01 to MR-08; supersedes material_ranges_v1_full_369f17, whose run commit ccfe35d is pushed as 2a9e934",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/material_ranges_v1__20260925T130945Z__apmc5__369f17",
+ "created_utc": "2026-09-25T18:24:04Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "material_ranges_v1_full_369f17_r2/material_ranges_v1.ipynb",
+   "stage": "material_ranges_v1",
+   "kind": "ipynb",
+   "sha256": "177774c422cbb81b2c4e1e1d49a9e404f301982f83b8f09e67a0a1cf813376b2",
+   "bytes": 966563,
+   "run_id": "20260925T181417Z_material_ranges_v1_full",
+   "slurm_job_id": "7374",
+   "run_mode": "full",
+   "source_sha256": "86f3cc4d92c6bf8532e3d455f266793813809d441ca6ceee4e71ff33c7592004"
+  },
+  {
+   "path": "material_ranges_v1_full_369f17_r2/material_ranges_v1.html",
+   "stage": "material_ranges_v1",
+   "kind": "html",
+   "sha256": "ac5611ded61419ec1e64dc5bc3e327c9b57fb27429c11bc441dd027a4d909a72",
+   "bytes": 1469081,
+   "run_id": "20260925T181417Z_material_ranges_v1_full",
+   "slurm_job_id": "7374",
+   "run_mode": "full",
+   "source_sha256": "5fad4879b622e95ed917a6d155dc95e8a4198e78834de679bf62e715bf41406c"
+  },
+  {
+   "path": "material_ranges_v1_full_369f17_r2/material_ranges_v1.pdf",
+   "stage": "material_ranges_v1",
+   "kind": "pdf",
+   "sha256": "a59c225fb83ee2e1dffeb0d630c88dfaf1f12b4eb9c5e768fee486a2fbb718e1",
+   "bytes": 737101,
+   "run_id": "20260925T181417Z_material_ranges_v1_full",
+   "slurm_job_id": "7374",
+   "run_mode": "full",
+   "source_sha256": "48d2a0cd203a31fbfbdd43ebd79195f8ac351ddc5ca3e9d9721bc3c3ecbc7ae0"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "material_ranges_v1": {
+    "ipynb": 350,
+    "html": 338,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

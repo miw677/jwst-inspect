@@ -1,0 +1,204 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$comment": "JWST-Inspect synthetic dataset schema v1 (Group 2). Frozen at DP-1, 2026-09-03, stub-scene scope: covers the Factory's (synthetic_data_factory, Arturo Gamboa) actual per-frame output as validated below, not the Generator's (replicator_generate.py) episode_metadata.json shape, per the team's 2026-09-01 decision to make the Factory the canonical generation path (see decisions.md). Structural only, by design: cross-team taxonomy bridging (Group 1's group2_mask) and safety-zone geometry are explicitly out of freeze scope, tracked as next-iteration work in schema_v1.md and decisions.md (2026-09-03), not silently dropped. The machine validator that runs this schema against real output is also deferred, tracked as G2-03. Read directly against real files this session: frame_0011.json, counterfactual_pair_0011.json, bbox_0011.json, refined_bbox_0011.json, depth_statistics_0011.json, segmentation_classes_0011.json, run_manifest.json, all from run_20260901T022250Z_dff757. Fields the Factory has no concept of yet (task_label, camera intrinsics per the old schema's key names, zone-geometry-derived standoff/keep_out) are tracked as known gaps in schema_v1.md, not enforced here. Supersedes the prior draft, which validated episode_metadata.json (the Generator's shape, no longer canonical).",
+  "title": "JWST Synthetic Data Frame Schema v1 (Factory-shaped)",
+  "description": "Describes the family of per-frame and per-run files the Factory writes under a run's dataset/ directory. No episode concept: the Factory writes one flat directory of frame-indexed files per run, not one file per episode. Each definition below validates one real file; jsonschema.validate() is called once per file against its matching definition once the validator (deferred) is built.",
+  "definitions": {
+    "RunManifest": {
+      "description": "Validates run_manifest.json, written once per run.",
+      "type": "object",
+      "properties": {
+        "experiment_id": {"type": "string", "description": "units: none; salted with config + scene hash"},
+        "run_id": {"type": "string", "description": "units: none; UTC timestamp + short hash"},
+        "seed": {"type": "integer", "description": "units: none. Config-level default corrected to the project seed 50 on 2026-09-02, verified against real run manifests (job 3890, jobs 3901/3902). The Factory source's own fallback default (materials.py, lighting.py) still reads 42 if a config ever omits the key; not observed to fire against any real config in use. Tracked in schema_v1.md, not enforced by this schema."},
+        "created_utc": {"type": "string", "format": "date-time"},
+        "experiment_directory": {"type": "string"},
+        "run_directory": {"type": "string"},
+        "dataset_directory": {"type": "string"},
+        "config_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "scene_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      },
+      "required": ["experiment_id", "run_id", "seed", "created_utc", "dataset_directory", "config_sha256", "scene_sha256"]
+    },
+    "FrameRecord": {
+      "description": "Validates frame_NNNNNN.json (currently written as 4-digit frame_NNNN.json by the Factory; 6-digit padding per the convention decided 2026-08-10 is a known gap, see schema_v1.md).",
+      "type": "object",
+      "properties": {
+        "materials": {
+          "type": "object",
+          "properties": {
+            "seed": {"type": "integer"},
+            "active_material_count": {"type": "integer"},
+            "materials": {
+              "type": "object",
+              "description": "keyed by USD material prim name, count varies with the scene",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "family": {"type": "string", "description": "engineering material family, e.g. black_coating, primary_mirror, gold_metal"},
+                  "action": {"type": "string"},
+                  "regime": {"type": "string"},
+                  "status": {"type": "string"},
+                  "randomized": {"type": "boolean"},
+                  "source": {"type": "object", "properties": {"color": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}, "roughness": {"type": "number"}, "metallic": {"type": "number"}}},
+                  "result": {"type": "object", "properties": {"color": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}, "roughness": {"type": "number"}, "metallic": {"type": "number"}}},
+                  "validation": {"type": "object", "properties": {"overall_pass": {"type": "boolean"}}, "required": ["overall_pass"]}
+                },
+                "required": ["family", "status", "randomized"],
+                "if": {"properties": {"randomized": {"const": true}}},
+                "then": {"required": ["source", "result", "validation"]},
+                "description": "materials with randomized:false (e.g. status:review_required, verified on a real 'lambert1' entry) omit source/sampled/allowed/result/validation entirely; only randomized:true materials carry the full record."
+              }
+            }
+          },
+          "required": ["seed", "materials"]
+        },
+        "cameras": {
+          "type": "object",
+          "description": "keyed by USD camera prim path",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "strategy": {"type": "string"},
+              "camera_path": {"type": "string"},
+              "target_path": {"type": "string"},
+              "distance": {"type": "number", "description": "units: meters"},
+              "azimuth_deg": {"type": "number", "description": "units: degrees"},
+              "elevation_deg": {"type": "number", "description": "units: degrees"},
+              "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "units: meters, world frame"},
+              "look_at": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "units: meters, world frame"},
+              "intrinsics": {
+                "type": "object",
+                "description": "USD-native camera intrinsics (focal length, aperture), not fx/fy/cx/cy/width/height like the old schema. Known gap, see schema_v1.md: no pixel-space fx/fy/cx/cy is written anywhere by the Factory today.",
+                "properties": {
+                  "projection": {"type": "string"},
+                  "focal_length": {"type": "number"},
+                  "horizontal_aperture": {"type": "number"},
+                  "vertical_aperture": {"type": "number"},
+                  "clipping_range": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}
+                }
+              },
+              "validation": {"type": "object", "properties": {"accepted": {"type": "boolean"}, "attempts_used": {"type": "integer"}}}
+            },
+            "required": ["camera_path", "position", "look_at"]
+          }
+        },
+        "lights": {
+          "type": "object",
+          "description": "keyed by USD light prim path",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "path": {"type": "string"},
+              "type": {"type": "string", "description": "e.g. SphereLight, DistantLight"},
+              "intensity": {"type": "number"},
+              "color_temperature": {"type": "number", "description": "units: kelvin"}
+            },
+            "required": ["path", "type", "intensity"]
+          }
+        },
+        "experiment": {
+          "type": "object",
+          "properties": {
+            "experiment_id": {"type": "string"},
+            "run_id": {"type": "string"},
+            "seed": {"type": "integer"},
+            "renderer_mode": {"type": "string", "enum": ["counterfactual"]},
+            "camera_path": {"type": "string"},
+            "counterfactual": {
+              "type": "object",
+              "properties": {
+                "realtime": {"type": "object", "properties": {"renderer": {"type": "string"}}, "required": ["renderer"]},
+                "pathtraced": {"type": "object", "properties": {"renderer": {"type": "string"}, "samples_per_pixel": {"type": "integer"}, "denoiser": {"type": "boolean"}, "max_bounces": {"type": "integer"}}, "required": ["renderer", "samples_per_pixel"]}
+              },
+              "required": ["realtime", "pathtraced"]
+            }
+          },
+          "required": ["experiment_id", "run_id", "seed", "renderer_mode", "counterfactual"]
+        }
+      },
+      "required": ["materials", "cameras", "lights", "experiment"]
+    },
+    "CounterfactualPair": {
+      "description": "Validates counterfactual_pair_NNNNNN.json. This is the Factory's real upgrade over the Generator: same frozen scene state, rendered twice in one process, with explicit flags proving the only difference is the renderer.",
+      "type": "object",
+      "properties": {
+        "frame_id": {"type": "integer", "minimum": 0},
+        "counterfactual": {"type": "boolean"},
+        "camera": {"type": "string"},
+        "resolution": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2, "description": "units: pixels, [width, height]"},
+        "realtime": {"type": "object", "properties": {"renderer": {"type": "string"}, "rgb": {"type": "string"}}, "required": ["renderer", "rgb"]},
+        "pathtraced": {"type": "object", "properties": {"renderer": {"type": "string"}, "samples_per_pixel": {"type": "integer"}, "rgb": {"type": "string"}}, "required": ["renderer", "samples_per_pixel", "rgb"]},
+        "controls": {
+          "type": "object",
+          "description": "the pairing's own self-reported proof that the frozen state actually held constant",
+          "properties": {
+            "same_randomized_state": {"type": "boolean"},
+            "same_camera": {"type": "boolean"},
+            "same_render_product": {"type": "boolean"},
+            "same_resolution": {"type": "boolean"},
+            "renderer_only_difference": {"type": "boolean"}
+          },
+          "required": ["same_randomized_state", "same_camera", "renderer_only_difference"]
+        }
+      },
+      "required": ["frame_id", "counterfactual", "resolution", "realtime", "pathtraced", "controls"]
+    },
+    "RefinedBBox": {
+      "description": "Validates refined_bbox_NNNNNN.json, the Factory's connected-component bbox refinement pass over the native per-mesh boxes. No equivalent in the old Generator-shaped schema.",
+      "type": "object",
+      "properties": {
+        "method": {"type": "string"},
+        "image_width": {"type": "integer"},
+        "image_height": {"type": "integer"},
+        "box_count": {"type": "integer"},
+        "classes_preserved": {"type": "array", "items": {"type": "string"}},
+        "counts_by_class": {"type": "object", "additionalProperties": {"type": "integer"}},
+        "boxes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "semantic_class": {"type": "string", "description": "the Factory's own path_rules class today, not yet bridged to Group 1's group2_mask; see schema_v1.md known gaps"},
+              "x_min": {"type": "integer"}, "y_min": {"type": "integer"},
+              "x_max": {"type": "integer"}, "y_max": {"type": "integer"},
+              "bbox_area_px": {"type": "integer"},
+              "fill_ratio": {"type": "number", "minimum": 0, "maximum": 1},
+              "bbox_id": {"type": "integer"}
+            },
+            "required": ["semantic_class", "x_min", "y_min", "x_max", "y_max", "bbox_id"]
+          }
+        }
+      },
+      "required": ["method", "image_width", "image_height", "box_count", "boxes"]
+    },
+    "DepthStatistics": {
+      "description": "Validates depth_statistics_NNNNNN.json, the Factory's per-frame depth QA sidecar. No equivalent in the old schema.",
+      "type": "object",
+      "properties": {
+        "shape": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
+        "dtype": {"type": "string"},
+        "minimum": {"type": "number", "description": "units: meters"},
+        "maximum": {"type": "number", "description": "units: meters"},
+        "mean": {"type": "number", "description": "units: meters"},
+        "total_pixels": {"type": "integer"},
+        "finite_pixels": {"type": "integer"},
+        "finite_percent": {"type": "number", "minimum": 0, "maximum": 100}
+      },
+      "required": ["shape", "dtype", "minimum", "maximum", "mean", "total_pixels", "finite_pixels", "finite_percent"]
+    },
+    "SegmentationClasses": {
+      "description": "Validates segmentation_classes_NNNNNN.json: the colorized class-map legend for semantic_segmentation_NNNNNN.png.",
+      "type": "object",
+      "properties": {
+        "colorized": {"type": "boolean"},
+        "classes": {
+          "type": "object",
+          "description": "keyed by an '(r, g, b, a)' string, mapping each color to a class name. Taxonomy is the Factory's own path_rules classes today (satellite, spacecraft_bus, sunshield, etc.), not yet bridged to Group 1's published semantic_labels_v1.json / group2_mask; see schema_v1.md known gaps.",
+          "additionalProperties": {"type": "object", "properties": {"class": {"type": "string"}}, "required": ["class"]}
+        }
+      },
+      "required": ["colorized", "classes"]
+    }
+  }
+}

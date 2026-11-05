@@ -1,0 +1,22 @@
+# Articulation of the Roman observatory, as data. No source in the project's data plan states an axis and a travel range for any Roman mechanism, so no joint is declared; the articulated parts are listed with the reason, and the release models each in its deployed state (parametric_parts.yaml).
+schema: 1
+target: roman
+joints: []
+unmodelled:
+  - part: aperture_cover
+    motion: the deployable aperture cover opens once in orbit about a hinge at the barrel mouth
+    source: parametric_parts
+    reason: its open angle is not published; the release authors it open at a declared design angle (ROMAN_COVER_OPEN_DEG)
+  - part: solar_array_sunshield
+    motion: four of the six sun-shield panels deploy once beside the two fixed ones
+    source: parametric_parts
+    reason: the deployment hinge axes and angles are not published; the release models the deployed span of the press kit's 4.4 m width
+  - part: high_gain_antenna
+    motion: the high-gain dish sits below the bus; whether and how it articulates is not stated
+    source: roman_press_kit
+    reason: the press kit gives the dish's 1.7 m diameter but no mechanism axes or ranges
+sources:
+  parametric_parts:
+    - {path: config/targets/roman/parametric_parts.yaml, states: "the flight solar array sun shield is six panels, two fixed and four deployed; the deployable aperture cover opens once in orbit and its open angle is not published"}
+  roman_press_kit:
+    - {url: "https://assets.science.nasa.gov/content/dam/science/missions/rst/education/Final%20Roman%20Press%20Kit-508compliant.pdf", states: "the observatory's deployed width; the carbon composite radio dish spans 5.6 feet (1.7 meters) in diameter"}

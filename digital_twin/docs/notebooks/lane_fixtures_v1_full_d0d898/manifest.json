@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "lane_fixtures_v1_full_d0d898",
+ "description": "lane_fixtures_v1 run of record, Slurm job 8287, 8 lanes twice at the sensor frame",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_fixtures_v1__20260928T235858Z__apmc5__d0d898",
+ "created_utc": "2026-09-29T01:12:00Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "lane_fixtures_v1_full_d0d898/lane_fixtures_v1.ipynb",
+   "stage": "lane_fixtures_v1",
+   "kind": "ipynb",
+   "sha256": "a36e74029912ecb11fa1e686c7e3fb5c6f065056165ef1b2e619bab3256a7ee7",
+   "bytes": 719743,
+   "run_id": "20260928T235904Z_lane_fixtures_v1_full",
+   "slurm_job_id": "8287",
+   "run_mode": "full",
+   "source_sha256": "c52bdbe44e0abdf11c42f15ff3313919df0133d662cf7c6e176948ef69611058"
+  },
+  {
+   "path": "lane_fixtures_v1_full_d0d898/lane_fixtures_v1.html",
+   "stage": "lane_fixtures_v1",
+   "kind": "html",
+   "sha256": "a896a89630660897b142d718adc2681075f571e7a1628de0659a80cffeb922f6",
+   "bytes": 1141926,
+   "run_id": "20260928T235904Z_lane_fixtures_v1_full",
+   "slurm_job_id": "8287",
+   "run_mode": "full",
+   "source_sha256": "0c115014e40d58c758fbdaefa707b743f5a96cbe2a849603012da1617120d296"
+  },
+  {
+   "path": "lane_fixtures_v1_full_d0d898/lane_fixtures_v1.pdf",
+   "stage": "lane_fixtures_v1",
+   "kind": "pdf",
+   "sha256": "bf14ca1b88398186010280ce8ca85be4630b9733ce155baec26d927ada191c42",
+   "bytes": 622386,
+   "run_id": "20260928T235904Z_lane_fixtures_v1_full",
+   "slurm_job_id": "8287",
+   "run_mode": "full",
+   "source_sha256": "7b1cd7e103e1203e8ee6eb305a11395e3235456751d046b2f687883c4e302719"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "lane_fixtures_v1": {
+    "ipynb": 251,
+    "html": 245,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

@@ -1,0 +1,790 @@
+{
+ "report": "2026-10-29_group1_weekly_status",
+ "figures": [
+  {
+   "file": "f01_inspector_v2_v3.png",
+   "role": "report",
+   "kind": "grid",
+   "columns": 2,
+   "caption": "The inspector spacecraft before and after this week's redesign, seen from the same camera in sunlight: the previous inspector (left) carries one wide navigation camera and floodlights; the new inspector (right) adds a pair of 150 mm telephoto cameras, four strobed spotlights synchronised to their exposure, a pair of wide thermal cameras and a narrow-field thermal zoom.",
+   "purpose": "Shows what physically changed on the inspector, the vehicle every other team now flies.",
+   "shows": {
+    "vehicles": [
+     "inspector_microsat v2",
+     "inspector_microsat v3"
+    ],
+    "view": "payload_closeup",
+    "cards": [
+     "G1-08",
+     "G1-23"
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/inspector_physics/inspector_v3_build_v2__20261026T001139Z__apmc5__e6d175/attempt/outputs/runs/20261026T001150Z_inspector_v3_build_v2_full/renders/showroom/v2__payload_closeup__rgb.png",
+     "label": "Previous inspector",
+     "crop": [
+      0.0,
+      0.0,
+      0.72,
+      1.0
+     ]
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/inspector_physics/inspector_v3_build_v2__20261026T001139Z__apmc5__e6d175/attempt/outputs/runs/20261026T001150Z_inspector_v3_build_v2_full/renders/showroom/v3__payload_closeup__rgb.png",
+     "label": "New inspector",
+     "crop": [
+      0.0,
+      0.0,
+      0.72,
+      1.0
+     ]
+    }
+   ]
+  },
+  {
+   "file": "f02_damage_sites.png",
+   "role": "report",
+   "kind": "grid",
+   "columns": 4,
+   "tile_px": [
+    400,
+    400
+   ],
+   "tile_resample": "nearest",
+   "label_frac": 0.058,
+   "caption": "The same two damage sites seen from 22 m by each inspector, over the same 30 mm window: a 1.25 mm mirror crater (top) and a 2.75 mm sunshield perforation (bottom). Each pixel of the previous camera covers 4.68 mm, so the damage falls inside one pixel and the change from the undamaged scene stays black; each pixel of the new telephoto covers 0.50 mm, so the crater spans about 2.5 pixels and the perforation about 5.5, and both show in the change panels (amplified 1 and 2 times).",
+   "purpose": "Lets a reader see why the previous inspector found none of this damage and the new one finds it.",
+   "shows": {
+    "sites": {
+     "crater": "1.25 mm, mirror lighting",
+     "perforation": "2.75 mm, sunshield backlit"
+    },
+    "range_m": 22,
+    "window_mm": 30,
+    "mm_per_px": {
+     "previous": 4.6839,
+     "new": 0.4963
+    },
+    "cards": [
+     "G1-23",
+     "G1-24"
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0507__site__mirror_specular__B/A0507__site__mirror_specular__B__d__rgb.png",
+     "label": "Crater: previous camera",
+     "crop": [
+      0.4987,
+      0.498442,
+      0.5013,
+      0.501558
+     ]
+    },
+    {
+     "diff": [
+      "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0507__site__mirror_specular__B/A0507__site__mirror_specular__B__h__rgb.png",
+      "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0507__site__mirror_specular__B/A0507__site__mirror_specular__B__d__rgb.png"
+     ],
+     "gain": 8,
+     "label": "previous, change x8",
+     "crop": [
+      0.4987,
+      0.498442,
+      0.5013,
+      0.501558
+     ]
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0507__site__mirror_specular__C/A0507__site__mirror_specular__C__d__rgb.png",
+     "label": "Crater: new telephoto",
+     "crop": [
+      0.487734,
+      0.4853,
+      0.512266,
+      0.5147
+     ]
+    },
+    {
+     "diff": [
+      "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0507__site__mirror_specular__C/A0507__site__mirror_specular__C__h__rgb.png",
+      "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0507__site__mirror_specular__C/A0507__site__mirror_specular__C__d__rgb.png"
+     ],
+     "gain": 1,
+     "label": "new, change x1",
+     "crop": [
+      0.487734,
+      0.4853,
+      0.512266,
+      0.5147
+     ]
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0511__site__sunshield_backlit__B/A0511__site__sunshield_backlit__B__d__rgb.png",
+     "label": "Perforation: previous camera",
+     "crop": [
+      0.4987,
+      0.498442,
+      0.5013,
+      0.501558
+     ]
+    },
+    {
+     "diff": [
+      "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0511__site__sunshield_backlit__B/A0511__site__sunshield_backlit__B__h__rgb.png",
+      "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0511__site__sunshield_backlit__B/A0511__site__sunshield_backlit__B__d__rgb.png"
+     ],
+     "gain": 8,
+     "label": "previous, change x8",
+     "crop": [
+      0.4987,
+      0.498442,
+      0.5013,
+      0.501558
+     ]
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0511__site__sunshield_backlit__C/A0511__site__sunshield_backlit__C__d__rgb.png",
+     "label": "Perforation: new telephoto",
+     "crop": [
+      0.487734,
+      0.4853,
+      0.512266,
+      0.5147
+     ]
+    },
+    {
+     "diff": [
+      "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0511__site__sunshield_backlit__C/A0511__site__sunshield_backlit__C__h__rgb.png",
+      "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0511__site__sunshield_backlit__C/A0511__site__sunshield_backlit__C__d__rgb.png"
+     ],
+     "gain": 2,
+     "label": "new, change x2",
+     "crop": [
+      0.487734,
+      0.4853,
+      0.512266,
+      0.5147
+     ]
+    }
+   ]
+  },
+  {
+   "file": "f03_detection_counts.png",
+   "role": "report",
+   "kind": "chart",
+   "chart": "detection_counts",
+   "source": "/data/groups/digital_twin/records/runs/inspector_physics/damage_detection_v2__20261025T170400Z__apmc5__d2ca5d/attempt/outputs/runs/20261025T170408Z_damage_detection_v2_full/tables/counts.csv",
+   "panels": {
+    "site": "Inspection pass, 22 m from each site",
+    "survey": "Survey orbit, 43.7 m from the telescope"
+   },
+   "families": {
+    "micrometeoroid_crater": "Mirror\ncraters",
+    "film_perforation": "Sunshield\nperforations",
+    "membrane_or_panel_tear": "Sunshield\ntears"
+   },
+   "bars": {
+    "v2_best": "Previous inspector, any camera",
+    "v3_visible_best": "New telephoto",
+    "L": "New wide thermal pair",
+    "T": "New thermal zoom"
+   },
+   "y_label": "Damage sites found",
+   "caption": "How many of the drawn damage sites on JWST each inspector finds, by damage family and range; bars count sites, labels give found over present. On the 22 m inspection pass the new telephoto finds all 5 craters and 7 of 9 perforations and the thermal cameras find all 3 tears, against none for the previous inspector; from the 43.7 m survey orbit only the tears and 2 perforations are found.",
+   "purpose": "States the week's central result in numbers: the redesign turns an inspector that found no damage into one that finds every damage family.",
+   "shows": {
+    "cards": [
+     "G1-23",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "f04_thermal_tear.png",
+   "role": "report",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/inspector_physics/damage_detection_v2__20261025T170400Z__apmc5__d2ca5d/attempt/outputs/runs/20261025T170408Z_damage_detection_v2_full/figures/thermal_windows_2.png",
+   "crop": [
+    0.478,
+    0.655,
+    1.0,
+    0.99
+   ],
+   "caption": "A 100 mm sunshield tear through the new thermal zoom from 22 m, 100 mm either side of the site: apparent temperature of the damaged scene (left, kelvin) and the change from the undamaged scene (right, kelvin, red warmer and blue cooler). The tear shows as a temperature pattern well above the noise threshold, where the visible cameras see a tear they resolve but cannot tell from undamaged film.",
+   "purpose": "Shows how the thermal cameras find the one damage family the visible cameras cannot.",
+   "shows": {
+    "site": "100 mm tear",
+    "lens_mm": 72.8,
+    "mm_per_px": 3.6,
+    "range_m": 22,
+    "cards": [
+     "G1-23",
+     "G1-26"
+    ]
+   }
+  },
+  {
+   "file": "f05_thermal_live.png",
+   "role": "report",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/sponsor_brief/versions/v3_r2/brief/assets/thermal_live.png",
+   "caption": "The live thermal zoom view in the Solar System Observatory demo, now part of its seven-camera sensor wall: JWST from 41 m (top) and Roman from 34 m (bottom), coloured by apparent temperature in kelvin from the surface thermal states published this week for both telescopes.",
+   "purpose": "Shows that the redesigned inspector's thermal camera now works live in the demo every member launches, on both telescopes.",
+   "shows": {
+    "observatory": "solar_system_observatory v7_r2",
+    "ranges_m": {
+     "jwst": 41,
+     "roman": 34
+    },
+    "cards": [
+     "G1-26",
+     "G1-29"
+    ]
+   }
+  },
+  {
+   "file": "f06_photo_comparison.png",
+   "role": "report",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/sponsor_brief/versions/v3_r2/brief/assets/triptych_jwst_chamber_a_2017.png",
+   "caption": "JWST leaving its test chamber at NASA in 2017 (left), NASA's own reference model (centre) and our digital twin (right), both rendered from a camera fitted to the photograph and shown in the photographed configuration with the sunshield and spacecraft bus hidden; the twin's outline overlaps the photograph's by 0.88 of their combined area.",
+   "purpose": "Shows how closely the current JWST twin matches a real photograph, the comparison the new executive brief carries.",
+   "shows": {
+    "overlap_iou": 0.8844,
+    "photo": "Chamber A 2017",
+    "cards": [
+     "G1-15S",
+     "G1-16"
+    ]
+   }
+  },
+  {
+   "file": "f07_jwst_versions.png",
+   "role": "report",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/sponsor_brief/versions/v3_r2/brief/assets/version_strip_jwst.png",
+   "caption": "The JWST twin under the same camera and lights at three stages: the first build, the refined structure and materials, and the current release published this week, whose mirror frill and centre wrap are now black insulation as NASA's photographs show instead of the silver the source model carried.",
+   "purpose": "Shows how the JWST scene has matured, including this week's correction of the frill around the mirror.",
+   "shows": {
+    "current": "jwst_inspect_scene v4",
+    "cards": [
+     "G1-05",
+     "G1-13"
+    ]
+   }
+  },
+  {
+   "file": "o_vehicle_sheet.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/inspector_physics/damage_detection_v2__20261025T170400Z__apmc5__d2ca5d/attempt/outputs/runs/20261025T170408Z_damage_detection_v2_full/figures/vehicle_sheet.png",
+   "caption": "The previous and new inspector from the same front three-quarter camera, whole and around the payload deck, with each new part numbered at its mount: telephoto pair, wide thermal pair, strobe heads, the navigation pair kept from before, and the thermal zoom.",
+   "purpose": "Names every new part of the inspector and where it sits.",
+   "shows": {
+    "cards": [
+     "G1-23"
+    ]
+   }
+  },
+  {
+   "file": "o_detection_matrix.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/inspector_physics/damage_detection_v2__20261025T170400Z__apmc5__d2ca5d/attempt/outputs/runs/20261025T170408Z_damage_detection_v2_full/figures/detection_matrix.png",
+   "caption": "Every damage site against each camera and lighting state, on the 43.7 m survey orbit (left) and the 22 m inspection pass (right): green visible, yellow resolved without contrast, dark under two pixels; the column totals give sites found.",
+   "purpose": "Gives the site-by-site detail behind the counts chart.",
+   "shows": {
+    "cards": [
+     "G1-23",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_site_crops.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/inspector_physics/damage_detection_v2__20261025T170400Z__apmc5__d2ca5d/attempt/outputs/runs/20261025T170408Z_damage_detection_v2_full/figures/site_crops.png",
+   "caption": "Four damage sites from 22 m through the previous inspector's best camera and the new one's, at equal physical width with the true outline dashed and the change from the undamaged scene beside each, in millimetres.",
+   "purpose": "Shows the camera comparison on four sites with measured scales.",
+   "shows": {
+    "cards": [
+     "G1-23"
+    ]
+   }
+  },
+  {
+   "file": "o_thermal_windows_1.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/inspector_physics/damage_detection_v2__20261025T170400Z__apmc5__d2ca5d/attempt/outputs/runs/20261025T170408Z_damage_detection_v2_full/figures/thermal_windows_1.png",
+   "caption": "Four sunshield perforations through the wide thermal lens and the thermal zoom from 22 m, each with apparent temperature and the change from the undamaged scene; the zoom confirms all four, the wide lens one.",
+   "purpose": "Shows why the thermal zoom was added beside the wide thermal pair.",
+   "shows": {
+    "cards": [
+     "G1-23",
+     "G1-26"
+    ]
+   }
+  },
+  {
+   "file": "o_thermal_windows_2.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/inspector_physics/damage_detection_v2__20261025T170400Z__apmc5__d2ca5d/attempt/outputs/runs/20261025T170408Z_damage_detection_v2_full/figures/thermal_windows_2.png",
+   "caption": "Two small perforations and a 100 mm tear through the wide thermal lens and the thermal zoom from 22 m: the perforations stay below the noise threshold at both lenses, while the tear is confirmed by both.",
+   "purpose": "Shows where thermal detection stops working on the smallest damage.",
+   "shows": {
+    "cards": [
+     "G1-23",
+     "G1-26"
+    ]
+   }
+  },
+  {
+   "file": "o_pose_layout.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/inspector_physics/damage_detection_v2__20261025T170400Z__apmc5__d2ca5d/attempt/outputs/runs/20261025T170408Z_damage_detection_v2_full/figures/pose_layout.png",
+   "caption": "Every inspector position of the damage study around JWST, from above and from the side: survey-orbit positions at 43.7 m and inspection-pass positions 22 m from each site, outside the 19.2 m keep-out shell, joined to their damage sites.",
+   "purpose": "Shows that the inspection pass flies outside the keep-out zone.",
+   "shows": {
+    "cards": [
+     "G1-23",
+     "G1-03"
+    ]
+   }
+  },
+  {
+   "file": "o_field_scale.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/inspector_physics/damage_detection_v2__20261025T170400Z__apmc5__d2ca5d/attempt/outputs/runs/20261025T170408Z_damage_detection_v2_full/figures/field_scale.png",
+   "caption": "The new telephoto's field drawn inside the previous navigation camera's frame at the 22 m inspection range, beside the telephoto frame itself.",
+   "purpose": "Shows how much narrower and finer the telephoto view is.",
+   "shows": {
+    "cards": [
+     "G1-23"
+    ]
+   }
+  },
+  {
+   "file": "o_shadow_crater.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/inspector_physics/damage_detection_v2__20261025T170400Z__apmc5__d2ca5d/attempt/outputs/runs/20261025T170408Z_damage_detection_v2_full/figures/shadow_crater.png",
+   "caption": "One mirror crater in the sunshield's shadow at 22 m through the new telephoto without and with its strobes, and through the previous camera without and with its floodlights.",
+   "purpose": "Shows what the strobes add on damage in shadow.",
+   "shows": {
+    "cards": [
+     "G1-23"
+    ]
+   }
+  },
+  {
+   "file": "o_v2_v3_exterior.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/inspector_physics/inspector_v3_build_v2__20261026T001139Z__apmc5__e6d175/attempt/outputs/runs/20261026T001150Z_inspector_v3_build_v2_full/figures/v2_v3_exterior.png",
+   "caption": "The previous and new inspector in sunlight from three angles and a payload close view, and in darkness lighting a panel at the inspection standoff, where the new strobed spot is visible and the previous floods are not.",
+   "purpose": "Compares the two inspector vehicles from every side and in darkness.",
+   "shows": {
+    "cards": [
+     "G1-23"
+    ]
+   }
+  },
+  {
+   "file": "o_v3_additions.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/inspector_physics/inspector_v3_build_v2__20261026T001139Z__apmc5__e6d175/attempt/outputs/runs/20261026T001150Z_inspector_v3_build_v2_full/figures/v3_additions_closeups.png",
+   "caption": "Each addition of the new inspector in sunlight: the telephoto pair, the wide thermal pair, the thermal zoom focused at 22 m, a strobed spot head, the star trackers and the whole payload face, with the optics of each named.",
+   "purpose": "Shows each new instrument of the inspector at close range.",
+   "shows": {
+    "cards": [
+     "G1-23"
+    ]
+   }
+  },
+  {
+   "file": "o_v3_beams.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/inspector_physics/inspector_v3_build_v2__20261026T001139Z__apmc5__e6d175/attempt/outputs/runs/20261026T001150Z_inspector_v3_build_v2_full/figures/v3_beam_footprints.png",
+   "caption": "The four strobed spot heads lighting a panel at each demonstration range, seen by the telephoto and the navigation camera, with the illuminance each delivers.",
+   "purpose": "Shows how much light the strobes put where the telephoto looks.",
+   "shows": {
+    "cards": [
+     "G1-23"
+    ]
+   }
+  },
+  {
+   "file": "o_v3_geometry.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/inspector_physics/inspector_v3_build_v2__20261026T001139Z__apmc5__e6d175/attempt/outputs/runs/20261026T001150Z_inspector_v3_build_v2_full/figures/v3_sensor_geometry.png",
+   "caption": "The new inspector's camera fields of view, spotlight beams, star-tracker directions and strobe timing, drawn from its engineering record.",
+   "purpose": "Gives the sensor geometry the other teams fly.",
+   "shows": {
+    "cards": [
+     "G1-23"
+    ]
+   }
+  },
+  {
+   "file": "o_shadow_proof.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/inspector_physics/shadow_proof_v1__20261025T010718Z__apmc5__aacf28/attempt/outputs/runs/20261025T010728Z_shadow_proof_v1_full/figures/shadow_proof.png",
+   "caption": "The same shadowed region of JWST (top) and Roman (middle) through the previous inspector without and with floods, the Autonomous Inspection team's lighting, and the new telephoto with strobes and with its exposure bracket; against the unlit view the strobes cut the black fraction from 0.986 to 0.108 on JWST and from 1.000 to 0.0008 on Roman, while the floodlights light it fully at nine times coarser sampling and 58 times the power.",
+   "purpose": "Shows that the strobes light the shadowed side the previous inspector saw as black.",
+   "shows": {
+    "cards": [
+     "G1-23",
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "o_shadow_sections.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/inspector_physics/shadow_proof_v1__20261025T010718Z__apmc5__aacf28/attempt/outputs/runs/20261025T010728Z_shadow_proof_v1_full/figures/sections_summary.png",
+   "caption": "Median signal-to-noise and ground sampling of every labelled section of both telescopes under each lighting state of the shadow study.",
+   "purpose": "Shows where the new lighting helps and where it is still too dark.",
+   "shows": {
+    "cards": [
+     "G1-23"
+    ]
+   }
+  },
+  {
+   "file": "o_zoom_by_range.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/inspector_physics/thermal_zoom_sweep_v1__20261025T142932Z__apmc5__795efe/attempt/outputs/runs/20261025T142937Z_thermal_zoom_sweep_v1_full/figures/found_by_range.png",
+   "caption": "Damage sites the thermal cameras confirm against inspection range for every thermal lens studied, with the lens pair chosen marked.",
+   "purpose": "Shows why a 72.8 mm thermal lens at 22 m was chosen.",
+   "shows": {
+    "cards": [
+     "G1-23",
+     "G1-26"
+    ]
+   }
+  },
+  {
+   "file": "o_zoom_margin.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/inspector_physics/thermal_zoom_sweep_v1__20261025T142932Z__apmc5__795efe/attempt/outputs/runs/20261025T142937Z_thermal_zoom_sweep_v1_full/figures/margin_matrix.png",
+   "caption": "Every damage site against every thermal lens at the 22 m inspection range, coloured by the thermal change over the detection threshold.",
+   "purpose": "Shows which sites each thermal lens can confirm.",
+   "shows": {
+    "cards": [
+     "G1-23",
+     "G1-26"
+    ]
+   }
+  },
+  {
+   "file": "o_battery.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/inspector_physics/power_validation_v1__20261025T152702Z__apmc5__f7b2b8/attempt/outputs/runs/20261025T152713Z_power_validation_v1_full/figures/battery_scenarios.png",
+   "caption": "Battery charge through the recorded JWST and Roman inspection passes for the previous inspector as flown, its floodlights in the target's shadow, the new inspector with strobes, and both lights together; the floods empty the battery on the JWST pass while the strobes keep it above 0.977.",
+   "purpose": "Shows the redesign fits the inspector's power budget.",
+   "shows": {
+    "cards": [
+     "G1-23"
+    ]
+   }
+  },
+  {
+   "file": "o_inspector_views.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/sponsor_brief/versions/v3_r2/brief/assets/inspector_views.png",
+   "caption": "The new inspector from the front, its sensor face, and from the back, rendered under camera lights for the executive brief.",
+   "purpose": "Gives a clean view of the new inspector for slides and talks.",
+   "shows": {
+    "cards": [
+     "G1-23",
+     "G1-15S"
+    ]
+   }
+  },
+  {
+   "file": "o_observatory_wall.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/sponsor_brief/versions/v3_r2/brief/assets/hero_director.png",
+   "caption": "The Solar System Observatory demo during a JWST survey: the live viewport with orbit and keep-out overlays on the left, and on the right the sensor wall with the telephoto view and all seven inspector cameras, telemetry and controls.",
+   "purpose": "Shows the demo members now launch to fly the new inspector live.",
+   "shows": {
+    "cards": [
+     "G1-29",
+     "G1-23"
+    ]
+   }
+  },
+  {
+   "file": "o_observatory_approach.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/sponsor_brief/versions/v3_r2/brief/assets/live_approach.png",
+   "caption": "The observatory demo during the inspector's approach to JWST, with the telephoto, navigation and thermal views live on the sensor wall.",
+   "purpose": "Shows the live sensor wall during an approach.",
+   "shows": {
+    "cards": [
+     "G1-29",
+     "G1-23"
+    ]
+   }
+  },
+  {
+   "file": "o_observatory_roman.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/sponsor_brief/versions/v3_r2/brief/assets/live_roman.png",
+   "caption": "The observatory demo flying the new inspector around Roman, with the telephoto, navigation and thermal views live on the sensor wall.",
+   "purpose": "Shows that the live demo works on both telescopes.",
+   "shows": {
+    "cards": [
+     "G1-29",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_stills_jwst.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/sponsor_brief/versions/v3_r2/brief/assets/stills_jwst.png",
+   "caption": "Path-traced stills of JWST through the new inspector's cameras at tracked survey positions, for the executive brief.",
+   "purpose": "Shows what the inspector's cameras see of JWST at full quality.",
+   "shows": {
+    "cards": [
+     "G1-15S",
+     "G1-23"
+    ]
+   }
+  },
+  {
+   "file": "o_stills_roman.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/sponsor_brief/versions/v3_r2/brief/assets/stills_roman.png",
+   "caption": "Path-traced stills of Roman through the new inspector's cameras at tracked survey positions, for the executive brief.",
+   "purpose": "Shows what the inspector's cameras see of Roman at full quality.",
+   "shows": {
+    "cards": [
+     "G1-15S",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_explode_jwst.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/sponsor_brief/versions/v3_r2/brief/assets/explode_jwst.png",
+   "caption": "JWST pulled apart into its labelled assemblies, each name routed to its part, rendered for the executive brief.",
+   "purpose": "Shows the parts the JWST twin is built from.",
+   "shows": {
+    "cards": [
+     "G1-15S",
+     "G1-02"
+    ]
+   }
+  },
+  {
+   "file": "o_explode_roman.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/sponsor_brief/versions/v3_r2/brief/assets/explode_roman.png",
+   "caption": "Roman pulled apart into its labelled assemblies, each name routed to its part, rendered for the executive brief.",
+   "purpose": "Shows the parts the Roman twin is built from.",
+   "shows": {
+    "cards": [
+     "G1-15S",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_photo_northrop.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/sponsor_brief/versions/v3_r2/brief/assets/triptych_jwst_northrop_owner.png",
+   "caption": "A photograph of JWST at the manufacturer's facility beside NASA's model and our twin rendered from a camera fitted to it, each in the photographed configuration.",
+   "purpose": "Shows a second photograph comparison of the JWST twin.",
+   "shows": {
+    "cards": [
+     "G1-15S",
+     "G1-16"
+    ]
+   }
+  },
+  {
+   "file": "o_photo_upright.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/sponsor_brief/versions/v3_r2/brief/assets/triptych_jwst_upright_owner.png",
+   "caption": "A photograph of JWST standing upright with its mirror wings deployed beside NASA's model and our twin from a camera fitted to it.",
+   "purpose": "Shows the twin against a third real photograph.",
+   "shows": {
+    "cards": [
+     "G1-15S",
+     "G1-16"
+    ]
+   }
+  },
+  {
+   "file": "o_photo_roman.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/sponsor_brief/versions/v3_r2/brief/assets/triptych_roman_top_cover_owner.png",
+   "caption": "A photograph of Roman at Goddard with its top cover beside NASA's model and our twin from a camera fitted to it; the twin cannot stow its sun shield, so only the cover region is compared.",
+   "purpose": "Shows the one Roman photograph comparison that holds.",
+   "shows": {
+    "cards": [
+     "G1-15S",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_versions.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/sponsor_brief/versions/v3_r2/brief/assets/version_strip_roman.png",
+   "caption": "The Roman twin under one camera at each of its releases, from the first build on NASA's 2015 outreach model to the current release built on NASA's commissioning model.",
+   "purpose": "Shows how the Roman scene has matured across its releases.",
+   "shows": {
+    "cards": [
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_damage_families.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/sponsor_brief/versions/v3_r2/brief/assets/damage_families.png",
+   "caption": "The three damage families of the benchmark close up: a micrometeoroid crater from 1.5 m, a sunshield perforation and a sunshield tear from 5 m, each with its true outline.",
+   "purpose": "Shows what each damage family looks like near the inspector.",
+   "shows": {
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o_thermal_confirmation.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/sponsor_brief/versions/v3_r2/brief/assets/thermal_confirmation.png",
+   "caption": "Damage sites the wide thermal camera and the thermal zoom confirm from 22 m: no mirror craters, 1 and 5 of 9 perforations, and all 3 tears with either lens.",
+   "purpose": "Shows what the thermal zoom adds over the wide thermal pair.",
+   "shows": {
+    "cards": [
+     "G1-23",
+     "G1-26"
+    ]
+   }
+  },
+  {
+   "file": "o_thermal_states.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/surface_thermal_states_v1__20261029T032235Z__apmc5__62fa6d/attempt/outputs/figures/lwir_preview.png",
+   "caption": "The published surface thermal states seen by the inspector's wide and zoom thermal cameras on the sunlit and far sides of JWST and Roman; hatched areas are surfaces the thermal model does not cover.",
+   "purpose": "Shows the new thermal data both telescopes now carry.",
+   "shows": {
+    "cards": [
+     "G1-26"
+    ]
+   }
+  },
+  {
+   "file": "o_label_zones.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/label_zone_contract/versions/v2/run/zones_v2.png",
+   "caption": "The inspection zones of version 2 of the label and zone contract, re-derived on the new inspector with its recorded encounter trajectory.",
+   "purpose": "Shows the zones the inspector's flights are checked against.",
+   "shows": {
+    "cards": [
+     "G1-03"
+    ]
+   }
+  },
+  {
+   "file": "o_core_pack_perforation.png",
+   "role": "option",
+   "kind": "grid",
+   "columns": 3,
+   "caption": "A once-a-year sunshield perforation from the core fault pack close up: the undamaged scene, the damaged scene and their difference amplified 8 times, which outlines the hole and the film patch around it.",
+   "purpose": "Shows one damage pair of the core fault pack the Benchmark team trains on.",
+   "shows": {
+    "cards": [
+     "G1-24"
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/healthy__perforation_a_jwst_perforation_once_per_1_years_p50__A0001__closeup__rgb.png",
+     "label": "undamaged"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/damaged__perforation_a_jwst_perforation_once_per_1_years_p50__A0001__closeup__rgb.png",
+     "label": "damaged"
+    },
+    {
+     "diff": [
+      "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/healthy__perforation_a_jwst_perforation_once_per_1_years_p50__A0001__closeup__rgb.png",
+      "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/damaged__perforation_a_jwst_perforation_once_per_1_years_p50__A0001__closeup__rgb.png"
+     ],
+     "gain": 8,
+     "label": "difference x8"
+    }
+   ]
+  },
+  {
+   "file": "o_jwst_frill.png",
+   "role": "option",
+   "kind": "grid",
+   "columns": 3,
+   "caption": "The JWST mirror close up under the mirror lighting in the previous release and the current one, and their difference amplified 4 times: the frill around the mirror edge is darker now that it is black insulation.",
+   "purpose": "Shows the frill correction under flight lighting rather than camera lights.",
+   "shows": {
+    "cards": [
+     "G1-05"
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3/validation_renders/mirror_specular/mirror_closeup__rgb.png",
+     "label": "previous release"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/validation_renders/mirror_specular/mirror_closeup__rgb.png",
+     "label": "current release"
+    },
+    {
+     "diff": [
+      "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3/validation_renders/mirror_specular/mirror_closeup__rgb.png",
+      "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/validation_renders/mirror_specular/mirror_closeup__rgb.png"
+     ],
+     "gain": 4,
+     "label": "difference x4"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,253 @@
+{
+  "version": "field_privilege_register_v2_draft",
+  "schema": "synthetic_schema_v2",
+  "status": "draft_nominal_image_scope_only",
+  "inference_enforcement": "G2-16 observation_contract_v1 and temporal_contract_v1 are approved as an incomplete interface revision and enforced by validate_g2_16_contract.py. Operational export remains blocked until Group 3 accepts the receiver contract and invokes the validator.",
+  "fields": [
+    {
+      "field": "dataset/rgb_{rt,pt}_NNNN.png",
+      "type": "uint8[height,width,3 or 4]",
+      "units": "display-encoded pixel value 0..255",
+      "provenance": "Isaac RT/PT rendering of one frozen scene state",
+      "use": "candidate camera observation",
+      "inference_access": "requires explicit selected-renderer observation contract",
+      "coordinate_frame": "image raster; origin/axis/channel conventions require producer verification",
+      "availability": "emitted_in_nominal_profile",
+      "definition_status": "draft_requires_field_level_review",
+      "definition_owner": "Crystal; Chi Chun reviews measurement semantics",
+      "consumer_decision": "Group 3 confirms required channels and permitted model inputs"
+    },
+    {
+      "field": "dataset/depth_NNNN.npy",
+      "type": "float array[height,width]",
+      "units": "metres per distance_to_camera annotator documentation; pinned-runtime calibration remains pending",
+      "provenance": "simulator depth annotator",
+      "use": "ground-truth supervision/evaluation",
+      "inference_access": "forbidden as perfect depth; a modelled sensor requires a separate contract",
+      "coordinate_frame": "Euclidean distance from camera centre indexed by image pixel; not optical-axis depth",
+      "availability": "emitted_in_nominal_profile",
+      "definition_status": "draft_requires_field_level_review",
+      "definition_owner": "Crystal; Chi Chun reviews measurement semantics",
+      "consumer_decision": "Group 3 confirms required channels and permitted model inputs"
+    },
+    {
+      "field": "dataset/semantic_segmentation_NNNN.png and segmentation_classes_NNNN.json",
+      "type": "RGBA mask and JSON color legend",
+      "units": "display color / dimensionless stable contract ID",
+      "provenance": "G1 semantic_labels_v1 and renderer annotator",
+      "use": "labels, supervision, evaluation",
+      "inference_access": "forbidden ground truth",
+      "coordinate_frame": "image raster aligned to RGB; colors decode through sidecar",
+      "availability": "emitted_in_nominal_profile",
+      "definition_status": "draft_requires_field_level_review",
+      "definition_owner": "Crystal; Chi Chun reviews measurement semantics",
+      "consumer_decision": "Group 3 confirms required channels and permitted model inputs"
+    },
+    {
+      "field": "dataset/bbox_NNNN.json",
+      "type": "JSON bounding boxes",
+      "units": "image pixel coordinates",
+      "provenance": "simulator bounding-box annotator",
+      "use": "labels, supervision, evaluation",
+      "inference_access": "forbidden ground truth",
+      "coordinate_frame": "image raster; bbox ordering and pixel convention require producer verification",
+      "availability": "emitted_in_nominal_profile",
+      "definition_status": "draft_requires_field_level_review",
+      "definition_owner": "Crystal; Chi Chun reviews measurement semantics",
+      "consumer_decision": "Group 3 confirms required channels and permitted model inputs"
+    },
+    {
+      "field": "dataset/frame_NNNN.json.cameras",
+      "type": "object keyed by camera path",
+      "units": "raw USD scene units for positions/clipping; tenths of a scene unit for focal/aperture; sampling angles in degrees",
+      "provenance": "exact randomized camera state",
+      "use": "ground-truth geometry and generation audit",
+      "inference_access": "forbidden true pose; approved fixed calibration must be separated",
+      "coordinate_frame": "USD world/camera state; axes, units and transform direction require explicit field-level review",
+      "availability": "emitted_in_nominal_profile",
+      "definition_status": "draft_requires_field_level_review",
+      "definition_owner": "Crystal; Chi Chun reviews measurement semantics",
+      "consumer_decision": "Group 3 confirms required channels and permitted model inputs"
+    },
+    {
+      "field": "dataset/frame_NNNN.json.materials and .lights",
+      "type": "objects; empty when randomization disabled",
+      "units": "field-dependent generator parameters",
+      "provenance": "Factory randomization record",
+      "use": "generation audit",
+      "inference_access": "forbidden latent scene parameters",
+      "coordinate_frame": "scene/material/light parameters; field-dependent",
+      "availability": "emitted_in_nominal_profile",
+      "definition_status": "draft_requires_field_level_review",
+      "definition_owner": "Crystal; Chi Chun reviews measurement semantics",
+      "consumer_decision": "Group 3 confirms required channels and permitted model inputs"
+    },
+    {
+      "field": "dataset/frame_NNNN.json.dataset_contract",
+      "type": "version/hash/path object",
+      "units": "none",
+      "provenance": "pinned published G1 scene, semantics and material-library files",
+      "use": "provenance and compatibility",
+      "inference_access": "metadata only, not a policy feature",
+      "coordinate_frame": "not applicable (provenance identifiers)",
+      "availability": "emitted_in_nominal_profile",
+      "definition_status": "draft_requires_field_level_review",
+      "definition_owner": "Crystal; Chi Chun reviews measurement semantics",
+      "consumer_decision": "Group 3 confirms required channels and permitted model inputs"
+    },
+    {
+      "field": "dataset/frame_NNNN.json.material_bindings and ingestion_live.json",
+      "type": "hashed reference and per-mesh/subset/purpose binding object",
+      "units": "USD prim paths and integer face indices",
+      "provenance": "live composed USD bindings, compared with published source",
+      "use": "ground-truth material/class audit",
+      "inference_access": "forbidden hidden material/component state",
+      "coordinate_frame": "USD prim/subset identifiers; not a spatial measurement",
+      "availability": "emitted_in_nominal_profile",
+      "definition_status": "draft_requires_field_level_review",
+      "definition_owner": "Crystal; Chi Chun reviews measurement semantics",
+      "consumer_decision": "Group 3 confirms required channels and permitted model inputs"
+    },
+    {
+      "field": "dataset/frame_NNNN.json.frame_id and .frame_indexed_reseed",
+      "type": "integer index and seed-strategy object",
+      "units": "index / dimensionless seed; not elapsed time",
+      "provenance": "generation loop and seed + frame*10000 derivation",
+      "use": "reproduction and frame identity",
+      "inference_access": "metadata only; seed is not a model feature",
+      "coordinate_frame": "not applicable (index/seed)",
+      "availability": "emitted_in_nominal_profile",
+      "definition_status": "draft_requires_field_level_review",
+      "definition_owner": "Crystal; Chi Chun reviews measurement semantics",
+      "consumer_decision": "Group 3 confirms required channels and permitted model inputs"
+    },
+    {
+      "field": "run_manifest.json, counterfactual_pair_NNNN.json, checkpoint_NNNN.json",
+      "type": "JSON provenance/pairing/completion records",
+      "units": "none except resolution in pixels and creation time in UTC",
+      "provenance": "Factory and atomic checkpoint writer",
+      "use": "lineage, RT/PT pairing and resume audit",
+      "inference_access": "metadata only; run creation time is not measurement time",
+      "coordinate_frame": "not applicable for identity/hash; created_utc is wall-clock provenance only",
+      "availability": "emitted_in_nominal_profile",
+      "definition_status": "draft_requires_field_level_review",
+      "definition_owner": "Crystal; Chi Chun reviews measurement semantics",
+      "consumer_decision": "Group 3 confirms required channels and permitted model inputs"
+    }
+  ],
+  "unavailable_required_extensions": [
+    {
+      "fields": "episode/family IDs; acquisition and arrival timestamps; timestep and latency",
+      "owner": "Crystal with Chi Chun and Group 3",
+      "status": "defined by temporal_contract_v1; existing independent randomized views remain untimed and must not be relabelled"
+    },
+    {
+      "fields": "sample rate, validity/missingness masks, sensor/proxy uncertainty and error ranges",
+      "owner": "Chi Chun with Group 1/3 definitions",
+      "status": "availability and validity are defined; channel rates, age budgets and measured error remain scenario or validation artifacts"
+    },
+    {
+      "fields": "fault event identity, inspector/environment channels, optional target telemetry",
+      "owner": "Chi Chun with Yaimara and Group 3",
+      "status": "fault references are supervision/evaluation only; optional target telemetry remains not emitted"
+    },
+    {
+      "fields": "observation-only packet and forbidden-field/future-timestamp rejection",
+      "owner": "Crystal integrates; Chi Chun defines; Group 3 consumes",
+      "status": "Interface-approved v1 packet and rejection validator implemented and CPU-tested; Group 3 receiver acceptance and operational loader integration remain pending"
+    }
+  ],
+  "draft_revision": "a3-consolidated-3",
+  "acceptance": "G2-16 is an incomplete interface revision. The measurement owner approves the structure; Group 3 receiver acceptance, operational integration and measured performance evidence remain pending.",
+  "interface_status": "approved",
+  "producer_status": "fixture_only",
+  "receiver_status": "pending",
+  "operational_status": "not_ready",
+  "field_inventory": "field_definition_inventory_v2_draft.json",
+  "research_design": "../docs/a3_contract_research.md",
+  "privilege_policy": {
+    "version": "observation_privileges_v0_draft",
+    "status": "approved_incomplete_interface_revision",
+    "operational_export_enabled": false,
+    "default": "deny",
+    "candidate_policy_input": [
+      "rgb_selected_renderer"
+    ],
+    "pending_calibration": [
+      "camera_intrinsics_pixel",
+      "camera_frame_transform"
+    ],
+    "never_implicitly_policy_input": [
+      "perfect_depth",
+      "semantic_labels",
+      "bounding_boxes",
+      "true_camera_pose",
+      "material_bindings",
+      "fault_labels",
+      "fault_ground_truth",
+      "damage_ground_truth",
+      "randomization_seed",
+      "future_state",
+      "split",
+      "scenario_family_id"
+    ],
+    "training_only_privilege": "No critic/teacher privilege is granted by this draft; requires separate approved role configuration.",
+    "provenance_rule": "Keep IDs, hashes, paths and renderer settings outside the model tensor input. Transport metadata is not a feature.",
+    "decisions": [
+      {
+        "id": "G3-01",
+        "question": "Select RT or PT and required sensor channels",
+        "owner": "Group 3 with Chi Chun",
+        "value": "RGB is the required sensor-conditioned channel; RT or PT selection is scenario metadata. Other channels require additive revisions."
+      },
+      {
+        "id": "G3-02",
+        "question": "Approve fixed calibration fields/frames and policy access",
+        "owner": "Chi Chun and Group 3",
+        "value": "Use inspector_sensor_reference_v1 calibration metadata. True runtime camera pose remains forbidden."
+      },
+      {
+        "id": "G3-03",
+        "question": "Approve clock origin, reset semantics, rates, latency and staleness budget",
+        "owner": "Chi Chun and Group 3",
+        "value": "Use simulation time with named epoch/reset, exposure-midpoint acquisition, event-derived latency and scenario-configured age budget."
+      },
+      {
+        "id": "G3-04",
+        "question": "Approve missing/invalid/stale channel handling and packet keys",
+        "owner": "Group 3 with Chi Chun",
+        "value": "Use available, missing, invalid, stale and not_emitted states. Non-available channels carry valid=false and null timing."
+      },
+      {
+        "id": "G2-FAULT",
+        "question": "Define event references and supervision-only fault taxonomy",
+        "owner": "Yaimara with Chi Chun and Group 3",
+        "value": "Fault event identities remain supervision/evaluation references and are absent from sensor-conditioned model inputs."
+      }
+    ],
+    "received_sensor_reference": {
+      "file": "inspector_sensor_reference_v1.json",
+      "status": "Group 1 camera definitions received; consumer agreement pending",
+      "resolves": [
+        "reference camera resolution and pinhole calibration",
+        "camera optics and exposure",
+        "body frame and mount reference transforms",
+        "source truth-only classification"
+      ],
+      "does_not_resolve": [
+        "selected runtime channels and renderer",
+        "operating rate and clock",
+        "delivery latency and staleness",
+        "dropout and fault semantics",
+        "operational adapter enforcement"
+      ]
+    },
+    "pending_calibration_scope": "Reference intrinsic matrix and mount transforms are supplied by inspector_sensor_reference_v1.json; consumer permission, runtime flight-body transforms and measurement validation remain pending."
+  },
+  "sensor_reference": "inspector_sensor_reference_v1.json",
+  "sensor_reference_scope": "Published camera definitions received; opt-in Factory optics/exposure mapping implemented. Legacy nominal output definitions remain separate. Consumer permission, flight-body poses and actual temporal channels are pending.",
+  "temporal_contract": "temporal_contract_v1.schema.json",
+  "observation_contract": "observation_contract_v1.json",
+  "measurement_register": "measurement_register_v1.yaml",
+  "g2_16_validator": "../src/validation/validate_g2_16_contract.py"
+}

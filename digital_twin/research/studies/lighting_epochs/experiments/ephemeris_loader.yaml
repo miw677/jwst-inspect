@@ -1,0 +1,16 @@
+schema: digital-twin-experiment-v1
+id: ephemeris_loader
+study: lighting_epochs
+protocol: ephemeris_loader_v1
+week_navigation: week_07
+inputs:
+  - role: horizons_csv_tree
+    path: /data/shared/raw/jwst_ephemeris
+outputs:
+  - ephemeris.parquet
+  - manifest.csv
+  - sun_vector_checks.csv
+knobs:
+  DT_EPHEMERIS_SAMPLE_EPOCHS: sampled epoch count, default documented at the call site
+  DT_SUN_VECTOR_TOLERANCE: per-axis agreement tolerance, default documented at the call site
+status: defined_not_executed

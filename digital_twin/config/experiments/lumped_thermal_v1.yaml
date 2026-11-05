@@ -1,0 +1,133 @@
+# Experiment layer for lumped_thermal_v1; overridable with DT_<NAME>.
+layer: experiment
+experiment: lumped_thermal_v1
+knobs:
+  MISSION_CONTRACT_YAML:
+    value: interface/v2/mission_contract_v1_1.yaml
+    note: frozen observation-access matrix the thermal channels are classified against
+  LT_SOLAR_FLUX_W_M2:
+    value: 1361.0
+    units: W/m2
+    note: IAU 2015 B3 total solar irradiance at one astronomical unit, as in the derivation note (JWST Thermal Simulation Package, records/runs/materials_radiometry/derivations/lumped_thermal_derivation_note_v1.pdf, sha256 264f399da1d46702fcaaaa943429be3af7989a1a54099ae15008c63c7365f292); L2 lies near 1.01 au, and the calibrated absorptivity absorbs the difference
+  LT_SINK_K:
+    value: 2.7
+    units: K
+    note: deep-space background temperature, as in the derivation note
+  LT_TARGET_SUNSHIELD_K:
+    value: 358.15
+    units: K
+    note: documented hot-side operating temperature, 358 K (85 C), from NASA's How Does Webb Stay Cold explainer (https://science.nasa.gov/mission/webb/science-overview/science-explainers/how-does-webb-stay-cold/) and the two-sides-of-Webb graphic the derivation note reproduces (https://www.nasa.gov/wp-content/uploads/2016/06/image3sunshieldhotcold.jpg, retained beside the note); a calibration target, not a measurement of this model
+  LT_TARGET_TELESCOPE_K:
+    value: 40.15
+    units: K
+    note: documented cold-side operating temperature, about 40 K (minus 233 C), from the same explainer and graphic; a calibration target
+  LT_AREA_SUNSHIELD_M2:
+    value: 211.0
+    units: m2
+    note: characteristic sunshield radiating area from the derivation note (JWST Thermal Simulation Package, records/runs/materials_radiometry/derivations/lumped_thermal_derivation_note_v1.pdf, sha256 264f399da1d46702fcaaaa943429be3af7989a1a54099ae15008c63c7365f292) section 6, an engineering estimate
+  LT_EMISSIVITY_SUNSHIELD:
+    value: 0.8
+    units: fraction
+    note: sunshield node emissivity from the derivation note section 6, an engineering estimate
+  LT_CAPACITY_SUNSHIELD_J_K:
+    value: 272500.0
+    units: J/K
+    note: sunshield node heat capacity from the derivation note section 6, an engineering estimate
+  LT_AREA_TELESCOPE_M2:
+    value: 25.0
+    units: m2
+    note: characteristic telescope radiating area from the derivation note section 6, an engineering estimate
+  LT_EMISSIVITY_TELESCOPE:
+    value: 0.9
+    units: fraction
+    note: telescope node emissivity from the derivation note section 6, an engineering estimate
+  LT_CAPACITY_TELESCOPE_J_K:
+    value: 3500000.0
+    units: J/K
+    note: telescope node heat capacity from the derivation note section 6, an engineering estimate
+  LT_INITIAL_K:
+    value: 2.7
+    units: K
+    note: both nodes start at the sink temperature, as in the derivation note; a fixture start, not a mission state
+  LT_HOT_HORIZON_DAYS:
+    value: 0.125
+    units: day
+    note: the derivation note's hot-side run, long enough for the sunshield node to settle
+  LT_HORIZON_DAYS:
+    value: 1000.0
+    units: day
+    note: the derivation note's cold-side run, the horizon its figure shows for the telescope node to settle
+  LT_HORIZON_DAYS_TEST:
+    value: 10.0
+    units: day
+  LT_NOTE_DT_S:
+    value: 1.0
+    units: s
+    note: the derivation note's Euler step, the step the G1-26 bar is scored at
+  LT_DT_LADDER_S:
+    value: "1,4,16,64,256"
+    units: s
+    note: Euler steps for the convergence ladder; each must lie under the stability limit, which the integrator enforces
+  LT_RECORD_S:
+    value: 6400.0
+    units: s
+    note: long-horizon sampling cadence after the transient window; must divide the horizon, be a whole multiple of every ladder step, and stay under LT_RESOLVE_FRACTION of the telescope time constant
+  LT_HOT_RECORD_S:
+    value: 1.0
+    units: s
+    note: sampling cadence of the hot-side trajectory, every step of the note's integrator; must divide the hot horizon and stay under LT_RESOLVE_FRACTION of the sunshield time constant (the earlier 16 s sat just above it)
+  LT_TRANSIENT_WINDOW_S:
+    value: 12800.0
+    units: s
+    note: start window in which every trajectory is recorded at LT_DENSE_RECORD_S (at least every step), about 80 sunshield time constants and two long-cadence intervals; must be a whole multiple of every ladder step, and LT-06 checks each rung's departure has decayed by its end
+  LT_DENSE_RECORD_S:
+    value: 1.0
+    units: s
+    note: scoring cadence inside the transient window; a rung coarser than this is recorded at every one of its own steps
+  LT_RESOLVE_FRACTION:
+    value: 0.1
+    units: fraction
+    note: largest scoring cadence allowed, as a fraction of the time constant of the node it must resolve (sunshield for the window and hot run, telescope for the long cadence); review 160 on request 112 found the 6400 s cadence blind to the 155 s sunshield transient
+  LT_WINDOW_TAIL_FRACTION:
+    value: 0.01
+    units: fraction
+    note: the departure at the end of the transient window must have fallen below this fraction of the window's peak, so the window contains the transient
+  LT_REF_RTOL:
+    value: 1.0e-10
+    note: relative tolerance of the Radau reference
+  LT_REF_ATOL_K:
+    value: 1.0e-09
+    units: K
+    note: absolute temperature tolerance of the Radau reference
+  LT_ENERGY_TOL_FRACTION:
+    value: 0.01
+    units: fraction
+    note: G1-26 preregistered energy-balance and convergence bar, 1 percent of characteristic energy (project_alignment.md section 13, G1-26 acceptance)
+  LT_ORDER_TOL:
+    value: 0.1
+    note: allowed departure of the observed Euler convergence order from one
+  LT_CLOSURE_TOL_FRACTION:
+    value: 1.0e-09
+    units: fraction
+    note: steady-state energy closure; the solver must balance whatever the estimates are
+  LT_COOLING_T0_K:
+    value: 300.0
+    units: K
+    note: start temperature of the isolated radiative cooling fixture
+  LT_COOLING_DAYS:
+    value: 30.0
+    units: day
+  LT_COOLING_RTOL:
+    value: 1.0e-08
+    note: agreement of the integrated isolated node with its closed form
+  LT_LINEAR_OFFSET_K:
+    value: 0.01
+    units: K
+    note: offset from equilibrium for the small-signal fixture, small enough that the quartic term is negligible
+  LT_LINEAR_HOURS:
+    value: 1.0
+    units: h
+  LT_LINEAR_ATOL_K:
+    value: 1.0e-06
+    units: K
+    note: agreement of the nonlinear response with the exact linear response; the quadratic remainder at the offset sets the scale

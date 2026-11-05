@@ -1,0 +1,51 @@
+# Experiment layer for physics_overlay_v1; overridable with DT_<NAME>. Carried forward from the frozen weeks 1 to 6 configs (decision D-155).
+layer: experiment
+experiment: physics_overlay_v1
+knobs:
+  PHYSICS_DEVICE:
+    value: cpu
+    valid: cpu|gpu
+  PHYSICS_DEFAULT_APPROXIMATION:
+    value: convexHull
+  PHYSICS_CLASS_APPROXIMATIONS:
+    value: primary_mirror_segment=convexHull,sunshield_membrane=meshSimplification
+  PHYSICS_CLASS_FIDELITY_LIMITS:
+    value: primary_mirror_segment=0.05,sunshield_membrane=0.02
+  PHYSICS_LEVELS:
+    value: convexHull,boundingCube,boundingSphere
+    note: collider levels measured per class before one is chosen
+  PHYSICS_DEFAULT_FIDELITY_LIMIT:
+    value: 0.1
+    units: fraction
+    note: ratified floor
+  PHYSICS_FIDELITY_FLOOR_M:
+    value: 0.25
+    units: m
+    note: ratified floor
+  PHYSICS_MIN_LEVELS:
+    value: 2
+    units: levels
+    note: ratified floor
+  PHYSICS_COLLIDER_COVERAGE_FLOOR:
+    value: 1.0
+    units: fraction
+    note: ratified floor
+  ARTICULATION_STEPS:
+    value: 600
+    units: steps
+    note: ten seconds at the step below, long enough for the drive to reach either declared limit and hold it
+  ARTICULATION_DRIVE_VELOCITY_M_S:
+    value: 0.004
+    units: m/s
+    note: reaches the 12.5 mm lower piston limit in about three seconds
+  ARTICULATION_DRIVE_DAMPING:
+    value: 10000.0
+    units: N s/m
+  ARTICULATION_LIMIT_TOLERANCE_M:
+    value: 0.0005
+    units: m
+    note: travel may settle this far past or short of a limit
+  ARTICULATION_MOMENTUM_TOL_FRACTION:
+    value: 0.05
+    units: fraction
+    note: solver momentum budget against the moving body's commanded momentum, as the deployment suite sets it

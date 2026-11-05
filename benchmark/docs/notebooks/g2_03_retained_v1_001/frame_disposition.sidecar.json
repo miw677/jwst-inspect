@@ -1,0 +1,42 @@
+{
+  "description": "Complete frame census for retained V1; a screen pass is not dataset release or full per-frame radiometric certification",
+  "scheduler_job_id": "7818",
+  "source_commit": "6fc0d17182cde7a9747526c1510e1735a5ba47ff",
+  "pilots": [
+    {
+      "pilot": "pilot_1",
+      "frames": 1000,
+      "rejected_frames": 669,
+      "schema_status": "pass",
+      "failure_census": {
+        "pt_subject_nonblack": 643,
+        "rt_subject_nonblack": 655,
+        "pt_subject_brightness": 5,
+        "pt_subject_clipping": 16,
+        "rt_subject_brightness": 5,
+        "rt_subject_clipping": 16,
+        "rt_nominal_content": 3
+      },
+      "source_sha256": "e5eaa1ab06281d458199be7a842d259ed0aa9c1f02daddc06ba7bb0a290daefa"
+    },
+    {
+      "pilot": "pilot_2",
+      "frames": 1000,
+      "rejected_frames": 669,
+      "schema_status": "pass",
+      "failure_census": {
+        "pt_subject_nonblack": 643,
+        "rt_subject_nonblack": 655,
+        "pt_subject_brightness": 5,
+        "pt_subject_clipping": 16,
+        "rt_subject_brightness": 5,
+        "rt_subject_clipping": 16,
+        "rt_nominal_content": 3
+      },
+      "source_sha256": "95066e3717f28d4ae3ef3c1f3a214f8dbf472a0ebb1874c1807657b63f1b9286"
+    }
+  ],
+  "csv_sha256": "66abade3ef58257a07c01c2194a2c160fed9040b00329f6ce46c78684c2f4c86",
+  "csv_bytes": 123206,
+  "retention": "pending_custodian"
+}

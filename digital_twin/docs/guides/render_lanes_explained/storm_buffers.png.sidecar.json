@@ -1,0 +1,99 @@
+{
+  "subject": "Storm's colour, prim codes, depth, eye-space normals and draw-mode frame for the focus view",
+  "figure": "storm_buffers.png",
+  "view": "mirror_specular__mirror_oblique",
+  "buffers": {
+    "HdrColor": {
+      "path": "focus__HdrColor.npy",
+      "shape": [
+        1080,
+        1920,
+        4
+      ],
+      "dtype": "float32",
+      "sha256": "b45edce3994ce91e86317137d2e0739f2bcd82dbf375c01d81157cf2217a7654"
+    },
+    "window_depth": {
+      "path": "focus__window_depth.npy",
+      "shape": [
+        1080,
+        1920
+      ],
+      "dtype": "float32",
+      "sha256": "8bf2258e746c9020db8098850fcd3c10de880001f95b931db177337213e91c54"
+    },
+    "distance_to_camera": {
+      "path": "focus__distance_to_camera.npy",
+      "shape": [
+        1080,
+        1920
+      ],
+      "dtype": "float32",
+      "sha256": "7309587442977dd40762178caa1d06956956dbc8ec08e117a9c57310e1ba9208"
+    },
+    "Neye": {
+      "path": "focus__Neye.npy",
+      "shape": [
+        1080,
+        1920,
+        4
+      ],
+      "dtype": "float32",
+      "sha256": "907b04d08f4d4878b917f9e4e9583391570e4ec807897cb812a68eadd6ea8ce2"
+    },
+    "HdrColor_draw_wireframe_on_surface": {
+      "path": "focus__HdrColor_draw_wireframe_on_surface.npy",
+      "shape": [
+        1080,
+        1920,
+        4
+      ],
+      "dtype": "float32",
+      "sha256": "00cca6855b9e3015127b83da8426d6d85b40bd16656ee67551b78156009fe239"
+    },
+    "semantic_id": {
+      "path": "focus__semantic_id.npy",
+      "shape": [
+        1080,
+        1920
+      ],
+      "dtype": "uint32",
+      "sha256": "2e606c556b45ac6969058844410887e2f4ffa992933356a615b6d41ffd2c102e"
+    },
+    "prim_id_code": {
+      "path": "focus__prim_id_code.npy",
+      "shape": [
+        1080,
+        1920
+      ],
+      "dtype": "uint32",
+      "sha256": "2f1baa9f19115503ca21d4d47cb5b70cb0649f584adb756e3d8cee9dab4075fb"
+    }
+  },
+  "draw_mode": {
+    "requested": "DRAW_WIREFRAME_ON_SURFACE",
+    "applied": true,
+    "offered": [
+      "DRAW_GEOM_FLAT",
+      "DRAW_GEOM_ONLY",
+      "DRAW_GEOM_SMOOTH",
+      "DRAW_POINTS",
+      "DRAW_SHADED_FLAT",
+      "DRAW_SHADED_SMOOTH",
+      "DRAW_WIREFRAME",
+      "DRAW_WIREFRAME_ON_SURFACE"
+    ],
+    "buffer": "HdrColor_draw_wireframe_on_surface"
+  },
+  "draw_modes_offered": [
+    "DRAW_GEOM_FLAT",
+    "DRAW_GEOM_ONLY",
+    "DRAW_GEOM_SMOOTH",
+    "DRAW_POINTS",
+    "DRAW_SHADED_FLAT",
+    "DRAW_SHADED_SMOOTH",
+    "DRAW_WIREFRAME",
+    "DRAW_WIREFRAME_ON_SURFACE"
+  ],
+  "gain": 0.00012246006779140895
+}

@@ -1,0 +1,32 @@
+schema: digital-twin-experiment-v1
+id: observatory_sun_earth_layers_v1
+study: reuse_reproduction
+protocol: native_observatory_v1
+week_navigation: week_08
+inputs:
+- role: observatory_world_publication
+  path: /data/shared/assets/digital_twin/solar_system_observatory_v1
+- role: development_attempt
+  path: /data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/attempt
+- role: runtime_configuration
+  path: config/observatory/observatory.json
+outputs:
+- outputs/validation/solar_camera_probe/<session>/<id>/analysis_runs/<id>/result.json
+- outputs/terrain/latest.json
+- outputs/ocean/color/latest.json
+- outputs/validation/native_ocean/<session>/<id>/result.json
+knobs:
+  OBS_SOLAR_TEST_MDL: photosphere material under test
+  OBS_OCEAN_SELECTION: accepted NASA ocean source selection
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: executed
+attempts:
+  - root: /data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/attempt
+    note: Earth layers (Blue Marble clouds, Black Marble night lights, Cox-Munk ocean roughness) rebuilt as terrain-tiles-v2 and the HMI photosphere bound camera-only at display scale 0.125 with fp32 render targets; planet gate on sessions 159d5f66 and later, D-294 and D-280
+requirements:
+- OBS-07
+- OBS-08
+- OBS-09
+successor_step: 7
+goal: Finish the Sun as an opaque correctly scaled camera-visible photosphere without duplicating the validated finite illuminator, and Earth as a layered physical object with the accepted NASA water and wind selection connected to the visible globe and streamed tiles plus clouds, atmosphere and night lights; the last Sun candidate failed its polar surface-detail comparison for lack of source coverage and stays unadopted until a source with polar coverage is retained.
+evidence_bar: native receipts in the allocated attempt, the OBS ledger axes advanced in the handoff record, and an executed notebook set; a directory that exists is not a pass

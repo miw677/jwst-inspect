@@ -1,0 +1,36 @@
+# Derived scene release: a published version's bytes with its untagged MDL normal-map inputs tagged raw (tools/derive_scene_release.py).
+layer: experiment
+knobs:
+  SDR_SOURCE:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2
+    note: the published version the release derives from; DT_SDR_SOURCE names Roman's v4 for its run
+  SDR_SOURCE_NAME:
+    value: jwst_inspect_scene_v2
+    note: the source release's root layer name, without the suffix
+  SDR_RELEASE_NAME:
+    value: jwst_inspect_scene_v3
+    note: the derived release's name, which its root layer takes
+  SDR_TARGET:
+    value: jwst
+    note: the target whose config layer the validation renders resolve, as the source build resolved it
+  SDR_VARIANT_SET:
+    value: lighting
+    note: the variant set each validation sidecar selects a preset of
+  SDR_PRESETS:
+    value: ''
+    note: lighting presets to replay; empty replays every preset the source version rendered
+  SDR_REQUIRED_MIB:
+    value: 6800
+    units: MiB
+    note: one validation capture launch, its measured peak process memory of 6180 MiB (capture_report.json memory_peak in attempt 342235) plus the 10 percent VRAM headroom
+  SDR_CAPTURE_WORKERS:
+    value: 5
+    note: concurrent capture launches; the six launches of a release are independent, and one launch left the card idle at a median 0 percent in attempt 342235 (logs/gpu_samples_26364.csv)
+  SDR_CAPTURE_TIMEOUT_S:
+    value: 7200.0
+    units: s
+    note: the validation stage's RENDER_VALIDATE_TIMEOUT_S, the capture program's stall window
+  SDR_CHANGED_LEVEL:
+    value: 1.0
+    units: eight-bit levels
+    note: a pixel counts as changed when its largest channel difference exceeds this

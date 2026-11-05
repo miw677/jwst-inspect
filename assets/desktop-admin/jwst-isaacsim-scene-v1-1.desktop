@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Isaac Sim - JWST Scene v1.1
+Comment=Open the published JWST scene in native Isaac Sim
+Exec=/usr/bin/env JWST_GUI_TRANSPORT=local JWST_GUI_PICK_GPU=1 JWST_OPEN_STAGE=/data/shared/assets/digital_twin/jwst_inspect_scene/current/jwst_inspect_scene_v1_1.usda /usr/local/bin/jwst-gui isaac
+Icon=/data/shared/assets/_workstation/icons/isaacsim.png
+Terminal=true
+Categories=Science;
+StartupNotify=false

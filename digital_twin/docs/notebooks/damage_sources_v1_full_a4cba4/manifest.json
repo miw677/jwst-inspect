@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "damage_sources_v1_full_a4cba4",
+ "description": "damage sources leak catalog, job 10332",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/damage_sources_v1__20261004T162809Z__apmc5__a4cba4",
+ "created_utc": "2026-10-05T15:54:24Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "damage_sources_v1": {
+    "ipynb": 65,
+    "html": 65,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "damage_sources_v1_full_a4cba4/damage_sources_v1.ipynb",
+   "stage": "damage_sources_v1",
+   "kind": "ipynb",
+   "sha256": "85e30fcfd5a330d69ab44c7f65012f1ff3a0a799d77cc6070635a730015bd038",
+   "bytes": 3274531,
+   "source_sha256": "4b347065be5f4456b338cc1cd37b0f4099ccb8c20523e5c16d74ba7ea01186e8",
+   "run_id": "damage_sources_v1__20261004T162809Z__apmc5__a4cba4",
+   "slurm_job_id": "10332",
+   "run_mode": "full"
+  },
+  {
+   "path": "damage_sources_v1_full_a4cba4/damage_sources_v1.html",
+   "stage": "damage_sources_v1",
+   "kind": "html",
+   "sha256": "19059ba280bd18fadfb4b6bf757f3535d5173f84bcf0b2896573e15f151af743",
+   "bytes": 3696149,
+   "source_sha256": "1a74f694eced194218fd1ac2ee13785e8105a6bf7ebe9499b2cd78e42cd55256",
+   "run_id": "damage_sources_v1__20261004T162809Z__apmc5__a4cba4",
+   "slurm_job_id": "10332",
+   "run_mode": "full"
+  },
+  {
+   "path": "damage_sources_v1_full_a4cba4/damage_sources_v1.pdf",
+   "stage": "damage_sources_v1",
+   "kind": "pdf",
+   "sha256": "7e6fa402883b38e8e8f779d87ca071029caa9bbc6eeabed9c8f7ed81d49bb8a4",
+   "bytes": 2305402,
+   "source_sha256": "dc5db745ccbb4eda1fb0c9413d29ddd4f2c0bf05b4354e4122a96116bfdcd480",
+   "run_id": "damage_sources_v1__20261004T162809Z__apmc5__a4cba4",
+   "slurm_job_id": "10332",
+   "run_mode": "full"
+  }
+ ]
+}

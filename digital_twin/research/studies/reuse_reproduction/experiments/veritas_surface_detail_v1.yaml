@@ -1,0 +1,23 @@
+schema: digital-twin-experiment-v1
+id: veritas_surface_detail_v1
+study: reuse_reproduction
+protocol: native_observatory_v1
+week_navigation: week_08
+inputs:
+- role: supplied_vehicle
+  path: /data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/attempt/inputs/veritas/vendor/VERITAS_H_Full_Scene.usdz
+- role: editable_source_package
+  path: ~/Downloads/VERITAS_H_OpenUSD_Package.zip
+outputs:
+- outputs/assets/veritas_surface_detail/manifest.json
+- outputs/validation/veritas_surface_detail/result.json
+- outputs/validation/veritas_surface_detail/renders/
+knobs:
+  DT_ATTEMPT_ROOT: allocated private attempt root
+status: stopped
+superseded_by: inspector_microsat_v2
+stopped_record: docs/handoffs/solar_system_observatory/veritas_surface_detail_handoff.md
+stopped_attempt: /data/groups/digital_twin/records/runs/reuse_reproduction/veritas_surface_detail_v1__20260921T201421Z__apmc5__14e97f/attempt
+goal: Improve the supplied exterior surface definition against the supplied visual references while preserving its body frame, geometry and engineering identity; validate native RTX appearance, relocatable reuse and demo composition.
+task_cards: [G1-05, G1-08, G1-14, G1-16, G1-23, G1-29]
+evidence_bar: Native matched renders, complete dependency and material checks, geometry and camera preservation, source manifests, and a reviewable Group 3 reuse package; visual similarity does not establish measured optical accuracy.

@@ -1,0 +1,25 @@
+# Experiment layer for roman_release_gallery_v1; overridable with DT_<NAME>.
+layer: experiment
+experiment: roman_release_gallery_v1
+knobs:
+  ROMAN_RELEASE_ROOT:
+    value: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/roman_inspect_scene_v4.usda
+    note: the release the gallery adds, by its pinned version path; a full run refuses a root outside the shared custody tree
+  ROMAN_RELEASE_NAME:
+    value: roman_inspect_scene_v4
+    note: the release's key in the comparison spec, whose labels name it
+  ROMAN_REFERENCE_DIR:
+    value: /data/shared/assets/digital_twin/roman_reference_model/versions/v1
+    note: the published commissioning reference package whose SVS cameras and geometry the release is checked against
+  ROMAN_SVS_FRAMES_USED:
+    value: 24
+    note: every frame of the reference package's spin-camera fit, one per 15 degrees
+  ROMAN_SVS_IOU_TOLERANCE:
+    value: 0.002
+    note: the release's topology repair welds vertices and drops degenerate triangles (311,941 triangles against the reference's 312,774 in the same world bounds), which moves a silhouette by far less than this
+  COMPARE_WORKERS:
+    value: 1
+    note: one capture owner saturates the card on this release (single-owner probe SM median 100 percent at the 150 W cap, 1.89 s per frame over 120 frames); the comparison stills use the same renderer and settings
+  ORBIT_WORKERS:
+    value: 1
+    note: the ladder's best point on roman_inspect_scene v4 at 1920x1080 and 64 spp, 36 frames per point in job 13420, where 1, 2, 3 and 4 owners gave 800, 749, 665 and 584 frames per hour, per-owner frame time 1.85, 3.95, 5.9, 7.9 s, so added owners only split the saturated card

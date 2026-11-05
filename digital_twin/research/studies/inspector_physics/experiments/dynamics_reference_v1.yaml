@@ -1,0 +1,51 @@
+schema: digital-twin-experiment-v1
+id: dynamics_reference_v1
+study: inspector_physics
+protocol: dynamics_reference_v1
+task_card: G1-22
+inputs:
+  - role: frame_reference
+    path: /data/shared/assets/digital_twin/frame_reference/versions/v1
+  - role: flight_stage_asset
+    path: /data/shared/assets/digital_twin/flight_stages/versions/v5
+  - role: roman_sun_ephemeris
+    path: /data/shared/raw/roman_ephemeris/roman_horizons_vectors_sun.csv
+  - role: inspector
+    path: /data/shared/assets/digital_twin/inspector_microsat/versions/v2
+  - role: jwst_calibration
+    path: data/calibration/mission_frames_jwst.json
+  - role: roman_calibration
+    path: data/calibration/mission_frames_roman.json
+  - role: mission_contract
+    path: interface/v2/mission_contract_v1_1.yaml
+  - role: leapseconds_kernel
+    path: /data/shared/raw/naif_spice/naif0012.tls
+outputs:
+  - interface/reference_trajectories.parquet
+  - interface/window_states.parquet
+  - interface/fixture_cases.csv
+  - interface/target_non_gravitational.csv
+  - interface/ladder_errors.csv
+  - interface/burn_fixtures.csv
+  - interface/attitude_fixtures.csv
+  - interface/transform_round_trips.csv
+  - interface/canonical_test_state.json
+  - interface/time_scales.csv
+  - interface/force_inventory.csv
+  - interface/control_scores.csv
+  - interface/error_budget.csv
+  - interface/fixture_contract.json
+  - reports/acceptance.json
+knobs:
+  DT_FIXTURE_DIRECTIONS: seeded directions per range and speed, default documented at the call site
+  DT_LADDER_STEPS_S: fixed-step rungs, default documented at the call site
+  DT_LADDER_BACKEND: auto, cuda or numpy for the fixed-step ladder, default documented at the call site
+  DT_REFERENCE_WORKERS: worker processes for the adaptive propagations, default the allocation's CPUs
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+serves:
+  - G1-22 joint fixture results for G3-05 and G2-03, due 2026-10-02
+  - H-02 mission frames and physics parameters, October 2 validation
+status: executed
+attempts:
+  - root: records/runs/inspector_physics/dynamics_reference_v1__20261002T192153Z__apmc5__f2328d
+    note: "run of record: job 9452 at 6f474424, batch partition, one slice, 10 of 10 criteria PASS, 474 cases in 6 windows; proof set docs/notebooks/dynamics_reference_v1_full_f2328d. Superseded before collection: job 9446 (attempt b3d57b, green with identical measurements, PDF export stopped on a browser path inherited from the submitting shell)"

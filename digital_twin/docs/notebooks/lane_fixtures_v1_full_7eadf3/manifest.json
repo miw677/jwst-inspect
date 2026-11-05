@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "lane_fixtures_v1_full_7eadf3",
+ "description": "rasterized_arm v2_r1 JWST v3 fixture certificate, job 26518",
+ "attempt_root": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_fixtures_v1__20261026T133559Z__apmc5__7eadf3/attempt",
+ "created_utc": "2026-10-26T14:50:10Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "lane_fixtures_v1": {
+    "ipynb": 0,
+    "html": 0,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "lane_fixtures_v1_full_7eadf3/lane_fixtures_v1.ipynb",
+   "stage": "lane_fixtures_v1",
+   "kind": "ipynb",
+   "sha256": "1e798d81e9e331223ba7a6a5b76b66848421f50cbfdb4c8d4adb29d88e357ed9",
+   "bytes": 537055,
+   "source_sha256": "1e798d81e9e331223ba7a6a5b76b66848421f50cbfdb4c8d4adb29d88e357ed9",
+   "run_id": "20261026T133610Z_lane_fixtures_v1_full",
+   "slurm_job_id": "26518",
+   "run_mode": "full"
+  },
+  {
+   "path": "lane_fixtures_v1_full_7eadf3/lane_fixtures_v1.html",
+   "stage": "lane_fixtures_v1",
+   "kind": "html",
+   "sha256": "ca82a8c31cf7b435316a87a28f991ca9a8321fb28e26fef5375878bab4834226",
+   "bytes": 968033,
+   "source_sha256": "ca82a8c31cf7b435316a87a28f991ca9a8321fb28e26fef5375878bab4834226",
+   "run_id": "20261026T133610Z_lane_fixtures_v1_full",
+   "slurm_job_id": "26518",
+   "run_mode": "full"
+  },
+  {
+   "path": "lane_fixtures_v1_full_7eadf3/lane_fixtures_v1.pdf",
+   "stage": "lane_fixtures_v1",
+   "kind": "pdf",
+   "sha256": "a8929203da12ba339f3447f3295ed2249268fc6686a205c670b5de31c0885a26",
+   "bytes": 504906,
+   "source_sha256": "2ffe7238ff5eeae97ee60c195eca68786e42bf5bec5ee31cf5742124e7ae5ca2",
+   "run_id": "20261026T133610Z_lane_fixtures_v1_full",
+   "slurm_job_id": "26518",
+   "run_mode": "full"
+  }
+ ]
+}

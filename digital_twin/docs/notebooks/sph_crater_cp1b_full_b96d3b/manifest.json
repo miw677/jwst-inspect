@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "sph_crater_cp1b_full_b96d3b",
+ "description": "CP1b crater run of record, job 9920",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/sph_crater_cp1b__20261003T145851Z__apmc5__b96d3b",
+ "created_utc": "2026-10-05T15:54:33Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "sph_crater_cp1b": {
+    "ipynb": 21,
+    "html": 21,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "sph_crater_cp1b_full_b96d3b/sph_crater_cp1b.ipynb",
+   "stage": "sph_crater_cp1b",
+   "kind": "ipynb",
+   "sha256": "2e0188358d335edd10cce9f959c9c662660c28cf7c5a69c4d07f93bac118b2e5",
+   "bytes": 6828164,
+   "source_sha256": "c5bdae693c326d2734324eb5e09f8462e633ae2ef4fe84e9e187207d1fb857a2",
+   "run_id": "sph_crater_cp1b__20261003T145851Z__apmc5__b96d3b",
+   "slurm_job_id": "9920",
+   "run_mode": "full"
+  },
+  {
+   "path": "sph_crater_cp1b_full_b96d3b/sph_crater_cp1b.html",
+   "stage": "sph_crater_cp1b",
+   "kind": "html",
+   "sha256": "a6ec1a6cf798a25594d2bcbff8c918b2b35dd4592ecb319aeff108babb8d3f95",
+   "bytes": 7324973,
+   "source_sha256": "fc8433d221b4dd156b7a61f171b23672f370df5ffafc3e397d75bafa57022f12",
+   "run_id": "sph_crater_cp1b__20261003T145851Z__apmc5__b96d3b",
+   "slurm_job_id": "9920",
+   "run_mode": "full"
+  },
+  {
+   "path": "sph_crater_cp1b_full_b96d3b/sph_crater_cp1b.pdf",
+   "stage": "sph_crater_cp1b",
+   "kind": "pdf",
+   "sha256": "0e1ed08977b0c794a5a039bd81b64787539088114d0a1c3a268241ed4835f9bc",
+   "bytes": 3456888,
+   "source_sha256": "a9e8ef612c5172454c1a48f6feabaadcf86ddb7fd74a8ba42b240c28927144d1",
+   "run_id": "sph_crater_cp1b__20261003T145851Z__apmc5__b96d3b",
+   "slurm_job_id": "9920",
+   "run_mode": "full"
+  }
+ ]
+}

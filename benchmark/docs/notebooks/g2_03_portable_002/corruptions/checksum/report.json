@@ -1,0 +1,8 @@
+{
+  "status": "fail",
+  "failures": [
+    "artifact integrity: plane/receipt.json"
+  ],
+  "metrics": [],
+  "job_id": "7855"
+}

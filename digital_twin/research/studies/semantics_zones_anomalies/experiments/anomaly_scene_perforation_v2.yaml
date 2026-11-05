@@ -1,0 +1,79 @@
+schema: digital-twin-experiment-v1
+id: anomaly_scene_perforation_v2
+study: semantics_zones_anomalies
+protocol: anomaly_scene_perforation_v2
+week_navigation: week_11
+task_cards: [G1-24, G1-12S, G1-26]
+inputs:
+  - role: target_scene_configuration
+    path: config/targets/<target>/anomaly_scenes.yaml (scene pin, camera pin, ranges, footprint table, residue optics)
+  - role: target_fault_registry
+    path: config/targets/<target>/fault_registry_v3.yaml (film_perforation_spray family, impact-energy severity bands, physics runs, truth access, confounders)
+  - role: impact_environment
+    path: the impact_environment_v1 attempt the registry names, outputs/samples/<target>__<attitude>.parquet
+  - role: perforation_run
+    path: the sph_perforation_v1 attempt the registry names for --cp2-attempt (hole_comparison, debris_spray, debris_footprint, scenarios), with every sibling run-of-record attempt tabulated at each rendered draw
+  - role: thermal_run
+    path: the sunshield_thermal_v1 attempt named by DT_CP3_ATTEMPT (spot_inputs, inputs, spot_bracket, reference_temperatures, scene_gaps, spot_profiles and layer_maps sidecars)
+  - role: thermal_configuration
+    path: config/thermal/sunshield_thermal_v1.yaml (membrane layer order and coated copies)
+  - role: pinned_target_scene
+    path: /data/shared/assets/digital_twin/<scene>/versions/<version>/ with its PUBLICATION.json manifest_sha256, never current/
+  - role: published_reference_presets
+    path: <pinned scene>/validation_renders/<preset>/{views.json,kit_contract.json,<view>.sidecar.json}
+  - role: inspector_camera
+    path: interface/v2/inspector_spec_v1.yaml for the RGB camera and range, interface/v2/inspector_spec_v1_1.yaml for the thermal camera and its footprint table interface/v2/pixel_footprint_v1_1.csv
+  - role: measured_optical_constants
+    path: /data/shared/raw/env_lighting/optical_constants/*.yml checked against /data/shared/raw/manifest.csv
+outputs:
+  - outputs/scenes/<target>_perforation_<band>_p<percentile>/{anomaly_scene.usda,healthy_scene.usda,cameras.usda,layers/damage_<key>_{hole_face,hole_film}.usda,layers/damage_<key>_deposit.usdc,truth/simulator_truth.json,masks/*,isolation.json,REPRODUCE.json,SCENE_MANIFEST.csv,README.md}
+  - outputs/scenes/healthy_capture.usda, the healthy root every scene's healthy views are captured on
+  - outputs/renders/ and outputs/renders/sensor/ev<stops>/, kept in the attempt until the sealed record exists
+  - outputs/lwir/{lwir_<scene>_<view>.npz,spot_profile_<scene>.csv}
+  - outputs/tables/{band_draws,hole_distribution,render_selection,hole_sources,spray_footprint_check,hole_readback,isolation,view_selection,gpu_cost,observability,observability_channels,observability_lwir,through_view,observability_summary}.csv
+  - outputs/figures/{hole_distribution,compute_usage}.png and outputs/figures/<scene>/{healthy_damaged_mask,lwir_frames}.png with sidecars
+  - outputs/probe/render_probe.json, outputs/compute.parquet, outputs/run_summary.json
+knobs:
+  DT_RUN_MODE: full or test, default full
+  DT_CP3_ATTEMPT: sunshield_thermal_v1 attempt, required
+  DT_CP2_ATTEMPT: sph_perforation_v1 attempt, default the registry's --cp2-attempt run
+  DT_PERF_REGISTRY, DT_PERF_FAMILY: registry and family, defaults fault_registry_v3.yaml and film_perforation_spray
+  DT_PERF_BANDS: comma-separated band ids, default every band of the family
+  DT_PERF_BAND_DRAWS: impactors drawn per band, default 256
+  DT_PERF_RENDER_PERCENTILES: hole percentiles rendered per band, default 50,90
+  DT_PERF_THROUGH_CUT: camera_line or stack_normal, default camera_line
+  DT_PERF_THROUGH_ACROSS: grid points across the hole diameter in the through-view ray test, default 32
+  DT_PERF_GLOBAL_ANOMALY_ID: first global anomaly id; scene j takes this id plus j, default 1
+  DT_PERF_REFERENCE_VIEW, DT_PERF_LIGHTING_PRESET: sun-side reference view and family capture preset, defaults sunshield_backlit and sunshield_backlit
+  DT_PERF_HOLE_MAP_RADII, DT_PERF_HOLE_RINGS: hole micro-mesh disc in hole radii and rings inside the hole, defaults 3 and 16
+  DT_PERF_DEPOSIT_MAP_RADII, DT_PERF_DEPOSIT_RINGS: deposit disc in r90 (raised to the spot's tenth-rise radius) and rings inside r90, defaults 2 and 8
+  DT_PERF_SPRAY_PERCENTILE, DT_PERF_FOOTPRINT_RTOL: CP2 footprint mass percentile and the areal rebuild tolerance, defaults 90 and 1e-6
+  DT_PERF_SPOT_MODE, DT_PERF_SPOT_REPRO_RTOL: film_spot knob mode and the CP3 reference reproduction tolerance, defaults full and 1e-3
+  DT_PERF_CELL_AREA_RTOL: patch-area agreement proving the CP3 frame, default 1e-9
+  DT_LWIR_DETECT_SIGMA: measured-NETD multiple a thermal contrast must exceed, default DT_RANGE_DETECT_SIGMA
+  DT_PERF_DIAGNOSTIC_ROLE: inspector range whose camera line carries the diagnostic view sized on the hole, default closeup
+  DT_PERF_LWIR_RAYS_ACROSS_HOLE: rays across the hole's projected diameter in the supersampled LWIR block, default 4
+  DT_PERF_LWIR_CROP_PX, DT_PERF_LWIR_SPEC: LWIR figure crop and thermal camera specification, defaults 32 px and interface/v2/inspector_spec_v1_1.yaml
+  DT_SCENES_EXPOSURE_STOPS, DT_RANGE_SAMPLES, DT_RANGE_DETECT_SIGMA: camera-model stops and range rule, defaults -1,0,1, 1 and 3
+  DT_SCENES_RENDER_PRESETS: family, confounders or all, default family in test mode and all in full mode
+  DT_SEED: project seed, default 50
+status: executed
+run_of_record: anomaly_scene_perforation_v2__20261004T201901Z__apmc5__bab3a8 (test mode, slurm 10446, COMPLETED, commit 42305ef6; severity per recurrence band, D-apmc5-398; reproduced on apmc5/fp2-integration by attempt anomaly_scene_perforation_v2__20261004T221200Z__apmc5__5009fd, slurm 10499 COMPLETED at 3cbfa64a with all 18 layers and the hole, through-view and LWIR tables byte-identical, D-apmc5-446, though render steps 2, 4, 5 and 6 exited 1 when Kit passed its close limit after writing outputs)
+test_runs: [anomaly_scene_perforation_v2__20261004T192359Z__apmc5__7cbb20 (slurm 10427, FAILED on the semantic-class guard when through-hole pixels saw a thermal blanket, fixed by 42305ef6, D-apmc5-399)]
+runs_of_record:
+  - attempt: anomaly_scene_perforation_v2__20261005T031244Z__apmc5__e7e77e
+    slurm_job: 10634
+    commit: 103a7cee
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_perforation_v2__20261005T031244Z__apmc5__e7e77e/attempt
+    proof_set: docs/notebooks/anomaly_scene_perforation_v2_full_e7e77e
+    note: "perforation scenes ids 1 to 6 across the recurrence bands, job 10634 (D-apmc5-508)"
+  - attempt: anomaly_scene_perforation_v2__20261005T031729Z__apmc5__105e8c
+    slurm_job: 10638
+    commit: 103a7cee
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_perforation_v2__20261005T031729Z__apmc5__105e8c/attempt
+    proof_set: docs/notebooks/anomaly_scene_perforation_v2_full_105e8c
+    note: "perforation scenes ids 21 to 26 at new sites, job 10638 (D-apmc5-509)"
+source: notebooks/experiments/semantics_zones_anomalies/anomaly_scene_perforation_v2.py
+entrypoint: sbatch/run_anomaly_scene_perforation_v2.sbatch

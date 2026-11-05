@@ -1,0 +1,14 @@
+{
+  "timings": [
+    {
+      "job": "hero_mirror_textured",
+      "kind": "capture",
+      "frames": 1,
+      "resumed": 0,
+      "distinct_frames": 1,
+      "semantics_applied": 0,
+      "render_mode": "PathTracing",
+      "wall_s": 88.6
+    }
+  ]
+}

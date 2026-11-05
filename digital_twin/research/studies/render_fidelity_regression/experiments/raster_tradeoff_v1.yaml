@@ -1,0 +1,70 @@
+schema: digital-twin-experiment-v1
+id: raster_tradeoff_v1
+study: render_fidelity_regression
+protocol: raster_tradeoff_v1
+week_navigation: week_12
+inputs:
+  - role: release_scene
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda
+  - role: retained_views
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders
+  - role: release_scene
+    path: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/roman_inspect_scene_v3.usda
+  - role: retained_views
+    path: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/validation_renders
+  - role: release_scene
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/jwst_inspect_scene_v1_1.usda
+  - role: retained_views
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders
+  - role: embedding_weights
+    path: /data/shared/assets/digital_twin/resnet50_imagenet1k_weights/versions/v1/resnet50-0676ba61.pth
+  - role: lane_catalogue
+    path: config/lanes/raster_lanes_v1.yaml
+outputs:
+  - reports/per_view.csv
+  - reports/decomposition.csv
+  - reports/reconstruction_ladder.csv
+  - reports/effect_ablation.csv
+  - reports/cost.csv
+  - reports/tradeoff.csv
+  - reports/display_gain.csv
+  - reports/normal_inputs_equality.csv
+  - reports/detail_normals.csv
+  - figures/pareto.png
+  - figures/detail_normals.png
+knobs:
+  TRADEOFF_LANES: catalogue ids rendered, the reference first
+  TRADEOFF_PRESETS: lighting presets whose retained views are rendered
+  TRADEOFF_VIEWS: retained views per preset
+  TRADEOFF_SETTLE_FRAMES: settle frames for the temporal lanes
+  TRADEOFF_COST_LANES: lanes timed again at the sensor frame
+  TRADEOFF_FIXTURE_CERTIFICATE: the lane_fixtures_v1 certificate whose reference gain ratio sets the raster lanes' display gain
+  TRADEOFF_RELEASE_STAGE: the release rendered; the Roman v3 run sets it with the renders root, certificate, region classes and lanes
+  TRADEOFF_REGION_CLASSES: the inspection-relevant classes reported per lane
+  TRADEOFF_NORMAL_INPUT_PAIRS: drop and keep lane pairs compared frame by frame
+  TRADEOFF_DETAIL_PAIRS: flat and detail lane pairs measuring the declared detail normal maps (OI-16)
+  TRADEOFF_DETAIL_CLASSES: classes the detail-map materials dress
+serves:
+  - G1-27 render lane trade-off, paired pilot due October 16
+  - G1-18 render regression suite, whose metrics it applies
+status: executed
+attempts:
+  - root: records/runs/render_fidelity_regression/raster_tradeoff_v1__20261026T134711Z__apmc5__5a1551
+    note: "run of record for rasterized_arm v2_r1 on JWST v3: run 20261026T142506Z, job 26531 at 22d37237, batch with twelve slices and three workers, calibrated by fixture certificate 7eadf3, 11 of 11 lanes measured with sound controls, PASSED; job 26522 died in the 07:07 workstation restart (D-apmc5-719) and job 26531's first start was preempted by an interactive check and requeued (D-apmc5-720); proof set docs/notebooks/raster_tradeoff_v1_full_5a1551"
+  - root: records/runs/render_fidelity_regression/raster_tradeoff_v1__20261026T134711Z__apmc5__d3f136
+    note: "run of record for rasterized_arm v2_r1 on Roman v5: run 20261026T141701Z, job 26532 at 22d37237 with the Roman target knobs through DT_ variables, the same tier and workers, calibrated by fixture certificate c675ca, 11 of 11 lanes measured with sound controls, PASSED; job 26523 died in the 07:07 workstation restart (D-apmc5-719); proof set docs/notebooks/raster_tradeoff_v1_full_d3f136"
+  - root: records/runs/render_fidelity_regression/raster_tradeoff_v1__20261026T131103Z__apmc5__0c7fa2
+    note: "set aside, logs only: job 26498 was refused for uncommitted source and job 26500 at 6f9195c4 on JWST v3, alive and heartbeating, was cancelled because its fixture certificate 3f05ec read the camera from inspector v2's sheet directly (D-apmc5-714)"
+  - root: records/runs/render_fidelity_regression/raster_tradeoff_v1__20261026T131103Z__apmc5__e52124
+    note: "set aside, logs only: jobs 26499 and 26501 on Roman v5, as attempt 0c7fa2, its certificate f02da3 (D-apmc5-714)"
+  - root: records/runs/render_fidelity_regression/raster_tradeoff_v1__20261026T005654Z__apmc5__d16b26
+    note: "run of record for rasterized_arm v2 on JWST v2 after the Group 3 fixes: job 26286 at 8b8fee3f, batch with twelve slices and three workers, its RTX captures restored from the cache job 26255 wrote in attempt ee44ef, the raster frames in the sRGB encoding those captures recorded, PASSED; proof set docs/notebooks/raster_tradeoff_v1_full_d16b26"
+  - root: records/runs/render_fidelity_regression/raster_tradeoff_v1__20261026T001756Z__apmc5__3d5033
+    note: "run of record for rasterized_arm v2 on Roman v4 after the Group 3 fixes: run 20261026T005258Z (job 26283 at 8b8fee3f) over the captures of run 20261026T001829Z (job 26256 at 489155c3, whose raster frames were written linear against sRGB RTX frames), PASSED; proof set docs/notebooks/raster_tradeoff_v1_full_3d5033"
+  - root: records/runs/render_fidelity_regression/raster_tradeoff_v1__20261026T001756Z__apmc5__ee44ef
+    note: "set aside, logs only: job 26255 rendered the JWST captures d16b26 restored; its re-run job 26282 inherited Roman overrides from the agent shell and overwrote 105 capture files before it was cancelled (D-apmc5-697)"
+  - root: records/runs/render_fidelity_regression/raster_tradeoff_v1__20260929T171257Z__apmc5__6fff88
+    note: "run of record on JWST v2: job 8488 at 2aff188a, interactive tier with four slices and 64G, 44 of 44 launches resumed from job 8464's captures, PASSED; test job 8460; job 8464 captured every lane and was OOM-killed at 32G (D-apmc5-225), job 8477 inherited Roman overrides from the agent shell and failed (D-apmc5-226), job 8483 lost its kernel with memory at the 64G limit, before the frame table dropped its unread radiance buffers (2aff188a); Storm launch diagnostic job 8492 under outputs/diagnostics/storm_repeat; proof set docs/notebooks/raster_tradeoff_v1_full_6fff88; sealed under records/runs/render_fidelity_regression"
+  - root: records/runs/render_fidelity_regression/raster_tradeoff_v1__20260929T004513Z__apmc5__03e48c
+    note: "run of record on JWST v1.1: job 8328, 31 of 31 launches; proof set docs/notebooks/raster_tradeoff_v1_full_03e48c; sealed under records/runs/render_fidelity_regression"
+

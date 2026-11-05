@@ -1,0 +1,161 @@
+# Damage profile for the JWST target: which component hosts each damage family, what it is made of, its geometry and the source fact behind every number.
+# The physics modules stay target-neutral and read this through src/dtlib/damage_profile.py; swapping the target swaps this file, never the code.
+# A value is a fact reference {fact: <source_id>.<fact_id>, index, unit} resolved against a damage-sources attempt (catalog: sources, the default) or an sph-materials attempt (catalog: materials),
+# a statement reference {statement: <source_id>.<fact_id>} that carries text rather than a number, or {gap: <reason>} when no source gives it. Material ids are the sph_materials catalog ids.
+# Model choices that are not measurements (an analogue material, a layer left out of a case) carry a basis line so a reader sees what was chosen and why.
+schema: damage_profile_v1
+target: jwst
+task_cards: [G1-24, G1-12S, G1-26, G1-23]
+taxonomy: config/targets/jwst/taxonomy.yaml
+scene: {deliverable: jwst_inspect_scene, version: v2}
+catalogs:
+  sources: {catalog: config/damage/sources_targets_v2.yaml, experiment: damage_sources_v1, carries: the version 4 facts the CP1b, perforation and tear runs read, the lane L1 facts, and the version 2 MLI construction facts}
+  materials: {catalog: config/damage/sph_materials_v2.yaml, experiment: sph_materials_v1}
+environment:
+  trajectory: {horizons_command: {catalog_key: horizons.targets.jwst.command}, states_table: outputs/tables/jwst_states.csv of the sources attempt}
+  attitude: {reference: config/targets/jwst/lighting_presets.yaml, basis: the sunshield normal faces the Sun at L2; the stage frame sun direction comes from the ephemeris epoch in config/targets/jwst/target.yaml}
+  directionality: {statement: moorhead_2023.largest_energy_j, basis: Moorhead et al. 2023 report the directional environment; the MEM 3 output for this attitude is the owner's upload and the impact sampler (lane L2) reads it}
+families:
+  mirror_crater:
+    applicable: true
+    host_classes: [primary_mirror_segment]
+    host_evidence: config/targets/jwst/taxonomy.yaml primary_mirror_segment, 18 hexagonal beryllium segments
+    stack:
+      # top down; the substrate follows the stack
+      - {role: overcoat, material: fused_silica, thickness: {fact: heaney_2010.oxide_nm, index: 0, unit: nm}, basis: the hard oxide over the gold of the Heaney replica of the JWST coating stack is modelled with the LASL fused quartz record}
+      - {role: coating, material: gold, thickness: {fact: heaney_2010.gold_nm, index: 0, unit: nm}, spall: {fact: osti_gold_spall_2013.spall_gpa, unit: GPa, meaning: range, mean and spread}}
+    overcoat_spall_bracket: {fact: davis_2016.spall_gpa, unit: GPa, basis: laser-shock spall range of three glasses including fused silica}
+    substrate:
+      material: beryllium
+      thickness: {fact: jwst_pmsa_trl6.jwst_column, index: 2, unit: mm, catalog: materials}
+      strength:
+        model: steinberg
+        fact: vniief_be_strength.steinberg_be
+        catalog: materials
+        fields: [g0_gpa, y0_gpa, ymax_gpa, beta, n]
+        derivatives: {raw: vniief_be_strength, catalog: materials, pattern: '=([\d.]+),\s*−\s*∂G T\s*∂G 0\s*=([\d.]+),\s*\S+m0=(\d+),\s*γ0=([\d.]+)', fields: [gp_over_g0_printed, gt_over_g0_printed, tm0_k, gamma0]}
+      spall:
+        model: romanchenko_stepanov_mean
+        raw: vniief_be_strength
+        catalog: materials
+        basis: OSTI 1129991 Table 1.3 beryllium spall tests
+        rows: {layout: true, pattern: '^\s*(55-4\d\d\S*)\s+(\S+/Be)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/([\d.]+)\s*$', columns: [test, pair, impactor_kms, thickness_mm, hel_gpa, stress_gpa, spall_pullback_gpa, spall_rs_gpa]}
+    aperture: {shape: hexagon, flat_to_flat: {fact: nasa_webb_mirrors.segment_flat_m, index: 0, unit: m, catalog: materials}}
+    lab_gate:
+      # the held-out laboratory craters the SPH test cases reproduce
+      projectile: {material: styrolux, basis: LASL polystyrene stands in for the latex spheres}
+      case: {diameter: latex_diameter_um, speed: latex_speed_kms, basis: the test cases fire the lab projectile at its sourced diameter and the mean of its sourced speeds}
+      facts:
+        latex_diameter_um: {fact: heaney_2010.latex_grain_um, index: 0, unit: um}
+        latex_speed_kms: {fact: heaney_2010.latex_speed_kms, unit: km/s}
+        latex_density_gcc: {fact: heaney_2010.latex_density, index: 0, unit: g/cm3}
+        damage_um: {fact: heaney_2010.latex_damage_um, unit: um}
+        craters: {fact: heaney_2010.latex_count, index: 0, unit: count}
+    flight_case:
+      # the C3-energy case on the bare substrate
+      name: c3
+      energy: c3_energy_j
+      derived: {c3_local_nm: {root_difference_of_squares: [c3_corrected_nm, c3_wfe_nm], basis: the corrected C3 error with the removed term taken out in quadrature}}
+      projectile: {material: fused_silica, basis: the meteoroid of stated density 2.5 g/cm3 (stray_light_2025.meteoroid_density) is modelled with the LASL fused quartz record}
+      layers: {none: true, basis: coatings of a few hundred nanometres cannot be resolved at the millimetre spacing of the C3 case; their loss is calibrated from the lab cases (plan section 4)}
+      facts:
+        c3_wfe_nm: {fact: rigby_2023.c3_wfe_nm, unit: nm}
+        c3_energy_range_j: {fact: stray_light_2025.c3_energy_j, unit: J}
+      raw_patterns:
+        c3_corrected_nm: {raw: rigby_2023, pattern: 'reduced this error to (\d+) nm'}
+        c3_energy_j: {raw: moorhead_2023, pattern: 'Hydrocode simulations of the impact suggest an energy around (\d+) J'}
+  film_perforation_spray:
+    applicable: true
+    host_classes: [sunshield_membrane]
+    host_evidence: config/targets/jwst/taxonomy.yaml sunshield_membrane, the five Kapton E layers
+    layer_count: {fact: nasa_sunshield_layers.layer_count, index: 0, unit: count}
+    layers:
+      - {layers: [1], material: polyimide, thickness: {fact: nasa_sunshield.layer1_mm, index: 0, unit: mm}, coatings: [{material: aluminium, side: both, thickness: {fact: nasa_sunshield.aluminium_nm, index: 0, unit: nm}}, {material: doped_silicon, side: sun, thickness: {fact: nasa_sunshield.silicon_nm, index: 0, unit: nm}}]}
+      - {layers: [2], material: polyimide, thickness: {fact: nasa_sunshield.layers25_mm, index: 0, unit: mm}, coatings: [{material: aluminium, side: both, thickness: {fact: nasa_sunshield.aluminium_nm, index: 0, unit: nm}}, {material: doped_silicon, side: sun, thickness: {fact: nasa_sunshield.silicon_nm, index: 0, unit: nm}}]}
+      - {layers: [3, 4, 5], material: polyimide, thickness: {fact: nasa_sunshield.layers25_mm, index: 0, unit: mm}, coatings: [{material: aluminium, side: both, thickness: {fact: nasa_sunshield.aluminium_nm, index: 0, unit: nm}}]}
+    coating_evidence: {statement: nasa_sunshield_layers.coatings, basis: every layer is aluminised and the sun side of layers 1 and 2 carries doped silicon; which faces carry the aluminium is not stated, so both is the reading of "each layer is coated"}
+    film_material_basis: LASL polyimide with the Kapton E pristine failure stress of NTRS 20020001036 Table 8 (sph_materials_v2 polyimide record)
+    spacing:
+      centre: {statement: nasa_sunshield_layers.centre_gap, gap: the page says an inch or two without one figure; the perforation notebook reads both words as a bracket}
+      edge: {fact: nasa_webb_sunshield_page.layer_gap_edge_in, index: 0, unit: in}
+      raw_patterns:
+        layer_gaps: {raw: nasa_webb_sunshield_page, pattern: 'as close as an inch or (\w+) to each other at the center and around (\d+)'}
+    size: {fact: nasa_sunshield.dimensions_m, unit: m}
+    case_film: {layers: [2, 3, 4, 5], basis: the Neish-Kibe ladder and its resolution ladder run on the thinner film that four of the five layers share}
+    gates:
+      neish_kibe: {projectile: {material: pyrex, basis: LASL Pyrex stands in for the Neish-Kibe soda-lime beads}, constant: {fact: neish_kibe_2001.constant}, a_and_b: {fact: neish_kibe_2001.a_and_b}}
+      kent: {projectile: {material: steel_304, basis: Kent fired 304 and 420 steels and LASL tabulates 304 only}, film: {material: polyimide, thickness: {fact: kent_flash_2024.film_um, index: 0, unit: um}}, tolerance_pct: {fact: kent_flash_2024.hole_tracks_projectile}, shots_table: kent_flash_2024__shots.csv}
+  membrane_tear:
+    applicable: true
+    host_classes: [sunshield_membrane]
+    host_evidence: config/targets/jwst/taxonomy.yaml sunshield_membrane
+    film: {material: polyimide, thickness: {fact: nasa_sunshield.layers25_mm, index: 0, unit: mm}}
+    tension: {fact: fellini_2008.average_stress, index: 1, unit: kPa, basis: design average membrane stress}
+    ripstop: {pitch: {fact: nasa_webb_sunshield_page.ripstop_strips_ft, index: 0, unit: ft}, arrest: {statement: nasa_webb_sunshield_page.ripstop_arrest}, strip_width: {gap: no source gives the rip-stop strip width; the tear notebook brackets it}}
+    tear_properties:
+      elmendorf_n: {fact: dupont_kapton_summary.elmendorf_25um_n, index: 0, unit: N, basis: Kapton HN stands in, Kapton E has no published propagating tear value}
+      initial_tear_e_n: {fact: ngst_films_2001.kapton_e_tear_n, unit: N, meaning: 22 C, 127 C and -184 C}
+      initial_tear_hn_n: {fact: ngst_films_2001_hn_tear.kapton_hn_tear_n, unit: N, meaning: 22 C, 127 C and -184 C}
+      modulus_ambient: {fact: dupont_kapton_summary.modulus_gpa, index: 0, unit: GPa}
+      modulus_cold: {fact: ngst_films_2001.kapton_e_cold, index: 1, unit: MPa}
+      modulus_hot: {fact: ngst_films_2001.kapton_e_hot, index: 1, unit: MPa}
+      poisson: {fact: dupont_kapton_summary.poisson, index: 0}
+      density: {material_record: polyimide, field: rho0_kgm3, catalog: materials}
+      cryogenic_fracture_toughness: {gap: no open source publishes a Kapton E or HN fracture toughness at cryogenic temperature; the -184 C initial tear strengths are the cryogenic evidence}
+    largest_tear: {fact: spacenews_2018.largest_tear_cm, index: 0, unit: cm}
+  mli_damage:
+    applicable: true
+    host_classes: [thermal_blanket]
+    host_evidence: config/targets/jwst/taxonomy.yaml thermal_blanket, the pink, silver and black MLI families of the scene
+    construction:
+      # per host; a host with no sourced stack names every missing item
+      isim_enclosure:
+        stack_ready: false
+        outer_layer_and_eps_star: {fact: tfaws06_garrison_iec.iec_mli_eps_star_outer, meaning: IEC blanket effective emissivity 0.03 with a black kapton outer surface (TFAWS06-1003 p4)}
+        eps_star_corroboration: {fact: ntrs_20180004588.iec_mli_eps_star, meaning: IEC through-thickness effective emissivity in the OTIS model (ICES-2018-35 p13)}
+        conformal_shields: {fact: tfaws06_garrison_iec.conformal_shield_surfaces, meaning: VDA inner surfaces, outermost plain black kapton}
+        coverage: {fact: tfaws06_garrison_iec.mli_coverage}
+        floor_support: {fact: ntrs_20160013539.isim_floor_blanket_support, meaning: x-shaped tensioned diagonal wires under the ISIM floor blanket (p17)}
+        layer_count: {gap: no public source gives the ISIM or IEC blanket layer count}
+        outer_layer_thickness: {gap: the black kapton outer layer thickness is not published}
+        inner_layers: {gap: inner layer material, thickness and metallisation are not published beyond VDA on the conformal shields}
+        spacer: {gap: no source names the spacer or netting}
+        spacing: {gap: no source gives layer spacing or total thickness}
+        areal_density: {gap: no source gives the areal density}
+        outer_absorptance: {gap: no source gives the outer layer solar absorptance; only the effective emissivity is published}
+      spacecraft_bus: {stack_ready: false, gap: 'no public source gives the bus blanket layer count, outer or inner layer material and thickness, metallisation, spacer, spacing, areal density, or outer absorptance and emittance'}
+      ote_backplane: {stack_ready: false, gap: 'no public source gives the OTE backplane blanket layer count, outer or inner layer material and thickness, metallisation, spacer, spacing, areal density, or outer absorptance and emittance'}
+    cracking: {applicable: false, reason: embrittlement cracking applies only where the outer layer matches the HST Al-FEP evidence (hst_mli19_2015); the only sourced JWST blanket outer layer is black kapton on the IEC, which is not Al-FEP}
+    gate: {facts: [hst_mli_bay5_2019.stack, hst_mli_bay5_2019.deepest], table: hst_mli_bay5_2019__features_by_layer.csv, basis: the HST Bay 5 flight statistics are the gate, not the JWST construction}
+    ready: false
+  thermal_spot:
+    applicable: true
+    host_classes: [sunshield_membrane, spacecraft_bus]
+    host_evidence: config/targets/jwst/taxonomy.yaml
+    thermo_optical:
+      kapton_aluminium_table: henninger_1984__kapton_aluminium_backing.csv
+      layer1_emittance: {fact: tfaws_2023.layer1_view, index: 1}
+      sun_coating_alpha_over_e: {fact: tfaws_2023.si_al_kapton_alpha_over_e, index: 0}
+      bus_coatings: {gap: no catalog source gives the JWST bus radiator and blanket thermo-optical properties}
+    validation:
+      layer1_max_k: {fact: nasa_sunshield.layer1_max_k, index: 0, unit: K}
+      layer5_k: {fact: nasa_sunshield.layer5_k, unit: K, meaning: maximum and minimum}
+      solar_power_w: {fact: menzel_2023.solar_power_w, index: 0, unit: W}
+      rejection_w: {fact: tfaws_2023.rejection_w, unit: W}
+  leak_plume:
+    applicable: true
+    host_classes: [propulsion_component]
+    host_evidence: config/targets/jwst/taxonomy.yaml propulsion_component, the tanks, thruster hardware and plumbing
+    propellants: {statement: jdox_propulsion.bipropellant, meaning: hydrazine fuel and dinitrogen tetroxide oxidizer}
+    pressurant: {statement: jdox_propulsion.pressurant}
+    tank_loads: {fact: menzel_2023_propulsion.tanks, unit: 'kg, kg, psi', meaning: hydrazine and oxidizer capacity and the maximum pressure}
+    loaded_at_launch: {fact: nasa_webb_fuelled_2021.loaded, meaning: 'lb and kg of hydrazine, lb and kg of oxidizer'}
+    monoprop_thrusters: {fact: jdox_propulsion.mre_count, index: 0, unit: count}
+    nozzle_and_leak_site: {gap: no public source gives the JWST thruster nozzle geometry or a line or valve leak location and rate}
+    ready: false
+  inspector_temporal:
+    applicable: true
+    host_classes: []
+    host: {asset: inspector_microsat, basis: the inspector is the shared asset named by interface/v2/mission_contract_v1.yaml; its faults are target-neutral and fly along the JWST encounter}
+    encounter: config/observatory/encounter_jwst.json
+    flight_data: [stevenson_2024, esa_cryosat_2023, lagadec_star_tracker, aqua_lightshade_2003, pcoe_battery]

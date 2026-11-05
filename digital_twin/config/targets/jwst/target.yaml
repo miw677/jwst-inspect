@@ -1,0 +1,230 @@
+# JWST target layer: everything that names this telescope rather than the pipeline; overridable with DT_<NAME>.
+# Carried forward from the frozen weeks 1 to 6 configs at archive/m2_weeks_01_06/config/ (decision D-155).
+# Relative paths resolve against the package root.
+layer: target
+target: jwst
+knobs:
+  TARGET_ID:
+    value: jwst
+    note: target identity carried into run metadata and release manifests
+  ASSEMBLY_CLASS_ORDER:
+    value: primary_mirror_segment,secondary_support_strut,secondary_mirror,sunshield_boom,sunshield_membrane,spacecraft_bus,solar_array_panel,antenna_dish
+    note: the narrative build order of the assembly-steps figure, optics first; classes the scene carries beyond the order trail sorted
+  LOD_PROTECT_PATTERNS:
+    value: /World/PrimaryMirror,/World/Sunshield,/World/SecondarySupport
+    note: composed path prefixes held at full resolution in every candidate; the optically critical surfaces of this target
+  LOD_REQUIRE_PROTECTED:
+    value: /World/PrimaryMirror,/World/Sunshield/Layer_000,/World/Sunshield/Layer_001,/World/Sunshield/Layer_002,/World/Sunshield/Layer_003,/World/Sunshield/Layer_004,/World/SecondarySupport
+    note: prefixes that must each protect at least one mesh on the release candidate, counted independently so the mirror, every sunshield layer and the secondary support are proven present and untouched
+  TARGET_DISPLAY_NAME:
+    value: James Webb Space Telescope
+    note: human-facing target name for reports and figures
+  REFERENCE_STAGE:
+    value: /data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc
+    note: the delivered NASA reference stage the rebuild is measured against; for JWST this is the model A conversion
+  RAW_GLB:
+    value: /data/shared/raw/jwst_geometry/model_a/James_Webb_Space_Telescope_A.glb
+    note: the lowest-level machine-readable source geometry; the Maya .mb is the upstream authoring scene and cannot be read headlessly
+  SHADING_NETWORK_JSON:
+    value: /data/shared/raw/jwst_geometry/model_a/shading_network_model_a.json
+  SOURCE_IMAGES_DIR:
+    value: /data/shared/raw/jwst_geometry/model_a/src/sourceimages
+  OPTICAL_CONSTANTS_DIR:
+    value: /data/shared/raw/env_lighting/optical_constants
+  SOLAR_SPECTRUM_CSV:
+    value: /data/shared/raw/env_lighting/solar/tsis1_hsrs.csv
+  STARMAP_DIR:
+    value: /data/shared/raw/env_lighting/starmaps
+  EPHEMERIS_DIR:
+    value: /data/shared/raw/jwst_ephemeris
+    note: JPL Horizons state vectors, sun-centred and earth-centred, 6 hour cadence 2022 to 2026
+  EPHEMERIS_EPOCH_UTC:
+    value: 2026-07-27 00:00:00
+    note: the programme week 1 Monday, the epoch the week 3 sun vector is authored at
+  REQUIRED_COATING_ELEMENTS:
+    value: Au,Al,Si
+    note: gold for the primary mirror, aluminium and doped silicon for the sunshield layers
+  PRIMARY_MIRROR_SEGMENTS:
+    value: 18
+    units: prims
+    note: ratified floor, each individually posable
+  SUNSHIELD_LAYERS:
+    value: 5
+    units: prims
+    note: ratified floor, five separate membranes
+  LABEL_COVERAGE_FLOOR:
+    value: 1.0
+    units: fraction
+  PUBLISHED_PRIMARY_DIAMETER_M:
+    value: 6.5
+    units: m
+    note: published JWST primary mirror diameter, the scale reference the rebuilt hierarchy is checked against
+  PUBLISHED_SUNSHIELD_LONG_M:
+    value: 21.197
+    units: m
+    note: published sunshield long axis
+  PUBLISHED_SUNSHIELD_SHORT_M:
+    value: 14.162
+    units: m
+    note: published sunshield short axis
+  SEGMENT_RESOLVE_OPTICAL_FACE:
+    value: true
+    note: Model A carries each segment twice in the gold shading group, the optical face (mirrorNNb, one surface facing the secondary, 1.50 m2) over a substrate shell 70 to 74 mm deep (mirrorNN, back and sides); the geometric signature's modal face count picks the shells, so the face looking toward the centre of curvature is taken instead
+  SEGMENT_FLAT_TO_FLAT_M:
+    value: 1.32
+    units: m
+    note: published JWST primary mirror segment flat-to-flat dimension; the selection derives point-to-point from it
+  RIG_WORLD_PRIM:
+    value: /root
+    note: prim whose geometry subtrees define the rig envelope on the delivered model A stage
+  RIG_EXCLUDE:
+    value: Camera,Cube,Light,env_light,_materials
+    note: authoring-scene helper scopes excluded from the envelope so the rig frames the telescope, not the export rig
+  ZONE_KEEPOUT_ENVELOPE_RATIO:
+    value: 1.15
+    units: ratio
+    note: keep-out shell radius as a multiple of the measured observatory bounding radius; a ratio rather than a length so the zone follows the asset
+  ZONE_STANDOFF_ENVELOPE_RATIO:
+    value: 1.6
+    units: ratio
+    note: nominal inspection standoff as a multiple of the bounding radius
+  ZONE_CORRIDOR_ENVELOPE_RATIO:
+    value: 2.4
+    units: ratio
+    note: outer approach corridor radius as a multiple of the bounding radius
+  ZONE_SURVEY_ENVELOPE_RATIO:
+    value: 1.35
+    units: ratio
+    note: survey shell radius for the mirror and sunshield coverage tasks
+  RESIDUAL_FRACTION_CEILING:
+    value: 0.05
+    units: fraction
+    note: largest share of measured meshes the residual component may hold, a target-shape bar because the deliberate residual is a property of the delivered model
+  MIRROR_TABLE:
+    value: Au_Johnson
+    note: which measured gold table grounds the mirror material
+  KAPTON_ALUMINIUM_TABLE:
+    value: Al_McPeak
+    note: the aluminium table grounding the sunshield coating; McPeak spans the whole render band
+  MLI_ALUMINIUM_TABLE:
+    value: Al_McPeak
+    note: aluminium n and k grounding the MLI foil reflectance
+  TRUSS_ALUMINIUM_TABLE:
+    value: Al_Mathewson
+    note: the second aluminium table; its 496 nm start is a recorded gap from week 1
+  BUS_ALUMINIUM_TABLE:
+    value: Al_McPeak
+    note: the bus is multilayer-insulation covered like the blankets, so it shares the aluminium optical constants and differs in surface finish rather than in material
+  BUS_SEMANTIC_CLASS:
+    value: spacecraft_bus
+    note: the frozen labels v1 class this material dresses
+  GLARE_NUMERATOR_CLASSES:
+    value: primary_mirror_segment
+    note: the gold classes in the glare ratio
+  GLARE_DENOMINATOR_CLASSES:
+    value: thermal_blanket,spacecraft_bus
+    note: the aluminium-coated classes in the glare ratio
+  GLARE_BASELINE_PACKAGE:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/jwst_inspect_scene_v1_1.usda
+    note: the certified v1.1 package root, rendered twice by the gate at the candidate's views and exposure; its bytes are checked against the package manifest before it stands as the baseline
+  GLARE_EXPECTED_CHANGE:
+    value: config/targets/jwst/glare_expected_change_v2.yaml
+    note: the declared appearance change v2 (the v1.3 rebuild) makes against the certified v1.1 package; GATE-06 accepts a shift beyond tolerance only as this change and only while the baseline's own repeat holds; a relative value resolves against the package root
+  GLARE_BASELINE_RECORD:
+    value: /data/groups/digital_twin/records/milestones/m2_weeks_01_06/execution/interface/glare_review_record.json
+    note: the sealed v1.1 glare review record, paired and reported beside the package baseline; its renders were rendered from the week 5 candidate, which omits bus_surface_v1.usda, so it describes that candidate rather than the package root digest it carries (G1-11S record provenance)
+  SUBTREE_SPEC:
+    value: config/targets/jwst/subtree_spec.yaml
+  REFERENCE_DIMENSIONS:
+    value: config/targets/jwst/reference_dimensions.yaml
+    note: published JWST dimensions with a citation per row; a relative value resolves against the package root
+  LIGHTING_PRESETS:
+    value: config/targets/jwst/lighting_presets.yaml
+    note: named sun directions the release ships; a relative value resolves against the package root
+  OWNERS:
+    value: config/targets/jwst/owners.yaml
+  VALIDATOR_ALLOWLIST:
+    value: config/targets/jwst/validator_allowlist.yaml
+    note: the curated list of warning rules carried from the delivered export, with a reason each; a relative value resolves against the package root
+  RELEASE_EXTERNAL_ROOTS:
+    value: /data/shared/raw
+    note: the only location outside its own tree a packaged JWST release may depend on, the delivered source geometry; every other dependency ships in the package with a relative path (carried from the release-gate experiment layer, whose value outranked the Roman target's and refused its pinned reference-model dependencies, job 13294)
+  RELEASE_PROVENANCE:
+    value: config/targets/jwst/release_provenance.yaml
+    note: the source; a relative value resolves against the package root
+    licence and intended use the manifest records per file: null
+    so the package carries provenance and not only checksums: null
+  FAULT_REGISTRY:
+    value: config/targets/jwst/fault_registry.yaml
+    note: the G1-24 registry the damaged-target scenario draws its variants from; a relative value resolves against the package root
+  RELEASE_NAME:
+    value: jwst_inspect_scene_v2
+    note: the package name this pipeline rebuild produces, split into the custody deliverable and version it is staged under; promotion to /data/shared/assets is the administrator's approval of a member's request, and a published version is never overwritten
+  RELEASE_POINTER_NAME:
+    value: jwst_inspect_scene_v1.usd
+    note: the stable interface name the Mission Brief publishes, a root layer beside the versioned package that sublayers it
+  SCENE_COMPONENTS:
+    value: config/targets/jwst/scene_components.yaml
+    note: required hierarchy and safety regions with count floors and prim-path patterns; a relative value resolves against the package root
+  TAXONOMY:
+    value: config/targets/jwst/taxonomy.yaml
+    note: semantic vocabulary with stable ids, the authoring source of the frozen labels; a relative value resolves against the package root
+  MASS_BUDGET:
+    value: config/targets/jwst/mass_budget.yaml
+    note: cited per-element observatory masses the physics overlay distributes; a relative value resolves against the package root
+  APPEARANCE_SPEC:
+    value: config/targets/jwst/appearance_spec.yaml
+    note: schema-2 appearance specification (families with a basis per parameter, class and shading-group bindings) the audit reads and the measured stage authors from v1.3 on; a relative value resolves against the package root
+  APPEARANCE_OPTICAL_CLASSES:
+    value: primary_mirror_segment,secondary_mirror,sunshield_membrane
+    note: classes whose surfaces are optical; a coincident pair counts when one of them is optical
+  APPEARANCE_FACETING_CLASSES:
+    value: primary_mirror_segment,secondary_mirror
+    note: mirror classes on which faceted normals over a smoothly curved face are a finding
+  AUDIT_STAGE:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/jwst_inspect_scene_v1_1.usda
+    note: release root the appearance audit reads by default, the current published version pinned by its versions path; a candidate is audited by overriding DT_AUDIT_STAGE
+  AUDIT_RENDER_DIR:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/mirror_specular
+    note: the audited release's retained validation renders, read for pixel attribution
+  AUDIT_EXAMPLE_VIEWS:
+    value: mirror_closeup,sunshield_top,three_quarter_lower
+    note: retained views shown with attributed overlays; the mirror close-up carries the segment faces and bodies, the others the sunshield and the boom blankets
+  MATERIALS_SPEC_SCHEMA:
+    value: 2
+    note: from release v1.3 the measured stage authors the schema-2 appearance specification, one family per class and source shading group
+  APPEARANCE_GATE:
+    value: true
+    note: releases built under the appearance specification carry the appearance_integrity acceptance dimension
+  APPEARANCE_FIXES:
+    value: config/targets/jwst/appearance_fixes.yaml
+    note: the release gate composes the appearance-fixes overlay this config declares above composition and topology repair
+  TEXTURE_GLOB:
+    value: '*.iff,*.hdr'
+  TEXTURE_PATHTRACED_ROLES:
+    value: bump,color
+    note: shading roles RTX path tracing consumes, so a map bound in one of these is carried into the material library; a bump map is converted from height to a tangent-space normal map before binding
+  TEXTURE_LEGACY_ROLES:
+    value: reflection_environment,reflection_normal,specular_rolloff
+    note: pre-path-tracing techniques the renderer replaces, recorded and left unbound; reflection_normal is the bump chain feeding the environment lookup, and specular roll-off is a Fresnel control the renderer computes, not a roughness
+  MATERIAL_ROLE_TO_USDSHADE:
+    value: color:diffuseColor,bump:normal
+    note: how a recovered Maya role maps to a UsdPreviewSurface input; the legacy roles are deliberately absent because RTX path tracing replaces them
+  MATERIAL_NORMAL_ROLES:
+    value: bump
+    note: roles whose map is a height field converted to a normal map before binding
+  MATERIAL_RAW_COLORSPACE_ROLES:
+    value: bump
+    note: roles read as data rather than colour
+  FIRSTLOOK_CALIBRATION_VIEW:
+    value: three_quarter_upper
+    note: the rig view the first-look exposure ladder brackets before the set renders; per target, because the view whose subject meters well depends on the target's materials
+  FIRSTLOOK_VIEW_NAMES_TEST:
+    value: mirror_face_on,three_quarter_upper,sunshield_top
+    note: the first-look views of a test run, which must include the calibration view
+  RENDER_EXPOSURE_CALIBRATION_VIEW:
+    value: three_quarter_upper
+    note: the rig view the label-coverage and validation exposure bracket and probe run on before the set renders
+  RENDER_VALIDATE_VIEW_NAMES_TEST:
+    value: mirror_face_on,sunshield_top,three_quarter_upper
+    note: the label-coverage and validation views of a test run, which must include the calibration view

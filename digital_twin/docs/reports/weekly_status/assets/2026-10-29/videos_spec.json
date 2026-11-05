@@ -1,0 +1,804 @@
+{
+ "report": "2026-10-29_group1_weekly_status",
+ "videos": [
+  {
+   "id": "inspector_redesign",
+   "title": "The inspector before and after this week's redesign",
+   "cards": [
+    "G1-08",
+    "G1-23"
+   ],
+   "hold_s": 3.0,
+   "fade_s": 0.4,
+   "caption": "The previous inspector beside the new one from five identical cameras: three quarters from the front, from the front, from above, the payload deck close up, and in darkness lighting a panel at the inspection distance, where the new strobed spotlight shows and the previous floodlights barely register.",
+   "purpose": "Shows a viewer every visible change to the inspector, the vehicle every team now flies.",
+   "slides": [
+    {
+     "caption": "Both inspectors three quarters from the front",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/inspector_v3_build_v2__20261026T001139Z__apmc5__e6d175/attempt/outputs/runs/20261026T001150Z_inspector_v3_build_v2_full/renders/showroom/v2__three_quarter__rgb.png",
+       "label": "previous inspector"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/inspector_v3_build_v2__20261026T001139Z__apmc5__e6d175/attempt/outputs/runs/20261026T001150Z_inspector_v3_build_v2_full/renders/showroom/v3__three_quarter__rgb.png",
+       "label": "new inspector"
+      }
+     ]
+    },
+    {
+     "caption": "Both inspectors from the front",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/inspector_v3_build_v2__20261026T001139Z__apmc5__e6d175/attempt/outputs/runs/20261026T001150Z_inspector_v3_build_v2_full/renders/showroom/v2__front__rgb.png",
+       "label": "previous inspector"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/inspector_v3_build_v2__20261026T001139Z__apmc5__e6d175/attempt/outputs/runs/20261026T001150Z_inspector_v3_build_v2_full/renders/showroom/v3__front__rgb.png",
+       "label": "new inspector"
+      }
+     ]
+    },
+    {
+     "caption": "Both inspectors from above",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/inspector_v3_build_v2__20261026T001139Z__apmc5__e6d175/attempt/outputs/runs/20261026T001150Z_inspector_v3_build_v2_full/renders/showroom/v2__top__rgb.png",
+       "label": "previous inspector"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/inspector_v3_build_v2__20261026T001139Z__apmc5__e6d175/attempt/outputs/runs/20261026T001150Z_inspector_v3_build_v2_full/renders/showroom/v3__top__rgb.png",
+       "label": "new inspector"
+      }
+     ]
+    },
+    {
+     "caption": "Both inspectors payload deck close up",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/inspector_v3_build_v2__20261026T001139Z__apmc5__e6d175/attempt/outputs/runs/20261026T001150Z_inspector_v3_build_v2_full/renders/showroom/v2__payload_closeup__rgb.png",
+       "label": "previous inspector"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/inspector_v3_build_v2__20261026T001139Z__apmc5__e6d175/attempt/outputs/runs/20261026T001150Z_inspector_v3_build_v2_full/renders/showroom/v3__payload_closeup__rgb.png",
+       "label": "new inspector"
+      }
+     ]
+    },
+    {
+     "caption": "Both inspectors lighting a dark panel at the inspection distance",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/inspector_v3_build_v2__20261026T001139Z__apmc5__e6d175/attempt/outputs/runs/20261026T001150Z_inspector_v3_build_v2_full/renders/showroom/v2__dark_panel__rgb.png",
+       "label": "previous inspector"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/inspector_v3_build_v2__20261026T001139Z__apmc5__e6d175/attempt/outputs/runs/20261026T001150Z_inspector_v3_build_v2_full/renders/showroom/v3__dark_panel__rgb.png",
+       "label": "new inspector"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "damage_sites",
+   "title": "Every crater and perforation site from 22 m, previous camera against new telephoto",
+   "cards": [
+    "G1-23",
+    "G1-24"
+   ],
+   "hold_s": 2.6,
+   "fade_s": 0.3,
+   "caption": "The 14 crater and perforation sites of the study seen from 22 m: five 1.25 mm mirror craters and nine sunshield perforations from 0.64 to 2.75 mm, each through the previous inspector's camera, the new telephoto over the same window and the new telephoto's change from the undamaged scene; pixels are shown as blocks, so the previous camera's coarse sampling is visible. The three tears are found only by the thermal cameras and are not shown here.",
+   "purpose": "Lets a viewer check site by site where the new telephoto finds damage the previous camera could not.",
+   "slides": [
+    {
+     "caption": "1.25 mm crater from 22 m, 30 mm window",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0501__site__mirror_specular__B/A0501__site__mirror_specular__B__d__rgb.png",
+       "label": "previous camera",
+       "crop": [
+        0.4987,
+        0.498442,
+        0.5013,
+        0.501558
+       ],
+       "resample": "nearest"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0501__site__mirror_specular__C/A0501__site__mirror_specular__C__d__rgb.png",
+       "label": "new telephoto",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      },
+      {
+       "diff": [
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0501__site__mirror_specular__C/A0501__site__mirror_specular__C__h__rgb.png",
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0501__site__mirror_specular__C/A0501__site__mirror_specular__C__d__rgb.png"
+       ],
+       "gain": 1,
+       "label": "new, change x1",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      }
+     ]
+    },
+    {
+     "caption": "1.25 mm crater from 22 m, 30 mm window",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0503__site__mirror_specular__B/A0503__site__mirror_specular__B__d__rgb.png",
+       "label": "previous camera",
+       "crop": [
+        0.4987,
+        0.498442,
+        0.5013,
+        0.501558
+       ],
+       "resample": "nearest"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0503__site__mirror_specular__C/A0503__site__mirror_specular__C__d__rgb.png",
+       "label": "new telephoto",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      },
+      {
+       "diff": [
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0503__site__mirror_specular__C/A0503__site__mirror_specular__C__h__rgb.png",
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0503__site__mirror_specular__C/A0503__site__mirror_specular__C__d__rgb.png"
+       ],
+       "gain": 1,
+       "label": "new, change x1",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      }
+     ]
+    },
+    {
+     "caption": "1.25 mm crater from 22 m, 30 mm window",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0505__site__mirror_specular__B/A0505__site__mirror_specular__B__d__rgb.png",
+       "label": "previous camera",
+       "crop": [
+        0.4987,
+        0.498442,
+        0.5013,
+        0.501558
+       ],
+       "resample": "nearest"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0505__site__mirror_specular__C/A0505__site__mirror_specular__C__d__rgb.png",
+       "label": "new telephoto",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      },
+      {
+       "diff": [
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0505__site__mirror_specular__C/A0505__site__mirror_specular__C__h__rgb.png",
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0505__site__mirror_specular__C/A0505__site__mirror_specular__C__d__rgb.png"
+       ],
+       "gain": 1,
+       "label": "new, change x1",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      }
+     ]
+    },
+    {
+     "caption": "1.25 mm crater from 22 m, 30 mm window",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0506__site__mirror_specular__B/A0506__site__mirror_specular__B__d__rgb.png",
+       "label": "previous camera",
+       "crop": [
+        0.4987,
+        0.498442,
+        0.5013,
+        0.501558
+       ],
+       "resample": "nearest"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0506__site__mirror_specular__C/A0506__site__mirror_specular__C__d__rgb.png",
+       "label": "new telephoto",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      },
+      {
+       "diff": [
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0506__site__mirror_specular__C/A0506__site__mirror_specular__C__h__rgb.png",
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0506__site__mirror_specular__C/A0506__site__mirror_specular__C__d__rgb.png"
+       ],
+       "gain": 1,
+       "label": "new, change x1",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      }
+     ]
+    },
+    {
+     "caption": "1.25 mm crater from 22 m, 30 mm window",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0507__site__mirror_specular__B/A0507__site__mirror_specular__B__d__rgb.png",
+       "label": "previous camera",
+       "crop": [
+        0.4987,
+        0.498442,
+        0.5013,
+        0.501558
+       ],
+       "resample": "nearest"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0507__site__mirror_specular__C/A0507__site__mirror_specular__C__d__rgb.png",
+       "label": "new telephoto",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      },
+      {
+       "diff": [
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0507__site__mirror_specular__C/A0507__site__mirror_specular__C__h__rgb.png",
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0507__site__mirror_specular__C/A0507__site__mirror_specular__C__d__rgb.png"
+       ],
+       "gain": 1,
+       "label": "new, change x1",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      }
+     ]
+    },
+    {
+     "caption": "2.19 mm perforation from 22 m, 30 mm window",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0508__site__sunshield_backlit__B/A0508__site__sunshield_backlit__B__d__rgb.png",
+       "label": "previous camera",
+       "crop": [
+        0.4987,
+        0.498442,
+        0.5013,
+        0.501558
+       ],
+       "resample": "nearest"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0508__site__sunshield_backlit__C/A0508__site__sunshield_backlit__C__d__rgb.png",
+       "label": "new telephoto",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      },
+      {
+       "diff": [
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0508__site__sunshield_backlit__C/A0508__site__sunshield_backlit__C__h__rgb.png",
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0508__site__sunshield_backlit__C/A0508__site__sunshield_backlit__C__d__rgb.png"
+       ],
+       "gain": 2,
+       "label": "new, change x2",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      }
+     ]
+    },
+    {
+     "caption": "2.07 mm perforation from 22 m, 30 mm window",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0509__site__sunshield_backlit__B/A0509__site__sunshield_backlit__B__d__rgb.png",
+       "label": "previous camera",
+       "crop": [
+        0.4987,
+        0.498442,
+        0.5013,
+        0.501558
+       ],
+       "resample": "nearest"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0509__site__sunshield_backlit__C/A0509__site__sunshield_backlit__C__d__rgb.png",
+       "label": "new telephoto",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      },
+      {
+       "diff": [
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0509__site__sunshield_backlit__C/A0509__site__sunshield_backlit__C__h__rgb.png",
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0509__site__sunshield_backlit__C/A0509__site__sunshield_backlit__C__d__rgb.png"
+       ],
+       "gain": 2,
+       "label": "new, change x2",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      }
+     ]
+    },
+    {
+     "caption": "2.73 mm perforation from 22 m, 30 mm window",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0510__site__sunshield_backlit__B/A0510__site__sunshield_backlit__B__d__rgb.png",
+       "label": "previous camera",
+       "crop": [
+        0.4987,
+        0.498442,
+        0.5013,
+        0.501558
+       ],
+       "resample": "nearest"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0510__site__sunshield_backlit__C/A0510__site__sunshield_backlit__C__d__rgb.png",
+       "label": "new telephoto",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      },
+      {
+       "diff": [
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0510__site__sunshield_backlit__C/A0510__site__sunshield_backlit__C__h__rgb.png",
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0510__site__sunshield_backlit__C/A0510__site__sunshield_backlit__C__d__rgb.png"
+       ],
+       "gain": 2,
+       "label": "new, change x2",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      }
+     ]
+    },
+    {
+     "caption": "2.75 mm perforation from 22 m, 30 mm window",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0511__site__sunshield_backlit__B/A0511__site__sunshield_backlit__B__d__rgb.png",
+       "label": "previous camera",
+       "crop": [
+        0.4987,
+        0.498442,
+        0.5013,
+        0.501558
+       ],
+       "resample": "nearest"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0511__site__sunshield_backlit__C/A0511__site__sunshield_backlit__C__d__rgb.png",
+       "label": "new telephoto",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      },
+      {
+       "diff": [
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0511__site__sunshield_backlit__C/A0511__site__sunshield_backlit__C__h__rgb.png",
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0511__site__sunshield_backlit__C/A0511__site__sunshield_backlit__C__d__rgb.png"
+       ],
+       "gain": 2,
+       "label": "new, change x2",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      }
+     ]
+    },
+    {
+     "caption": "1.24 mm perforation from 22 m, 30 mm window",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0512__site__sunshield_backlit__B/A0512__site__sunshield_backlit__B__d__rgb.png",
+       "label": "previous camera",
+       "crop": [
+        0.4987,
+        0.498442,
+        0.5013,
+        0.501558
+       ],
+       "resample": "nearest"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0512__site__sunshield_backlit__C/A0512__site__sunshield_backlit__C__d__rgb.png",
+       "label": "new telephoto",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      },
+      {
+       "diff": [
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0512__site__sunshield_backlit__C/A0512__site__sunshield_backlit__C__h__rgb.png",
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0512__site__sunshield_backlit__C/A0512__site__sunshield_backlit__C__d__rgb.png"
+       ],
+       "gain": 2,
+       "label": "new, change x2",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      }
+     ]
+    },
+    {
+     "caption": "1.24 mm perforation from 22 m, 30 mm window",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0513__site__sunshield_backlit__B/A0513__site__sunshield_backlit__B__d__rgb.png",
+       "label": "previous camera",
+       "crop": [
+        0.4987,
+        0.498442,
+        0.5013,
+        0.501558
+       ],
+       "resample": "nearest"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0513__site__sunshield_backlit__C/A0513__site__sunshield_backlit__C__d__rgb.png",
+       "label": "new telephoto",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      },
+      {
+       "diff": [
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0513__site__sunshield_backlit__C/A0513__site__sunshield_backlit__C__h__rgb.png",
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0513__site__sunshield_backlit__C/A0513__site__sunshield_backlit__C__d__rgb.png"
+       ],
+       "gain": 2,
+       "label": "new, change x2",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      }
+     ]
+    },
+    {
+     "caption": "1.58 mm perforation from 22 m, 30 mm window",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0514__site__sunshield_backlit__B/A0514__site__sunshield_backlit__B__d__rgb.png",
+       "label": "previous camera",
+       "crop": [
+        0.4987,
+        0.498442,
+        0.5013,
+        0.501558
+       ],
+       "resample": "nearest"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0514__site__sunshield_backlit__C/A0514__site__sunshield_backlit__C__d__rgb.png",
+       "label": "new telephoto",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      },
+      {
+       "diff": [
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0514__site__sunshield_backlit__C/A0514__site__sunshield_backlit__C__h__rgb.png",
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0514__site__sunshield_backlit__C/A0514__site__sunshield_backlit__C__d__rgb.png"
+       ],
+       "gain": 2,
+       "label": "new, change x2",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      }
+     ]
+    },
+    {
+     "caption": "1.57 mm perforation from 22 m, 30 mm window",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0515__site__sunshield_backlit__B/A0515__site__sunshield_backlit__B__d__rgb.png",
+       "label": "previous camera",
+       "crop": [
+        0.4987,
+        0.498442,
+        0.5013,
+        0.501558
+       ],
+       "resample": "nearest"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0515__site__sunshield_backlit__C/A0515__site__sunshield_backlit__C__d__rgb.png",
+       "label": "new telephoto",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      },
+      {
+       "diff": [
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0515__site__sunshield_backlit__C/A0515__site__sunshield_backlit__C__h__rgb.png",
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0515__site__sunshield_backlit__C/A0515__site__sunshield_backlit__C__d__rgb.png"
+       ],
+       "gain": 2,
+       "label": "new, change x2",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      }
+     ]
+    },
+    {
+     "caption": "0.64 mm perforation from 22 m, 30 mm window",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0516__site__sunshield_backlit__B/A0516__site__sunshield_backlit__B__d__rgb.png",
+       "label": "previous camera",
+       "crop": [
+        0.4987,
+        0.498442,
+        0.5013,
+        0.501558
+       ],
+       "resample": "nearest"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0516__site__sunshield_backlit__C/A0516__site__sunshield_backlit__C__d__rgb.png",
+       "label": "new telephoto",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      },
+      {
+       "diff": [
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0516__site__sunshield_backlit__C/A0516__site__sunshield_backlit__C__h__rgb.png",
+        "/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/damage_detection_v2_twins/directory/twins/A0516__site__sunshield_backlit__C/A0516__site__sunshield_backlit__C__d__rgb.png"
+       ],
+       "gain": 2,
+       "label": "new, change x2",
+       "crop": [
+        0.487734,
+        0.4853,
+        0.512266,
+        0.5147
+       ],
+       "resample": "nearest"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "core_fault_pack",
+   "title": "Damage pairs of the core fault pack published this week",
+   "cards": [
+    "G1-24"
+   ],
+   "hold_s": 3.0,
+   "fade_s": 0.4,
+   "caption": "Matched undamaged and damaged renders from the core fault pack, the data the Benchmark team trains damage detection on: a once-a-year sunshield perforation close up and from the distance where the pack labels it below resolution, two sunshield tears and a micrometeoroid crater on a mirror segment, each with the difference amplified so the damage and its film patch show.",
+   "purpose": "Shows a viewer what the published fault pack contains, pair by pair.",
+   "slides": [
+    {
+     "caption": "Once-a-year sunshield perforation, close up",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/healthy__perforation_a_jwst_perforation_once_per_1_years_p50__A0001__closeup__rgb.png",
+       "label": "undamaged"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/damaged__perforation_a_jwst_perforation_once_per_1_years_p50__A0001__closeup__rgb.png",
+       "label": "damaged"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/healthy__perforation_a_jwst_perforation_once_per_1_years_p50__A0001__closeup__rgb.png",
+        "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/damaged__perforation_a_jwst_perforation_once_per_1_years_p50__A0001__closeup__rgb.png"
+       ],
+       "gain": 8,
+       "label": "difference x8"
+      }
+     ]
+    },
+    {
+     "caption": "The same perforation from the distance where the pack labels it below resolution",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/healthy__perforation_a_jwst_perforation_once_per_1_years_p50__A0001__below_resolution__rgb.png",
+       "label": "undamaged"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/damaged__perforation_a_jwst_perforation_once_per_1_years_p50__A0001__below_resolution__rgb.png",
+       "label": "damaged"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/healthy__perforation_a_jwst_perforation_once_per_1_years_p50__A0001__below_resolution__rgb.png",
+        "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/damaged__perforation_a_jwst_perforation_once_per_1_years_p50__A0001__below_resolution__rgb.png"
+       ],
+       "gain": 8,
+       "label": "difference x8"
+      }
+     ]
+    },
+    {
+     "caption": "Sunshield tear, close up",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/healthy__tear_a__A0003__closeup__rgb.png",
+       "label": "undamaged"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/damaged__tear_a__A0003__closeup__rgb.png",
+       "label": "damaged"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/healthy__tear_a__A0003__closeup__rgb.png",
+        "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/damaged__tear_a__A0003__closeup__rgb.png"
+       ],
+       "gain": 8,
+       "label": "difference x8"
+      }
+     ]
+    },
+    {
+     "caption": "A second sunshield tear, close up",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/healthy__tear_a__A0004__closeup__rgb.png",
+       "label": "undamaged"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/damaged__tear_a__A0004__closeup__rgb.png",
+       "label": "damaged"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/healthy__tear_a__A0004__closeup__rgb.png",
+        "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/damaged__tear_a__A0004__closeup__rgb.png"
+       ],
+       "gain": 8,
+       "label": "difference x8"
+      }
+     ]
+    },
+    {
+     "caption": "Micrometeoroid crater on a mirror segment at the measured impact energy, close up",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/healthy__crater_c3_seg13__A0001__closeup__rgb.png",
+       "label": "undamaged"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/damaged__crater_c3_seg13__A0001__closeup__rgb.png",
+       "label": "damaged"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/healthy__crater_c3_seg13__A0001__closeup__rgb.png",
+        "/data/shared/assets/digital_twin/fault_pack_core/versions/v2/visual/outputs/renders/damaged__crater_c3_seg13__A0001__closeup__rgb.png"
+       ],
+       "gain": 4,
+       "label": "difference x4"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

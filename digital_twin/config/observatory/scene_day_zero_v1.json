@@ -1,0 +1,78 @@
+{
+  "schema": "observatory-film-v1",
+  "years": [
+    2026
+  ],
+  "title": "Day zero: Earth two minutes before VERITAS H liftoff, paused",
+  "purpose": "Director scene: return the demo to its start with the recorded mission loaded; nothing plays until the operator presses Play.",
+  "transport": {
+    "require_playing": false
+  },
+  "playback": {
+    "rate_s_per_s": 60.0,
+    "label": "Realtime x60"
+  },
+  "chapters": [
+    {
+      "id": "day-zero",
+      "title": "Earth terminator two minutes before liftoff, daylight camera",
+      "sky": "planet",
+      "actions": [
+        [
+          "rate",
+          {
+            "value": 60.0
+          }
+        ],
+        [
+          "mission",
+          {
+            "running": true
+          }
+        ],
+        [
+          "seek",
+          {
+            "utc": "2026-06-10T11:28:00"
+          }
+        ],
+        [
+          "reseed",
+          {}
+        ],
+        [
+          "exposure",
+          {
+            "mode": "daylight"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": false
+          }
+        ],
+        [
+          "frame",
+          {
+            "frame": "heliocentric"
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "Earth",
+            "preset": "terminator",
+            "transition_s": 4.0
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "none"
+        }
+      }
+    }
+  ]
+}

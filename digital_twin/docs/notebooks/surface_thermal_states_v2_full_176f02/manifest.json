@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "surface_thermal_states_v2_full_176f02",
+ "description": "surface_thermal_states_v2 run of record 176f02 (job 37771, commit 80336ab6): the CP3 telescope-side and bus boundaries, and the sunshield booms' 83 assemblies conducting as one part each",
+ "attempt_root": "${DT_PRIVATE_SCRATCH2}/digital_twin/executions/surface_thermal_states_v2__20261104T000456Z__apmc5__176f02",
+ "created_utc": "2026-11-04T00:50:59Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "surface_thermal_states_v2": {
+    "ipynb": 17,
+    "html": 17,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME}, ${DT_PRIVATE_SCRATCH} and ${DT_PRIVATE_SCRATCH2}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "surface_thermal_states_v2_full_176f02/surface_thermal_states_v2.ipynb",
+   "stage": "surface_thermal_states_v2",
+   "kind": "ipynb",
+   "sha256": "a80760beac69a9476d292208c5734f51edd5385eca278e32845312eda58cb71f",
+   "bytes": 2960954,
+   "source_sha256": "1e48bd4333aa3b0a8167d3b6be47c1d8381c0e11f4cef7cad501fb445ae5a80b",
+   "run_id": "surface_thermal_states_v2__20261104T000456Z__apmc5__176f02",
+   "slurm_job_id": "37771",
+   "run_mode": "full"
+  },
+  {
+   "path": "surface_thermal_states_v2_full_176f02/surface_thermal_states_v2.html",
+   "stage": "surface_thermal_states_v2",
+   "kind": "html",
+   "sha256": "20c498e6a3755edd686b45f8638b2b1745968b1c2afd3754345d636e99bc175f",
+   "bytes": 3439244,
+   "source_sha256": "afb46dfc7d0d7092697fc299fc133d143d4fc1b0e69450320d99ac939e4e81cb",
+   "run_id": "surface_thermal_states_v2__20261104T000456Z__apmc5__176f02",
+   "slurm_job_id": "37771",
+   "run_mode": "full"
+  },
+  {
+   "path": "surface_thermal_states_v2_full_176f02/surface_thermal_states_v2.pdf",
+   "stage": "surface_thermal_states_v2",
+   "kind": "pdf",
+   "sha256": "d8daaa48514bab3a3ed4bb870190fe8570f01dd118d7ffc44ae5d83ef8999059",
+   "bytes": 1875580,
+   "source_sha256": "9b64f2508d7fc2a1e3559536944b691637149792036e4923518fe48ab89aaf67",
+   "run_id": "surface_thermal_states_v2__20261104T000456Z__apmc5__176f02",
+   "slurm_job_id": "37771",
+   "run_mode": "full"
+  }
+ ]
+}

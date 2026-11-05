@@ -1,0 +1,7 @@
+{
+  "container": "/data/shared/containers/isaac-sim-6.1.0.sqsh",
+  "python": "/data/shared/env/miniforge3/envs/jwst-base/bin/python",
+  "python_version": "3.11.15",
+  "requirements": "benchmark/notebooks/requirements-g2-frame-quality.txt",
+  "purpose": "Use the pinned host-mounted project environment inside the scheduled container; record actual CUDA and device identity during execution."
+}

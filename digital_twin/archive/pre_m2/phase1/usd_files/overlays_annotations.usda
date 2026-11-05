@@ -1,0 +1,199 @@
+#usda 1.0
+(
+    doc = "Annotation overlay authored by run 20260802T001303Z_full: axes triad, thin translucent zone shells at the authored radii, hero-camera frustum; the ephemeris sun arrow is appended by section 8.5 once the ephemeris loads."
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Scope "Overlay"
+{
+    def Cylinder "AxisX"
+    {
+        uniform token axis = "X"
+        double height = 17.084241962433993
+        color3f[] primvars:displayColor = [(1, 0.1, 0.1)]
+        double radius = 0.13667393569947195
+        custom string semantic:class = "annotation_axis"
+    }
+
+    def Cylinder "AxisY"
+    {
+        uniform token axis = "Y"
+        double height = 17.084241962433993
+        color3f[] primvars:displayColor = [(0.1, 1, 0.1)]
+        double radius = 0.13667393569947195
+        custom string semantic:class = "annotation_axis"
+    }
+
+    def Cylinder "AxisZ"
+    {
+        uniform token axis = "Z"
+        double height = 17.084241962433993
+        color3f[] primvars:displayColor = [(0.2, 0.4, 1)]
+        double radius = 0.13667393569947195
+        custom string semantic:class = "annotation_axis"
+    }
+
+    def "Materials"
+    {
+        def Material "ShellMat"
+        {
+            token outputs:surface.connect = </Overlay/Materials/ShellMat/pbr.outputs:surface>
+
+            def Shader "pbr"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.2, 0.35, 0)
+                color3f inputs:emissiveColor = (0.015, 0.0225, 0)
+                float inputs:opacity = 0.04
+                float inputs:opacityThreshold = 0
+                float inputs:roughness = 1
+                token outputs:surface
+            }
+        }
+    }
+
+    def Sphere "ShellKeepOutZone" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Overlay/Materials/ShellMat>
+        color3f[] primvars:displayColor = [(0.46, 0.72, 0)]
+        float[] primvars:displayOpacity = [0.04]
+        double radius = 20.50109035492079
+        custom string semantic:class = "annotation_keep_out_zone"
+    }
+
+    def Sphere "ShellStandoffShell" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Overlay/Materials/ShellMat>
+        color3f[] primvars:displayColor = [(0.46, 0.72, 0)]
+        float[] primvars:displayOpacity = [0.04]
+        double radius = 34.168483924867985
+        custom string semantic:class = "annotation_standoff_shell"
+    }
+
+    def Sphere "ShellAbortBoundary" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Overlay/Materials/ShellMat>
+        color3f[] primvars:displayColor = [(0.46, 0.72, 0)]
+        float[] primvars:displayOpacity = [0.04]
+        double radius = 68.33696784973597
+        custom string semantic:class = "annotation_abort_boundary"
+    }
+
+    def Cylinder "FrustumEdge0"
+    {
+        uniform token axis = "Z"
+        double height = 74.95197838431648
+        color3f[] primvars:displayColor = [(0.9, 0.9, 0.2)]
+        double radius = 0.06833696784973597
+        custom string semantic:class = "annotation_line"
+        matrix4d xformOp:transform = ( (0.7480329048724859, -0.5614642373748985, 0.3538427382002549, 0), (-0.5614642373748985, -0.2511240393966536, 0.788476142306241, 0), (-0.3538427382002549, -0.788476142306241, -0.5030911345241678, 0), (32.56963231732733, 5.664438831714833, 6.323321544406568, 1) )
+        uniform token[] xformOpOrder = ["xformOp:transform"]
+    }
+
+    def Cylinder "FrustumEdge1"
+    {
+        uniform token axis = "Z"
+        double height = 74.95197838431648
+        color3f[] primvars:displayColor = [(0.9, 0.9, 0.2)]
+        double radius = 0.06833696784973597
+        custom string semantic:class = "annotation_line"
+        matrix4d xformOp:transform = ( (-0.49514713480932704, -0.10898370709684195, 0.8619465566249127, 0), (-0.10898370709684195, 0.9920560002851593, 0.06282868680500847, 0), (-0.8619465566249127, -0.06282868680500847, -0.5030911345241678, 0), (13.527939109550521, 32.85879503139615, 6.323321544406568, 1) )
+        uniform token[] xformOpOrder = ["xformOp:transform"]
+    }
+
+    def Cylinder "FrustumEdge2"
+    {
+        uniform token axis = "Z"
+        double height = 74.95197838431649
+        color3f[] primvars:displayColor = [(0.9, 0.9, 0.2)]
+        double radius = 0.06833696784973597
+        custom string semantic:class = "annotation_line"
+        matrix4d xformOp:transform = ( (-0.005654851293671159, -0.15383678057856734, 0.9880800916919985, 0), (-0.15383678057856734, 0.976467318754208, 0.15114833888002074, 0), (-0.9880800916919985, -0.15114833888002074, -0.029187532539463046, 0), (8.800960112607699, 29.54892870477781, 24.083327810510223, 1) )
+        uniform token[] xformOpOrder = ["xformOp:transform"]
+    }
+
+    def Cylinder "FrustumEdge3"
+    {
+        uniform token axis = "Z"
+        double height = 74.95197838431648
+        color3f[] primvars:displayColor = [(0.9, 0.9, 0.2)]
+        double radius = 0.06833696784973597
+        custom string semantic:class = "annotation_line"
+        matrix4d xformOp:transform = ( (0.7626964726748631, -0.433493791962142, 0.4799762732673409, 0), (-0.433493791962142, 0.20811599478567333, 0.8767957943812533, 0), (-0.4799762732673409, -0.8767957943812533, -0.02918753253946349, 0), (27.842653320384507, 2.3545725050964954, 24.083327810510223, 1) )
+        uniform token[] xformOpOrder = ["xformOp:transform"]
+    }
+
+    def Cylinder "FrustumRect0"
+    {
+        uniform token axis = "Z"
+        double height = 66.39635801259702
+        color3f[] primvars:displayColor = [(0.9, 0.9, 0.2)]
+        double radius = 0.06833696784973597
+        custom string semantic:class = "annotation_line"
+        matrix4d xformOp:transform = ( (0.6710100716628344, 0.46984631039295427, 0.5735764363510462, 0), (0.46984631039295427, 0.32898992833716534, -0.819152044288992, 0), (-0.5735764363510462, 0.819152044288992, -2.220446049250313e-16, 0), (0.2673324770340919, 3.3098716440528406, -12.530516375691775, 1) )
+        uniform token[] xformOpOrder = ["xformOp:transform"]
+    }
+
+    def Cylinder "FrustumRect1"
+    {
+        uniform token axis = "Z"
+        double height = 37.347951382085824
+        color3f[] primvars:displayColor = [(0.9, 0.9, 0.2)]
+        double radius = 0.06833696784973597
+        custom string semantic:class = "annotation_line"
+        matrix4d xformOp:transform = ( (0.9671584294917822, -0.022995915236499798, 0.2531319026622782, 0), (-0.022995915236499798, 0.9838980868033713, 0.17724486640549372, 0), (-0.2531319026622782, -0.17724486640549372, 0.9510565162951535, 0), (-23.50133972768554, 27.19436151711582, 5.22948989041188, 1) )
+        uniform token[] xformOpOrder = ["xformOp:transform"]
+    }
+
+    def Cylinder "FrustumRect2"
+    {
+        uniform token axis = "Z"
+        double height = 66.39635801259702
+        color3f[] primvars:displayColor = [(0.9, 0.9, 0.2)]
+        double radius = 0.06833696784973597
+        custom string semantic:class = "annotation_line"
+        matrix4d xformOp:transform = ( (0.6710100716628344, 0.46984631039295427, -0.5735764363510462, 0), (0.46984631039295427, 0.32898992833716534, 0.819152044288992, 0), (0.5735764363510462, -0.819152044288992, -2.220446049250313e-16, 0), (-9.186625516851553, -3.309861009183834, 22.989496156515536, 1) )
+        uniform token[] xformOpOrder = ["xformOp:transform"]
+    }
+
+    def Cylinder "FrustumRect3"
+    {
+        uniform token axis = "Z"
+        double height = 37.347951382085824
+        color3f[] primvars:displayColor = [(0.9, 0.9, 0.2)]
+        double radius = 0.06833696784973597
+        custom string semantic:class = "annotation_line"
+        matrix4d xformOp:transform = ( (-0.3091785728174512, -0.9166967055494089, -0.25313190266227825, 0), (-0.9166967055494089, 0.3581220565222972, -0.17724486640549372, 0), (0.25313190266227825, 0.17724486640549372, -0.9510565162951541, 0), (14.582046687868079, -27.194350882246813, 5.22948989041188, 1) )
+        uniform token[] xformOpOrder = ["xformOp:transform"]
+    }
+
+    def Cylinder "SunVector"
+    {
+        uniform token axis = "Z"
+        double height = 8.542120981216994
+        color3f[] primvars:displayColor = [(1, 0.85, 0.2)]
+        double radius = 0.20501090354920792
+        custom string semantic:class = "annotation_line"
+        matrix4d xformOp:transform = ( (0.6976124901089465, 0.45957137556140865, -0.549664410716748, 0), (0.45957137556140865, 0.30153911015868273, 0.8353851302299466, 0), (0.549664410716748, -0.8353851302299466, -0.0008483997323707193, 0), (-17.13695623752061, 19.267099607936082, 5.249057149928602, 1) )
+        uniform token[] xformOpOrder = ["xformOp:transform"]
+    }
+
+    def Cone "SunVectorTip"
+    {
+        uniform token axis = "Z"
+        double height = 2.050109035492079
+        color3f[] primvars:displayColor = [(1, 0.85, 0.2)]
+        double radius = 0.7687908883095297
+        custom string semantic:class = "annotation_sun_vector"
+        matrix4d xformOp:transform = ( (0.6976124901089465, 0.45957137556140865, -0.549664410716748, 0), (0.45957137556140865, 0.30153911015868273, 0.8353851302299466, 0), (0.549664410716748, -0.8353851302299466, -0.0008483997323707193, 0), (-14.789306289814707, 15.699119183769122, 5.245433583351431, 1) )
+        uniform token[] xformOpOrder = ["xformOp:transform"]
+    }
+}
+

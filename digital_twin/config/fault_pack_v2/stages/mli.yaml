@@ -1,0 +1,60 @@
+schema: fault-pack-v2-stage-card-v1
+stage: mli
+task_card: G1-24
+owner: L5
+checkpoint:
+  id: cp4
+  decisions:
+  - D-apmc5-363
+  - D-apmc5-379
+notebook: notebooks/experiments/semantics_zones_anomalies/mli_damage_v3.py
+entry_point: sbatch/run_mli_damage_v3.sbatch
+target_knob: null
+lane:
+  branch: apmc5/fp2-mli
+  commit: ea1999ba
+approval:
+  state: not_applicable
+  detail: not_applicable_for_target
+  decisions: [D-apmc5-379]
+  note: reported as an empirical fit for HST-like Al-FEP over thin Kapton only; MLI modelling stops because no JWST or Roman blanket construction is sourced, and the scenes carry blanket loss instead
+runs:
+  jwst:
+  - attempt: mli_damage_v3__20261004T163200Z__apmc5__1fc7ba
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/mli_damage_v3__20261004T163200Z__apmc5__1fc7ba/attempt
+    role: cross_validation
+    primary: true
+    note: job 10340, full mode, pre-registration 72f4e16b; cross-validation on already-seen HST Bay 5 data, not a JWST result
+    digests:
+      outputs/run_summary.json: 62ab14386cb2d761f043c8cc91f12fc98ea00712954b8e34ec79424eac6df8df
+      outputs/tables/gates.csv: d83a01985e24b3153abea74e7771e7c74793fc3a640d2ae350b23cba864c0106
+      outputs/figures/continuation.png: a2e6b7330cc27df452d7a6d5c2ecf0662e78ab839a163ba6f10202d0ff9073d0
+      exports/mli_damage_v3/mli_damage_v3.ipynb: 822402d617422a74c3a0f056759c51e9a31a8352f29c6de6615c13d759a5638a
+gates: outputs/tables/gates.csv
+summary: outputs/run_summary.json
+figure: outputs/figures/continuation.png
+gaps: outputs/tables/gaps.csv
+headline:
+- label: gate rows passed
+  file: outputs/run_summary.json
+  key: gates_passed
+- label: G3 P(kappa > 0)
+  file: outputs/tables/gates.csv
+  column: value
+  where:
+    gate: G3 kappa_positive
+- label: G3 threshold
+  file: outputs/tables/gates.csv
+  column: threshold
+  where:
+    gate: G3 kappa_positive
+- label: G1 formula check value
+  file: outputs/tables/gates.csv
+  column: value
+  where:
+    gate: G1 formula_check
+named_gaps:
+- Not applicable for JWST: no JWST blanket construction is sourced (D-apmc5-379).
+- G3 fails, so attenuation of the continuation probability with depth is not established.
+- The gates table has 13 rows because G4 is split in two; D-apmc5-379 counts 11 of 12 pre-registered gates, the same result.
+note: The run is listed under jwst only because the walkthrough selects runs by target; it uses HST data and no JWST input.

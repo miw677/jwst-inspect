@@ -1,0 +1,67 @@
+# Raster spot check: the rasterized arm against the RTX path tracer on inspector v3's shadow-proof views (tools/raster_spot_check.py).
+layer: experiment
+knobs:
+  RSC_PROOF_RECORD:
+    value: /data/groups/digital_twin/records/runs/inspector_physics/shadow_proof_v1__20261025T010718Z__apmc5__aacf28
+    note: the sealed shadow_proof_v1 attempt whose capture caches supply every launch's stage, views, exposures and path-traced frames
+  RSC_CONDITIONS:
+    value: A,B,F,Z,C,sunlit_reference_v2,sunlit_reference_v3
+    note: shadow-proof conditions the arm renders; the D bracket repeats C's frames at other exposures and is left to the shadow proof
+  RSC_RTX_CONDITIONS:
+    value: Z,C,sunlit_reference_v3
+    note: conditions re-rendered through the path tracer, the telephoto views the spot calibration and the detail normal maps decide
+  RSC_RTX_VARIANTS:
+    value: asis,raw
+    note: asis renders the candidate as published; raw tags the untagged MDL detail normal-map inputs colorSpace raw
+  RSC_INSPECTOR_ASSET:
+    value: /data/shared/assets/digital_twin/inspector_microsat/versions/v3/inspector_microsat_v3.usda
+    note: the published inspector v3 every lane composes; the sealed v3 candidates name the pre-release build by the seal's private-scratch token, a reference that resolves nowhere, so the plan rebinds it here and keeps every reference that resolves in its composed order
+  RSC_INSPECTOR_SOURCE_PRIM:
+    value: /World/VeritasH
+    note: the prim of the published inspector asset the rebound reference names, as the sealed reference did
+  RSC_SPOT_CALIBRATION:
+    value: /data/shared/assets/digital_twin/inspector_microsat/versions/v3/calibration/rtx_spot_calibration_v3.json
+    note: inspector v3's published RTX spot calibration, the one the arm reads for the v3 spots and the v2 floods
+  RSC_CERTIFICATES:
+    value: jwst=interface/raster_arm_v2/certificates/jwst_inspect_scene_v2/fixture_certificate.json,roman=interface/raster_arm_v2/certificates/roman_inspect_scene_v4/fixture_certificate.json,fixture=interface/raster_arm_v2/certificates/jwst_inspect_scene_v2/fixture_certificate.json
+    note: per target the arm certificate whose reference_gain_ratio converts arm radiance to the path tracer's eight-bit frame; relative to the package root
+  RSC_RASTER_PYTHON:
+    value: ''
+    note: an interpreter of the environment the published lock pins, which tools/build_raster_env.sh builds; empty reads DT_RASTER_ENV_PYTHON, then the invoking account's /data/scratch/<account>/envs/raster-nvdiffrast, as tools/check_raster_arm_interface.py does
+  RSC_CLIPPING:
+    value: 0.5,2000
+    units: m
+  RSC_TIMED_RENDERS:
+    value: 1
+    units: renders
+    note: timed renders per view after the one whose buffers are kept
+  RSC_LIT_LEVEL:
+    value: 8
+    units: eight-bit levels
+    note: luma at or above which a target pixel counts as lit, so the spot footprint and the lit-pixel intensity ratio read signal above the shadow side's dark floor
+  RSC_FIXTURE_RENDERS:
+    value: /data/groups/digital_twin/records/runs/inspector_physics/inspector_v3_build_v2__20261025T151157Z__apmc5__afe60d/attempt/outputs/runs/20261025T151202Z_inspector_v3_build_v2_full/renders/fixture_final,/data/groups/digital_twin/records/runs/inspector_physics/lamp_photometry_v1__20261024T204154Z__apmc5__9a9c19/attempt/outputs/runs/20261024T204212Z_lamp_photometry_v1_full/renders/fixture
+    note: sealed RTX renders of a Lambert panel under each light case the calibration measured, the v3 spot heads at 20 and 44 m and the v2 floods, the mission Sun and Group 3's Sun and fill; the arm renders the same stage and views, so the comparison isolates its light model from scene materials
+  RSC_FIXTURE_VARIANT_PRIM:
+    value: /World/Fixture
+    note: the prim carrying the fixture stages' light_case variant set that each capture selected
+  RSC_FIXTURE_SKIP_VIEWS:
+    value: dark
+    note: fixture captures the arm does not render; the dark case carries no light, and the arm refuses a stage with no distant or shaped point light by design
+  RSC_ARM_LANES:
+    value: preview,preview_normals
+    note: the arm's base lane and its detail lane, which wires each material's declared detail normal map raw; fixtures carry no material variants and render the base lane only
+  RSC_REPORT_CLASSES:
+    value: fixture_panel
+    note: classes scored on their own beside the whole target, so the fixture's Lambert panel reads without any other surface
+  RSC_PANEL_POOL:
+    value: 4
+    units: pixels
+    note: side of the average pool each view's side-by-side panel is reduced by, so a panel of every reference and the arm stays readable; the metrics read full resolution
+  RSC_FALLBACK_MATERIALS:
+    value: record
+    note: the arm's DT_NVDR_FALLBACK_MATERIALS for these stages; the published inspector was flattened with its MDL variant selected and carries no preview surface, so its parts render as recorded clay, which reaches only inspector pixels the comparison excludes and leaves the geometry-only spot shadow maps unchanged
+  RSC_CAPTURE_TIMEOUT_S:
+    value: 7200
+    units: s
+    note: the scheduler-facing ceiling of one capture step; the step's own stall window decides liveness

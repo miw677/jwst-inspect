@@ -1,0 +1,299 @@
+{
+  "gate_report": "runs/20260820T210610Z_week_03_full/reports/lighting_calibration_v1.json",
+  "gate_ratio": 0.002498108076112918,
+  "expected_base_nits": 7568.77515941784,
+  "measured_base": 18.864364066705114,
+  "factors": {
+    "base_over_expected": 0.0024923932432095244,
+    "time_x2": 2.0,
+    "time_x0_5": 0.5,
+    "iso_x2": 2.0,
+    "fnumber_x0_7071": 2.0,
+    "responsivity_x2": 2.0,
+    "intensity_x0_5": 0.4999998407763744,
+    "normalize_off": 1.0,
+    "angle_zero": 1.0049383705054156,
+    "angle_x10": 1.0041219812195734,
+    "op_linear": 1.0,
+    "emissive_ref": 361.9464018247027,
+    "emissive_x0_5": 180.97230161731397
+  },
+  "cases": [
+    {
+      "name": "base",
+      "intensity": 132100.046875,
+      "normalize": true,
+      "angle_deg": 0.5299999713897705,
+      "material": "lambert",
+      "emissive_nits": 0.0,
+      "exposure": {
+        "tonemap_op": 0,
+        "film_iso": 100.0,
+        "f_number": 5.0,
+        "responsivity": 1.0,
+        "srgb_to_gamma": true,
+        "exposure_time_s": 0.02,
+        "tonemap_op_name": "Clamp"
+      },
+      "measured_mean": 18.864364066705114,
+      "measured_std": 0.6302119551041893,
+      "plate_pixels": 41616,
+      "hdr_max": 18.953125
+    },
+    {
+      "name": "time_x2",
+      "intensity": 132100.046875,
+      "normalize": true,
+      "angle_deg": 0.5299999713897705,
+      "material": "lambert",
+      "emissive_nits": 0.0,
+      "exposure": {
+        "tonemap_op": 0,
+        "film_iso": 100.0,
+        "f_number": 5.0,
+        "responsivity": 1.0,
+        "srgb_to_gamma": true,
+        "exposure_time_s": 0.04,
+        "tonemap_op_name": "Clamp"
+      },
+      "measured_mean": 37.72872813341023,
+      "measured_std": 1.2604239102083785,
+      "plate_pixels": 41616,
+      "hdr_max": 37.90625
+    },
+    {
+      "name": "time_x0_5",
+      "intensity": 132100.046875,
+      "normalize": true,
+      "angle_deg": 0.5299999713897705,
+      "material": "lambert",
+      "emissive_nits": 0.0,
+      "exposure": {
+        "tonemap_op": 0,
+        "film_iso": 100.0,
+        "f_number": 5.0,
+        "responsivity": 1.0,
+        "srgb_to_gamma": true,
+        "exposure_time_s": 0.01,
+        "tonemap_op_name": "Clamp"
+      },
+      "measured_mean": 9.432182033352557,
+      "measured_std": 0.31510597755209463,
+      "plate_pixels": 41616,
+      "hdr_max": 9.4765625
+    },
+    {
+      "name": "iso_x2",
+      "intensity": 132100.046875,
+      "normalize": true,
+      "angle_deg": 0.5299999713897705,
+      "material": "lambert",
+      "emissive_nits": 0.0,
+      "exposure": {
+        "tonemap_op": 0,
+        "film_iso": 200.0,
+        "f_number": 5.0,
+        "responsivity": 1.0,
+        "srgb_to_gamma": true,
+        "exposure_time_s": 0.02,
+        "tonemap_op_name": "Clamp"
+      },
+      "measured_mean": 37.72872813341023,
+      "measured_std": 1.2604239102083785,
+      "plate_pixels": 41616,
+      "hdr_max": 37.90625
+    },
+    {
+      "name": "fnumber_x0_7071",
+      "intensity": 132100.046875,
+      "normalize": true,
+      "angle_deg": 0.5299999713897705,
+      "material": "lambert",
+      "emissive_nits": 0.0,
+      "exposure": {
+        "tonemap_op": 0,
+        "film_iso": 100.0,
+        "f_number": 3.5355339059327373,
+        "responsivity": 1.0,
+        "srgb_to_gamma": true,
+        "exposure_time_s": 0.02,
+        "tonemap_op_name": "Clamp"
+      },
+      "measured_mean": 37.72872813341023,
+      "measured_std": 1.2604239102083785,
+      "plate_pixels": 41616,
+      "hdr_max": 37.90625
+    },
+    {
+      "name": "responsivity_x2",
+      "intensity": 132100.046875,
+      "normalize": true,
+      "angle_deg": 0.5299999713897705,
+      "material": "lambert",
+      "emissive_nits": 0.0,
+      "exposure": {
+        "tonemap_op": 0,
+        "film_iso": 100.0,
+        "f_number": 5.0,
+        "responsivity": 2.0,
+        "srgb_to_gamma": true,
+        "exposure_time_s": 0.02,
+        "tonemap_op_name": "Clamp"
+      },
+      "measured_mean": 37.72872813341023,
+      "measured_std": 1.2604239102083785,
+      "plate_pixels": 41616,
+      "hdr_max": 37.90625
+    },
+    {
+      "name": "intensity_x0_5",
+      "intensity": 66050.0234375,
+      "normalize": true,
+      "angle_deg": 0.5299999713897705,
+      "material": "lambert",
+      "emissive_nits": 0.0,
+      "exposure": {
+        "tonemap_op": 0,
+        "film_iso": 100.0,
+        "f_number": 5.0,
+        "responsivity": 1.0,
+        "srgb_to_gamma": true,
+        "exposure_time_s": 0.02,
+        "tonemap_op_name": "Clamp"
+      },
+      "measured_mean": 9.432179029700116,
+      "measured_std": 0.31512519195774846,
+      "plate_pixels": 41616,
+      "hdr_max": 9.4765625
+    },
+    {
+      "name": "normalize_off",
+      "intensity": 132100.046875,
+      "normalize": false,
+      "angle_deg": 0.5299999713897705,
+      "material": "lambert",
+      "emissive_nits": 0.0,
+      "exposure": {
+        "tonemap_op": 0,
+        "film_iso": 100.0,
+        "f_number": 5.0,
+        "responsivity": 1.0,
+        "srgb_to_gamma": true,
+        "exposure_time_s": 0.02,
+        "tonemap_op_name": "Clamp"
+      },
+      "measured_mean": 18.864364066705114,
+      "measured_std": 0.6302119551041893,
+      "plate_pixels": 41616,
+      "hdr_max": 18.953125
+    },
+    {
+      "name": "angle_zero",
+      "intensity": 132100.046875,
+      "normalize": true,
+      "angle_deg": 0.0,
+      "material": "lambert",
+      "emissive_nits": 0.0,
+      "exposure": {
+        "tonemap_op": 0,
+        "film_iso": 100.0,
+        "f_number": 5.0,
+        "responsivity": 1.0,
+        "srgb_to_gamma": true,
+        "exposure_time_s": 0.02,
+        "tonemap_op_name": "Clamp"
+      },
+      "measured_mean": 18.95752328581555,
+      "measured_std": 0.6343921980443873,
+      "plate_pixels": 41616,
+      "hdr_max": 19.046875
+    },
+    {
+      "name": "angle_x10",
+      "intensity": 132100.046875,
+      "normalize": true,
+      "angle_deg": 5.299999713897705,
+      "material": "lambert",
+      "emissive_nits": 0.0,
+      "exposure": {
+        "tonemap_op": 0,
+        "film_iso": 100.0,
+        "f_number": 5.0,
+        "responsivity": 1.0,
+        "srgb_to_gamma": true,
+        "exposure_time_s": 0.02,
+        "tonemap_op_name": "Clamp"
+      },
+      "measured_mean": 18.942122621107266,
+      "measured_std": 0.6328039827454515,
+      "plate_pixels": 41616,
+      "hdr_max": 19.03125
+    },
+    {
+      "name": "op_linear",
+      "intensity": 132100.046875,
+      "normalize": true,
+      "angle_deg": 0.5299999713897705,
+      "material": "lambert",
+      "emissive_nits": 0.0,
+      "exposure": {
+        "tonemap_op": 1,
+        "film_iso": 100.0,
+        "f_number": 5.0,
+        "responsivity": 1.0,
+        "srgb_to_gamma": true,
+        "exposure_time_s": 0.02,
+        "tonemap_op_name": "Linear (Off)"
+      },
+      "measured_mean": 18.864364066705114,
+      "measured_std": 0.6302119551041893,
+      "plate_pixels": 41616,
+      "hdr_max": 18.953125
+    },
+    {
+      "name": "emissive_ref",
+      "intensity": 0.0,
+      "normalize": true,
+      "angle_deg": 0.5299999713897705,
+      "material": "emissive",
+      "emissive_nits": 7568.77515941784,
+      "exposure": {
+        "tonemap_op": 0,
+        "film_iso": 100.0,
+        "f_number": 5.0,
+        "responsivity": 1.0,
+        "srgb_to_gamma": true,
+        "exposure_time_s": 0.02,
+        "tonemap_op_name": "Clamp"
+      },
+      "measured_mean": 6827.888696655133,
+      "measured_std": 227.99008649006578,
+      "plate_pixels": 41616,
+      "hdr_max": 6860.0
+    },
+    {
+      "name": "emissive_x0_5",
+      "intensity": 0.0,
+      "normalize": true,
+      "angle_deg": 0.5299999713897705,
+      "material": "emissive",
+      "emissive_nits": 3784.38757970892,
+      "exposure": {
+        "tonemap_op": 0,
+        "film_iso": 100.0,
+        "f_number": 5.0,
+        "responsivity": 1.0,
+        "srgb_to_gamma": true,
+        "exposure_time_s": 0.02,
+        "tonemap_op_name": "Clamp"
+      },
+      "measured_mean": 3413.9273836985776,
+      "measured_std": 114.11504197315627,
+      "plate_pixels": 41616,
+      "hdr_max": 3430.0
+    }
+  ],
+  "contract": "${DT_PRIVATE_SCRATCH}/light_response/20260820T213835Z/kit_contract.json",
+  "probe_report": "${DT_PRIVATE_SCRATCH}/light_response/20260820T213835Z/light_response.json",
+  "elapsed_s": 30.319
+}

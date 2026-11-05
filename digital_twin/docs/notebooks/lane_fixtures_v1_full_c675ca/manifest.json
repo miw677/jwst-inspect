@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "lane_fixtures_v1_full_c675ca",
+ "description": "rasterized_arm v2_r1 Roman v5 fixture certificate, job 26519",
+ "attempt_root": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_fixtures_v1__20261026T133559Z__apmc5__c675ca/attempt",
+ "created_utc": "2026-10-26T14:50:15Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "lane_fixtures_v1": {
+    "ipynb": 0,
+    "html": 0,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "lane_fixtures_v1_full_c675ca/lane_fixtures_v1.ipynb",
+   "stage": "lane_fixtures_v1",
+   "kind": "ipynb",
+   "sha256": "d01e2a82eabb43c750e64ec0d233a31cfbe5a289f0868addca7ab05ba312f338",
+   "bytes": 529973,
+   "source_sha256": "d01e2a82eabb43c750e64ec0d233a31cfbe5a289f0868addca7ab05ba312f338",
+   "run_id": "20261026T133618Z_lane_fixtures_v1_full",
+   "slurm_job_id": "26519",
+   "run_mode": "full"
+  },
+  {
+   "path": "lane_fixtures_v1_full_c675ca/lane_fixtures_v1.html",
+   "stage": "lane_fixtures_v1",
+   "kind": "html",
+   "sha256": "2e01302543222c93ed9595d83143f3ca7e46db9718a295a995b4828f20e022c3",
+   "bytes": 960951,
+   "source_sha256": "2e01302543222c93ed9595d83143f3ca7e46db9718a295a995b4828f20e022c3",
+   "run_id": "20261026T133618Z_lane_fixtures_v1_full",
+   "slurm_job_id": "26519",
+   "run_mode": "full"
+  },
+  {
+   "path": "lane_fixtures_v1_full_c675ca/lane_fixtures_v1.pdf",
+   "stage": "lane_fixtures_v1",
+   "kind": "pdf",
+   "sha256": "fe542b644b2eebba052b37d6d6da06dab77c51f17d67bf19059ba0ee0fc31d20",
+   "bytes": 503275,
+   "source_sha256": "04ca3ce84f4038f26fc82cc9d58e0223241c2142cfe2a9d13529e5080fa6fb48",
+   "run_id": "20261026T133618Z_lane_fixtures_v1_full",
+   "slurm_job_id": "26519",
+   "run_mode": "full"
+  }
+ ]
+}

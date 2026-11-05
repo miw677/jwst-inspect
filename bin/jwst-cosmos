@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# jwst-cosmos - run NVIDIA Cosmos 3 Nano (world model) on this workstation.
+# Generates a short inspection video from a single rendered JWST frame
+# (image2video). Used by the benchmark team as the SDG augmentation lane.
+#
+#   jwst-cosmos test                 check everything a run needs (no GPU)
+#   jwst-cosmos run [image] [prompt.txt]   generate on slices of the shared GPU
+#
+# Knobs (env): COSMOS_INPUT, COSMOS_PROMPT_FILE, COSMOS_STEPS (default 35),
+#   COSMOS_OUT (default /data/scratch/$USER/cosmos_<utc>), COSMOS_GUARDRAILS=0
+#   (admin only; default on), COSMOS_MEM (default 128G), COSMOS_CPUS (16),
+#   COSMOS_SHARDS (default 6, about 34 GB of VRAM), COSMOS_PARTITION (batch;
+#   interactive caps at 4 slices, which a 720p run may not fit in).
+# A 35-step 720p run takes about 21 minutes on one GPU (measured 2026-07-08).
+set -uo pipefail
+
+MODE="${1:-help}"
+FRAMEWORK="${COSMOS_FRAMEWORK_DIR:-/data/shared/env/cosmos-framework}"
+VENV_PY="${FRAMEWORK}/.venv/bin/python"
+HF_CACHE="${HF_SHARED_CACHE:-/data/shared/hf-cache}"
+NANO_DIR="${HF_CACHE}/hub/models--nvidia--Cosmos3-Nano"
+GUARD_DIR="${HF_CACHE}/hub/models--nvidia--Cosmos-Guardrail1"
+SMOKE_DIR="/data/shared/datasets/cosmos3_smoke"
+DEFAULT_INPUT="${COSMOS_INPUT:-${SMOKE_DIR}/jwst_sdg_frame.png}"
+STEPS="${COSMOS_STEPS:-35}"
+GUARDRAILS="${COSMOS_GUARDRAILS:-1}"
+
+die() { echo "" >&2; echo "ERROR: $1" >&2; [ -n "${2:-}" ] && echo "FIX:   $2" >&2; exit 1; }
+
+nano_revision() { ls "${NANO_DIR}/snapshots" 2>/dev/null | head -1; }
+
+default_prompt() {
+  # the validated JWST inspection prompt from the accepted smoke run
+  "${VENV_PY}" -c "import json;print(json.load(open('${SMOKE_DIR}/jwst_i2v.json'))['prompt'])" 2>/dev/null
+}
+
+case "${MODE}" in
+  test)
+    fails=0
+    ck() { local label="$1" fix="$2"; shift 2
+      if "$@" >/dev/null 2>&1; then echo "PASS  ${label}"; else echo "ERROR ${label}"; echo "  FIX: ${fix}"; fails=$((fails+1)); fi }
+    echo "jwst-cosmos test - checking the Cosmos 3 Nano generation lane"
+    ck "cosmos framework venv python"     "tell the admin (apmc5); expected ${VENV_PY}" test -x "${VENV_PY}"
+    ck "cosmos_framework importable"      "tell the admin (apmc5); the venv is broken" "${VENV_PY}" -c "import cosmos_framework"
+    if [ -d "${NANO_DIR}/snapshots" ] && [ "$(du -s "${NANO_DIR}" 2>/dev/null | cut -f1)" -gt 1000000 ]; then
+      echo "PASS  Cosmos3-Nano weights in shared cache (revision $(nano_revision))"
+    else
+      echo "ERROR Cosmos3-Nano weights missing from ${NANO_DIR}"; echo "  FIX: tell the admin (apmc5) to re-run the weight download"; fails=$((fails+1))
+    fi
+    if [ "${GUARDRAILS}" = "1" ]; then
+      if [ -d "${GUARD_DIR}/snapshots" ] && [ "$(du -s "${GUARD_DIR}" 2>/dev/null | cut -f1)" -gt 100000 ]; then
+        echo "PASS  Cosmos-Guardrail1 weights in shared cache"
+      else
+        echo "ERROR Cosmos-Guardrail1 weights missing (guardrails are on by default)"
+        echo "  FIX: the repo is license-gated - admin (apmc5) accepts it once at"
+        echo "       https://huggingface.co/nvidia/Cosmos-Guardrail1 then runs: hf download nvidia/Cosmos-Guardrail1"
+        echo "       (admin may run with COSMOS_GUARDRAILS=0 for public NASA engineering imagery meanwhile)"
+        fails=$((fails+1))
+      fi
+    fi
+    ck "default input frame readable"     "set COSMOS_INPUT to a readable PNG/JPG" test -r "${DEFAULT_INPUT}"
+    ck "validated prompt available"       "tell the admin (apmc5); ${SMOKE_DIR}/jwst_i2v.json missing" test -r "${SMOKE_DIR}/jwst_i2v.json"
+    ck "Slurm controller responding"      "workstation fault - tell the admin (apmc5)" scontrol ping
+    ck "your scratch space writable"      "check quota: df -h /data" bash -c "mkdir -p /data/scratch/${USER} && touch /data/scratch/${USER}/.w && rm -f /data/scratch/${USER}/.w"
+    total=$(sinfo -h -o %G 2>/dev/null | grep -oE 'gpu:[0-9]+' | head -1 | cut -d: -f2)
+    alloc=$(squeue -h -t R -o %b 2>/dev/null | grep -oE 'gpu:[0-9]+' | cut -d: -f2 | awk '{s+=$1} END {print s+0}')
+    echo "INFO  GPUs free right now: $(( ${total:-0} - ${alloc:-0} )) of ${total:-?} (a run needs 1 for about 21 min at ${STEPS} steps)"
+    [ "${fails}" -eq 0 ] && echo "RESULT: all checks passed - jwst-cosmos run is ready" || { echo "RESULT: ${fails} check(s) FAILED"; exit 1; }
+    ;;
+  run)
+    INPUT="${2:-${DEFAULT_INPUT}}"
+    PROMPT_FILE="${3:-${COSMOS_PROMPT_FILE:-}}"
+    [ -x "${VENV_PY}" ] || die "cosmos framework venv missing at ${VENV_PY}" "run: jwst-cosmos test   and follow its output"
+    [ -r "${INPUT}" ] || die "input frame not readable: ${INPUT}" "pass a PNG/JPG path: jwst-cosmos run /path/to/frame.png"
+    [ -d "${NANO_DIR}/snapshots" ] || die "Cosmos3-Nano weights missing from the shared cache" "run: jwst-cosmos test   and follow its output"
+    if [ "${GUARDRAILS}" = "1" ] && ! { [ -d "${GUARD_DIR}/snapshots" ] && [ "$(du -s "${GUARD_DIR}" 2>/dev/null | cut -f1)" -gt 100000 ]; }; then
+      die "guardrails are on but the Cosmos-Guardrail1 weights are not on this box (license-gated repo)" \
+          "run: jwst-cosmos test   and follow its output"
+    fi
+    scontrol ping >/dev/null 2>&1 || die "Slurm controller not responding" "workstation fault - tell the admin (apmc5)"
+    if [ -n "${PROMPT_FILE}" ]; then
+      [ -r "${PROMPT_FILE}" ] || die "prompt file not readable: ${PROMPT_FILE}" "pass a plain-text prompt file as the second argument"
+      PROMPT="$(cat "${PROMPT_FILE}")"
+    else
+      PROMPT="$(default_prompt)"
+      [ -n "${PROMPT}" ] || die "could not load the default prompt from ${SMOKE_DIR}/jwst_i2v.json" "pass your own prompt file: jwst-cosmos run <image> <prompt.txt>"
+    fi
+    OUT="${COSMOS_OUT:-/data/scratch/${USER}/cosmos_$(date -u +%Y%m%d_%H%M%S)}"
+    mkdir -p "${OUT}" || die "cannot create output dir ${OUT}" "set COSMOS_OUT to a writable path"
+    SPEC="${OUT}/sample.json"
+    INPUT="${INPUT}" PROMPT="${PROMPT}" STEPS="${STEPS}" SPEC="${SPEC}" "${VENV_PY}" - <<'PY'
+import json, os
+spec = {"model_mode": "image2video",
+        "prompt": os.environ["PROMPT"],
+        "vision_path": os.environ["INPUT"],
+        "num_steps": int(os.environ["STEPS"])}
+with open(os.environ["SPEC"], "w") as f: json.dump(spec, f, indent=1)
+print(f"spec written: {os.environ['SPEC']} (steps={spec['num_steps']})")
+PY
+    [ -s "${SPEC}" ] || die "failed to write the sample spec at ${SPEC}" "check the output dir is writable"
+    GFLAG="--guardrails"; [ "${GUARDRAILS}" = "1" ] || GFLAG="--no-guardrails"
+    LOGF="${OUT}/inference.log"
+    echo "Cosmos 3 Nano image2video: input=${INPUT} steps=${STEPS} guardrails=${GUARDRAILS}"
+    echo "Output -> ${OUT} (expect about 21 min at 35 steps once sampling starts)"
+    echo "Full log -> ${LOGF}"
+    T0=$(date +%s)
+    export HF_HOME="${HF_CACHE}" HF_HUB_CACHE="${HF_CACHE}/hub"
+    srun -p "${COSMOS_PARTITION:-batch}" --gres=shard:"${COSMOS_SHARDS:-6}" --cpus-per-task="${COSMOS_CPUS:-16}" --mem="${COSMOS_MEM:-128G}" \
+      --job-name="cosmos3-${USER}" --export=ALL \
+      bash -c "cd '${FRAMEWORK}' && source .venv/bin/activate && export LD_LIBRARY_PATH= && \
+        python -m cosmos_framework.scripts.inference -i '${SPEC}' --checkpoint-path Cosmos3-Nano ${GFLAG} -o '${OUT}'" \
+      2>&1 | tee "${LOGF}" | stdbuf -oL tr '\r' '\n' | stdbuf -oL awk '
+        /Sampling:/ { if (!(int($2) in seen)) { print; seen[int($2)]=1 }; next }
+        /srun:|queued and waiting/ { print; next }
+        /SUCCESS|Saved sample outputs|Loaded [0-9]+ samples|set_up_model|guardrail/ { print; next }
+        /ERROR|Error|Traceback/ { print; next }
+      '
+    RC=${PIPESTATUS[0]}
+    T1=$(date +%s)
+    MP4="$(ls "${OUT}"/*/vision.mp4 2>/dev/null | head -1)"
+    if [ "${RC}" -ne 0 ] || [ -z "${MP4}" ]; then
+      echo "" >&2
+      echo "ERROR: cosmos generation failed (exit ${RC})." >&2
+      grep -aE 'ERROR|Error|Traceback|CUDA|Killed' "${LOGF}" | tail -5 >&2
+      echo "FIX:   read the full log: ${LOGF} - if it is not obvious, send that path to the admin (apmc5)" >&2
+      exit 1
+    fi
+    IN_SHA="$(sha256sum "${INPUT}" | cut -c1-16)"
+    OUT_SHA="$(sha256sum "${MP4}" | cut -c1-16)"
+    SIDECAR="$(dirname "${MP4}")/sidecar.json"
+    MP4="${MP4}" SIDECAR="${SIDECAR}" IN="${INPUT}" IN_SHA="${IN_SHA}" OUT_SHA="${OUT_SHA}" \
+      STEPS="${STEPS}" GUARDRAILS="${GUARDRAILS}" REV="$(nano_revision)" ELAPSED="$((T1-T0))" SPEC="${SPEC}" "${VENV_PY}" - <<'PY'
+import json, os, datetime
+side = {"model": "nvidia/Cosmos3-Nano", "model_revision": os.environ["REV"],
+        "model_mode": "image2video", "num_steps": int(os.environ["STEPS"]),
+        "guardrails": os.environ["GUARDRAILS"] == "1",
+        "input_frame": os.environ["IN"], "input_frame_sha256_16": os.environ["IN_SHA"],
+        "sample_spec": os.environ["SPEC"],
+        "output": os.environ["MP4"], "output_sha256_16": os.environ["OUT_SHA"],
+        "wall_clock_s": int(os.environ["ELAPSED"]),
+        "generated_at_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+with open(os.environ["SIDECAR"], "w") as f: json.dump(side, f, indent=1)
+print(f"sidecar written: {os.environ['SIDECAR']}")
+PY
+    echo "DONE in $((T1-T0)) s: ${MP4}"
+    echo "View it: copy to your laptop (scp) or open it in a video player inside the xrdp remote desktop."
+    ;;
+  *)
+    cat <<EOF
+jwst-cosmos - NVIDIA Cosmos 3 Nano world-model generation on this workstation.
+  jwst-cosmos test                       check the lane end to end (no GPU used)
+  jwst-cosmos run [image] [prompt.txt]   image2video on one Slurm GPU
+Defaults: the validated JWST SDG frame + inspection prompt, ${STEPS} sampling
+steps (COSMOS_STEPS), output under /data/scratch/\$USER/. About 21 minutes per
+run at 35 steps. Reference output: ${SMOKE_DIR}/out/jwst_i2v/vision.mp4
+Bigger models (Cosmos 3 Super) run on Brev burst GPUs: see jwst-gui brev.
+EOF
+    ;;
+esac

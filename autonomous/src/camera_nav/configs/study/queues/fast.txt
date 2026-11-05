@@ -1,0 +1,21 @@
+# L3 FAST arm, all 20 final starts: flown detector, clearance guard, hold aim at the centre, skip a view after a back-off.
+fast-final000 --arm camera --start final000 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+fast-final001 --arm camera --start final001 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+fast-final002 --arm camera --start final002 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+fast-final003 --arm camera --start final003 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+fast-final004 --arm camera --start final004 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+fast-final005 --arm camera --start final005 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+fast-final006 --arm camera --start final006 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+fast-final007 --arm camera --start final007 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+fast-final008 --arm camera --start final008 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+fast-final009 --arm camera --start final009 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+fast-final010 --arm camera --start final010 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+fast-final011 --arm camera --start final011 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+fast-final012 --arm camera --start final012 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+fast-final013 --arm camera --start final013 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+fast-final014 --arm camera --start final014 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+fast-final015 --arm camera --start final015 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+fast-final016 --arm camera --start final016 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+fast-final017 --arm camera --start final017 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+fast-final018 --arm camera --start final018 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+fast-final019 --arm camera --start final019 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff

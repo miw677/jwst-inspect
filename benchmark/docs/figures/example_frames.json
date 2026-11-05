@@ -1,0 +1,25 @@
+{
+  "figure": "example_frames.png",
+  "resolution": 256,
+  "shows": "the three worst held-out frames by mIoU_core; overlay splits errors into core-class boundary error and rare classes missed entirely",
+  "frames": [
+    {
+      "frame": "rgb_rt_0013",
+      "dataset_seed": "20260795",
+      "core_boundary_error_px": 205,
+      "missed_rare_class_px": 126
+    },
+    {
+      "frame": "rgb_rt_0018",
+      "dataset_seed": "20260800",
+      "core_boundary_error_px": 202,
+      "missed_rare_class_px": 133
+    },
+    {
+      "frame": "rgb_rt_0010",
+      "dataset_seed": "20260795",
+      "core_boundary_error_px": 299,
+      "missed_rare_class_px": 59
+    }
+  ]
+}

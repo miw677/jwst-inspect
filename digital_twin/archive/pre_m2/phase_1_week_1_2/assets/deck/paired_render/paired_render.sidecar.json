@@ -1,0 +1,54 @@
+{
+  "purpose": "material layer ablation: the same stage, camera, lighting, sample count and seed rendered with and without the authored texture bindings composed",
+  "run_id": "20260803T211030Z_full_scientific",
+  "created_utc": "2026-08-07T00:10:02Z",
+  "stages": {
+    "untextured": {
+      "path": "/data/groups/digital_twin/phase_1_week_1_2/assets/deck/paired_render/paired_untextured.usda",
+      "sha256": "dc34bb3db808774b77a3429f427c95a0fccdb003639e1e92fa91f8a64971a667"
+    },
+    "textured": {
+      "path": "/data/groups/digital_twin/phase_1_week_1_2/assets/deck/paired_render/paired_textured.usda",
+      "sha256": "2c4d9a464d49c76f26fec59066886932696edf394b2513999b0459fe586cb450"
+    }
+  },
+  "references": {
+    "untextured": "/data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc",
+    "textured": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/model_a_textured.usdc"
+  },
+  "render": {
+    "width": 1920,
+    "height": 1080,
+    "spp": 128,
+    "mode": "PathTracing",
+    "container": "/data/shared/containers/isaac-sim-6.0.1.sqsh",
+    "gres": "gpu:user:1",
+    "wall_s": 0.0
+  },
+  "metrics": {
+    "frame_ssim": 0.9741842150688171,
+    "subject_ssim": 0.2673528492450714,
+    "frame_psnr_db": 25.036244760869067,
+    "frame_mean_abs_diff": 2.3120974794238682,
+    "subject_psnr_db": 10.253184466747623,
+    "subject_frac_of_frame": 0.03302324459876543,
+    "subject_mean_abs_diff": 69.36480862187304,
+    "untextured_subject_mean": 48.557423173717694,
+    "textured_subject_mean": 90.17729553962158,
+    "untextured_mean": 1.621501736111111,
+    "textured_mean": 3.0111622299382717,
+    "ssim_window": 7
+  },
+  "hero": {
+    "stage": "/data/groups/digital_twin/phase_1_week_1_2/assets/deck/paired_render/paired_textured.usda",
+    "width": 2560,
+    "height": 2560,
+    "spp": 255,
+    "wall_s": 134.0,
+    "output": "/data/groups/digital_twin/phase_1_week_1_2/assets/deck/paired_render/out/hero_mirror_textured/rgb_f000.png"
+  },
+  "outputs": {
+    "untextured": "/data/groups/digital_twin/phase_1_week_1_2/assets/deck/paired_render/out/material_pair_untextured/rgb_f000.png",
+    "textured": "/data/groups/digital_twin/phase_1_week_1_2/assets/deck/paired_render/out/material_pair_textured/rgb_f000.png"
+  }
+}

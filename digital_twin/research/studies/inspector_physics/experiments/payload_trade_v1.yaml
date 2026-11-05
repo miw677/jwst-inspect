@@ -1,0 +1,30 @@
+schema: digital-twin-experiment-v1
+id: payload_trade_v1
+study: inspector_physics
+protocol: payload_trade_v1
+week_navigation: week_14
+task_cards: [G1-23, G1-27]
+inputs:
+  - role: datasheet
+    path: config/observatory/inspector_refs_v3.csv and the staged documents (TR_STAGING)
+  - role: configuration
+    path: config/observatory/inspector_payload_candidates_v3.yaml (TR_CANDIDATES)
+  - role: published
+    path: /data/shared/assets/digital_twin/inspector_microsat/versions/v2 (TR_V2_PACKAGE)
+  - role: published
+    path: /data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v2/ANOMALIES.csv (TR_ANOMALIES)
+  - role: derived
+    path: RTX spot calibration from lamp_photometry_v1 (TR_LAMP_CALIBRATION)
+outputs:
+  - outputs/runs/<run>/tables/{documents.csv,pinned_values.csv,resolvability.csv,required_illuminance.csv,light_sources.csv,budgets.csv}
+  - outputs/runs/<run>/reports/{payload_selection.json,acceptance.json,run_summary.json}
+  - outputs/runs/<run>/figures/{payload_trade.png,compute_usage.png} with their sidecars
+knobs:
+  TR_*: see config/experiments/payload_trade_v1.yaml
+serves:
+  - the inspector v3 plan, Phase 1 payload trade
+status: executed
+attempts:
+  - root: records/runs/inspector_physics/payload_trade_v1__20261024T213329Z__apmc5__624974
+    sealed: /data/groups/digital_twin/records/runs/inspector_physics/payload_trade_v1__20261024T213329Z__apmc5__624974
+    note: "full run 20261024T213339Z_payload_trade_v1_full, acceptance green in reports/acceptance.json"

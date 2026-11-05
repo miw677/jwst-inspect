@@ -1,0 +1,131 @@
+{
+ "schema": "brief-figures-v1",
+ "note": "Every figure the executive brief cites, by id: the photo comparisons re-rendered under the camera lights in this attempt ({brief}, the attempt's outputs directory), every other figure the unchanged copy in the published sponsor_brief v3 ({v3}, its brief/assets folder).",
+ "figures": [
+  {
+   "id": "hero_director",
+   "source": "{v3}/hero_director.png",
+   "evidence": "published sponsor_brief v3, figure hero_director, unchanged; its provenance is that version's stage manifest"
+  },
+  {
+   "id": "triptych_jwst_chamber_a_2017",
+   "source": "{brief}/triptychs/jwst_chamber_a_2017/jwst_chamber_a_2017_triptych.png",
+   "evidence": "jwst_chamber_a_2017_triptych.sidecar.json beside the image"
+  },
+  {
+   "id": "triptych_jwst_upright_owner",
+   "source": "{brief}/triptychs/jwst_upright_owner/jwst_upright_owner_triptych.png",
+   "evidence": "jwst_upright_owner_triptych.sidecar.json beside the image"
+  },
+  {
+   "id": "triptych_jwst_northrop_owner",
+   "source": "{brief}/triptychs/jwst_northrop_owner/jwst_northrop_owner_triptych.png",
+   "evidence": "jwst_northrop_owner_triptych.sidecar.json beside the image"
+  },
+  {
+   "id": "triptych_roman_top_cover_owner",
+   "source": "{brief}/triptychs/roman_top_cover_owner/roman_top_cover_owner_triptych.png",
+   "evidence": "roman_top_cover_owner_triptych.sidecar.json beside the image"
+  },
+  {
+   "id": "explode_jwst",
+   "source": "{v3}/explode_jwst.png",
+   "evidence": "published sponsor_brief v3, figure explode_jwst, unchanged; its provenance is that version's stage manifest"
+  },
+  {
+   "id": "explode_roman",
+   "source": "{v3}/explode_roman.png",
+   "evidence": "published sponsor_brief v3, figure explode_roman, unchanged; its provenance is that version's stage manifest"
+  },
+  {
+   "id": "version_strip_jwst",
+   "source": "{v3}/version_strip_jwst.png",
+   "evidence": "published sponsor_brief v3, figure version_strip_jwst, unchanged; its provenance is that version's stage manifest"
+  },
+  {
+   "id": "version_strip_roman",
+   "source": "{v3}/version_strip_roman.png",
+   "evidence": "published sponsor_brief v3, figure version_strip_roman, unchanged; its provenance is that version's stage manifest"
+  },
+  {
+   "id": "inspector_views",
+   "source": "{v3}/inspector_views.png",
+   "evidence": "published sponsor_brief v3, figure inspector_views, unchanged; its provenance is that version's stage manifest"
+  },
+  {
+   "id": "stills_jwst",
+   "source": "{v3}/stills_jwst.png",
+   "evidence": "published sponsor_brief v3, figure stills_jwst, unchanged; its provenance is that version's stage manifest"
+  },
+  {
+   "id": "stills_roman",
+   "source": "{v3}/stills_roman.png",
+   "evidence": "published sponsor_brief v3, figure stills_roman, unchanged; its provenance is that version's stage manifest"
+  },
+  {
+   "id": "thermal_confirmation",
+   "source": "{v3}/thermal_confirmation.png",
+   "evidence": "published sponsor_brief v3, figure thermal_confirmation, unchanged; its provenance is that version's stage manifest"
+  },
+  {
+   "id": "thermal_windows",
+   "source": "{v3}/thermal_windows.png",
+   "evidence": "published sponsor_brief v3, figure thermal_windows, unchanged; its provenance is that version's stage manifest"
+  },
+  {
+   "id": "thermal_live",
+   "source": "{v3}/thermal_live.png",
+   "evidence": "published sponsor_brief v3, figure thermal_live, unchanged; its provenance is that version's stage manifest"
+  },
+  {
+   "id": "live_approach",
+   "source": "{v3}/live_approach.png",
+   "evidence": "published sponsor_brief v3, figure live_approach, unchanged; its provenance is that version's stage manifest"
+  },
+  {
+   "id": "live_area",
+   "source": "{v3}/live_area.png",
+   "evidence": "published sponsor_brief v3, figure live_area, unchanged; its provenance is that version's stage manifest"
+  },
+  {
+   "id": "live_roman",
+   "source": "{v3}/live_roman.png",
+   "evidence": "published sponsor_brief v3, figure live_roman, unchanged; its provenance is that version's stage manifest"
+  },
+  {
+   "id": "performance",
+   "source": "{v3}/performance.png",
+   "evidence": "published sponsor_brief v3, figure performance, unchanged; its provenance is that version's stage manifest"
+  },
+  {
+   "id": "tracking_error",
+   "source": "{v3}/tracking_error.png",
+   "evidence": "published sponsor_brief v3, figure tracking_error, unchanged; its provenance is that version's stage manifest"
+  },
+  {
+   "id": "damage_families",
+   "source": "{v3}/damage_families.png",
+   "evidence": "published sponsor_brief v3, figure damage_families, unchanged; its provenance is that version's stage manifest"
+  },
+  {
+   "id": "perception_transfer",
+   "source": "{v3}/perception_transfer.png",
+   "evidence": "published sponsor_brief v3, figure perception_transfer, unchanged; its provenance is that version's stage manifest"
+  },
+  {
+   "id": "factory_throughput",
+   "source": "{v3}/factory_throughput.png",
+   "evidence": "published sponsor_brief v3, figure factory_throughput, unchanged; its provenance is that version's stage manifest"
+  },
+  {
+   "id": "autonomy_gate",
+   "source": "{v3}/autonomy_gate.png",
+   "evidence": "published sponsor_brief v3, figure autonomy_gate, unchanged; its provenance is that version's stage manifest"
+  },
+  {
+   "id": "behaviour_cloning",
+   "source": "{v3}/behaviour_cloning.png",
+   "evidence": "published sponsor_brief v3, figure behaviour_cloning, unchanged; its provenance is that version's stage manifest"
+  }
+ ]
+}

@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "paired_replay_v1_full_65eb46",
+ "description": "G1-27 paired pilot, job 12616, PR-01 to PR-05 green",
+ "attempt_root": "/data/groups/digital_twin/records/runs/render_fidelity_regression/paired_replay_v1__20261009T062702Z__apmc5__65eb46/attempt",
+ "created_utc": "2026-10-09T07:52:44Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "paired_replay_v1": {
+    "ipynb": 0,
+    "html": 0,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "paired_replay_v1_full_65eb46/paired_replay_v1.ipynb",
+   "stage": "paired_replay_v1",
+   "kind": "ipynb",
+   "sha256": "a92e613dbb74957f185a29ad980e5f8c32300f50b130654797f9717c0705c0ac",
+   "bytes": 441306,
+   "source_sha256": "a92e613dbb74957f185a29ad980e5f8c32300f50b130654797f9717c0705c0ac",
+   "run_id": "20261009T073352Z_paired_replay_v1_full",
+   "slurm_job_id": "12616",
+   "run_mode": "full"
+  },
+  {
+   "path": "paired_replay_v1_full_65eb46/paired_replay_v1.html",
+   "stage": "paired_replay_v1",
+   "kind": "html",
+   "sha256": "6699488af4938419e5d3ac7b9cfdb7d6e1ab7993660def343c8b4e355afef842",
+   "bytes": 806936,
+   "source_sha256": "6699488af4938419e5d3ac7b9cfdb7d6e1ab7993660def343c8b4e355afef842",
+   "run_id": "20261009T073352Z_paired_replay_v1_full",
+   "slurm_job_id": "12616",
+   "run_mode": "full"
+  },
+  {
+   "path": "paired_replay_v1_full_65eb46/paired_replay_v1.pdf",
+   "stage": "paired_replay_v1",
+   "kind": "pdf",
+   "sha256": "61f31180dc17657af78821be713a6d05589e7df191711ffce65c2ed8a571bac0",
+   "bytes": 430435,
+   "source_sha256": "067d9617c5d6b9302d11af640c8f6ca1eb1b349ce0cbaf13e5f5f7989a65c919",
+   "run_id": "20261009T073352Z_paired_replay_v1_full",
+   "slurm_job_id": "12616",
+   "run_mode": "full"
+  }
+ ]
+}

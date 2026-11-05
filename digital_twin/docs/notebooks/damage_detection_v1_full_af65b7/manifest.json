@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "damage_detection_v1_full_af65b7",
+ "description": "damage_detection_v1 full run 20261025T053120Z, job 25912: 738 path-traced frames, 364 scored pairs, acceptance DD-01 to DD-10 green; pre-registered target met for craters and perforations, missed for tears",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/damage_detection_v1__20261025T053114Z__apmc5__af65b7",
+ "created_utc": "2026-10-25T08:14:47Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "damage_detection_v1": {
+    "ipynb": 146,
+    "html": 137,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "damage_detection_v1_full_af65b7/damage_detection_v1.ipynb",
+   "stage": "damage_detection_v1",
+   "kind": "ipynb",
+   "sha256": "d801ed48b728cffb7c91f131e7f8e20d570de61916cf09450f2b11510bf3adc6",
+   "bytes": 3521039,
+   "source_sha256": "039c7bfb37575a96ca0fc182b73019ad30ee1a1ad61d2ebc2a23f52b8e7a7101",
+   "run_id": "20261025T053120Z_damage_detection_v1_full",
+   "slurm_job_id": "25912",
+   "run_mode": "full"
+  },
+  {
+   "path": "damage_detection_v1_full_af65b7/damage_detection_v1.html",
+   "stage": "damage_detection_v1",
+   "kind": "html",
+   "sha256": "2c726c6969afd9e6965109aba3f3678834a827463f38e5bdc3d0c34bf1a5d4f0",
+   "bytes": 4158066,
+   "source_sha256": "c547b1f8dd31be6be25abfbca827d94db7263e4cfaf6b6eb515018d019864456",
+   "run_id": "20261025T053120Z_damage_detection_v1_full",
+   "slurm_job_id": "25912",
+   "run_mode": "full"
+  },
+  {
+   "path": "damage_detection_v1_full_af65b7/damage_detection_v1.pdf",
+   "stage": "damage_detection_v1",
+   "kind": "pdf",
+   "sha256": "916c0708b0fc6347764fb7b8853c9cf44523dfa44573ce9ca0f6c38bc93b5bd0",
+   "bytes": 2697550,
+   "source_sha256": "d0513efe8e9a7c9c7c70b56fc7252ca1ac0ddf29d6b3c68bdd7613e08e040287",
+   "run_id": "20261025T053120Z_damage_detection_v1_full",
+   "slurm_job_id": "25912",
+   "run_mode": "full"
+  }
+ ]
+}

@@ -1,0 +1,297 @@
+{
+  "files": [
+    {
+      "path": "checkerboard/bounding_box_2d_tight.json",
+      "bytes": 271,
+      "sha256": "5fa077ab201348c9a526c018c3ac5cdf4037928699ea89dc5ed98f18509f9b64"
+    },
+    {
+      "path": "checkerboard/camera_params.json",
+      "bytes": 1115,
+      "sha256": "35ed30ba4728be9736770ab959ed958b9b95ae5ca7686e93998d7f48ffcf8ac9"
+    },
+    {
+      "path": "checkerboard/distance_to_camera.npy",
+      "bytes": 8294528,
+      "sha256": "f080e3aaa3e76b6754bf5813a20e1116f377256ec9e764182e39f4a20f26143c"
+    },
+    {
+      "path": "checkerboard/distance_to_image_plane.npy",
+      "bytes": 8294528,
+      "sha256": "b8bae98f86d6031415368eb0675bebbfc9d94a6308d84d3b7fb8f6b604e930f5"
+    },
+    {
+      "path": "checkerboard/mask.npy",
+      "bytes": 8294528,
+      "sha256": "0f1994aaa4f64b77c5166cf61a0011ba837f9abcbda674b05cd655319c43a7f7"
+    },
+    {
+      "path": "checkerboard/mask_labels.json",
+      "bytes": 164,
+      "sha256": "5d8f0eecf12019e5f2f7d2e3dece135a53de96dad50a89e4f59baf4eb45d84d3"
+    },
+    {
+      "path": "checkerboard/receipt.json",
+      "bytes": 85,
+      "sha256": "82d5136e19e16d54aba8e61a94155776f01d9cb3b0783a10e239ba37df2f7d7e"
+    },
+    {
+      "path": "checkerboard/rgb.png",
+      "bytes": 42618,
+      "sha256": "1a22a057a124f190f8740d8cffea00204333eb366343003a3b00a3600f486d85"
+    },
+    {
+      "path": "clipped/bounding_box_2d_tight.json",
+      "bytes": 94,
+      "sha256": "fc69fde6c7321412c902094985e313f4a0583fc5f17077e154248a9b160ca871"
+    },
+    {
+      "path": "clipped/camera_params.json",
+      "bytes": 1097,
+      "sha256": "161e445454e252eea2e1f852e4d15b4eb1c9773c77afe1e9d0bf32665d1f31fa"
+    },
+    {
+      "path": "clipped/distance_to_camera.npy",
+      "bytes": 8294528,
+      "sha256": "36266436de7273940cf0167f5e497277e9103ab9baaecb87a32444ded7128fec"
+    },
+    {
+      "path": "clipped/distance_to_image_plane.npy",
+      "bytes": 8294528,
+      "sha256": "36266436de7273940cf0167f5e497277e9103ab9baaecb87a32444ded7128fec"
+    },
+    {
+      "path": "clipped/mask.npy",
+      "bytes": 8294528,
+      "sha256": "8fe861c309b2856aa0827babb3c9926b2ddb3cce7fd32d4455fbdca33efcb916"
+    },
+    {
+      "path": "clipped/mask_labels.json",
+      "bytes": 116,
+      "sha256": "145e7af2c8e2337460839d9ecd8025d41e4a9ce6625507fbf4998597f385ca97"
+    },
+    {
+      "path": "clipped/receipt.json",
+      "bytes": 80,
+      "sha256": "bcfb6475818f1ef33618c75ad5044724aa73b305b00f28cdec943550b5f9c75e"
+    },
+    {
+      "path": "clipped/rgb.png",
+      "bytes": 10619,
+      "sha256": "d5c17545e80f6b9185d2290c399ed87cdfe0f867a2ae49a94714aa6db9424ac8"
+    },
+    {
+      "path": "exposure_high/bounding_box_2d_tight.json",
+      "bytes": 271,
+      "sha256": "5fa077ab201348c9a526c018c3ac5cdf4037928699ea89dc5ed98f18509f9b64"
+    },
+    {
+      "path": "exposure_high/camera_params.json",
+      "bytes": 1115,
+      "sha256": "35ed30ba4728be9736770ab959ed958b9b95ae5ca7686e93998d7f48ffcf8ac9"
+    },
+    {
+      "path": "exposure_high/distance_to_camera.npy",
+      "bytes": 8294528,
+      "sha256": "f080e3aaa3e76b6754bf5813a20e1116f377256ec9e764182e39f4a20f26143c"
+    },
+    {
+      "path": "exposure_high/distance_to_image_plane.npy",
+      "bytes": 8294528,
+      "sha256": "b8bae98f86d6031415368eb0675bebbfc9d94a6308d84d3b7fb8f6b604e930f5"
+    },
+    {
+      "path": "exposure_high/mask.npy",
+      "bytes": 8294528,
+      "sha256": "0f1994aaa4f64b77c5166cf61a0011ba837f9abcbda674b05cd655319c43a7f7"
+    },
+    {
+      "path": "exposure_high/mask_labels.json",
+      "bytes": 164,
+      "sha256": "5d8f0eecf12019e5f2f7d2e3dece135a53de96dad50a89e4f59baf4eb45d84d3"
+    },
+    {
+      "path": "exposure_high/receipt.json",
+      "bytes": 87,
+      "sha256": "4aabdb78b373d71bd706dc7c18aa63b522e45da68a5cc9fd31a192a7e4b5fa84"
+    },
+    {
+      "path": "exposure_high/rgb.png",
+      "bytes": 34119,
+      "sha256": "ebbf0944be33b09f76d389eeb7bdc9ac549ff7af37df908314ccea536387d87c"
+    },
+    {
+      "path": "exposure_low/bounding_box_2d_tight.json",
+      "bytes": 271,
+      "sha256": "5fa077ab201348c9a526c018c3ac5cdf4037928699ea89dc5ed98f18509f9b64"
+    },
+    {
+      "path": "exposure_low/camera_params.json",
+      "bytes": 1115,
+      "sha256": "35ed30ba4728be9736770ab959ed958b9b95ae5ca7686e93998d7f48ffcf8ac9"
+    },
+    {
+      "path": "exposure_low/distance_to_camera.npy",
+      "bytes": 8294528,
+      "sha256": "f080e3aaa3e76b6754bf5813a20e1116f377256ec9e764182e39f4a20f26143c"
+    },
+    {
+      "path": "exposure_low/distance_to_image_plane.npy",
+      "bytes": 8294528,
+      "sha256": "b8bae98f86d6031415368eb0675bebbfc9d94a6308d84d3b7fb8f6b604e930f5"
+    },
+    {
+      "path": "exposure_low/mask.npy",
+      "bytes": 8294528,
+      "sha256": "0f1994aaa4f64b77c5166cf61a0011ba837f9abcbda674b05cd655319c43a7f7"
+    },
+    {
+      "path": "exposure_low/mask_labels.json",
+      "bytes": 164,
+      "sha256": "5d8f0eecf12019e5f2f7d2e3dece135a53de96dad50a89e4f59baf4eb45d84d3"
+    },
+    {
+      "path": "exposure_low/receipt.json",
+      "bytes": 85,
+      "sha256": "175cc0d4fccd5850b199b9778f00d59a904bd64c4236535cc299e63238213825"
+    },
+    {
+      "path": "exposure_low/rgb.png",
+      "bytes": 37803,
+      "sha256": "810b57c90b4e9c1dc17a8e10aa26c3869f4fc265bdb9346ebb4468b357200b4a"
+    },
+    {
+      "path": "fixtures.usdc",
+      "bytes": 1595785,
+      "sha256": "67ab3a3c5c66580fdd2b058c1cf2cb3ccda426ac66c584fa5ecb0d732d8cc2eb"
+    },
+    {
+      "path": "plane/bounding_box_2d_tight.json",
+      "bytes": 263,
+      "sha256": "a7ccc83280e9ec169d19d25f4e0b92c0ba4e405fc9727de29616e43a75cad9e3"
+    },
+    {
+      "path": "plane/camera_params.json",
+      "bytes": 1115,
+      "sha256": "35ed30ba4728be9736770ab959ed958b9b95ae5ca7686e93998d7f48ffcf8ac9"
+    },
+    {
+      "path": "plane/distance_to_camera.npy",
+      "bytes": 8294528,
+      "sha256": "f080e3aaa3e76b6754bf5813a20e1116f377256ec9e764182e39f4a20f26143c"
+    },
+    {
+      "path": "plane/distance_to_image_plane.npy",
+      "bytes": 8294528,
+      "sha256": "b8bae98f86d6031415368eb0675bebbfc9d94a6308d84d3b7fb8f6b604e930f5"
+    },
+    {
+      "path": "plane/mask.npy",
+      "bytes": 8294528,
+      "sha256": "ce86d109d4ce053fdabe11d6d841c63b08a3480164688d3241b7318e24cc8580"
+    },
+    {
+      "path": "plane/mask_labels.json",
+      "bytes": 157,
+      "sha256": "8ec22806fc34a1cf75d574b3c4bcbb0beccd4fce32dca371f6dc4f29c68dfaec"
+    },
+    {
+      "path": "plane/receipt.json",
+      "bytes": 79,
+      "sha256": "d6a652d526621f0144b10097db7d630e4be6fadf7105c2d21fc614835fae92ec"
+    },
+    {
+      "path": "plane/rgb.png",
+      "bytes": 75399,
+      "sha256": "8efdaf069a0548368bfadaf6d3db1350d74f870043f0efd82b55e6dcfd1bb99d"
+    },
+    {
+      "path": "preset.json",
+      "bytes": 1924,
+      "sha256": "c01c126cc688c46c18c3271ce9a357657933a533ef52d171ed0938a3c5d04ab9"
+    },
+    {
+      "path": "sphere/bounding_box_2d_tight.json",
+      "bytes": 265,
+      "sha256": "d79795383061245711b9ebcf78dcd047e80a11855264d894c550948b101c868c"
+    },
+    {
+      "path": "sphere/camera_params.json",
+      "bytes": 1115,
+      "sha256": "35ed30ba4728be9736770ab959ed958b9b95ae5ca7686e93998d7f48ffcf8ac9"
+    },
+    {
+      "path": "sphere/distance_to_camera.npy",
+      "bytes": 8294528,
+      "sha256": "d93e6a7a8e83c06d3cbf8ba0c8c5b474c8a809b06b84da8f8132e217befc9712"
+    },
+    {
+      "path": "sphere/distance_to_image_plane.npy",
+      "bytes": 8294528,
+      "sha256": "271011d52c35ebb30101ebf566f9ba168689ca04bedb10d51229ded67602f588"
+    },
+    {
+      "path": "sphere/mask.npy",
+      "bytes": 8294528,
+      "sha256": "80e12133c1674030f57ec00e721218b27bca7f70b53dfdd1a332716ca9f95128"
+    },
+    {
+      "path": "sphere/mask_labels.json",
+      "bytes": 158,
+      "sha256": "639cd17122c48300a0320656b4a3ebafae1aa404abe32f80e4e3628f4720eb82"
+    },
+    {
+      "path": "sphere/receipt.json",
+      "bytes": 80,
+      "sha256": "4597851d30bc98c5aae72e754b530bd34881d1cb54fd4e98d270980f1f4b7e7f"
+    },
+    {
+      "path": "sphere/rgb.png",
+      "bytes": 90368,
+      "sha256": "2f5ced8cfb149d07e7f356742f88650c2b3304f6cc293664b11c2882615d3b6e"
+    },
+    {
+      "path": "translated/bounding_box_2d_tight.json",
+      "bytes": 271,
+      "sha256": "9b5fbd874d4beae62840e57cba6b8a231f777ef83c61ad00577d429584c71fe2"
+    },
+    {
+      "path": "translated/camera_params.json",
+      "bytes": 1118,
+      "sha256": "13deb863a4be3adbb18e63408cad3720449e485b70634b3cac796643dabec939"
+    },
+    {
+      "path": "translated/distance_to_camera.npy",
+      "bytes": 8294528,
+      "sha256": "18762db3fdd663c6b739df876b7e1aa8cdc1dfd2f3324e938dbdb74f93e84c24"
+    },
+    {
+      "path": "translated/distance_to_image_plane.npy",
+      "bytes": 8294528,
+      "sha256": "b67f42fbf7f67f206348132b76227957525777f2f2389a7604d2d8ae49f4d9ae"
+    },
+    {
+      "path": "translated/mask.npy",
+      "bytes": 8294528,
+      "sha256": "03fee56c89cc165adae6ed11074ee07b240e9b486a2cb37f87ce68674fb7104f"
+    },
+    {
+      "path": "translated/mask_labels.json",
+      "bytes": 164,
+      "sha256": "5d8f0eecf12019e5f2f7d2e3dece135a53de96dad50a89e4f59baf4eb45d84d3"
+    },
+    {
+      "path": "translated/receipt.json",
+      "bytes": 83,
+      "sha256": "7a0dbe91abd210ddfd003abade7a3f7e05f26a55ebc97341a3ce8dfe5ad26bc9"
+    },
+    {
+      "path": "translated/rgb.png",
+      "bytes": 43694,
+      "sha256": "eb67ce038e138b7aae7eb351fe5db85f61978fe7922d08aa8e5b9f2865426ef9"
+    }
+  ],
+  "job_id": "7515",
+  "elapsed_s": 39.97697729099309,
+  "source_sha256": "cc61f50266165a877f91567d122ebbb2a9d0d7d2594feb5897506e21712c5391"
+}

@@ -1,0 +1,23 @@
+# Cited observatory mass budget consumed by programs/physics_overlay.py, Roman target (roman_inspect_scene v4).
+# Roman is in flight, so the budget is the mass it flies with: the fully fuelled launch mass less the propellant NASA
+# reports used. Published per-component masses exist for the primary mirror and the high gain antenna; the remainder
+# distributes by convex-hull-volume share across everything else, the knowledge-state method of the earlier budget.
+# The mass figures and their classes are recorded in mission_state_2026.yaml beside this file (D-apmc5-570).
+schema: 1
+total_mass_kg: 9155.5
+total_uncertainty_kg: 100.0
+total_citation: "9,173.5 kg fully fuelled at launch (a NASA spokesperson quoted by Ars Technica, 2026-09; secondary, no NASA page carries it) less about 18 kg used by the first mid-course correction (NASA Roman blog, 2026-09-14); the completed unfuelled observatory is 8,056 kg (same NASA blog). Later propellant use is not public, so the uncertainty keeps the earlier budget's 100 kg"
+tolerance_kg: 100.0
+groups:
+  primary_mirror:
+    mass_kg: 186.0
+    citation: "NASA Roman Press Kit: primary mirror 410 pounds (186 kilograms); science.nasa.gov Building Roman page repeats the figure"
+    classes: [primary_mirror]
+  high_gain_antenna:
+    mass_kg: 10.9
+    citation: "NASA Roman Press Kit: high-gain antenna 24 pounds (10.9 kilograms)"
+    classes: [high_gain_antenna]
+  observatory_remainder:
+    mass_kg: 8958.6
+    citation: "by subtraction from the 9,155.5 kg in-flight total less the cited mirror and antenna masses; no finer public breakdown exists"
+    classes: [optical_barrel, solar_array_sunshield, spacecraft_bus, instrument_module, support_truss, unclassified_structure, secondary_mirror, aperture_cover, wide_field_instrument, coronagraph, star_tracker, secondary_support_strut]

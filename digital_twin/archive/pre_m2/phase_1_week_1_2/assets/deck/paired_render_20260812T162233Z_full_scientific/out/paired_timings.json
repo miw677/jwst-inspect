@@ -1,0 +1,24 @@
+{
+  "timings": [
+    {
+      "job": "material_pair_untextured",
+      "kind": "capture",
+      "frames": 1,
+      "resumed": 0,
+      "distinct_frames": 1,
+      "semantics_applied": 0,
+      "render_mode": "PathTracing",
+      "wall_s": 15.6
+    },
+    {
+      "job": "material_pair_textured",
+      "kind": "capture",
+      "frames": 1,
+      "resumed": 0,
+      "distinct_frames": 1,
+      "semantics_applied": 0,
+      "render_mode": "PathTracing",
+      "wall_s": 17.2
+    }
+  ]
+}

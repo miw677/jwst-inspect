@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "labels_and_zones_v2_full_10b9b7",
+ "description": "G1-03 labels and zones v2 run of record for label and zone contract version 2, CPU job 26541 at 98236de: 57 of 57 gates, the same zones, surfaces and labels as version 1 byte for byte, and swept clearance for inspector_microsat v3 (391 meshes, 33 analytic shapes, 8 emitters) on the v3 JWST survey's 3,067,999 segments with its path scope, standoff bound and four placements of the same sweep on the real target boxes",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/labels_and_zones_v2__20261026T143829Z__apmc5__10b9b7",
+ "created_utc": "2026-10-26T14:51:59Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "labels_and_zones_v2": {
+    "ipynb": 61,
+    "html": 61,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "labels_and_zones_v2_full_10b9b7/labels_and_zones_v2.ipynb",
+   "stage": "labels_and_zones_v2",
+   "kind": "ipynb",
+   "sha256": "6be21eba53e77bd6e82cf0e715a56f8013dd3463bf1f1de78242d97ef6e43e63",
+   "bytes": 641314,
+   "source_sha256": "5048e909b57386535d9438217d9dee46230d83e30d20ece21fb02fbd92106cc9",
+   "run_id": "20261026T143830Z_labels_and_zones_v2_full",
+   "slurm_job_id": "26541",
+   "run_mode": "full"
+  },
+  {
+   "path": "labels_and_zones_v2_full_10b9b7/labels_and_zones_v2.html",
+   "stage": "labels_and_zones_v2",
+   "kind": "html",
+   "sha256": "1d83d27548e52adb0083b14a34d68dc9f76a9eb5cdd40cc6fb4975f368b6fe29",
+   "bytes": 1025881,
+   "source_sha256": "bb2752aeebdbe155e42c4d74fb0c8b3a63b86a47bd90a3da719d224c2fbf80b2",
+   "run_id": "20261026T143830Z_labels_and_zones_v2_full",
+   "slurm_job_id": "26541",
+   "run_mode": "full"
+  },
+  {
+   "path": "labels_and_zones_v2_full_10b9b7/labels_and_zones_v2.pdf",
+   "stage": "labels_and_zones_v2",
+   "kind": "pdf",
+   "sha256": "674af80c96aa92d7e90655b494882bd077b3f4503f2b2de2a3b326942e96075d",
+   "bytes": 426789,
+   "source_sha256": "7ce92a3638639fa3e86ce3abf8e4a9e0d9567026324e8fd108eda514c5b2493f",
+   "run_id": "20261026T143830Z_labels_and_zones_v2_full",
+   "slurm_job_id": "26541",
+   "run_mode": "full"
+  }
+ ]
+}

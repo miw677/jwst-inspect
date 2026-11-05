@@ -1,0 +1,81 @@
+{
+  "schema": "observatory-veritas-transfer-candidate-v1",
+  "name": "ENPULSION MICRO R3 configuration 030 resource candidate",
+  "qualification": "unmounted engineering candidate; no accepted vehicle, trajectory, hardware qualification or native adoption",
+  "status": "rejected alternative (D-245, 2026-09-19); retained for the record, never mounted on VERITAS H",
+  "rejection": {
+    "decision": "D-245",
+    "adopted_instead": "veritas_engineering.json transfer_propulsion (MONARC-5 class 4.5 N hydrazine module with the existing cold-gas proximity system)",
+    "reasons": [
+      "power closure: the retained resource cases fired at duty fractions of 0.39 to 0.76 and the eclipse recharge case failed (outputs/validation/veritas_transfer_power/25cc7c02f13748878dae2a2f11f6d9eb/case_summary_v3.json)",
+      "acceleration: 1 mN on the 57.28 kg wet vehicle is 1.75e-5 m/s2 at full duty, so a 100 m/s leg needs 66 days of continuous thrust and the Earth capture burn cannot be a perigee manoeuvre",
+      "mission: months per leg pushes the connected Earth to JWST to Roman to Earth mission past a year of simulated time and past the offline solving budget of the plan"
+    ],
+    "base_engineering_note": "base_engineering_sha256 pins the v1 derived engineering record this candidate was evaluated against; it is not updated because the candidate is not carried forward"
+  },
+  "source": {
+    "url": "https://www.enpulsion.com/wp-content/uploads/DataSheet_Micro_20260317_V2.pdf",
+    "sha256": "85e4b8d523aebef3d8bcd471527ce3412e0ad07e00e2f425c358ec0b768421a4",
+    "pages": [1, 2],
+    "version": "20260317 V2",
+    "license": "manufacturer copyright; redistribution permission not inferred",
+    "conflict": "current product HTML reports different dry/wet mass and older marketing impulse/volume; this candidate uses only the pinned PDF"
+  },
+  "base_engineering_sha256": "7042fbc87bbc76b150e7f25f56cdb5a1c8d71c84a41ebdb327417b9b49299c23",
+  "module": {
+    "dry_mass_kg": 2.6,
+    "initial_propellant_kg": 1.25,
+    "wet_mass_kg": 3.85,
+    "propellant": "indium",
+    "includes": ["thruster", "reservoir", "power processing unit"],
+    "excluded_unknown_mass": ["mount", "harness", "power conditioning changes", "thermal accommodation"],
+    "outside_dimensions_m": [0.14, 0.12, 0.1315],
+    "nominal_packaged_volume_m3": 0.0021,
+    "mount_body_m": null,
+    "thrust_axis_body": null,
+    "inertia_body_kg_m2": null,
+    "installation_basis": "manufacturer describes an external bolt-on module; full vehicle bounds do not establish free mounting space or clearances"
+  },
+  "nominal": {
+    "thrust_n": 0.001,
+    "specific_impulse_s": 2700.0,
+    "power_w": 110.0,
+    "lifetime_total_impulse_ns": 26000.0,
+    "power_includes": "typical heaters and neutralizers",
+    "qualification": "single nominal source operating point; no throttle curve or EOL power/Isp relation inferred"
+  },
+  "electrical": {
+    "supply_voltage_v": 28.0,
+    "hot_standby_upper_power_w": 18.0,
+    "accommodation_power_w": 120.0,
+    "accommodation_duration_s": 1200.0,
+    "accommodation_basis": "manufacturer requires this available bus power for twenty minutes even for lower-thrust mission requirements; modeled as an electrical capability test, not a claimed startup profile",
+    "interface": ["RS422", "RS485"]
+  },
+  "source_limits_not_modeled": {
+    "thrust_range_n": [0.0005, 0.001],
+    "system_power_range_w": [64.0, 120.0],
+    "isp_range_s": [2700.0, 3600.0],
+    "eol_nominal_thrust_fraction": 0.75,
+    "thermal_limit_c": null,
+    "maximum_continuous_burn_s": null,
+    "restart_limit": null,
+    "lifetime_calendar_years": null,
+    "uncertainty": "manufacturer gives EOL thrust guarantee but not a complete coupled degradation/thermal/lifetime model; these remain separate acceptance inputs"
+  },
+  "standard_gravity_m_s2": 9.80665,
+  "equation_sources": [
+    "https://www.bipm.org/en/committees/cg/cgpm/3-1901/resolution-2",
+    "https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/specific-impulse/"
+  ],
+  "integration_gates": {
+    "mount_and_clearance": false,
+    "mass_distribution": false,
+    "power_generation_and_storage": false,
+    "bus_voltage_and_peak_current": false,
+    "thermal_and_plume": false,
+    "attitude_and_thrust_pointing": false,
+    "mission_and_reserve": false,
+    "native_integration": false
+  }
+}

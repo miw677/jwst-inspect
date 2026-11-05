@@ -1,0 +1,217 @@
+experiment_name: experiment001
+
+
+project:
+
+  root: /home/agamboa/omniverse-learning/12_synthetic_data_factory
+
+
+scene:
+
+  usd: scenes/golden_scene.usd
+
+
+### new added code for pathtraced inegration
+
+renderer:
+
+  mode: counterfactual
+
+  realtime:
+
+    renderer: RealTimePathTracing
+
+  pathtraced:
+
+    renderer: PathTracing
+
+    samples_per_pixel: 128
+
+    denoiser: false
+
+    max_bounces: 4
+
+
+semantics:
+  enabled: true
+
+  mappings:
+    /World/Ground: ground
+    /World/Cube: cube
+    /World/Sphere: sphere
+
+
+camera:
+
+  resolution:
+
+    width: 1024
+
+    height: 1024
+
+
+
+lighting:
+
+  intensity: 500
+
+  color:
+
+    r: 1.0
+
+    g: 1.0
+
+    b: 1.0
+
+
+
+dataset:
+
+  frames: 20
+
+  randomize_each_frame: true
+
+
+  output:
+
+    directory: output/dataset
+
+
+  sensors:
+
+    rgb: true
+
+    bounding_box_2d: true
+
+    semantic_segmentation: true
+
+    depth: true
+
+
+
+
+output:
+
+  directory: output
+
+
+
+
+
+randomization:
+
+  seed: 42
+
+
+  materials:
+
+    enabled: true
+
+    colors:
+
+      - [1.0, 0.0, 0.0]
+
+      - [0.0, 1.0, 0.0]
+
+      - [0.0, 0.0, 1.0]
+
+      - [1.0, 1.0, 0.0]
+
+      - [0.5, 0.5, 0.5]
+
+
+    metallic:
+
+      min: 0.0
+
+      max: 1.0
+
+
+    roughness:
+
+      min: 0.2
+
+      max: 0.8
+
+
+
+
+  cameras:
+
+    enabled: true
+
+
+    target:
+
+      prim: /World/Cube
+
+
+    position:
+
+      x:
+
+        min: -5
+
+        max: 5
+
+
+      y:
+
+        min: -5
+
+        max: 5
+
+
+      z:
+
+        min: 3
+
+        max: 10
+
+
+
+
+  lights:
+
+    enabled: true
+
+
+    position:
+
+      x:
+
+        min: -5
+
+        max: 5
+
+
+      y:
+
+        min: -5
+
+        max: 5
+
+
+      z:
+
+        min: 5
+
+        max: 10
+
+
+
+    intensity:
+
+      min: 250
+
+      max: 1200
+
+
+
+    colors:
+
+      - [1.0, 1.0, 1.0]
+
+      - [1.0, 0.95, 0.85]
+
+      - [0.80, 0.90, 1.00]

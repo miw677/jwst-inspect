@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "inspector_v3_build_v1_full_e901f2",
+ "description": "inspector_v3_build_v1 run of record: job 25869, IV3-01 to IV3-10 met; the v3 package of publication request 20261024T225548Z-digital_twin-inspector_microsat-v3-7548cfc6",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/inspector_v3_build_v1__20261024T222326Z__apmc5__e901f2",
+ "created_utc": "2026-10-24T22:56:39Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "inspector_v3_build_v1": {
+    "ipynb": 55,
+    "html": 50,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "inspector_v3_build_v1_full_e901f2/inspector_v3_build_v1.ipynb",
+   "stage": "inspector_v3_build_v1",
+   "kind": "ipynb",
+   "sha256": "dbe4b09fbc7b2acff34c2b8ccc4782c7c5e8630543af759cccbe45247eeadc4d",
+   "bytes": 1528633,
+   "source_sha256": "6ad49eba0244e0fe0a591e84e52c3d05508d5d149ae2c61916e1c9b058ae02b2",
+   "run_id": "20261024T222331Z_inspector_v3_build_v1_full",
+   "slurm_job_id": "25869",
+   "run_mode": "full"
+  },
+  {
+   "path": "inspector_v3_build_v1_full_e901f2/inspector_v3_build_v1.html",
+   "stage": "inspector_v3_build_v1",
+   "kind": "html",
+   "sha256": "f0a9d83c625de600e561cb4bd7b24f1d1e7edf8d979a6baed0354c28e9496392",
+   "bytes": 2026535,
+   "source_sha256": "30e414a39a87f2dd5ac1f98628f804fb77503367e0d7ee3ccb467de6e69b4079",
+   "run_id": "20261024T222331Z_inspector_v3_build_v1_full",
+   "slurm_job_id": "25869",
+   "run_mode": "full"
+  },
+  {
+   "path": "inspector_v3_build_v1_full_e901f2/inspector_v3_build_v1.pdf",
+   "stage": "inspector_v3_build_v1",
+   "kind": "pdf",
+   "sha256": "19540ebd261d77d67e847c33fbe6309efc5ec73ece87a231bd4aa55e035d0990",
+   "bytes": 1305405,
+   "source_sha256": "65ecee580a31c04f3204ad223de27aca1df0ea27dd9f535250ff7c925237d5af",
+   "run_id": "20261024T222331Z_inspector_v3_build_v1_full",
+   "slurm_job_id": "25869",
+   "run_mode": "full"
+  }
+ ]
+}

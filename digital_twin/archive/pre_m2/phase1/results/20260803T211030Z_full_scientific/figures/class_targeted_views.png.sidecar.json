@@ -1,0 +1,84 @@
+{
+  "figure": "class_targeted_views.png",
+  "run_id": "20260803T211030Z_full_scientific",
+  "created_utc": "2026-08-03T21:57:49+00:00",
+  "dpi": 150,
+  "seed": 50,
+  "parameter_hash": "e01126848ec68a5b137380e532ae0deee5466671c1ba6748118d2a36d7aa9634",
+  "data": {
+    "classes": [
+      {
+        "class": "primary_mirror_segment",
+        "view": "class_view_primary_mirror_segment",
+        "az_deg": 0.0,
+        "elev_deg": 30.0,
+        "target_px": 347855,
+        "target_frac": 0.21231,
+        "labeled_px_frac": 0.52315,
+        "instances_in_class": 18,
+        "instances_visible": 18,
+        "meets_occupancy": true
+      },
+      {
+        "class": "sunshield_layer",
+        "view": "class_view_sunshield_layer",
+        "az_deg": 315.0,
+        "elev_deg": 30.0,
+        "target_px": 177624,
+        "target_frac": 0.10841,
+        "labeled_px_frac": 0.13212,
+        "instances_in_class": 5,
+        "instances_visible": 5,
+        "meets_occupancy": true
+      },
+      {
+        "class": "spacecraft_bus",
+        "view": "class_view_spacecraft_bus",
+        "az_deg": 90.0,
+        "elev_deg": -30.0,
+        "target_px": 133074,
+        "target_frac": 0.08122,
+        "labeled_px_frac": 0.52018,
+        "instances_in_class": 0,
+        "instances_visible": 0,
+        "meets_occupancy": true
+      },
+      {
+        "class": "instrument_housing",
+        "view": "class_view_instrument_housing",
+        "az_deg": 180.0,
+        "elev_deg": 30.0,
+        "target_px": 214497,
+        "target_frac": 0.13092,
+        "labeled_px_frac": 0.91697,
+        "instances_in_class": 0,
+        "instances_visible": 0,
+        "meets_occupancy": true
+      },
+      {
+        "class": "high_gain_antenna",
+        "view": "class_view_high_gain_antenna",
+        "az_deg": 250.0,
+        "elev_deg": 15.0,
+        "target_px": 136795,
+        "target_frac": 0.08349,
+        "labeled_px_frac": 0.39053,
+        "instances_in_class": 0,
+        "instances_visible": 0,
+        "meets_occupancy": true
+      },
+      {
+        "class": "truss",
+        "view": "class_view_truss",
+        "az_deg": 180.0,
+        "elev_deg": 30.0,
+        "target_px": 127078,
+        "target_frac": 0.07756,
+        "labeled_px_frac": 0.47435,
+        "instances_in_class": 0,
+        "instances_visible": 0,
+        "meets_occupancy": true
+      }
+    ]
+  }
+}

@@ -1,0 +1,213 @@
+{
+  "validator_version": "1.19.0",
+  "categories": {
+    "AtomicAsset": [
+      "AnchoredAssetPathsChecker",
+      "SupportedFileTypesChecker",
+      "UsdzUdimLimitationChecker"
+    ],
+    "Basic": [
+      "UsdzPackageValidator",
+      "MissingReferenceChecker",
+      "PortableAssetPathChecker",
+      "StageMetadataChecker",
+      "TextureChecker",
+      "PrimEncapsulationChecker",
+      "NormalMapTextureChecker"
+    ],
+    "Omni:Basic": [
+      "KindChecker",
+      "ExtentsChecker",
+      "TypeChecker",
+      "LayerSpecChecker",
+      "UnicodeNameChecker"
+    ],
+    "Usd:Performance": [
+      "AlmostExtremeExtentChecker",
+      "PointsPrecisionErrorChecker",
+      "PointsPrecisionWarningChecker",
+      "UsdAsciiPerformanceChecker"
+    ],
+    "Usd:Schema": [
+      "UsdDanglingMaterialBinding",
+      "UsdGeomSubsetChecker",
+      "UsdLuxSchemaChecker",
+      "UsdMaterialBindingApi",
+      "SkelBindingAPIAppliedChecker"
+    ],
+    "Omni:Geometry": [
+      "IndexedPrimvarChecker",
+      "ManifoldChecker",
+      "NormalsExistChecker",
+      "NormalsValidChecker",
+      "NormalsWindingsChecker",
+      "GaussianSplatSchemaChecker",
+      "SubdivisionSchemeChecker",
+      "UnusedMeshTopologyChecker",
+      "UnusedPrimvarChecker",
+      "ValidateTopologyChecker",
+      "WeldChecker",
+      "ZeroAreaFaceChecker"
+    ],
+    "Omni:Material": [
+      "MaterialPathChecker",
+      "MaterialOutOfScopeChecker",
+      "MaterialOldMdlSchemaChecker",
+      "ShaderImplementationSourceChecker",
+      "OmniMaterialUsdPreviewSurfaceChecker"
+    ],
+    "Omni:Layout": [
+      "OmniDefaultPrimChecker",
+      "OmniOrphanedPrimChecker"
+    ],
+    "Omni:Skel": [
+      "OmniSkelUpgradeChecker"
+    ],
+    "Usd:Physics": [
+      "RigidBodyChecker",
+      "ColliderChecker",
+      "PhysicsJointChecker",
+      "ArticulationChecker",
+      "MassChecker"
+    ],
+    "Omni:SimReady": [
+      "GroundTruthCapabilityChecker",
+      "NonVisualSensorCapabilityChecker",
+      "VisualSensorCapabilityChecker",
+      "PhysxRigidBodyChecker",
+      "PhysxArticulationChecker",
+      "AssetOriginPositioningChecker",
+      "ContainsMeshChecker",
+      "HierarchyHasRootChecker",
+      "RootPrimXformableChecker",
+      "UpAxisZChecker",
+      "MetersPerUnit1Checker"
+    ]
+  },
+  "rule_count": 60,
+  "stages": [
+    {
+      "name": "delivered_model_a",
+      "path": "/data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc",
+      "role": "delivered source asset, expected to carry the shipped dead reference",
+      "elapsed_s": 21.531,
+      "issue_count": 3009,
+      "by_severity": {
+        "WARNING": 3008,
+        "FAILURE": 1
+      },
+      "by_rule": {
+        "NormalsValidChecker": 91,
+        "MissingReferenceChecker": 1,
+        "WeldChecker": 1497,
+        "ZeroAreaFaceChecker": 115,
+        "IndexedPrimvarChecker": 1305
+      }
+    },
+    {
+      "name": "authored_material_overlay",
+      "path": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/materials/textures_model_a/model_a_materials.usda",
+      "role": "authored material library overlay layer",
+      "elapsed_s": 21.122,
+      "issue_count": 3009,
+      "by_severity": {
+        "WARNING": 3008,
+        "FAILURE": 1
+      },
+      "by_rule": {
+        "NormalsValidChecker": 91,
+        "MissingReferenceChecker": 1,
+        "WeldChecker": 1497,
+        "ZeroAreaFaceChecker": 115,
+        "IndexedPrimvarChecker": 1305
+      }
+    },
+    {
+      "name": "textured_release_stage",
+      "path": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/model_a_textured.usdc",
+      "role": "flattened textured stage, release candidate",
+      "elapsed_s": 21.851,
+      "issue_count": 3008,
+      "by_severity": {
+        "WARNING": 3008
+      },
+      "by_rule": {
+        "NormalsValidChecker": 91,
+        "WeldChecker": 1497,
+        "ZeroAreaFaceChecker": 115,
+        "IndexedPrimvarChecker": 1305
+      }
+    },
+    {
+      "name": "material_check",
+      "path": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/material_check.usda",
+      "role": "authored check stage",
+      "elapsed_s": 0.046,
+      "issue_count": 5,
+      "by_severity": {
+        "FAILURE": 5
+      },
+      "by_rule": {
+        "OmniMaterialUsdPreviewSurfaceChecker": 2,
+        "SubdivisionSchemeChecker": 2,
+        "TypeChecker": 1
+      }
+    },
+    {
+      "name": "scene_check_model_a",
+      "path": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/scene_check_model_a.usda",
+      "role": "authored check stage",
+      "elapsed_s": 21.307,
+      "issue_count": 3009,
+      "by_severity": {
+        "WARNING": 3008,
+        "FAILURE": 1
+      },
+      "by_rule": {
+        "NormalsValidChecker": 91,
+        "MissingReferenceChecker": 1,
+        "WeldChecker": 1497,
+        "ZeroAreaFaceChecker": 115,
+        "IndexedPrimvarChecker": 1305
+      }
+    },
+    {
+      "name": "scene_check_model_a_annotated",
+      "path": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/scene_check_model_a_annotated.usda",
+      "role": "authored check stage",
+      "elapsed_s": 21.524,
+      "issue_count": 3011,
+      "by_severity": {
+        "WARNING": 3009,
+        "FAILURE": 2
+      },
+      "by_rule": {
+        "OmniDefaultPrimChecker": 1,
+        "NormalsValidChecker": 91,
+        "MissingReferenceChecker": 1,
+        "WeldChecker": 1497,
+        "ZeroAreaFaceChecker": 115,
+        "IndexedPrimvarChecker": 1305,
+        "TypeChecker": 1
+      }
+    },
+    {
+      "name": "semantic_colors_model_a",
+      "path": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/semantic_colors_model_a.usda",
+      "role": "authored check stage",
+      "elapsed_s": 22.098,
+      "issue_count": 3009,
+      "by_severity": {
+        "WARNING": 3008,
+        "FAILURE": 1
+      },
+      "by_rule": {
+        "NormalsValidChecker": 91,
+        "MissingReferenceChecker": 1,
+        "WeldChecker": 1497,
+        "ZeroAreaFaceChecker": 115,
+        "IndexedPrimvarChecker": 1305
+      }
+    }
+  ]
+}

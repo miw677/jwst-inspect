@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "tear_energy_map_full_87ad0e",
+ "description": "Tear energy map v1 full run, job 26120: every impact band of registry v3 against the sunshield film's design tension",
+ "attempt_root": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/tear_energy_map_v1__20261025T195119Z__apmc5__87ad0e/attempt",
+ "created_utc": "2026-10-25T20:51:06Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "tear_energy_map_v1": {
+    "ipynb": 0,
+    "html": 0,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "tear_energy_map_full_87ad0e/tear_energy_map_v1.ipynb",
+   "stage": "tear_energy_map_v1",
+   "kind": "ipynb",
+   "sha256": "f06e9af9a8655c743f09db0161eec09a580d81eaf11fab996f557ec4c90bfd93",
+   "bytes": 417605,
+   "source_sha256": "f06e9af9a8655c743f09db0161eec09a580d81eaf11fab996f557ec4c90bfd93",
+   "run_id": "tear_energy_map_v1__20261025T195119Z__apmc5__87ad0e",
+   "slurm_job_id": "26120",
+   "run_mode": "full"
+  },
+  {
+   "path": "tear_energy_map_full_87ad0e/tear_energy_map_v1.html",
+   "stage": "tear_energy_map_v1",
+   "kind": "html",
+   "sha256": "7cf0b508509e0a9e2a0474284e0e46195985c62d3ccd0a6496f6cff0081e6301",
+   "bytes": 757483,
+   "source_sha256": "7cf0b508509e0a9e2a0474284e0e46195985c62d3ccd0a6496f6cff0081e6301",
+   "run_id": "tear_energy_map_v1__20261025T195119Z__apmc5__87ad0e",
+   "slurm_job_id": "26120",
+   "run_mode": "full"
+  },
+  {
+   "path": "tear_energy_map_full_87ad0e/tear_energy_map_v1.pdf",
+   "stage": "tear_energy_map_v1",
+   "kind": "pdf",
+   "sha256": "e19229fac15ad8a3ce5004d0a374ead93881af1f0a29e4f6ba60c1636b02fed5",
+   "bytes": 377302,
+   "source_sha256": "957b085fdf50c6f5a41bb88726ae724a086cb45dd828edc2e4c6879c6d6a95b0",
+   "run_id": "tear_energy_map_v1__20261025T195119Z__apmc5__87ad0e",
+   "slurm_job_id": "26120",
+   "run_mode": "full"
+  }
+ ]
+}

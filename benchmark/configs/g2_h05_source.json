@@ -1,0 +1,13 @@
+{
+  "schema": "g2_h05_source_config_v1",
+  "publication_root": "/data/shared/assets/digital_twin/solar_system_observatory/versions/v3",
+  "publication_manifest": {
+    "path": "PUBLICATION_MANIFEST.csv",
+    "sha256": "e3f24e56da0557e21c54dc9b2387f7a9a050f95a0a17cd6a0449e14d91945067"
+  },
+  "sequence": {
+    "path": "evidence/attempt/outputs/sequences/6c97ae52c43c423c854344a6df460488/manifest.json",
+    "sha256": "4e17a2186f6afdbededfbd136023161f53b3244671e88d2ec00dfb4cdb2d727a"
+  },
+  "rgb_prefix": "replicator_annotators_rgb_"
+}

@@ -1,0 +1,59 @@
+# Public sources for the Roman commissioning model (G1-25, G1-28), as data: tools/fetch_roman_commissioning_sources.py
+# reads this file, fetches each source into a private intake with its digest and response headers, and the administrator
+# installs the intake under /data/shared/raw. Every URL here was located on 2026-10-09 from the NASA commissioning page,
+# the NASA SVS API, the GitHub API and the JPL Horizons object record; nothing is assumed beyond what those pages link.
+schema: dt-source-list-v1
+target: roman
+
+geometry:
+  id: roman_glb_v004
+  url: https://assets.science.nasa.gov/content/dam/science/missions/rst/spacecraft-illustrations/Large%20new%20RST_Model_V004.glb
+  linked_from: https://science.nasa.gov/missions/roman-space-telescope/roman-commissioning/
+  raw_dataset: roman_geometry
+  raw_relpath: roman_geometry/RST_Model_V004.glb
+  license: NASA media usage guidelines (https://www.nasa.gov/nasa-brand-center/images-and-media/)
+  note: the 3D model the commissioning page embeds and offers as a gltf-binary download
+
+technical_information:
+  id: roman_technical_information
+  repository: RomanSpaceTelescope/roman-technical-information
+  ref: main
+  api: https://api.github.com
+  raw_dataset: roman_technical_information
+  raw_relpath_template: roman_technical_information/{commit}/roman-technical-information.tar.gz
+  license: CC0 1.0 Universal (LICENSE.md in the repository)
+  note: NASA's machine-readable Roman mission, observatory and instrument parameters; resolved to a commit at fetch time
+
+final_configuration_animation:
+  id: roman_svs_14971
+  api: https://svs.gsfc.nasa.gov/api/14971
+  page: https://svs.gsfc.nasa.gov/14971/
+  files:
+    - Roman2025_360Spin_Still.jpg
+    - Roman2025_360Spin_4k.mp4
+    - Roman2025_360Spin_ProRes4444Alpha_3840x2160_30.mov
+  raw_dataset: telescope_photos
+  raw_relpath_template: telescope_photos/roman_svs_14971/{filename}
+  license: NASA media usage guidelines; credit NASA's Goddard Space Flight Center/Conceptual Image Lab
+  note: the 2026-02-20 360-degree spin NASA describes as the final design and configuration; the ProRes 4444 alpha
+    carries the transparent background the silhouette match reads
+
+trajectory:
+  id: roman_horizons_commissioning
+  api: https://ssd.jpl.nasa.gov/api/horizons.api
+  command: "-211"
+  centers:
+    roman_vectors_sun: "500@10"
+    roman_vectors_earth: "500@399"
+    earth_vectors_sun: "500@10"
+  earth_command: "399"
+  raw_dataset: roman_ephemeris
+  raw_relpath_template: roman_ephemeris/commissioning_{date}/{filename}
+  license: JPL Horizons, US Government work
+  note: the start is the coverage bound Horizons reports for -211; the stop and step are knobs on the fetch tool
+
+citations:
+  from: config/targets/roman/mission_state_2026.yaml
+  raw_dataset: roman_geometry
+  raw_relpath_template: roman_geometry/citations_{date}/{name}.html
+  note: every page a mission-state row cites, snapshotted so the quote can be checked against the bytes later

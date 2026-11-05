@@ -1,0 +1,145 @@
+# Anomaly-scene configuration for the JWST target, read by src/dtlib/anomaly_scene.py and the anomaly_scene_composer_v1 notebook (cards G1-24 and G1-12S; plan sections 6a to 6c).
+# The pinned scene is configuration, not code: DP-FP-1 (plan section 6c) may re-point it to a corrected version, and the composer then rebuilds every scene from this file alone.
+# Every number below either names its source or points at the file that carries it; anything without a source is a named gap, never a typed assumption.
+schema: anomaly_scenes_v1
+target: jwst
+publishes: {group: digital_twin, deliverable: jwst_anomaly_scenes, version: v1, gate: CP5b owner approval}
+scene_pin: {group: digital_twin, deliverable: jwst_inspect_scene, version: v4, file: jwst_inspect_scene_v4.usda}
+fault_registry: config/targets/jwst/fault_registry.yaml
+truth_schema: config/common/anomaly_scene_truth_v1.schema.json
+inspector_camera: {group: digital_twin, deliverable: inspector_microsat, version: v2, file: inspector_spec.yaml}
+inspector_spec: interface/v2/inspector_spec_v1.yaml
+footprint_table: interface/v2/pixel_footprint_v1.csv
+# camera presets sit at the inspector's mission ranges, named by the quantity each footprint-table row cites
+ranges: {closeup: minimum_clearance, survey: survey_clearance}
+require_semantic_classes: {closeup: 1, survey: 2}
+# the flight coating thickness the bare-substrate excavation rule compares the surface drop against
+coating_thickness: {path: config/targets/jwst/measured_optics_v2.yaml, family: gold_mirror, key: metal_thickness_nm, unit: nm}
+families:
+  micrometeoroid_crater:
+    # exposed substrate and spall use the registry family's substrate entry (measured table, metallic, roughness with its basis)
+    substrate_from: registry
+    delaminated_coating:
+      table_from: {path: config/targets/jwst/measured_optics_v2.yaml, family: gold_mirror, key: metal_table}
+      shading_from: host material, so a lifted film keeps the measured coating's shader values and only its geometry differs
+    impactor_optics:
+      fused_silica:
+        table: /data/shared/raw/env_lighting/optical_constants/SiO2_Malitson.yml
+        formula_samples: 401
+        formula_samples_basis: tabulation density of the Sellmeier document; the value config/targets/roman/fault_registry.yaml uses for the same table
+        metallic: 0.0
+        roughness: 0.6
+        roughness_basis: design assumption carried from config/targets/roman/fault_registry.yaml mirror_micrometeoroid substrate (a fractured glass surface scatters rather than mirrors)
+# Composer input: one record per anomaly. Lane L1's damage_profile.yaml will supply the host, material stack and physics reference of each family; until then the records name them here.
+test_records:
+  - global_anomaly_id: 1
+    family_class: micrometeoroid_crater
+    content_label: CP1b test content, not pack content
+    scene_member: false  # composed as the scene member in attempt 7da1f7; composer v2 holds one member, so the microcrater run carries id 2
+    host: {use_site_constraint: true}
+    physics:
+      kind: sph_crater
+      run_of_record: sph_crater_cp1b
+      case: c3_a20
+      metrics_table: outputs/tables/c3_crater_metrics.csv
+      scenarios_table: outputs/tables/scenarios.csv
+      substrate: beryllium
+      coating: []
+      rule: excavation
+      note: the C3-energy impact (7 J at 20 km/s) on a bare beryllium half-space; the run carries no coating, so coating loss outside the excavated bowl is not modelled (coating-loss calibration pending, plan section 4)
+  - global_anomaly_id: 2
+    family_class: micrometeoroid_crater
+    content_label: CP1b test content, not pack content
+    scene_member: true
+    host: {use_site_constraint: true}
+    physics:
+      kind: sph_crater
+      run_of_record: sph_crater_cp1b
+      case: test_dx25nm
+      metrics_table: outputs/tables/test_crater_metrics.csv
+      scenarios_table: outputs/tables/scenarios.csv
+      substrate: beryllium
+      coating: [gold, fused_silica]
+      rule: coating_particles
+      coating_thickness_from: laboratory stack (oxide plus gold) read by sph_crater.read_crater_inputs from the CP0 sources attempt
+      note: the NTRS 20180001144 test-condition latex impact on the gold-coated beryllium stack at 25 nm resolution, placed in the scene as the micrometre-scale crater below any camera's resolution (owner, 19:11)
+    unsourced_classes: [impactor_residue]
+    unsourced_reason: the latex (styrolux) impactor has no measured optical-constant table in /data/shared/raw/env_lighting/optical_constants
+  - global_anomaly_id: 3
+    family_class: micrometeoroid_crater
+    content_label: CP1b test content, not pack content
+    scene_member: false  # composed alone through DT_COMPOSER_MEMBER_ID
+    host: {use_site_constraint: false}  # any primary mirror segment, seeded by the record id
+    physics:
+      kind: sph_crater
+      run_of_record: sph_crater_cp1b
+      case: c3_a20
+      metrics_table: outputs/tables/c3_crater_metrics.csv
+      scenarios_table: outputs/tables/scenarios.csv
+      substrate: beryllium
+      coating: []
+      rule: excavation
+      note: the C3-energy impact (7 J at 20 km/s) on a bare beryllium half-space; the run carries no coating, so coating loss outside the excavated bowl is not modelled (coating-loss calibration pending, plan section 4)
+  - global_anomaly_id: 4
+    family_class: micrometeoroid_crater
+    content_label: CP1b test content, not pack content
+    scene_member: false  # composed alone through DT_COMPOSER_MEMBER_ID
+    host: {use_site_constraint: false}  # any primary mirror segment, seeded by the record id
+    physics:
+      kind: sph_crater
+      run_of_record: sph_crater_cp1b
+      case: test_dx25nm
+      metrics_table: outputs/tables/test_crater_metrics.csv
+      scenarios_table: outputs/tables/scenarios.csv
+      substrate: beryllium
+      coating: [gold, fused_silica]
+      rule: coating_particles
+      coating_thickness_from: laboratory stack (oxide plus gold) read by sph_crater.read_crater_inputs from the CP0 sources attempt
+      note: the NTRS 20180001144 test-condition latex impact on the gold-coated beryllium stack at 25 nm resolution, placed in the scene as the micrometre-scale crater below any camera's resolution (owner, 19:11)
+    unsourced_classes: [impactor_residue]
+    unsourced_reason: the latex (styrolux) impactor has no measured optical-constant table in /data/shared/raw/env_lighting/optical_constants
+  - global_anomaly_id: 5
+    family_class: micrometeoroid_crater
+    content_label: CP1b test content, not pack content
+    scene_member: false  # composed alone through DT_COMPOSER_MEMBER_ID
+    host: {use_site_constraint: false}  # any primary mirror segment, seeded by the record id
+    physics:
+      kind: sph_crater
+      run_of_record: sph_crater_cp1b
+      case: c3_a20
+      metrics_table: outputs/tables/c3_crater_metrics.csv
+      scenarios_table: outputs/tables/scenarios.csv
+      substrate: beryllium
+      coating: []
+      rule: excavation
+      note: the C3-energy impact (7 J at 20 km/s) on a bare beryllium half-space; the run carries no coating, so coating loss outside the excavated bowl is not modelled (coating-loss calibration pending, plan section 4)
+  - global_anomaly_id: 6
+    family_class: micrometeoroid_crater
+    content_label: CP1b test content, not pack content
+    scene_member: false  # composed alone through DT_COMPOSER_MEMBER_ID
+    host: {use_site_constraint: false}  # any primary mirror segment, seeded by the record id
+    physics:
+      kind: sph_crater
+      run_of_record: sph_crater_cp1b
+      case: c3_a20
+      metrics_table: outputs/tables/c3_crater_metrics.csv
+      scenarios_table: outputs/tables/scenarios.csv
+      substrate: beryllium
+      coating: []
+      rule: excavation
+      note: the C3-energy impact (7 J at 20 km/s) on a bare beryllium half-space; the run carries no coating, so coating loss outside the excavated bowl is not modelled (coating-loss calibration pending, plan section 4)
+  - global_anomaly_id: 7
+    family_class: micrometeoroid_crater
+    content_label: CP1b test content, not pack content
+    scene_member: false  # composed alone through DT_COMPOSER_MEMBER_ID
+    host: {use_site_constraint: false}  # any primary mirror segment, seeded by the record id
+    physics:
+      kind: sph_crater
+      run_of_record: sph_crater_cp1b
+      case: c3_a20
+      metrics_table: outputs/tables/c3_crater_metrics.csv
+      scenarios_table: outputs/tables/scenarios.csv
+      substrate: beryllium
+      coating: []
+      rule: excavation
+      note: the C3-energy impact (7 J at 20 km/s) on a bare beryllium half-space; the run carries no coating, so coating loss outside the excavated bowl is not modelled (coating-loss calibration pending, plan section 4)

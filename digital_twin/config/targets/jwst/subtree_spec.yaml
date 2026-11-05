@@ -1,0 +1,220 @@
+# Component selection rules for the subtree assembly, as data rather than literals inside a notebook cell.
+# Two evidence channels drive the claims. The primary channel is the recovered Maya shading network
+# (shading_network_model_a.json): a shading group is authoring-time component identity, assigned by the modeller,
+# and its usd material name joins every group to the meshes that bind it in the delivered stage. The secondary
+# channel is geometry in the observatory frame in metres, measured from the delivered export in week 2: the whole
+# observatory bounds a 17.12 m radius sphere with extents of 28.36, 14.77 and 12.25 m. A rule may combine both,
+# and every bound it declares must hold for a mesh to be claimed.
+#
+# Rule order is claim order, and each mesh is claimed by at most one component, so the most specific ownership
+# comes first: the optical train and its support, then the bus and instruments, then the deployment structure,
+# then the blanket families that dress everything else. The final rule owns whatever remains, and its ceiling is
+# the decomposition target: only the meshes outside the recovered network (the exporter's default material) may
+# stay unclassified.
+#
+# exclude_source_paths lists what the export carries that is not observatory geometry. Nothing below these paths is
+# a candidate for any rule, and scene_compose deactivates them at their composed paths, so the rule is one list
+# read by both programs rather than two literals that can drift.
+
+exclude_source_paths:
+  - path: /root/Cube
+    note: the 2 m Blender default cube the export carried along; an export artifact, not observatory geometry
+  - path: /root/Light
+    note: the exporter's scene light; lighting is authored by this team's environment layer, not inherited from the export
+  - path: /root/Camera
+    note: the exporter's scene camera; cameras are first-class objects the render programs author per view
+  - path: /root/env_light
+    note: the exporter's dome light; the environment layer authors the lighting this benchmark measures against
+
+components:
+  solar_array:
+    prim: /World/SolarArray
+    semantic_class: solar_array_panel
+    member_prefix: Panel
+    required: 5
+    shading_groups: [sacellsSG, sa_edge_goldSG, sa_edge_goldSG1]
+    note: the solar cell and gilded edge groups are the array; the earlier radius rule claimed boom hardware instead of cells, which the network exposes
+
+  sunshield_layers:
+    prim: /World/Sunshield
+    semantic_class: sunshield_membrane
+    member_prefix: Layer
+    required: 5
+    limit: 5
+    min_longest_m: 8.0
+    shading_groups: [shld_pink1SG, shld_silv1SG]
+    note: the five full membranes are the largest meshes in the pink and silver shield groups; smaller members of the same groups are edge detail claimed later
+
+  secondary_mirror:
+    prim: /World/SecondaryMirror
+    semantic_class: secondary_mirror
+    member_prefix: Element
+    required: 1
+    limit: 1
+    shading_groups: [blk_mliSG]
+    min_radius_xy_m: 8.0
+    max_radius_xy_m: 9.0
+    min_height_z_m: 5.5
+    max_longest_m: 1.0
+    note: the convex secondary is the 0.74 m disc at the tripod apex, carried in the export by the black MLI group; the omni mirror group this rule used to claim is the omni antenna and the cryocooler plate, which the appearance audit found far from the tripod (appearance_audit_v1, AA-03)
+
+  omni_antenna:
+    prim: /World/Antenna
+    semantic_class: antenna_dish
+    member_prefix: Omni
+    required: 1
+    shading_groups: [omnimirror_blinnSG]
+    min_height_z_m: 10.0
+    note: the omni antenna pieces sit on the deployment tower top, above 11 m; they share the antenna subtree under their own member prefix
+
+  cryocooler_plate:
+    prim: /World/Bus
+    semantic_class: spacecraft_bus
+    member_prefix: Cryocooler
+    required: 1
+    shading_groups: [omnimirror_blinnSG]
+    max_height_z_m: 3.0
+    note: the cryocooler plate is a bus fitting below 2 m; it joins the bus subtree under its own member prefix
+
+  secondary_support:
+    prim: /World/SecondarySupport
+    semantic_class: secondary_support_strut
+    member_prefix: Strut
+    required: 3
+    shading_groups: [linn3SG, blinn2SG]
+    note: the carbon fibre tube group and the painted black hardware group are the tripod struts and their fittings
+
+  mirror_backplane:
+    prim: /World/MirrorBackplane
+    semantic_class: mirror_backplane_support
+    member_prefix: Support
+    required: 18
+    shading_groups: [mirror_blinnSG, bipod_post_pmliSG]
+    note: with the 18 optical faces (mirrorNNb) claimed by the segment overlay, the remaining mirror group meshes are the segments' substrate shells behind them (mirrorNN, back and sides), joined by the bipod actuator posts
+
+  spacecraft_bus:
+    prim: /World/Bus
+    semantic_class: spacecraft_bus
+    member_prefix: Panel
+    required: 8
+    shading_groups: [sc_sml_pmliSG, sc_sml_pmliSG1, sc_post_pmliSG, sc_post_pmliSG1, sc_panels_pmliSG, sc_panels_pmliSG1, sc_ring_ssmSG, sc_rad_smliSG, sc_rad_smliSG1]
+    note: every spacecraft-element group carries the sc_ prefix in the recovered network, covering panels, posts, radiators and the separation ring
+
+  isim:
+    prim: /World/ISIM
+    semantic_class: isim_enclosure
+    member_prefix: Module
+    required: 1
+    limit: 6
+    max_radius_xy_m: 1.5
+    min_height_z_m: 3.0
+    min_longest_m: 0.8
+    max_longest_m: 3.0
+    note: the instrument module has no dedicated shading group, so it stays a geometric claim, sitting behind the primary well above the bus on the same axis
+
+  antenna:
+    prim: /World/Antenna
+    semantic_class: antenna_dish
+    member_prefix: Element
+    required: 1
+    shading_groups: [whitepaintSG]
+    note: the white painted group is the high-gain antenna assembly at the warm end of the bus
+
+  star_trackers:
+    prim: /World/StarTracker
+    semantic_class: star_tracker
+    member_prefix: Head
+    required: 1
+    shading_groups: [blackpaintSG]
+    note: the black painted group is the star tracker horn cluster on the warm side
+
+  propulsion_module:
+    prim: /World/Propulsion
+    semantic_class: propulsion_component
+    member_prefix: Element
+    required: 2
+    shading_groups: [prop_alumSG, prop_drkalumSG]
+    note: the two aluminium propulsion groups are the tanks, thruster hardware and plumbing at the sun-facing end
+
+  sunshield_boom:
+    prim: /World/SunshieldBoom
+    semantic_class: sunshield_boom
+    member_prefix: Segment
+    required: 2
+    shading_groups: [mboom_alumSG, "asm_covrcleats_hr_car_v001:mboom_alumSG", mboom_sml_pinkmliSG, mboom_sml_pinkmliSG1, mboom_boom_pinkmliSG, mboom_boom_pinkmliSG1, mboom_blkmliSG, mboon_silvermliSG]
+    note: every mid-boom group carries the mboom prefix, covering the deployable booms, their MLI wraps and the cover cleats
+
+  deployment_tower:
+    prim: /World/DeploymentTower
+    semantic_class: deployment_tower
+    member_prefix: Segment
+    required: 3
+    shading_groups: [tower_blkmli_tubesSG, twrblkmliSG, "asm_covrcleats_hr_car_v001:twr_blkpaintSG"]
+    note: the deployable tower assembly groups carry the tower and twr prefixes, covering the tubes, wraps and painted cleats
+
+  sunshield_detail:
+    prim: /World/SunshieldDetail
+    semantic_class: sunshield_membrane
+    member_prefix: Edge
+    required: 1
+    shading_groups: [shld_pink1SG, shld_silv1SG, layeredShader1SG]
+    note: the shield-group meshes below the membrane size floor are rolled edges and seams; the layered shader group did not survive the export and claims nothing in the stage
+
+  thermal_blanketing:
+    prim: /World/ThermalBlanket
+    semantic_class: thermal_blanket
+    member_prefix: Blanket
+    required: 10
+    shading_groups: [blk_mliSG, blk_mliSG1, pinkmliSG, silver_mliSG, silver_mliSG1, iec_pnkmli_smlSG, "asm_corecovrs_hr_car_v002:corecov_smliSG"]
+    note: the black, pink and silver MLI families dress the backplane, the IEC and the core covers; claimed after every named assembly so a blanket on a named structure stays with that structure's earlier claim
+
+  stray_light_baffle:
+    prim: /World/StrayLightBaffle
+    semantic_class: stray_light_baffle
+    member_prefix: Baffle
+    required: 3
+    shading_groups: [straylgt_blkmliSG, bafl_graphiteSG, bafl_black0SG, black0_SG]
+    note: the stray light and baffle groups are the black optical control surfaces around the instrument aperture
+
+  # The exporter's default material (lambert1) carries no network identity, but the modeller's mesh names do, and
+  # together with position they place every such part on a named assembly (appearance_audit_v1, AA-04).
+  flap_hardware:
+    prim: /World/SunshieldBoom
+    semantic_class: sunshield_boom
+    member_prefix: Fitting
+    required: 1
+    network_unbound: true
+    name_pattern: "flap_?hinge|aft_spreader"
+    note: the aft flap hinges and spreader fittings sit on the aft boom ends beyond 10 m aft, named for their mechanism
+
+  bipod_hardware:
+    prim: /World/MirrorBackplane
+    semantic_class: mirror_backplane_support
+    member_prefix: Fitting
+    required: 1
+    network_unbound: true
+    name_pattern: "bpod\\d+_"
+    note: the bipod hinge, block and cylinder beside a segment mount carry the bipod name the actuator posts share
+
+  bus_hardware:
+    prim: /World/Bus
+    semantic_class: spacecraft_bus
+    member_prefix: Fitting
+    required: 1
+    network_unbound: true
+    max_radius_xy_m: 2.0
+    max_height_z_m: 2.0
+    note: the remaining unbound parts are the bus corner fittings and the launch adapter ring, all inside the bus envelope below 2 m
+
+  # Last rule and therefore the last claim: everything the named components did not take. The label floor is
+  # that every prim carries a class, and a renderer assigns segmentation identity from that class, so an
+  # unclaimed mesh would render as unlabelled. With the shading network as the ownership signal, only meshes
+  # outside the recovered network (the exporter's default lambert1 material) may land here, and the ceiling is
+  # the gating decomposition target the contract enforces.
+  residual_structure:
+    prim: /World/Structure
+    semantic_class: unclassified_structure
+    member_prefix: Part
+    required: 0
+    max_fraction: 0.05
+    note: no bounds, so this rule claims every mesh no earlier rule did; the fraction of all measured meshes must stay below the ceiling

@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "pipeline_end_to_end_full_df5f3d",
+ "description": "pipeline_end_to_end synthesis over the JWST full chain, run 20260913T090113Z_target_build_v1_full",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/target_build_v1__20260913T014123Z__apmc5__df5f3d",
+ "created_utc": "2026-09-13T09:02:07Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "pipeline_end_to_end_full_df5f3d/pipeline_end_to_end.ipynb",
+   "stage": "pipeline_end_to_end",
+   "kind": "ipynb",
+   "sha256": "fdde812c155faafba4a3671970ee2dd3266fa8a6876963befd4547395d2fbbbc",
+   "bytes": 538719,
+   "run_id": null,
+   "slurm_job_id": null,
+   "run_mode": null,
+   "source_sha256": "1fb44e39eacef4fc5ef442dcdc6fbf5fbe45fd98adda1ada03d54b99651890ff"
+  },
+  {
+   "path": "pipeline_end_to_end_full_df5f3d/pipeline_end_to_end.html",
+   "stage": "pipeline_end_to_end",
+   "kind": "html",
+   "sha256": "b67bb5cb89fa1b85b91c820b6f725a0b84bbc28fda1d0a93248cd6bd2a74310e",
+   "bytes": 856831,
+   "run_id": null,
+   "slurm_job_id": null,
+   "run_mode": null,
+   "source_sha256": "0dd16c6f6e701cbe39c50124532249fc34c7ff1935deb55022a8763ee4a07d3a"
+  },
+  {
+   "path": "pipeline_end_to_end_full_df5f3d/pipeline_end_to_end.pdf",
+   "stage": "pipeline_end_to_end",
+   "kind": "pdf",
+   "sha256": "8f7cbbbc9fdf0bfbb334db76906b8c04c1d1dd29b22618af59b7519631965049",
+   "bytes": 445371,
+   "run_id": null,
+   "slurm_job_id": null,
+   "run_mode": null,
+   "source_sha256": "f2552e2efb002bfdbf16389bdccab03f7e2d0a5088399e5c4e97b5b2037f56d8"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "pipeline_end_to_end": {
+    "ipynb": 59,
+    "html": 35,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

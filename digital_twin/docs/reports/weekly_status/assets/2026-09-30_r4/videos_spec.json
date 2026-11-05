@@ -1,0 +1,220 @@
+{
+ "report": "2026-09-30_r4_group1_weekly_status",
+ "videos": [
+  {
+   "id": "roman_whole_before_after",
+   "title": "Roman inspect scene v0.2, v2 and v3 seen whole from one shared camera per view (clean-room light, one exposure)",
+   "cards": [
+    "G1-05",
+    "G1-25"
+   ],
+   "hold_s": 3.5,
+   "slides": [
+    {
+     "caption": "aperture three quarter antisun: v2 fits flight geometry, the solar-cell array and photo-evidenced materials; v3 closes the sun-shield joints",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v0_2/aperture_three_quarter_antisun__rgb.png",
+       "label": "Roman v0.2",
+       "crop": [
+        0.15,
+        0.15,
+        0.85,
+        0.85
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v2/aperture_three_quarter_antisun__rgb.png",
+       "label": "Roman v2",
+       "crop": [
+        0.15,
+        0.15,
+        0.85,
+        0.85
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/aperture_three_quarter_antisun__rgb.png",
+       "label": "Roman v3",
+       "crop": [
+        0.15,
+        0.15,
+        0.85,
+        0.85
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "aperture three quarter sun: v2 fits flight geometry, the solar-cell array and photo-evidenced materials; v3 closes the sun-shield joints",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v0_2/aperture_three_quarter_sun__rgb.png",
+       "label": "Roman v0.2",
+       "crop": [
+        0.15,
+        0.15,
+        0.85,
+        0.85
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v2/aperture_three_quarter_sun__rgb.png",
+       "label": "Roman v2",
+       "crop": [
+        0.15,
+        0.15,
+        0.85,
+        0.85
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/aperture_three_quarter_sun__rgb.png",
+       "label": "Roman v3",
+       "crop": [
+        0.15,
+        0.15,
+        0.85,
+        0.85
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "broadside antisun: v2 fits flight geometry, the solar-cell array and photo-evidenced materials; v3 closes the sun-shield joints",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v0_2/broadside_antisun__rgb.png",
+       "label": "Roman v0.2"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v2/broadside_antisun__rgb.png",
+       "label": "Roman v2"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/broadside_antisun__rgb.png",
+       "label": "Roman v3"
+      }
+     ]
+    },
+    {
+     "caption": "broadside sun: v2 fits flight geometry, the solar-cell array and photo-evidenced materials; v3 closes the sun-shield joints",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v0_2/broadside_sun__rgb.png",
+       "label": "Roman v0.2"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v2/broadside_sun__rgb.png",
+       "label": "Roman v2"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/broadside_sun__rgb.png",
+       "label": "Roman v3"
+      }
+     ]
+    },
+    {
+     "caption": "top antisun: v2 fits flight geometry, the solar-cell array and photo-evidenced materials; v3 closes the sun-shield joints",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v0_2/top_antisun__rgb.png",
+       "label": "Roman v0.2"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v2/top_antisun__rgb.png",
+       "label": "Roman v2"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/top_antisun__rgb.png",
+       "label": "Roman v3"
+      }
+     ]
+    },
+    {
+     "caption": "rear three quarter antisun: v2 fits flight geometry, the solar-cell array and photo-evidenced materials; v3 closes the sun-shield joints",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v0_2/rear_three_quarter_antisun__rgb.png",
+       "label": "Roman v0.2",
+       "crop": [
+        0.15,
+        0.15,
+        0.85,
+        0.85
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v2/rear_three_quarter_antisun__rgb.png",
+       "label": "Roman v2",
+       "crop": [
+        0.15,
+        0.15,
+        0.85,
+        0.85
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/rear_three_quarter_antisun__rgb.png",
+       "label": "Roman v3",
+       "crop": [
+        0.15,
+        0.15,
+        0.85,
+        0.85
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "roman_v2_v3_sunshield_slots",
+   "title": "Roman v2 against v3 from the sun side: the 20 mm sun-shield slots closed",
+   "cards": [
+    "G1-25"
+   ],
+   "hold_s": 4.0,
+   "slides": [
+    {
+     "caption": "whole telescope, sun side",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v2/broadside_sun__rgb.png",
+       "label": "Roman v2"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/broadside_sun__rgb.png",
+       "label": "Roman v3"
+      }
+     ]
+    },
+    {
+     "caption": "sun-shield panels, close: light lines in v2 are the slots that let a sun-limb ray reach the mirror",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v2/broadside_sun__rgb.png",
+       "label": "Roman v2",
+       "crop": [
+        0.3,
+        0.2,
+        0.8,
+        0.7
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/broadside_sun__rgb.png",
+       "label": "Roman v3",
+       "crop": [
+        0.3,
+        0.2,
+        0.8,
+        0.7
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

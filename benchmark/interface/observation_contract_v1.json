@@ -1,0 +1,96 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://jwst-inspect.local/schemas/observation_contract_v1.json",
+  "title": "G2-16 Observation Contract v1",
+  "description": "Incomplete sensor-conditioned camera observation and perception estimate revision pending Group 3 receiver acceptance. Simulator truth is excluded.",
+  "type": "object",
+  "properties": {
+    "contract_version": {"const": "observation_contract_v1"},
+    "privilege_profile": {"const": "sensor_conditioned"},
+    "temporal": {"$ref": "https://jwst-inspect.local/schemas/temporal_contract_v1.schema.json"},
+    "camera_observation": {
+      "type": "object",
+      "properties": {
+        "image_id": {"description": "Capture identity within the episode; reuse keeps the original acquisition time. RT/PT identity is carried in routing metadata.", "type": "string", "minLength": 1, "pattern": "\\S"},
+        "camera_id": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "image_asset_ref": {"type": ["string", "null"], "minLength": 1, "pattern": "\\S"},
+        "calibration_id": {"description": "Receiver-pinned calibration reference; camera_id and camera_frame resolve through its camera_bindings. Resized/cropped images require matching calibration.", "type": "string", "minLength": 1, "pattern": "\\S"},
+        "capture_time": {"$ref": "https://jwst-inspect.local/schemas/temporal_contract_v1.schema.json#/definitions/nullable_timestamp"}
+      },
+      "required": ["image_id", "camera_id", "image_asset_ref", "calibration_id", "capture_time"],
+      "additionalProperties": false
+    },
+    "pose_estimate": {
+      "type": "object",
+      "properties": {
+        "estimate_id": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "source_image_id": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "reference_frame": {"description": "Versioned JWST target frame, not the Inspector body or an assumed USD world frame. Pin its origin, axes and world transform with the scene configuration.", "const": "jwst_body"},
+        "camera_frame": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "transform_direction": {"description": "Column-vector rotation R_CJ from jwst_body J to camera C: x_C = R_CJ (x_J - position_m). position_m is the camera centre in J, not the extrinsic translation -R_CJ position_m.", "const": "reference_to_camera"},
+        "position_m": {
+          "description": "Finite metric position of the camera optical centre expressed in jwst_body; null when invalid. Not the Inspector origin or centre of mass.",
+          "anyOf": [
+            {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+            {"type": "null"}
+          ]
+        },
+        "orientation_xyzw": {
+          "description": "Finite Hamilton unit quaternion [x,y,z,w] for R_CJ acting on column vectors. The calibrated camera-frame axis convention must be declared.",
+          "anyOf": [
+            {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
+            {"type": "null"}
+          ]
+        },
+        "valid": {"type": "boolean"},
+        "status": {"enum": ["valid", "low_confidence", "invalid", "not_available"]},
+        "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "confidence_definition": {"enum": ["calibrated_probability", "uncalibrated_model_score", "not_available"]},
+        "pose_covariance": {
+          "anyOf": [
+            {"type": "array", "items": {"type": "number"}, "minItems": 36, "maxItems": 36},
+            {"type": "null"}
+          ]
+        },
+        "uncertainty_status": {"enum": ["available", "not_available", "invalid"]},
+        "model_id": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "model_revision": {"type": "string", "minLength": 1, "pattern": "\\S"}
+      },
+      "required": ["estimate_id", "source_image_id", "reference_frame", "camera_frame", "transform_direction", "position_m", "orientation_xyzw", "valid", "status", "confidence", "confidence_definition", "pose_covariance", "uncertainty_status", "model_id", "model_revision"],
+      "additionalProperties": false
+    },
+    "damage_estimates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "detection_id": {"type": "string", "minLength": 1, "pattern": "\\S"},
+          "source_image_id": {"type": "string", "minLength": 1, "pattern": "\\S"},
+          "damage_type": {"type": "string", "minLength": 1, "pattern": "\\S"},
+          "taxonomy_version": {"type": "string", "minLength": 1, "pattern": "\\S"},
+          "bbox_xyxy_px": {"description": "Continuous pixel-edge coordinates with inclusive minimum and exclusive maximum; strictly positive width and height. Image bounds require resolved calibration.", "type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
+          "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+          "location_3d_status": {"enum": ["available", "not_available", "invalid"]},
+          "location_3d_m": {
+            "anyOf": [
+              {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+              {"type": "null"}
+            ]
+          },
+          "location_frame": {"type": ["string", "null"]},
+          "location_covariance": {
+            "anyOf": [
+              {"type": "array", "items": {"type": "number"}, "minItems": 9, "maxItems": 9},
+              {"type": "null"}
+            ]
+          },
+          "affected_area_m2": {"type": ["number", "null"], "minimum": 0}
+        },
+        "required": ["detection_id", "source_image_id", "damage_type", "taxonomy_version", "bbox_xyxy_px", "confidence", "location_3d_status", "location_3d_m", "location_frame", "location_covariance", "affected_area_m2"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["contract_version", "privilege_profile", "temporal", "camera_observation", "pose_estimate", "damage_estimates"],
+  "additionalProperties": false
+}

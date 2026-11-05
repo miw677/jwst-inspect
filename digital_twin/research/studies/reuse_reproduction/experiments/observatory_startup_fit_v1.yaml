@@ -1,0 +1,35 @@
+schema: digital-twin-experiment-v1
+id: observatory_startup_fit_v1
+study: reuse_reproduction
+protocol: native_observatory_v1
+week_navigation: week_08
+inputs:
+- role: observatory_world_publication
+  path: /data/shared/assets/digital_twin/solar_system_observatory_v1
+- role: development_attempt
+  path: /data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/attempt
+- role: runtime_configuration
+  path: config/observatory/observatory.json
+outputs:
+- logs/<session>/first_frame.png
+- outputs/validation/native_startup_epoch/<session>/<id>/result.json
+- logs/<session>/refreshes/<id>/result.json
+knobs:
+  OBS_WINDOW_WIDTH: working window width the fit targets
+  OBS_WINDOW_HEIGHT: working window height
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: executed
+requirements:
+- OBS-10
+- OBS-12
+successor_step: 3
+goal: 'Source-configured solar-overview composition after stage and camera readiness: start paused at realtime, fit the actual context to the working aspect, preserve manual takeover, and prove scene reuse and next-launch behaviour without changing any force configuration.'
+evidence_bar: native receipts in the allocated attempt, the OBS ledger axes advanced in the handoff record, and an executed notebook set; a directory that exists is not a pass
+executed:
+  date: 2026-09-21
+  session: 9b28b009a6ec4e6b9a6c5cc1ffc5b591
+  receipt: outputs/validation/native_startup_epoch/9b28b009a6ec4e6b9a6c5cc1ffc5b591/2c477a98dca843deaf4cd01c347303b4/result.json
+  first_frame: logs/9b28b009a6ec4e6b9a6c5cc1ffc5b591/first_frame.png
+  composition: config/observatory/startup_view.json (rate 1, pause, enhanced sky, dark-sky camera, focus Sun solar_system fitted to the window aspect)
+  console: clean (0 errors) at readiness
+  decision: D-299

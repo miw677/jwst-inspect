@@ -1,0 +1,665 @@
+# Source of truth for the September 24 weekly report tables and docs/reports/open_items.md.
+# Edit here, then run: python tools/weekly_status.py render 2026-09-24. Evidence lists stay out of the faculty report.
+# Every row of this_week, next_week, handoffs and risks needs cards (plan task ids) and assigned (members); handoff is Yes, No or Partially; see the README section Report Requirements.
+schema: dt-weekly-items-v1
+report_date: 2026-09-24
+report_stem: 2026-09-24_group1_weekly_status
+previous: 2026-09-19_r2
+team: Digital Twin and Asset Benchmark (Group 8)
+open_items_doc: docs/reports/open_items.md
+notebook_requests: [72, 75, 76, 77, 78, 79, 80, 81, 82]
+baseline_note: First week generated from an items file. Carried from the September 20 register (docs/reports/open_risk_and_issues.md, items 3 to 10) and the September 19 revision 2 report; register items 3, 4 and 10 closed this week.
+members:
+  - Arthur Perotti
+  - Swapnil Daingade
+  - Sarthak Baral
+  - Chenchen Shen
+  - Michal Maciejewski
+  - Seema Kavatkar
+working_rules:
+  - "**Where to edit:** your personal clone `~/jwst_inspect/digital_twin`. `/data/groups/digital_twin` is the read-only published copy; never edit or run from it."
+  - "**Every session:** `jwst-agent-context --require-mutable`, then `jwst-agent-log open <tool> <slug> --scope digital_twin`; close the log when you stop."
+  - "**Notebook work:** percent-format script under `notebooks/experiments/<study>/`, `jwst-nb check` then `jwst-nb build`, executed in an attempt root from `python tools/allocate_attempt.py --study <study> --experiment <experiment>` inside a Slurm allocation, proof set collected with `python tools/collect_notebook_exports.py`."
+  - "**Publishing:** push a topic branch `<username>/<topic>` to your fork and open a request naming study, experiment, attempt, evidence paths and the closed agent-log receipt; one non-author approval; `jwst-publish-preflight --candidate <branch>` before any merge."
+  - "**Closing an item:** set `status: closed` and a one-line `closed:` note with its evidence path in the week's `items.yaml`, then run `python tools/weekly_status.py render <week>`."
+
+this_week:
+  - id: TW-G1-08
+    task: G1-08 Inspector microsat v2 (VERITAS H v6)
+    cards: [G1-08, G1-23]
+    completed: "Yes"
+    due: Oct 2
+    assigned: [Arthur Perotti, Michal Maciejewski]
+    notes: Published to Group 3 eight days early; 387 meshes, 23 materials, 144.1 kg wet; appearance judgement 35 of 35 over 23 views; physics fixtures 5 of 5; Group 3 receiving load passed. Floodlights lit JWST's shadowed side 12.1 times brighter at 25 m.
+    evidence:
+      - /data/shared/assets/digital_twin/inspector_microsat_v2/manifest.json
+      - /data/shared/assets/digital_twin/inspector_microsat_v2/validation_renders/judgement/judgement.json
+      - /data/shared/assets/digital_twin/inspector_microsat_v2/physics/fixtures.json
+      - /data/shared/assets/digital_twin/solar_system_observatory_v1/handoff/agent_logs/2026-09-24T111658-0700__apmc5__cursor__veritas-lamp-live-proof.md
+      - private capture ${DT_PRIVATE_SCRATCH}/digital_twin/executions/inspector_microsat_v2__20260921T212136Z__apmc5__fb2b17/logs/veritas_controls/jobs/live_proof_v6/shadow_proof.sidecar.json
+  - id: TW-OBS
+    task: G1-29 Solar System Observatory demonstration
+    cards: [G1-29, G1-27, X-05S]
+    completed: Partially
+    due: Oct 9
+    assigned: [Arthur Perotti]
+    notes: All 15 Director steps passed in one native session. v6 surveys, JWST 898 photographs (16 of 16 components) and Roman 713 (8 of 8). Atmosphere and glint match tabulated transmittance. Published with its film, verified 12 of 12; request 77 in review.
+    evidence:
+      - /data/shared/assets/digital_twin/solar_system_observatory_v1/PUBLICATION.json
+      - /data/shared/assets/digital_twin/solar_system_observatory_v1/verification_notebook/native_observatory_v1_full_5bd135/manifest.json
+      - /data/shared/assets/digital_twin/solar_system_observatory_v1/evidence/attempt/outputs/sequences/0acf4e52026c4bf18c9e0fcd37345f30/coverage_manifest.json
+      - /data/shared/assets/digital_twin/solar_system_observatory_v1/evidence/attempt/outputs/sequences/57855daa7d904579b419a48179afd2a5/coverage_manifest.json
+      - /data/shared/assets/digital_twin/solar_system_observatory_v1/handoff/agent_logs/2026-09-24T151016-0700__apmc5__cursor__veritas-demo-v6-completion.md
+      - /data/shared/assets/digital_twin/solar_system_observatory_v1/handoff/agent_logs/2026-09-25T030934-0700__apmc5__cursor__veritas-survey-film-realtime.md
+      - private capture ${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/outputs/validation/director_controls/43fa559e8f8441c2aec64eb077c69faa/20260924T223657Z/result.json
+      - /data/groups/digital_twin/agent_logs/2026-09-23T201532-0700__apmc5__cursor__earth-ocean-glint-validation.md
+  - id: TW-CONTRACTS
+    task: G1-21, G1-23, G1-25 Mission contract, sensor and actuator specification, target adapter
+    cards: [G1-21, G1-23, G1-25]
+    completed: Partially
+    due: Sep 18, Sep 25
+    assigned: [Arthur Perotti, Michal Maciejewski, Swapnil Daingade]
+    notes: Drafts merged and published to Groups 2 and 3; frozen v1 files in the September 25 bundle, contract v1.1 with the G1-05 ranges in its revision 8; requests 76 and 81 in review. The frozen contract instantiates all four scenarios, two from main until request 76 merges; target attitude an engineering assumption.
+    evidence:
+      - /data/shared/assets/digital_twin/group1_handoff_20260924_r3
+      - /data/shared/assets/digital_twin/group1_handoff_20260925_r8/interface_v2/mission_contract_v1_1.yaml
+      - /data/groups/digital_twin/decisions.md (D-apmc5-047, D-apmc5-039)
+  - id: TW-G1-25
+    task: G1-07, G1-25 Telescope handoff and Roman v0.2
+    cards: [G1-07, G1-25]
+    completed: Partially
+    due: Sep 18, Oct 9
+    assigned: [Swapnil Daingade, Seema Kavatkar]
+    notes: Handoff proof 7 of 7 merged. Roman v0.1 composed geometry from private paths, so the gate gained a full-composition check; relocatable v0.2 passed it 8 of 8, published Sep 24 (observatory pins on request 82).
+    evidence:
+      - /data/groups/digital_twin/docs/notebooks/telescope_package_handoff_v1_full_c83503/manifest.json
+      - /data/shared/assets/digital_twin/roman_inspect_scene_v0_2/PUBLICATION.json
+      - /data/shared/assets/digital_twin/roman_inspect_scene_v0_2/acceptance_report.json
+  - id: TW-G1-24
+    task: G1-24 Fault taxonomy and injection pack
+    cards: [G1-24, G1-12S]
+    completed: Partially
+    due: Sep 25
+    assigned: [Chenchen Shen]
+    notes: Six fault families (three visual, three temporal), a no-fault control and footprint-derived severity bands; missing insulation injects. In the September 25 bundle; Group 2 sign-off pending.
+    evidence:
+      - /data/shared/assets/digital_twin/group1_handoff_20260925/faults/fault_registry.yaml
+  - id: TW-G1-03
+    task: G1-03 Labels and zones v2
+    cards: [G1-03]
+    completed: Partially
+    due: Sep 25
+    assigned: [Chenchen Shen]
+    notes: Frozen contract published with 57 of 57 gates, clearance swept on the v6 JWST survey encounter; request 78 in review.
+    evidence:
+      - /data/shared/assets/digital_twin/label_zone_contract_v1_r3/PUBLICATION.json
+      - /data/groups/digital_twin/decisions.md (D-apmc5-063)
+      - /data/groups/digital_twin/docs/notebooks/labels_and_zones_v2_full_17d4f5/manifest.json
+  - id: TW-G1-18
+    task: G1-18 Render regression suite design
+    cards: [G1-18]
+    completed: "Yes"
+    due: Sep 18, Sep 25
+    assigned: [Sarthak Baral]
+    notes: Design frozen at measured thresholds, four metrics per view; golden set published; run of record 9 of 9, including detection of a single tilted mirror segment. Merged Sep 25.
+    evidence:
+      - /data/shared/assets/digital_twin/render_regression_golden_v1
+      - /data/groups/digital_twin/decisions.md (D-apmc5-006, D-apmc5-038)
+  - id: TW-G1-11S
+    task: G1-11S Measured optics and glare gate
+    cards: [G1-11S, G1-05, G1-06]
+    completed: Partially
+    due: Oct 16
+    assigned: [Michal Maciejewski, Arthur Perotti]
+    notes: Run of record 7 of 7. Glare tolerance tightened from 1.0 to 0.002 stops on measured noise; v1.1 glare baseline re-certified from the published package; merged Sep 25.
+    evidence:
+      - /data/shared/assets/digital_twin/jwst_glare_baseline_v1_1
+      - /data/groups/digital_twin/decisions.md (D-apmc5-015, D-apmc5-034)
+  - id: TW-G1-27
+    task: G1-27 Renderer alignment
+    cards: [G1-27]
+    completed: Partially
+    due: Oct 2
+    assigned: [Sarthak Baral]
+    notes: RTX Real-Time selectable when declared at launch. Twelve paired views, median per-view speedup 4.72 times (medians 0.76 s and 3.47 s per frame); rasterization unproven (request 75).
+    evidence:
+      - /data/groups/digital_twin/agent_logs/2026-09-24T194740-0700__sbaral__claude-code__rendermode-flag-paired-lanes.md
+      - /data/groups/digital_twin/decisions.md (D-sbaral-004, D-sbaral-005)
+  - id: TW-THROUGHPUT
+    task: G1-14 GPU throughput report
+    cards: [G1-14, G1-27]
+    completed: "Yes"
+    due: Sep 18
+    assigned: [Sarthak Baral]
+    notes: Measured in one job, 3.806 s per validation frame and 7.627 s per inspector sensor frame (2.00 times the cost for 2.44 times the pixels); merged.
+    evidence:
+      - /data/groups/digital_twin/docs/reports/gpu_throughput/2026-09-22_g1_gpu_throughput.md
+      - /data/groups/digital_twin/decisions.md (D-sbaral-002)
+
+next_week:
+  - id: NW-FREEZE
+    cards: [G1-21, G1-23, G1-25, G1-24, G1-03, G1-18]
+    task: September 25 freeze of G1-21, G1-23, G1-25, G1-24, G1-03 and G1-18
+    due: Sep 25
+    on_track: YELLOW
+    assigned: [Arthur Perotti, Michal Maciejewski, Swapnil Daingade, Chenchen Shen, Sarthak Baral]
+    notes: Frozen bundle published; 66, 63 and 67 merged Sep 25; 76, 78, 81 and 72 await a non-author approval.
+  - id: NW-AUDIT
+    cards: [G1-05, G1-28]
+    task: G1-05 Material audit and G1-28 evidence index
+    due: Sep 25
+    on_track: YELLOW
+    assigned: [Michal Maciejewski, Seema Kavatkar]
+    notes: G1-28 index merged Sep 25; G1-05 ranges delivered in bundle revision 8; request 81 in review.
+  - id: NW-PILOT
+    cards: [G1-22, G1-23, G1-12S, G1-24, G1-26, G1-27]
+    task: October 2 pilot; frames (G1-22), sensor fixtures (G1-23), anomaly pilot (G1-12S, G1-24), thermal telemetry (G1-26), paired sensors (G1-27)
+    due: Oct 2
+    on_track: YELLOW
+    assigned: [Michal Maciejewski, Chenchen Shen, Sarthak Baral]
+    notes: Inspector, footprint table and paired lanes exist. Two visual fault families still need injection and G1-26 has no model record yet.
+  - id: NW-FINDINGS
+    cards: [G1-22, G1-23, G1-26]
+    task: Physics findings indexed to task cards
+    due: Oct 2
+    on_track: YELLOW
+    assigned: [Michal Maciejewski]
+    notes: Four green experiments still have no finding files.
+  - id: NW-V2
+    cards: [G1-09, G1-29]
+    task: Scene v2 (G1-09), transfer scenario, observatory film and publication (G1-29)
+    due: Oct 9
+    on_track: GREEN
+    assigned: [Swapnil Daingade, Arthur Perotti]
+    notes: Inspector v6, relocatable Roman and the observatory with its film are published; scene v2 and the transfer scenario remain.
+  - id: NW-OCT16
+    cards: [G1-27, G1-19, G1-11S]
+    task: Paired rendering pilot (G1-27), reconstruction drill 1 (G1-19), measured-optics report (G1-11S)
+    due: Oct 16
+    on_track: GREEN
+    assigned: [Sarthak Baral, Michal Maciejewski]
+    notes: Paired lanes and the G1-11S run of record already exist.
+
+location_roots: "Locations: assets/ is /data/shared/assets/ and package/ is /data/groups/digital_twin/, the published package after merge."
+handoffs:
+  - id: HO-H01
+    task: H-01 Scene and target adapter to Groups 2 and 3
+    cards: [G1-07, G1-25]
+    handoff: Partially
+    due: Sep 18
+    assigned: [Swapnil Daingade, Seema Kavatkar]
+    location: assets/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda; assets/digital_twin/roman_inspect_scene_v0_2/roman_inspect_scene_v0_2.usda; assets/digital_twin/flight_stages_v4/; receipts in assets/digital_twin/group1_handoff_20260925/telescope_packages/receipts/
+    notes: Roman v0.2 and flight stages v4 fixed the private-path geometry; both consumer-view receipts read accepted. Next, Groups 2 and 3 record integration receipts.
+    evidence:
+      - /data/shared/assets/digital_twin/group1_handoff_20260925/telescope_packages/receipts/g1-07_receipt.json
+      - /data/shared/assets/digital_twin/group1_handoff_20260925/telescope_packages/receipts/g1-25_receipt.json
+  - id: HO-H01A
+    task: H-01a Observatory demo system to Group 3, shared with all teams
+    cards: [G1-29, G1-08]
+    handoff: Partially
+    due: Sep 25
+    assigned: [Arthur Perotti]
+    location: assets/digital_twin/solar_system_observatory_v1/
+    notes: Group 3's base for autonomous flight. Published with the v3 film, verified 12 of 12; request 77 in review. Roman pins move to v0.2 on request 82; Group 3 then records a receipt.
+    evidence:
+      - /data/shared/assets/digital_twin/solar_system_observatory_v1/PUBLICATION.json
+      - /data/shared/assets/digital_twin/solar_system_observatory_v1/README.md
+      - /data/shared/assets/digital_twin/solar_system_observatory_v1/verification_notebook/native_observatory_v1_full_5bd135/manifest.json
+      - /data/shared/assets/digital_twin/roman_inspect_scene_v0_1/layers/component_subtrees.usda
+  - id: HO-H02
+    task: H-02 Mission frames and physics parameters
+    cards: [G1-21, G1-22, G1-10S]
+    handoff: Partially
+    due: Sep 25, Oct 2
+    assigned: [Arthur Perotti, Michal Maciejewski]
+    location: assets/digital_twin/group1_handoff_20260925_r8/interface_v2/ (contract v1 and v1.1); package/interface/v2/ after request 76 merges; G1-22 bundle not yet named
+    notes: v1 frozen in the September 25 bundle (request 76); v1.1 adds the G1-05 ranges (revision 8, request 81). The G1-22 bundle for Haibin Zhang is not assembled; fixtures due Oct 2.
+    evidence:
+      - /data/shared/assets/digital_twin/group1_handoff_20260925/PUBLICATION.json
+      - /data/shared/assets/digital_twin/group1_handoff_20260925_r8/PUBLICATION.json
+  - id: HO-H03
+    task: H-03 Instrument and observation schema, VERITAS H inspector
+    cards: [G1-23, G1-08]
+    handoff: Partially
+    due: Sep 25
+    assigned: [Michal Maciejewski, Arthur Perotti]
+    location: assets/digital_twin/inspector_microsat_v2/; frozen specification and footprint in assets/digital_twin/group1_handoff_20260925_r8/interface_v2/
+    notes: Inspector and frozen specification published; Group 3 receiving load passed. Group 2's camera reference awaits its refresh to v6. Sensor fixtures due Oct 2.
+    evidence:
+      - /data/shared/assets/digital_twin/inspector_microsat_v2/manifest.json
+      - canonical main benchmark/interface/inspector_sensor_reference_v1.json (source_sha256 abc89ed2, current spec e498af83)
+  - id: HO-H04
+    task: H-04 Fault taxonomy and event truth
+    cards: [G1-24, G1-12S]
+    handoff: Partially
+    due: Sep 25, Oct 2
+    assigned: [Chenchen Shen]
+    location: assets/digital_twin/group1_handoff_20260925/faults/fault_registry.yaml and programs/fault_inject.py; pilot renders not yet named
+    notes: Taxonomy and injector published in the September 25 bundle; Group 2 sign-off pending. One of three visual families injects; the two others are needed for the Oct 2 pilot.
+    evidence:
+      - /data/shared/assets/digital_twin/group1_handoff_20260925/faults/fault_registry.yaml
+  - id: HO-G103
+    task: G1-03 Label and zone contract
+    cards: [G1-03]
+    handoff: Partially
+    due: Sep 25
+    assigned: [Chenchen Shen]
+    location: assets/digital_twin/label_zone_contract_v1_r3/; package/docs/notebooks/labels_and_zones_v2_full_17d4f5/
+    notes: Frozen contract published with 57 of 57 gates, clearance included; request 78 in review. Yaimara, Jonathan Cirone and Haibin Zhang are notified once it merges.
+    evidence:
+      - /data/shared/assets/digital_twin/label_zone_contract_v1_r3/PUBLICATION.json
+      - /data/groups/digital_twin/docs/notebooks/labels_and_zones_v2_full_17d4f5/manifest.json
+  - id: HO-G105
+    task: G1-05 Material specification and randomization ranges
+    cards: [G1-05]
+    handoff: "Yes"
+    due: Sep 25
+    assigned: [Michal Maciejewski]
+    location: assets/digital_twin/group1_handoff_20260925_r8/materials/
+    notes: Delivered to Arturo M. Gamboa and Yi-wei Liu (revision 5, re-issued in 8); two JWST bounds narrowed, Roman at rule bounds; request 81 in review.
+    evidence:
+      - /data/shared/assets/digital_twin/group1_handoff_20260925_r8/PUBLICATION.json
+      - /data/shared/assets/digital_twin/group1_handoff_20260925_r8/materials/adopted_ranges_jwst.json
+      - /data/shared/assets/digital_twin/group1_handoff_20260925_r8/materials/adopted_ranges_roman.json
+      - /data/shared/assets/digital_twin/group1_handoff_20260925_r8/materials/noise_floor.json
+      - request 81 docs/notebooks/material_ranges_v1_full_369f17_r3/manifest.json
+  - id: HO-G118
+    task: G1-18 Render regression suite
+    cards: [G1-18]
+    handoff: "Yes"
+    due: Sep 25
+    assigned: [Sarthak Baral]
+    location: assets/digital_twin/group1_handoff_20260925/regression_suite/; assets/digital_twin/render_regression_golden_v1/; package/config/regression/
+    notes: Suite, thresholds and golden set published; request 66 merged Sep 25.
+    evidence:
+      - /data/shared/assets/digital_twin/group1_handoff_20260925/regression_suite/README.md
+      - canonical main merge of request 66 (2026-09-25)
+  - id: HO-G128
+    task: G1-28 Evidence and provenance index
+    cards: [G1-28]
+    handoff: "Yes"
+    due: Sep 18
+    assigned: [Seema Kavatkar]
+    location: package/docs/handoffs/group1_evidence_index.md; package/docs/handoffs/group1_evidence_index.csv
+    notes: Merged Sep 25 as request 67 and published at the group root for Arthur Perotti; the close-out figures follow on request 80.
+    evidence:
+      - /data/groups/digital_twin/docs/handoffs/group1_evidence_index.md
+      - /data/groups/digital_twin/SOURCE_GENERATION.json
+  - id: HO-G114
+    task: GPU throughput measurements for the compute windows
+    cards: [G1-14, G1-27]
+    handoff: "Yes"
+    due: Sep 18
+    assigned: [Sarthak Baral]
+    location: package/docs/reports/gpu_throughput/2026-09-22_g1_gpu_throughput.md
+    notes: Measured report merged (requests 53 and 59); the GPU windows built from it are due Sep 25.
+    evidence:
+      - /data/groups/digital_twin/docs/reports/gpu_throughput/2026-09-22_g1_gpu_throughput.md
+
+risks:
+  - id: R-REVIEW
+    cards: [G1-21, G1-23, G1-24, G1-25, G1-03, G1-05]
+    issue: The September 25 freeze counts only after non-author review of requests 76, 78, 81 and 72; Group 1 has no merge lane.
+    assigned: [Arthur Perotti]
+    date: 2026-09-24
+    open_item: OI-01
+  - id: R-GATE-FRAMES
+    cards: [G1-06, G1-14]
+    issue: A September 13 release chain certified a package whose validation frames did not describe it (caught by the G1-11S pairing); the gate fixed Sep 25 renders every frame from the packaged root.
+    assigned: [Sarthak Baral]
+    date: 2026-09-24
+    open_item: OI-02
+  - id: R-RENDER
+    cards: [G1-27, G1-18]
+    issue: RTX Real-Time is selectable only when declared at launch; whether it rasterizes is unproven, so the study stays named fast-renderer-to-reference-renderer (request 75).
+    assigned: [Sarthak Baral]
+    date: 2026-09-12
+    open_item: OI-04
+  - id: R-FINDINGS
+    cards: [G1-22, G1-23, G1-26]
+    issue: Four physics experiments (microgravity, force and attitude, deployment, thermal optics) have no findings indexed to task cards.
+    assigned: [Michal Maciejewski]
+    date: 2026-09-12
+    open_item: OI-03
+  - id: R-CATEGORY
+    cards: [G1-04, G1-06]
+    issue: Render sidecars carry no mission or presentation category; presentation fill light could reach mission data unlabelled.
+    assigned: [Seema Kavatkar, Chenchen Shen]
+    date: 2026-09-09
+    open_item: OI-05
+  - id: R-SCOPE
+    cards: [G1-21, G1-29]
+    issue: Transfer propulsion is outside project scope; the VERITAS mission replays archived masses as a display trajectory, not a navigation solution.
+    assigned: [Michal Maciejewski]
+    date: 2026-09-22
+    open_item: OI-06
+  - id: R-ROMAN
+    cards: [G1-25]
+    issue: The Roman source is a 2015 outreach model; its deviations are in a published discrepancy card, correction decision due October 23.
+    assigned: [Michal Maciejewski, Swapnil Daingade]
+    date: 2026-09-08
+    open_item: OI-06
+  - id: R-ATTITUDE
+    cards: [G1-10S, G1-22]
+    issue: Flight-stage attitude is constructed, an engineering assumption in the frozen contract; the Roman arc before September 5 is unscored.
+    assigned: [Swapnil Daingade]
+    date: 2026-09-16
+    open_item: OI-07
+  - id: R-SPEC-DRAFTS
+    cards: [G1-21, G1-23, G1-25, G1-28]
+    issue: The specification drafts (mission contract, sensor and actuator specification, target adapter, evidence index) were not written.
+    assigned: [Arthur Perotti]
+    date: 2026-09-17
+    status: closed
+    closed: Drafts merged as request 64 and published in group1_handoff_20260924_r3; evidence index on request 67.
+  - id: R-INSPECTOR
+    cards: [G1-08]
+    issue: No inspector microsat asset existed.
+    assigned: [Arthur Perotti]
+    date: 2026-09-05
+    status: closed
+    closed: inspector_microsat_v2 v6 published with judgement 35 of 35 and fixtures 5 of 5.
+  - id: R-GLARE
+    cards: [G1-05, G1-11S]
+    issue: The glare consistency margin was thin against a 1.0 stop tolerance.
+    assigned: [Arthur Perotti]
+    date: 2026-09-05
+    status: closed
+    closed: Tolerance re-derived from measured noise and tightened to 2.013e-3 stops (D-apmc5-034).
+
+open_items:
+  - id: OI-01
+    title: Review and merge the September 25 freeze
+    cards: [G1-21, G1-23, G1-25, G1-24, G1-03, G1-05]
+    assigned: [Arthur Perotti]
+    due: Sep 25
+    raised: 2026-09-24
+    why: Frozen contracts count only once merged and published; Groups 2 and 3 build their October 2 pilots on them.
+    state: Frozen files `mission_contract_v1`, `inspector_spec_v1`, `pixel_footprint_v1`, `target_adapter_schema_v1`, the fault registry and the regression suite are published in `/data/shared/assets/digital_twin/group1_handoff_20260925` and are in review on request 76 (branch `apmc5/g1-sep25-freeze`). Requests 66 (G1-18), 63 (G1-11S and the glare gate) and 67 (records close-out and the G1-28 index) merged on September 25. The frozen label and zone contract (request 78) and the G1-05 ranges (request 81) are published and in review, and request 72 (handoff follow-ups) stays open. Group 1 has no merge lane.
+    files:
+      - interface/v2/mission_contract_v1.yaml
+      - interface/v2/mission_contract_v1_1.yaml
+      - interface/v2/inspector_spec_v1.yaml
+      - interface/v2/pixel_footprint_v1.csv
+      - interface/v2/target_adapter_schema_v1.yaml
+      - config/targets/jwst/fault_registry.yaml
+      - project_alignment.md section 13
+    steps:
+      Arthur Perotti:
+        - Ask a non-author reviewer to approve request 76, then 78, 81 and 72; run `jwst-publish-preflight --candidate <request head>` for each and report every finding before merge.
+        - Notify Crystal Huang, David W. Trott, Chi Chun Siu, Yaimara Gonzalez Pineiro, Jonathan Cirone and Haibin Zhang of `group1_handoff_20260925` and its path.
+        - Sync section 13 of `project_alignment.md` with the frozen card states.
+    done_when:
+      - "Requests 76, 78, 81 and 72 are merged and the recipients are notified of the September 25 bundle."
+    evidence:
+      - /data/groups/digital_twin/agent_logs/2026-09-24T161418-0700__apmc5__cursor__g1-review-round-two.md
+  - id: OI-02
+    title: Re-verify releases certified before the gate fix
+    cards: [G1-06, G1-14]
+    assigned: [Sarthak Baral]
+    due: Oct 9
+    raised: 2026-09-24
+    why: The September 13 chain certified a package whose validation frames were rendered without its MLI, truss, bus and topology layers; every release gated before the fix may carry the same defect.
+    state: The fixed gate renders every shipped frame from the packaged root and requires the packaged root to depend on nothing outside the package (D-apmc5-016, D-apmc5-042); it merged with request 63 on September 25. Roman v0.2 passed under the new rule; JWST v1.1 has a re-certified glare baseline but its full validation set has not been re-run under the new rule.
+    files:
+      - notebooks/experiments/reuse_reproduction/release_gate_v1.py
+      - config/experiments/release_gate_v1.yaml
+      - src/dtlib/composition.py
+    steps:
+      Sarthak Baral:
+        - List every package the gate certified before the fix from `records/` and the shared asset tree.
+        - Re-run the release gate on each in a new attempt and record per package whether its shipped frames match renders from its packaged root.
+        - Record the result as one line in `decisions.md` and attach the gate reports to the G1-14 evidence.
+    done_when:
+      - "Every pre-fix package has a gate run under the packaged-root rule, and any mismatch has a version increment and an impact list."
+    evidence:
+      - /data/groups/digital_twin/decisions.md (D-apmc5-016, D-apmc5-018, D-apmc5-042)
+  - id: OI-03
+    title: Index the physics experiments as findings
+    cards: [G1-08, G1-22, G1-23, G1-26, G1-28]
+    assigned: [Michal Maciejewski]
+    due: Oct 2
+    raised: 2026-09-12
+    why: The plan counts the microgravity, force and attitude, deployment and thermal-optics runs complete only once their protocols and evidence are indexed to task cards; the October 2 fixtures lean on them.
+    state: Protocols and proof sets exist; every `research/studies/<study>/findings/` folder still holds only `.gitkeep`. The frozen mission contract already cites the proof sets, and the G1-28 index on request 67 lists them.
+    files:
+      - research/studies/inspector_physics/protocols/microgravity_experiments_v1.md
+      - research/studies/inspector_physics/protocols/force_attitude_dynamics_v1.md
+      - research/studies/inspector_physics/protocols/deployment_mechanisms_v1.md
+      - research/studies/materials_radiometry/protocols/thermal_optics_v1.md
+      - docs/notebooks/microgravity_experiments_v1_full_72e94e/
+      - docs/notebooks/force_attitude_dynamics_v1_full_41ed19/
+      - docs/notebooks/deployment_mechanisms_v1_full_e08afa/
+      - docs/notebooks/thermal_optics_v1_full_d086db/
+    steps:
+      Michal Maciejewski:
+        - Ask Arthur to seal the four terminal attempts under `records/runs/<study>/<attempt_id>/`; the layout gate refuses a finding with no sealed record.
+        - Write one finding per experiment under the study's `findings/` folder naming task cards, protocol, config, proof-set path and sha256, attempt root, job id and the acceptance rows as the notebook recorded them.
+        - Check the force and torque fixture against the G1-23 bar (1 percent of the velocity change with timestep convergence); if convergence was not reported, schedule the run before October 2.
+        - Link each finding from the study README and the G1-28 index.
+    done_when:
+      - "Four findings exist, cite sealed records, and `python -m pytest tests/test_layout_gates.py -q` passes."
+    evidence:
+      - /data/groups/digital_twin/docs/reports/open_risk_and_issues.md (section 5)
+  - id: OI-04
+    title: Settle what the fast render lane is
+    cards: [G1-27, G1-18]
+    assigned: [Sarthak Baral, Arthur Perotti]
+    due: Oct 2
+    raised: 2026-09-12
+    why: The benchmark's headline comparison must be named for what the fast lane actually does; calling it rasterized without proof would overclaim.
+    state: RTX Real-Time is selectable when `/persistent/rtx/modes/rt/enabled` is declared at launch and silently becomes the real-time path tracer otherwise (D-sbaral-004, D-apmc5-048). Twelve paired views on job 7056 give the fast lane a median per-view speedup of 4.72 times (median 0.76 s against 3.47 s per frame, a ratio of medians of 4.6). The register's two tests cannot separate the lanes. The work is in request 75 (`sbaral/rendermode-probe`).
+    files:
+      - src/dtlib/kitcontract.py
+      - src/programs/rendermode_probe.py
+      - notebooks/experiments/render_fidelity_regression/paired_render_v1.py
+      - config/experiments/paired_render_v1.yaml
+      - docs/findings/render_mode_naming_finding.md
+      - docs/guides/isaac_sim_primer.md section 7
+    steps:
+      Sarthak Baral:
+        - Take request 75 through review with proof set `paired_render_v1_full_ab3d56`.
+        - Propose a test that does separate rasterization from path tracing (for example reflections of off-screen geometry or an indirect-light fixture) and run it on both lanes.
+        - Deliver paired sensor fixtures to Chi Chun Siu and Justin Wei by October 2.
+      Arthur Perotti:
+        - Decide the amendment to register section 6.1 and record it in `decisions.md`.
+    done_when:
+      - "A retained test states whether the fast lane rasterizes, and every report, caption and guide uses the name that test supports."
+    evidence:
+      - /data/groups/digital_twin/agent_logs/2026-09-24T194740-0700__sbaral__claude-code__rendermode-flag-paired-lanes.md
+  - id: OI-05
+    title: Label every render as mission, variation or presentation
+    cards: [G1-04, G1-06, G1-14, G1-27]
+    assigned: [Chenchen Shen, Seema Kavatkar]
+    due: Oct 2
+    raised: 2026-09-09
+    why: Fill lights and per-view exposure make figures readable but must never enter mission training or evaluation data.
+    state: No `render_category` field exists in any sidecar schema, source or config; the gallery fill knob has no tracked call site.
+    files:
+      - src/dtlib/renderstage.py
+      - config/targets/jwst/lighting_presets.yaml
+      - config/targets/roman/lighting_presets.yaml
+      - notebooks/experiments/reuse_reproduction/release_gate_v1.py
+      - config/experiments/release_gate_v1.yaml
+      - interface/v2/README.md
+    steps:
+      Chenchen Shen:
+        - Add `render_category` with values `mission_physics`, `controlled_variation` and `presentation` to the sidecar schema and to `interface/v2/`.
+        - Give each lighting preset a `category`; declare the per-view sun variants and gallery fill as presentation presets.
+      Seema Kavatkar:
+        - Add a release-gate check that refuses a mission render carrying a fill light, a sun variant or per-view exposure, with a deliberately broken fixture that must fail.
+        - Bring the gallery fill code into `tools/` or `src/programs/` with `DT_GALLERY_FILL_INTENSITY` read at its call site.
+        - Audit samples already handed to Groups 2 and 3 and list any presentation render not labelled as one.
+    done_when:
+      - "Every sidecar carries `render_category`, the gate refuses a mislabelled mission render, and its broken fixture fails."
+    evidence:
+      - /data/groups/digital_twin/docs/reports/open_risk_and_issues.md (section 9)
+  - id: OI-06
+    title: Roman correction decision and mission-scope disclosure
+    cards: [G1-25, G1-23, G1-24, G1-21]
+    assigned: [Michal Maciejewski, Swapnil Daingade]
+    due: Oct 23
+    raised: 2026-09-08
+    why: The Roman mirror span drives the pixel footprint and observability rules; the VERITAS mission is a display trajectory because transfer propulsion is out of scope, and every claim must say so.
+    state: The Roman and JWST discrepancy cards are written and published in the handoff bundle. Relocatable Roman v0.2 is published with frames pixel-identical to v0.1. No correction decision is recorded.
+    files:
+      - docs/findings/roman_source_discrepancy_card.md
+      - config/targets/roman/reference_dimensions.yaml
+      - interface/v2/pixel_footprint_v1.csv
+      - interface/v2/mission_contract_v1.yaml
+    steps:
+      Michal Maciejewski:
+        - Measure how the Roman span deviation moves the pixel-footprint and fault-severity bounds, and record by October 23 whether a corrected geometry version is needed.
+        - Keep the mission-scope exclusion in `mission_contract_v1.yaml` and the observatory handoff wherever the VERITAS mission is shown.
+      Swapnil Daingade:
+        - Cite the discrepancy card from the target adapter tutorial and the Group 2 and Group 3 handoffs.
+        - If a corrected geometry is built, publish it as `roman_inspect_scene_v0_3` with an impact record; never patch v0.2.
+    done_when:
+      - "The correction decision is in `decisions.md` with its measured basis, and every Roman and mission surface carries its disclosure."
+    evidence:
+      - /data/shared/assets/digital_twin/group1_handoff_20260924_r3
+      - /data/shared/assets/digital_twin/roman_inspect_scene_v0_2/PUBLICATION.json
+  - id: OI-07
+    title: Early Roman arc and frame reference bundle
+    cards: [G1-22, G1-10S]
+    assigned: [Swapnil Daingade, Michal Maciejewski]
+    due: Oct 2
+    raised: 2026-09-16
+    why: Group 3 validates its solver against our frame and epoch fixtures on October 2; an unscored arc must be either fixed or excluded by decision.
+    state: The frozen mission contract classifies target attitude as constructed and excludes recovered attitude. The Roman interpolant is scored from September 5 on the 6-hour grid; no finer fetch has been made. The G1-22 bundle for Haibin Zhang is not assembled.
+    files:
+      - config/experiments/flight_physics_validation.yaml
+      - notebooks/experiments/lighting_epochs/flight_physics_validation.py
+      - research/studies/lighting_epochs/protocols/ephemeris_loader_v1.md
+      - interface/v2/mission_contract_v1.yaml
+    steps:
+      Swapnil Daingade:
+        - Decide by October 2 whether any consumer needs the pre-September-5 Roman arc; if yes, fetch it finer than 6 hours with URL, retrieval time, bytes and sha256 in the manifest and re-run flight physics validation in a new attempt.
+      Michal Maciejewski:
+        - Assemble the G1-22 reference bundle (frame graph, transform functions, state and epoch fixtures, error budget) and hand it to Haibin Zhang.
+    done_when:
+      - "PV-04 scores the full Roman arc or a dated decision excludes it, and Haibin Zhang has the bundle."
+    evidence:
+      - /data/groups/digital_twin/docs/notebooks/flight_physics_validation_full_4e0877/manifest.json
+  - id: OI-08
+    title: Fault pack to the October 2 pilot
+    cards: [G1-24, G1-12S]
+    assigned: [Chenchen Shen]
+    due: Oct 2
+    raised: 2026-09-24
+    why: Group 2 trains diagnosis on these faults and Group 3 flies against them; the pilot needs three visual and three temporal families generating.
+    state: '`fault_registry_v1` names six families; missing insulation injects through `src/programs/fault_inject.py`, two visual families are specified only, and the three temporal families are commands Group 3 applies. Sign-off with Group 2 is pending. The registry and injector are published in `group1_handoff_20260925/faults/`.'
+    files:
+      - config/targets/jwst/fault_registry.yaml
+      - src/dtlib/fault_registry.py
+      - src/programs/fault_inject.py
+      - interface/v2/fault_surface_survey_v1.csv
+    steps:
+      Chenchen Shen:
+        - Review the registry with Yaimara Gonzalez Pineiro and freeze severity values and sample budgets.
+        - Implement injection for the two specified visual families (micrometeoroid damage and sunshield tear) as isolated seeded variants with complete labels.
+        - Produce paired healthy and damaged renders including occluded and below-resolution controls, and hand the pilot to Yaimara and Arturo M. Gamboa on October 2.
+    done_when:
+      - "Three visual and three temporal families generate with an explicit no-fault state, and truth fields stay out of policy inputs."
+    evidence:
+      - /data/shared/assets/digital_twin/group1_handoff_20260925/faults/fault_registry.yaml
+  - id: OI-09
+    title: Clear the blocked label-and-zone check
+    cards: [G1-03, G1-09]
+    assigned: [Chenchen Shen]
+    due: Oct 9
+    raised: 2026-09-23
+    status: closed
+    closed: Swept clearance runs on the v6 JWST survey encounter's recorded solver steps with the published inspector and its declared 5.0 m minimum surface clearance (D-apmc5-063), and the frozen contract label_zone_contract_v1_r3 passes 57 of 57 gates (run 4c8339, job 7292); request 78 in review.
+    why: Minimum clearance must come from the full telescope and inspector geometry; it cannot be tested until the inspector and a trajectory are in the scene.
+    state: Labels and zones v2 is merged at 53 of 54 checks; clearance is blocked. Renderer instance 1619 is carried as a declared exception.
+    files:
+      - notebooks/experiments/semantics_zones_anomalies/labels_and_zones_v2.py
+      - config/targets/jwst/label_exceptions.yaml
+    steps:
+      Chenchen Shen:
+        - Re-run labels and zones v2 on the scene v2 candidate once it carries the inspector and a trajectory.
+        - Resolve instance 1619 at its source or keep the declared exception with its evidence.
+    done_when:
+      - "54 of 54 checks pass on the scene v2 candidate."
+    evidence:
+      - /data/groups/digital_twin/docs/notebooks/labels_and_zones_v2_full_17d4f5/manifest.json
+  - id: OI-10
+    title: Thermal model selection
+    cards: [G1-26, G1-05]
+    assigned: [Michal Maciejewski]
+    due: Sep 25
+    raised: 2026-09-24
+    why: The October 2 pilot needs a thermal model for the temporal faults.
+    state: "The G1-05 half is delivered: each target's measured materials, the randomization ranges and their adopted records are in bundle revision 8 with mission contract v1.1, and request 81 is in review. No G1-26 model sheet exists in the package."
+    files:
+      - config/targets/jwst/measured_materials.yaml
+      - config/targets/roman/measured_materials.yaml
+      - research/studies/materials_radiometry/protocols/thermal_optics_v1.md
+    steps:
+      Michal Maciejewski:
+        - Write the G1-26 lumped thermal model sheet from the existing thermal-optics run and name which temperatures are measured, cooperative or truth-only.
+    done_when:
+      - "The G1-26 model sheet exists in the package and reaches Chi Chun Siu and Yaimara Gonzalez Pineiro."
+    evidence:
+      - /data/groups/digital_twin/plans/active/group1_digital_twin_project_plan.md (G1-05, G1-26)
+      - /data/shared/assets/digital_twin/group1_handoff_20260925_r8/materials/adopted_ranges_jwst.json
+  - id: OI-11
+    title: Scene v2
+    cards: [G1-09, G1-29, G1-15S, X-05S]
+    assigned: [Swapnil Daingade]
+    due: Oct 9
+    raised: 2026-09-24
+    why: Scene v2 is the first scene the learned inspector trains in.
+    state: Inspector v6 and relocatable Roman are published and the Director proof passed 15 of 15. The observatory is published with its demo film `film_mission_v3` (D-apmc5-061; its 392.4 s application cut passed review, per the publication record), so only scene v2 remains.
+    files:
+      - config/observatory/director_proof_v1.json
+      - tools/observatory/launch.py
+      - docs/handoffs/solar_system_observatory/handoff.md
+    steps:
+      Swapnil Daingade:
+        - Assemble `jwst_inspect_scene_v2` from v1.1, the v6 inspector, mission lighting and the anomaly pilot, and run the release gate.
+    done_when:
+      - "Scene v2 passes its gate and is published."
+    evidence:
+      - /data/shared/assets/digital_twin/solar_system_observatory_v1/PUBLICATION.json
+      - /data/shared/assets/digital_twin/solar_system_observatory_v1/handoff/agent_logs/2026-09-25T030934-0700__apmc5__cursor__veritas-survey-film-realtime.md
+  - id: OI-12
+    title: Specification drafts
+    cards: [G1-21, G1-23, G1-25, G1-28]
+    assigned: [Arthur Perotti]
+    due: Sep 18
+    raised: 2026-09-17
+    status: closed
+    closed: Drafts merged as request 64 and published in group1_handoff_20260924_r3; frozen versions follow in OI-01. Register item 3.
+    why: none
+    state: none
+    files: []
+    steps: {}
+    done_when: []
+  - id: OI-13
+    title: Inspector microsat asset
+    cards: [G1-08]
+    assigned: [Arthur Perotti]
+    due: Oct 2
+    raised: 2026-09-05
+    status: closed
+    closed: inspector_microsat_v2 (VERITAS H v6) published with judgement 35 of 35, fixtures 5 of 5 and a Group 3 receiving load. Register item 4.
+    why: none
+    state: none
+    files: []
+    steps: {}
+    done_when: []
+  - id: OI-14
+    title: Glare consistency margin
+    cards: [G1-05, G1-11S]
+    assigned: [Arthur Perotti]
+    due: Oct 23
+    raised: 2026-09-05
+    status: closed
+    closed: Tolerance re-derived from measured noise and tightened from 1.0 to 2.013e-3 stops (D-apmc5-034); the v2 inclusion decision stays with G1-11S on October 23. Register item 10.
+    why: none
+    state: none
+    files: []
+    steps: {}
+    done_when: []

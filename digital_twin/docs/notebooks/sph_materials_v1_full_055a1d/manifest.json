@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "sph_materials_v1_full_055a1d",
+ "description": "SPH materials CP1 run, job 9562",
+ "attempt_root": "/data/cold/apmc5/digital_twin/executions/sph_materials_v1__20261003T000345Z__apmc5__055a1d",
+ "created_utc": "2026-10-05T15:54:35Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "sph_materials_v1": {
+    "ipynb": 38,
+    "html": 33,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "sph_materials_v1_full_055a1d/sph_materials_v1.ipynb",
+   "stage": "sph_materials_v1",
+   "kind": "ipynb",
+   "sha256": "9325f27f5647ef5bf07a18f3546d65b4e67007bd7e38e28a4fed989cfc3282fd",
+   "bytes": 794379,
+   "source_sha256": "7954d6b93eba7cb1e4e240e4506bf98e25a2baff522ed4efaaf5b5ae40fc9131",
+   "run_id": "sph_materials_v1__20261003T000345Z__apmc5__055a1d",
+   "slurm_job_id": "9562",
+   "run_mode": "full"
+  },
+  {
+   "path": "sph_materials_v1_full_055a1d/sph_materials_v1.html",
+   "stage": "sph_materials_v1",
+   "kind": "html",
+   "sha256": "fe354079a9ea6525306460940f01a329ac1d75f66a02e9d243549c44ccda4aff",
+   "bytes": 1160978,
+   "source_sha256": "938feaabfd5d35e300fa793a84342476b87aa504e379eb4e873617cde4cf9a46",
+   "run_id": "sph_materials_v1__20261003T000345Z__apmc5__055a1d",
+   "slurm_job_id": "9562",
+   "run_mode": "full"
+  },
+  {
+   "path": "sph_materials_v1_full_055a1d/sph_materials_v1.pdf",
+   "stage": "sph_materials_v1",
+   "kind": "pdf",
+   "sha256": "fb99cbcbee6a5166b7c03636a9e87c000ef76e28e1e7e470444a0f2e297cefff",
+   "bytes": 610342,
+   "source_sha256": "f4394478135beff15d741a0de35b914b239799be5a0b25325865d90b3cd601d5",
+   "run_id": "sph_materials_v1__20261003T000345Z__apmc5__055a1d",
+   "slurm_job_id": "9562",
+   "run_mode": "full"
+  }
+ ]
+}

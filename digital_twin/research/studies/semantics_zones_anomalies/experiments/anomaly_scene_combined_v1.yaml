@@ -1,0 +1,68 @@
+schema: digital-twin-experiment-v1
+id: anomaly_scene_combined_v1
+study: semantics_zones_anomalies
+protocol: anomaly_scene_combined_v1
+week_navigation: week_11
+task_cards: [G1-24, G1-12S]
+inputs:
+  - role: target_scene_configuration
+    path: config/targets/jwst/anomaly_scenes.yaml (scene pin, inspector camera, truth schema) and config/targets/jwst/anomaly_scene_combined_v1.yaml (selection rule, conflict priority, approval states, gaps, not-drawn families)
+  - role: target_fault_registry
+    path: config/targets/jwst/fault_registry.yaml (lighting confounders and truth access)
+  - role: pinned_target_scene
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/ with its PUBLICATION.json manifest_sha256, the validation-render views, Kit contracts and calibration views of each family preset
+  - role: inspector_camera
+    path: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml with interface/v2/inspector_spec_v1_1.yaml
+  - role: anomaly_scene_runs
+    path: the anomaly-scene attempts named by DT_COMBINED_SCENE_ATTEMPTS (attempt.json, run report, scenes/<scene>/{truth,layers,materials,views.json} and the perforation LWIR tables and spot profiles)
+  - role: thermal_run
+    path: the CP3 sunshield_thermal_v1 attempt named by DT_COMBINED_THERMAL_ATTEMPT (reference_temperatures.parquet, spot and base inputs, layer_maps sidecar) with config/thermal/sunshield_thermal_v1.yaml
+  - role: not_drawn_evidence
+    path: the leak_plume_v2 attempt named by DT_COMBINED_LEAK_ATTEMPT (outputs/tables/signatures.csv)
+  - role: truth_schema
+    path: config/common/anomaly_scene_truth_v1.schema.json
+outputs:
+  - outputs/scenes/jwst_combined_anomalies/{healthy_scene.usda,anomaly_scene.usda,cameras.usda,layers/*,layers/holes_merged.usda,materials/*,isolation.json,truth/simulator_truth.json,masks/*,thermal/*,lighting_presets.json,views.json,REPRODUCE.json,SCENE_MANIFEST.csv,README.md}
+  - outputs/renders/{<state>__<preset>__<key>_<view>__*.npy,*.png,*.sidecar.json,capture_report_<state>_<preset>.json,capture_<state>_<preset>.log} and outputs/renders/sensor/ev<stops>/, kept in the attempt until the sealed record exists
+  - outputs/tables/{sources,selection,isolation_layers,interference,site_separation,source_composition_match,gpu_cost,observability,observability_channels,observability_lwir,source_agreement,lwir_source_agreement,anomaly_table}.csv and sensor_models.json
+  - outputs/lwir/lwir_<key>_<view>.npz
+  - outputs/figures/{anomaly_map,healthy_combined_difference,lwir_frames,compute_usage}.png with sidecars
+  - outputs/probe/{gpu_probe_combined_<preset>.json,render_probe.json}, outputs/compute.parquet, outputs/run_summary.json (with the full-mode wall estimate)
+knobs:
+  DT_RUN_MODE: full or test, default full; test renders each anomaly's family preset, full every published preset
+  DT_COMBINED_SCENE_ATTEMPTS, DT_COMBINED_THERMAL_ATTEMPT, DT_COMBINED_LEAK_ATTEMPT: the source attempts, required
+  DT_COMBINED_CONFIG: combined-scene configuration, default config/targets/jwst/anomaly_scene_combined_v1.yaml
+  DT_COMBINED_PERCENTILE, DT_COMBINED_SCENE_RECORD, DT_COMBINED_PRIORITY, DT_COMBINED_FIRST_ID: selection percentile, scene record rule, conflict priority and first global id, defaults from the configuration (50, primary, crater before perforation before tear before figure, 101)
+  DT_COMBINED_FAMILIES: comma list of family classes to draw, default empty for every family the rule keeps
+  DT_SCENES_RENDER_PRESETS: family or all, default family in test mode and all in full mode
+  DT_SCENES_INSPECTOR_SPEC, DT_COMBINED_LWIR_SPEC: visible-channel and LWIR sheets, default interface/v2/inspector_spec_v1_1.yaml
+  DT_SCENES_EXPOSURE_STOPS, DT_RANGE_SAMPLES, DT_RANGE_DETECT_SIGMA, DT_LWIR_DETECT_SIGMA: camera stops, range returns and detection multiples, defaults -1,0,1, 1, 3 and 3
+  DT_COMBINED_LWIR_RAYS_ACROSS, DT_COMBINED_LWIR_UNSOURCED_MAX, DT_COMBINED_LWIR_AGREE_RTOL: LWIR supersampling across the footprint, the unsourced window fraction and the source-contrast agreement, defaults 4, 0.5 and 0.05
+  DT_SCENES_PROBE_S, DT_SCENES_CAPTURE_HEARTBEAT_S, DT_SCENES_FIGURE_CROP_PX, DT_COMBINED_LWIR_CROP_PX, DT_COMBINED_MAP_POINTS, DT_SCENES_POLL_S, DT_SCENES_EXPECTED_GPUS: defaults 120 s, 30 s, 48 px, 32 px, 60000, 5 s and 1
+  DT_SEED: project seed, default 50
+  G1_12S_RESOLVABLE_PIXELS, G1_12S_CONTRAST_*: observability thresholds shared with programs/anomaly_visibility.py
+status: executed
+runs_of_record:
+  - attempt: anomaly_scene_combined_v1__20261005T064357Z__apmc5__35e4d9
+    slurm_job: 10788
+    commit: 4b9c2e99
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_combined_v1__20261005T064357Z__apmc5__35e4d9/attempt
+    proof_set: docs/notebooks/anomaly_scene_combined_v1_full_35e4d9
+    note: "flagship combined anomaly scene combined_full, job 10788, 19 drawn damages (D-apmc5-517, D-apmc5-519)"
+  - attempt: anomaly_scene_combined_v1__20261005T031729Z__apmc5__3c9b59
+    slurm_job: 10713
+    commit: 103a7cee
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_combined_v1__20261005T031729Z__apmc5__3c9b59/attempt
+    proof_set: docs/notebooks/anomaly_scene_combined_v1_full_3c9b59
+    note: "combined anomaly scene combined_p50, job 10713, 50th-percentile draws (D-apmc5-509)"
+  - attempt: anomaly_scene_combined_v1__20261005T031729Z__apmc5__ccf522
+    slurm_job: 10714
+    commit: 103a7cee
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_combined_v1__20261005T031729Z__apmc5__ccf522/attempt
+    proof_set: docs/notebooks/anomaly_scene_combined_v1_full_ccf522
+    note: "combined anomaly scene combined_p90, job 10714, 90th-percentile draws (D-apmc5-509)"
+source: notebooks/experiments/semantics_zones_anomalies/anomaly_scene_combined_v1.py
+entrypoint: sbatch/run_anomaly_scene_combined_v1.sbatch

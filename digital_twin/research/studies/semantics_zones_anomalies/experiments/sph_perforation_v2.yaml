@@ -1,0 +1,41 @@
+schema: digital-twin-experiment-v1
+id: sph_perforation_v2
+study: semantics_zones_anomalies
+protocol: sph_perforation_v2
+week_navigation: week_11
+task_cards: [G1-24, G1-12S]
+inputs:
+  - role: severity_draws
+    path: the anomaly_scene_perforation_v2 attempt named by DT_SEV_DRAWS_ATTEMPT, outputs/tables/band_draws.parquet (speed, incidence, projectile over film, film thickness and density of every draw)
+  - role: material_models
+    path: the sph_materials_v1 attempt of config/damage/sph_materials_v2.yaml named by DT_SPH_MATERIALS_ATTEMPT, rebuilt with the compression cap set by the slope rule alone (DT_EOS_ETA_CAP=1) and DT_EOS_E_MAX_JKG raised to the fastest draw
+  - role: laboratory_values
+    path: the damage_sources_v1 attempt named by DT_DAMAGE_SOURCES_ATTEMPT (film profile and Kent values, as sph_perforation_v1)
+  - role: high_speed_sources
+    path: the lane sources fetch of config/damage/sources_sph_extend_v1.yaml named by DT_SEV_SOURCES_ATTEMPT (parylene film holes to 25 km/s, polyimide Hugoniot and phase-change limits)
+  - role: solver
+    path: miluphcuda 2bb081c2 built by tools/build_miluphcuda.sh crater_v3
+outputs:
+  - outputs/sources/{raw/<source>.<kind>,source_manifest.csv,facts.csv,gaps.csv}
+  - outputs/runs/<case>/{impact.0000,material.cfg,impact.<n>.h5,conserved_quantities.log,miluphcuda.output,segments.json,done.json}
+  - outputs/tables/{draw_spans,ladder,coverage,scenarios,hole_growth,hole_comparison,hole_resolution,eos_range,oblique_check,gates,gpu_cost,heartbeats}.csv
+  - outputs/probe/{probe.json,gpu_samples.csv} and outputs/plan/plan.json
+  - outputs/compute.parquet and outputs/run_summary.json
+knobs:
+  DT_SEED: project seed, default 50
+  DT_ATTEMPT_ROOT, DT_SEV_DRAWS_ATTEMPT, DT_SPH_MATERIALS_ATTEMPT, DT_DAMAGE_SOURCES_ATTEMPT, DT_SEV_SOURCES_ATTEMPT: attempt root and input attempts
+  DT_SEV_PROJECTILE: catalog material standing in for the draws' low-density meteoroid, default styrolux (1046 kg/m3 against the draws' 1000)
+  DT_SEV_N_SPEEDS, DT_SEV_N_RATIOS: ladder points geometric between the slowest and fastest draw and the smallest and largest projectile over film, default 4 and 4 (test 2 and 2)
+  DT_SEV_ANGLES_DEG: incidence points, default 0,45,70 (test 0,45)
+  DT_SEV_CORE_RATIO_INDEX: ratio point carrying the speed by incidence grid, default 1
+  DT_SEV_RATIO_SPEED_INDICES: speed points of the normal-incidence ratio sweep, default 0,-1
+  DT_SEV_LAYERS, DT_SEV_RESOLUTION_LAYERS, DT_SEV_RESOLUTION_SPEED_INDEX: particles across the film for the ladder, default 6, its resolution ladder, default 4,6,8, and the speed point of that ladder, default 1
+  DT_SEV_EXPECTED_DH_DP: hole over projectile used only to size the disc, default 1
+  DT_FILM_RADIUS_DH, DT_FILM_END_CROSSINGS, DT_FILM_VOXEL_FRAC, DT_FILM_BAND_T, DT_SPH_SML_FACTOR, DT_SPH_DUMPS, DT_SPH_RK_PRECISION: as in sph_perforation_v1
+  DT_GATE_FILM_PLATEAU, DT_GATE_FILM_PLATEAU_DUMPS, DT_GATE_FILM_RESOLUTION_FRAC, DT_GATE_ENERGY_TOL: the sph_perforation_v1 gates, same defaults
+  DT_GATE_HOLE_DISC_FRAC: hole radius allowed as a fraction of the disc radius, default 0.67
+  DT_GATE_EOS_OUT_FRAC: particle fraction allowed outside the EOS table in any dump, default 0.01
+  DT_GATE_OBLIQUE_ANGLE_TOL_DEG, DT_GATE_OBLIQUE_CENTRE_DX: oblique set-up check, launch angle within 0.01 degree and hole centroid within one spacing of the disc centre
+status: defined_not_executed
+source: notebooks/experiments/semantics_zones_anomalies/sph_perforation_v2.py
+entrypoint: sbatch/run_sph_perforation_v2_cases.sbatch

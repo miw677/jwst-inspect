@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "defect_confirmation_full_c2da6e",
+ "description": "Defect confirmation v1 full run, job 26136: every drawn anomaly of jwst_anomaly_scenes v3 located and its inspector detection measured",
+ "attempt_root": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/defect_confirmation_v1__20261025T203908Z__apmc5__c2da6e/attempt",
+ "created_utc": "2026-10-25T21:01:03Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "defect_confirmation_v1": {
+    "ipynb": 0,
+    "html": 0,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "defect_confirmation_full_c2da6e/defect_confirmation_v1.ipynb",
+   "stage": "defect_confirmation_v1",
+   "kind": "ipynb",
+   "sha256": "f5cd6e91c7a3cb681679eb9454dfe85e4eb3029266d329d6ec2a379628ec99b9",
+   "bytes": 232073,
+   "source_sha256": "f5cd6e91c7a3cb681679eb9454dfe85e4eb3029266d329d6ec2a379628ec99b9",
+   "run_id": "defect_confirmation_v1__20261025T203908Z__apmc5__c2da6e",
+   "slurm_job_id": "26136",
+   "run_mode": "full"
+  },
+  {
+   "path": "defect_confirmation_full_c2da6e/defect_confirmation_v1.html",
+   "stage": "defect_confirmation_v1",
+   "kind": "html",
+   "sha256": "bc2dd85a0424310b8fc8d1dd7fde012a79d3020dbf8a516ad8aafda35d8a7b9b",
+   "bytes": 630512,
+   "source_sha256": "bc2dd85a0424310b8fc8d1dd7fde012a79d3020dbf8a516ad8aafda35d8a7b9b",
+   "run_id": "defect_confirmation_v1__20261025T203908Z__apmc5__c2da6e",
+   "slurm_job_id": "26136",
+   "run_mode": "full"
+  },
+  {
+   "path": "defect_confirmation_full_c2da6e/defect_confirmation_v1.pdf",
+   "stage": "defect_confirmation_v1",
+   "kind": "pdf",
+   "sha256": "e4c43ec33b0e58ee8085eb43e452eb39f15e612725096928aecd5bb96ae13ac0",
+   "bytes": 217162,
+   "source_sha256": "67552effc2274c1275ff3a99407f669d7fcdae3a01ee0507a0245235dd4ad704",
+   "run_id": "defect_confirmation_v1__20261025T203908Z__apmc5__c2da6e",
+   "slurm_job_id": "26136",
+   "run_mode": "full"
+  }
+ ]
+}

@@ -1,0 +1,56 @@
+schema: digital-twin-experiment-v1
+id: measured_optics_jwst_v3_v1
+study: materials_radiometry
+protocol: measured_optics_jwst_v3_v1
+week_navigation: week_13
+inputs:
+  - role: release_scene
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3/jwst_inspect_scene_v3.usda
+  - role: release_views
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3/validation_renders
+  - role: optical_constants
+    path: /data/shared/raw/env_lighting/optical_constants
+  - role: ote_throughput
+    path: /data/shared/raw/telescope_throughput/pandeia_2026.7/pandeia_data-2026.7-jwst.tar.gz
+  - role: sunshield_photograph
+    path: /data/shared/raw/telescope_photos/jwst_sunshield/sunshield_test_2019_50218709482.jpg
+  - role: family_specification
+    path: config/targets/jwst/measured_optics_v2_on_v3.yaml
+outputs:
+  - usd/family_map_v3.usda
+  - usd/measured_optics_v2_on_v3.usda
+  - reports/overcoat_throughput_fit.csv
+  - reports/seam_width.json
+  - reports/family_map.csv
+  - reports/glare_tolerance.json
+  - reports/glare_material_arms.json
+  - reports/class_differences.csv
+  - reports/inclusion_record.json
+  - reports/acceptance.json
+knobs:
+  DT_OPTICS_TOTAL_SPP: release sample count every arm renders at
+  DT_OPTICS_ANCHOR_FACTOR: sample multiple of the convergence anchor
+  DT_OPTICS_OVERCOAT_ARMS_NM: overcoat thicknesses of the sensitivity arms
+  DT_OPTICS_OTE_INTERVAL_FACTOR: residual multiple of the best throughput fit a thickness must lie within to be consistent
+  DT_SEAM_REGIONS: image regions the rip-stop width is measured in
+  DT_SEAM_MIN_RELATIVE_AMPLITUDE: contrast fraction of the strongest strip a rip-stop must reach
+  DT_GLARE_TOL_NOISE_MULTIPLIER: multiple of the largest stratum noise floor the tolerance is set to
+  DT_OPTICS_CAPTURE_WORKERS: concurrent Kit launches; a value other than the ladder's three needs DT_OPTICS_WORKERS_REASON
+serves:
+  - G1-11S measured-optics comparison carried onto the current JWST release, reopened by the owner on 2026-10-26
+  - G1-05 material audit, measured inputs distinguished from design assumptions
+  - G1-06 glare consistency check tolerance measured on the current release
+status: executed
+attempts:
+  - root: records/runs/materials_radiometry/measured_optics_jwst_v3_v1__20261026T221409Z__apmc5__56225e
+    sealed: /data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_jwst_v3_v1__20261026T221409Z__apmc5__56225e
+    note: "run of record, full run 20261026T221429Z_measured_optics_jwst_v3_v1_full, job 26662 at 2fd8f563 on the committed notebook, acceptance green 9/9, verdicts as c55139: tolerance 0.170 stops, v2 on v3 -0.130 stops in mirror specular, 9 labelled classes over their floors, all 36 views over the floor; peak launch 7,659.7 MiB under the 7,700 budget (D-apmc5-743)"
+  - root: records/runs/materials_radiometry/measured_optics_jwst_v3_v1__20261026T200507Z__apmc5__c55139
+    sealed: /data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_jwst_v3_v1__20261026T200507Z__apmc5__c55139
+    note: "first full run, superseded as run of record by 56225e because the notebook gained its shape-gate progress lines afterwards; full run 20261026T200535Z_measured_optics_jwst_v3_v1_full, job 26645 at 3108cfb7, three workers on 12 admin-card slices, acceptance green 9/9; 902 prims rebound to 10 class copies; overcoat 25 nm inside the Au_Johnson 0.6-1.9 um interval 16 to 49.5 nm; rip-stop width 4.06 cm over 4 pairs, an upper bound; tolerance on v3 0.171 stops set by the anchor in mirror specular, 6.0e-3 from the repeat alone; v2 on v3 -0.130 stops in mirror specular and 9 labelled classes over their floors at 1.03 times the reference cost; inclusion pending_owner"
+  - root: records/runs/materials_radiometry/measured_optics_jwst_v3_v1__20261026T194802Z__apmc5__6b7d65
+    sealed: /data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_jwst_v3_v1__20261026T194802Z__apmc5__6b7d65
+    note: "test mode, job 26644 at 9e6f5e98, acceptance green 9/9; its launches set OPTICS_REQUIRED_MIB 7500"
+  - root: records/runs/materials_radiometry/measured_optics_jwst_v3_v1__20261026T193301Z__apmc5__9f6e47
+    sealed: /data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_jwst_v3_v1__20261026T193301Z__apmc5__9f6e47
+    note: "test mode, job 26643 at e53dcf3b, warmed the three shader-cache lanes and stopped at capture: the stage hash read the family map's internal references as files, fixed in src/dtlib/renderstage.py at 9e6f5e98"

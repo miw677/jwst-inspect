@@ -1,0 +1,87 @@
+{
+  "rule": "Equal-count distance strata, seeded SHA256 rank within stratum; frozen before pixel inspection",
+  "selection": [
+    {
+      "stratum": 0,
+      "distance_m": 77.81937475832082,
+      "frame": "0738"
+    },
+    {
+      "stratum": 0,
+      "distance_m": 79.8715194743678,
+      "frame": "0198"
+    },
+    {
+      "stratum": 0,
+      "distance_m": 83.66594678547447,
+      "frame": "0820"
+    },
+    {
+      "stratum": 0,
+      "distance_m": 82.73376409941653,
+      "frame": "0661"
+    },
+    {
+      "stratum": 1,
+      "distance_m": 88.76657223574593,
+      "frame": "0403"
+    },
+    {
+      "stratum": 1,
+      "distance_m": 90.38669059692019,
+      "frame": "0279"
+    },
+    {
+      "stratum": 1,
+      "distance_m": 92.51702792375299,
+      "frame": "0296"
+    },
+    {
+      "stratum": 1,
+      "distance_m": 91.25219541567846,
+      "frame": "0659"
+    },
+    {
+      "stratum": 2,
+      "distance_m": 98.2099613178341,
+      "frame": "0638"
+    },
+    {
+      "stratum": 2,
+      "distance_m": 100.56746575035328,
+      "frame": "0480"
+    },
+    {
+      "stratum": 2,
+      "distance_m": 97.31767847865629,
+      "frame": "0042"
+    },
+    {
+      "stratum": 2,
+      "distance_m": 100.4370823870519,
+      "frame": "0883"
+    },
+    {
+      "stratum": 3,
+      "distance_m": 106.840245619081,
+      "frame": "0849"
+    },
+    {
+      "stratum": 3,
+      "distance_m": 110.36933828699227,
+      "frame": "0388"
+    },
+    {
+      "stratum": 3,
+      "distance_m": 111.95020423242553,
+      "frame": "0086"
+    },
+    {
+      "stratum": 3,
+      "distance_m": 107.87775019294637,
+      "frame": "0485"
+    }
+  ],
+  "strata": 4,
+  "per_stratum": 4
+}

@@ -1,0 +1,36 @@
+schema: digital-twin-experiment-v1
+id: roman_transfer_configs_v1
+study: reuse_reproduction
+protocol: roman_transfer_configs_v1
+script: tools/build_transfer_configs.py
+submit: sbatch/run_roman_transfer_configs.sbatch
+inputs:
+  - role: specification
+    path: config/targets/roman/transfer_evaluation.yaml
+  - role: mission_contract
+    path: interface/v2/mission_contract_v1_3.yaml
+  - role: target_release
+    path: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v4
+  - role: source_release
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2
+  - role: consumer_class_map
+    path: DT_TRANSFER_CONSUMER_CLASS_MAP, default the clone's benchmark/interface/roman_jwst_common_classes_v1.json
+outputs:
+  - outputs/configs/config/targets/roman/eval_untouched.yaml
+  - outputs/configs/config/targets/roman/eval_limited_adaptation.yaml
+  - outputs/reports/transfer_configs_report.json
+  - outputs/reports/target_adapter_roman.json
+  - outputs/reports/target_adapter_jwst.json
+  - outputs/reports/acceptance.json
+knobs:
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+  DT_TRANSFER_SIGNIFICANT: significant digits of every derived float, default 6
+  DT_TRANSFER_RADIUS_RTOL: largest relative spread of the bounding radii the zone shells imply, default 1e-6
+  DT_TRANSFER_CONSUMER_CLASS_MAP: the consumer's published common-class map the crosswalk is checked against
+  DT_STAGE_STALL_S: stall window of each step, default 600
+status: executed
+attempts:
+  - root: records/runs/reuse_reproduction/roman_transfer_configs_v1__20261014T012631Z__apmc5__9852e8
+    note: "run of record: job 14013 on the cpu partition at commit fc3a0a95 in review of request 199; TC-01 to TC-03 PASS (both configs equal the committed files, one environment sha256 across modes, both target adapter checks pass); the report records the zone heights, dynamics and taxonomy findings of docs/findings/g1_25_roman_transfer_validation.md"
+goal: Hand Groups 2 and 3 the untouched and limited-adaptation Roman transfer configurations of task card G1-25, derived from the frozen mission contract, the pinned releases and the published label contracts, and report what the derivation finds about safety zones, dynamics and taxonomy across the two targets.
+evidence_bar: the run's generated configs equal the committed configs byte for byte at the run's commit, both target adapter checks pass on their releases' scene contracts, and the report carries every derived number the finding cites

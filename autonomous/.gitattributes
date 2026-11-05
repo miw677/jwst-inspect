@@ -1,0 +1,4 @@
+*.usd -filter -diff -merge -text
+*.usda -filter -diff -merge -text
+*.png -filter -diff -merge -text
+*.jpg -filter -diff -merge -text

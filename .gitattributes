@@ -24,3 +24,12 @@
 *.npz filter=lfs diff=lfs merge=lfs -text
 # The TSIS-1 spectrum CSV is 77 MB of data, not a manifest; smaller CSVs stay diffable.
 data/env_lighting/solar/*.csv filter=lfs diff=lfs merge=lfs -text
+*.usda filter=lfs diff=lfs merge=lfs -text
+# Executed-notebook proof sets ship whole in git: the publisher materializes trees without LFS smudge,
+# so a proof-set PDF as an LFS pointer would publish as a stub and suppress the export (D-198).
+digital_twin/docs/notebooks/**/*.pdf -filter -diff -merge -text
+# owner-placed root documents materialize at the group root, so they are plain blobs like the proof sets
+digital_twin/*.pdf -filter -diff -merge -text
+# frozen weekly faculty status report PDFs and their appendix figures are read from the materialized root, so they ship whole too
+digital_twin/docs/reports/**/*.pdf -filter -diff -merge -text
+digital_twin/docs/reports/**/*.png -filter -diff -merge -text

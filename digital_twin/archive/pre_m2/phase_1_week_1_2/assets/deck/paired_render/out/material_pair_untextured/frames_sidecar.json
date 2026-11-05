@@ -1,0 +1,58 @@
+{
+  "job": "material_pair_untextured",
+  "view": "material_layer_ablation_untextured",
+  "param_hash": "97b6f7e8ec3bd3eefe476fd2e321459813a7281097fe096a5ae2fb6c9b784eb9",
+  "resumed_frames": 0,
+  "render_mode": "PathTracing",
+  "requested_mode": "pt",
+  "spp": 128,
+  "renderer": {
+    "rt_subframes": 1,
+    "warm_subframes": 4,
+    "sample_count_recipe": "omni.replicator.core.settings.set_render_pathtraced",
+    "capture_on_play": false,
+    "wait_for_render": true,
+    "wait_until_complete_per_frame": true,
+    "render_product_lifetime": "created for this job and destroyed at the end of it; the framework exposes no separate update-enable switch, so capture-on-play off plus a completion wait per frame is what confines rendering to the capture window",
+    "accumulation_policy": "a single frame from a fixed view, so no accumulation reset is needed and none is applied"
+  },
+  "camera": {
+    "focal_mm": 35.0,
+    "h_aperture_mm": 36.0,
+    "frame_margin": 1.26,
+    "center": [
+      -4.4596465199087305,
+      5.3174345020501335e-06,
+      5.229489890411881
+    ],
+    "bound_radius_units": 17.084,
+    "frame_on_paths": [
+      "/World/Target"
+    ],
+    "az_deg": 35.0,
+    "elev_deg": 20.0,
+    "seed_az_deg": 35.0,
+    "seed_elev_deg": 20.0,
+    "direction_search": [],
+    "autofit": {
+      "target_frac": 0.0,
+      "fit_distance_units": 77.462,
+      "final_distance_units": 77.462,
+      "measured_against": "instance-id segmentation pixels under the frame targets of this view",
+      "iterations": []
+    }
+  },
+  "frames": [
+    {
+      "frame": 0,
+      "az_deg": 35.0,
+      "elev_deg": 20.0,
+      "distance_units": 77.462,
+      "spp": 128,
+      "attempts": 1,
+      "rt_subframes": 1,
+      "frame_digest": "9d1ec8c691990317",
+      "frame_s": 7.01
+    }
+  ]
+}

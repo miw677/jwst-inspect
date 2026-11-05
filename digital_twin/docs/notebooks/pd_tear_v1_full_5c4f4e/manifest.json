@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "pd_tear_v1_full_5c4f4e",
+ "description": "peridynamic tear run of record, job 9987 (D-apmc5-390)",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/pd_tear_v1__20261004T010512Z__apmc5__5c4f4e",
+ "created_utc": "2026-10-05T15:54:32Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "pd_tear_v1": {
+    "ipynb": 7,
+    "html": 7,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "pd_tear_v1_full_5c4f4e/pd_tear_v1.ipynb",
+   "stage": "pd_tear_v1",
+   "kind": "ipynb",
+   "sha256": "5f041a143b751bd6b698bc202b11f470359a8705657f77f1a2d525567dc075cd",
+   "bytes": 385762,
+   "source_sha256": "f48dd4bd53b9ffb582e9e23eab86b25b3f0db686a243afa9eccf07f2245c2ef2",
+   "run_id": "pd_tear_v1__20261004T010512Z__apmc5__5c4f4e",
+   "slurm_job_id": "9987",
+   "run_mode": "full"
+  },
+  {
+   "path": "pd_tear_v1_full_5c4f4e/pd_tear_v1.html",
+   "stage": "pd_tear_v1",
+   "kind": "html",
+   "sha256": "5c78cb17ecb434079db44e95f6319832d1441962e957ec1d76f68cf74f7921d9",
+   "bytes": 737328,
+   "source_sha256": "84a1dcaaecd306724649c05e0d1367f90b45b97ea2a3e8695bcd344e55cde295",
+   "run_id": "pd_tear_v1__20261004T010512Z__apmc5__5c4f4e",
+   "slurm_job_id": "9987",
+   "run_mode": "full"
+  },
+  {
+   "path": "pd_tear_v1_full_5c4f4e/pd_tear_v1.pdf",
+   "stage": "pd_tear_v1",
+   "kind": "pdf",
+   "sha256": "7dbc78c9dc533e682d11c45a8cc987bacc8606133eba8440befa31675e3cd4d4",
+   "bytes": 367736,
+   "source_sha256": "fada4cbe75d7009ceec11dbf938ee91ded3c81a456ef6a50eca912e2af0dbe7f",
+   "run_id": "pd_tear_v1__20261004T010512Z__apmc5__5c4f4e",
+   "slurm_job_id": "9987",
+   "run_mode": "full"
+  }
+ ]
+}

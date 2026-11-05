@@ -1,0 +1,21 @@
+{
+  "schema": "observatory-director-launch-env-v1",
+  "purpose": "Environment every observatory session is launched with so the Director is a permanent right-dock panel with the Sensor Wall docked above it (demo_layout_v2) whose six-column, three-section grid and compact labels fit the film layout contract without scrolling, with the Console beneath the viewport; the film launch environment layers fullscreen, vsync and the synchronous capture policy on top. Every value is a documented knob in config/experiments/native_observatory_v1.yaml.",
+  "environment": {
+    "OBS_WINDOW_MAXIMIZED": "1",
+    "OBS_STARTUP_LAYOUT": "demo_layout_v2",
+    "OBS_DIRECTOR_COLUMNS": "6",
+    "OBS_DIRECTOR_SECTION_COLUMNS": "3",
+    "OBS_BUTTON_HEIGHT": "24",
+    "OBS_DIRECTOR_SPACING": "2",
+    "OBS_TELEMETRY_LABEL_HEIGHT": "140",
+    "OBS_PATH_LEGEND_HEIGHT": "60",
+    "OBS_DIRECTOR_CHARACTER_WIDTH": "6.0",
+    "OBS_DIRECTOR_BUTTON_PADDING": "18",
+    "OBS_DAY_SELECTION_LABEL_HEIGHT": "24",
+    "OBS_CLOCK_LABEL_HEIGHT": "78",
+    "OBS_ACTIVITY_LABEL_HEIGHT": "60",
+    "OBS_DIRECTOR_PREREQUISITE_HEIGHT": "24"
+  },
+  "measured": "session 4b55e26afd574802b162640f9bc51da9, 2026-09-20 under the film launch environment: Director 1255x1255 px, scroll frame 1055 px, content 1055 px, scroll_y_max 0, 107 controls; session c9d3a8f5e08d4e96b72b7779decf3eae, 2026-09-22 without these knobs: three columns, one section, scroll_y_max 991 px"
+}

@@ -1,0 +1,484 @@
+{
+ "schema": "dt-weekly-status-figures-v1",
+ "report": "2026-09-17_group1_weekly_status",
+ "built_utc": "2026-09-17T20:01:59Z",
+ "max_width_px": 1600,
+ "figures": [
+  {
+   "file": "a01_reference_vs_rebuild_both_targets.png",
+   "caption": "Delivered reference (left) beside the finished rebuild (centre) through the same camera and exposure, with the absolute luminance difference (right), for JWST (top two rows) and Roman (bottom two rows).",
+   "kind": "copy",
+   "px": [
+    1600,
+    1537
+   ],
+   "bytes": 1037536,
+   "sha256": "d712afedadc732a45b3428d64a6be7dd63420bb7e501bea250b523953dc92844",
+   "sources": [
+    {
+     "path": "/data/shared/assets/digital_twin/target_swap_benchmark_20260909/figures/visual_pairs.png",
+     "sha256": "c7ae6c27070a949f4a9f60b6a92225e94ce6111c7c8f5844c7fe71b3603e9f0e",
+     "bytes": 1142901
+    }
+   ],
+   "shows": {
+    "run_id": "20260909T224811Z_target_swap_benchmark_full",
+    "mean_abs_luma_delta": {
+     "jwst_mirror_face_on": 0.0086,
+     "jwst_three_quarter_upper": 0.047,
+     "roman_mirror_face_on": 0.0304,
+     "roman_three_quarter_upper": 0.0734
+    },
+    "noise_floor": {
+     "jwst": 0.0017,
+     "roman": 0.0019
+    }
+   }
+  },
+  {
+   "file": "a02_jwst_delivered_beside_rebuilt.png",
+   "caption": "JWST in one frame: the NASA-delivered model (left) beside the twin rebuilt from raw data (right), path traced at 1024 samples per pixel with a declared presentation fill light.",
+   "kind": "copy",
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 203145,
+   "sha256": "575f938d3fffdbada5c3f90748604bbee37a6933f66927a21d73446255221ad4",
+   "sources": [
+    {
+     "path": "/data/shared/assets/digital_twin/twin_render_gallery_v1/jwst_pair/pair_hero__rgb.png",
+     "sha256": "6098c0aef9235922974d9b6cb4e6c8766e0de610de98cdb78cbe779cf7ed9a1d",
+     "bytes": 270864
+    }
+   ],
+   "shows": {
+    "stage": "jwst_side_by_side_v1",
+    "left": "NasaDelivered",
+    "right": "RebuiltFromRaw",
+    "separation_m": 24.77,
+    "total_spp": 1024,
+    "width": 1920,
+    "height": 1080,
+    "gallery_fill_intensity": 15000.0
+   }
+  },
+  {
+   "file": "a03_roman_delivered_beside_rebuilt.png",
+   "caption": "Roman in one frame: the NASA-delivered outreach model (left) beside the twin rebuilt from raw data (right), same renderer and exposure protocol as the JWST pair.",
+   "kind": "copy",
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 282520,
+   "sha256": "1f510b904a1e0ab8a50f10b249f3992654f356b31f6b5aa2d50446b6d0a13145",
+   "sources": [
+    {
+     "path": "/data/shared/assets/digital_twin/twin_render_gallery_v1/roman_pair/pair_hero__rgb.png",
+     "sha256": "a58646cb8e4be6cfb7257be7e47f4a384a4080c0c485c2552a7481e381897b0f",
+     "bytes": 366498
+    }
+   ],
+   "shows": {
+    "stage": "roman_side_by_side_v1",
+    "left": "NasaDelivered",
+    "right": "RebuiltFromRaw",
+    "separation_m": 14.81,
+    "total_spp": 1024,
+    "width": 1920,
+    "height": 1080,
+    "gallery_fill_intensity": 15000.0
+   }
+  },
+  {
+   "file": "a04_jwst_rebuild_ladder_geometry.png",
+   "caption": "JWST rebuild ladder, geometry: the delivered export as it arrives, our raw conversion with axes and scale untouched, the model normalized to the contract frame and metre scale, and the named component hierarchy with source copies deactivated.",
+   "kind": "copy",
+   "px": [
+    1600,
+    953
+   ],
+   "bytes": 521930,
+   "sha256": "c58a162cdd343e4a53cdf95dc829ca61cbdf7273b13d00b2060b98dcf954d000",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/milestones/m2_weeks_01_06/execution/docs/assets/progression_geometry.png",
+     "sha256": "e1792686bbc8f39a6d5a2afe5e2bb8ad2867bcaafbf194bc11d1019784339e7a",
+     "bytes": 1018966
+    }
+   ],
+   "shows": {
+    "chain_job": "4025",
+    "stages": [
+     "source_reference",
+     "raw_import",
+     "normalized",
+     "hierarchy_rebuilt"
+    ]
+   }
+  },
+  {
+   "file": "a05_jwst_rebuild_ladder_appearance.png",
+   "caption": "JWST rebuild ladder, appearance: topology repaired (zero-area faces removed, normals fixed, points welded), measured materials bound, converted textures bound, and the release candidate at its calibrated exposure.",
+   "kind": "copy",
+   "px": [
+    1600,
+    953
+   ],
+   "bytes": 716408,
+   "sha256": "b7f82f7380d8ed50392b5f31d5091ed4af6467a596f26b676f3ba0b03ce3c763",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/milestones/m2_weeks_01_06/execution/docs/assets/progression_appearance.png",
+     "sha256": "89266fd685654d27435b9c04288c30a1768d693ca1987276c2192077731c3628",
+     "bytes": 1280978
+    }
+   ],
+   "shows": {
+    "chain_job": "4025",
+    "stages": [
+     "topology_repaired",
+     "materials_bound",
+     "textures_bound",
+     "final"
+    ]
+   }
+  },
+  {
+   "file": "a06_jwst_rebuilt_six_views.png",
+   "caption": "The rebuilt JWST twin from six canonical angles, path traced at 1024 samples per pixel: 18 posable mirror segments, five separate sunshield membranes, bus, solar array and deployment tower.",
+   "kind": "grid",
+   "px": [
+    1600,
+    619
+   ],
+   "bytes": 172945,
+   "sha256": "644b7eac69bc48720704ba7e06dd3b69d0ccb1c144acd5b210ec0d565f98e99a",
+   "sources": [
+    {
+     "path": "/data/shared/assets/digital_twin/twin_render_gallery_v1/jwst_rebuilt/front__rgb.png",
+     "sha256": "799a59400157bc763271c3345d8de943d4a62b57ba0d62f3fea51e1a33d08d56",
+     "bytes": 238907
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/twin_render_gallery_v1/jwst_rebuilt/back__rgb.png",
+     "sha256": "e1fc7eba32d2cc05739b051ec2a4f774e72cf4456897df40b38c9c68378b37f6",
+     "bytes": 223947
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/twin_render_gallery_v1/jwst_rebuilt/starboard__rgb.png",
+     "sha256": "771c03f0ffbe542cbbf71e7ed6d8d062cfc58ff68f813cc0798c131e0ba8edcb",
+     "bytes": 215167
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/twin_render_gallery_v1/jwst_rebuilt/port__rgb.png",
+     "sha256": "f6d8e7265892cb89956103d19ecbfc26c48b7785d2c423ec48c26e219deabd89",
+     "bytes": 127361
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/twin_render_gallery_v1/jwst_rebuilt/top__rgb.png",
+     "sha256": "b4a1e2dbcba02bbdefc7a9198977cbcdf59067bab54ff3509373fd360c8ae5fa",
+     "bytes": 211887
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/twin_render_gallery_v1/jwst_rebuilt/bottom__rgb.png",
+     "sha256": "77dbe16342aa6b9a3839a149de5527c7137af0d690adfc25491219ea7a759b6f",
+     "bytes": 297475
+    }
+   ],
+   "shows": {
+    "subject": "jwst_rebuilt",
+    "total_spp": 1024,
+    "width": 1920,
+    "height": 1080,
+    "views": 6
+   }
+  },
+  {
+   "file": "a07_roman_rebuilt_six_views.png",
+   "caption": "The rebuilt Roman twin from the same six angles: monolithic silver primary mirror, optical barrel, solar-array sunshield and high-gain antenna, built by the same seven stages under Roman's own target contract.",
+   "kind": "grid",
+   "px": [
+    1600,
+    619
+   ],
+   "bytes": 208833,
+   "sha256": "3f0b5ffedfaab7b8fd779a07f6eebd87441beb0b32f2a19783c808ab6e93c4db",
+   "sources": [
+    {
+     "path": "/data/shared/assets/digital_twin/twin_render_gallery_v1/roman_rebuilt/front__rgb.png",
+     "sha256": "f1b8ea488ff870f868bd3733ede912e989e636c67544cdf2d0e6fe2ae90520b2",
+     "bytes": 368283
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/twin_render_gallery_v1/roman_rebuilt/back__rgb.png",
+     "sha256": "f29e541b3d0d96cedc890aee82963aba8d17f2a0161dcbf8bdf8e459c504a4fc",
+     "bytes": 197971
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/twin_render_gallery_v1/roman_rebuilt/starboard__rgb.png",
+     "sha256": "542771be8765fd719d558605e0d3663917b9b08dbb685a8950363b6e52fb0f3e",
+     "bytes": 202003
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/twin_render_gallery_v1/roman_rebuilt/port__rgb.png",
+     "sha256": "b141b8b32384dec292baca109d823fe6653e81f6dbc0762979e9ca64ad07c22d",
+     "bytes": 173977
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/twin_render_gallery_v1/roman_rebuilt/top__rgb.png",
+     "sha256": "ed633a7645f596199df29ef1861e355ac4e30becf1813949fb14e907245d3c2f",
+     "bytes": 365994
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/twin_render_gallery_v1/roman_rebuilt/bottom__rgb.png",
+     "sha256": "f64503541141d0aeec8c0042bcec0be09a7c3644aba8e85ca7b8d2812aa7a020",
+     "bytes": 284121
+    }
+   ],
+   "shows": {
+    "subject": "roman_rebuilt",
+    "total_spp": 1024,
+    "width": 1920,
+    "height": 1080,
+    "views": 6
+   }
+  },
+  {
+   "file": "a08_jwst_render_buffers.png",
+   "caption": "One validation view of scene release v1.1 as four of its five buffers: colour, surface normals, semantic class and instance identity. Every release render carries these plus a depth buffer, so a training image and its ground truth come out of one path-traced pass.",
+   "kind": "buffers",
+   "px": [
+    1600,
+    928
+   ],
+   "bytes": 501983,
+   "sha256": "cfd2072ba8d3aec941c965931c53a31a6b3255cc43376694c42927352636abb4",
+   "sources": [
+    {
+     "path": "/data/shared/assets/jwst_inspect_scene_v1_1/validation_renders/mirror_specular/three_quarter_upper__rgb.png",
+     "sha256": "6eec7e9bcc62a981db19103f8116254fba3adfac63edb02d3daec74edec48757",
+     "bytes": 681733
+    },
+    {
+     "path": "/data/shared/assets/jwst_inspect_scene_v1_1/validation_renders/mirror_specular/three_quarter_upper__normals.png",
+     "sha256": "c44f331401dbf2af5bd0e73ba5408f205a97d56ec043605de8dbf2f8182620b7",
+     "bytes": 279025
+    },
+    {
+     "path": "/data/shared/assets/jwst_inspect_scene_v1_1/validation_renders/mirror_specular/three_quarter_upper__semantic_segmentation.png",
+     "sha256": "e25417a23e3ebabee9de3bcc99eeaa8fa77c2e2de2c38eeabb429b2ef887d8f8",
+     "bytes": 27193
+    },
+    {
+     "path": "/data/shared/assets/jwst_inspect_scene_v1_1/validation_renders/mirror_specular/three_quarter_upper__instance_segmentation.png",
+     "sha256": "0e95ddfdac9570344d73af7d00c381c81020bbd925cdc8292c537ca382a6e04a",
+     "bytes": 35901
+    },
+    {
+     "path": "/data/shared/assets/jwst_inspect_scene_v1_1/validation_renders/mirror_specular/three_quarter_upper.labels.json",
+     "sha256": "5d3f2c81239acc986dcab8252bd035bd78a4ad51526fddce8e4e55a8c77da3ba",
+     "bytes": 33109
+    }
+   ],
+   "shows": {
+    "release": "jwst_inspect_scene_v1_1",
+    "preset": "mirror_specular",
+    "view": "three_quarter_upper",
+    "renderer": "PathTracing",
+    "total_spp": 128,
+    "width": 1920,
+    "height": 1080,
+    "buffers_per_view": 5
+   }
+  },
+  {
+   "file": "a09_jwst_lighting_presets.png",
+   "caption": "The three shipped lighting presets under the measured solar spectrum, each at its own calibrated exposure: sun on the gold (glare), sun behind the membranes (backlit), and low sun (relief by shadow).",
+   "kind": "copy",
+   "px": [
+    1600,
+    321
+   ],
+   "bytes": 303102,
+   "sha256": "f0e555a1423d2002406c6213505b30d09dfe00a11cbc913675ace0f5cac2ae52",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/milestones/m2_weeks_01_06/execution/docs/assets/lighting_presets_grid.png",
+     "sha256": "4cef8130b5308633ac246561358a2656b214ba583127fe2e032ba85be47473b8",
+     "bytes": 1213163
+    }
+   ],
+   "shows": {
+    "chain_job": "4025",
+    "presets": [
+     "mirror_specular",
+     "sunshield_backlit",
+     "grazing_relief"
+    ]
+   }
+  },
+  {
+   "file": "a10_geometry_fidelity_both_targets.png",
+   "caption": "Geometry fidelity of both rebuilds against their delivered references: chamfer distance against the 0.02 m ceiling and the F-score ladder at 5, 20 and 50 mm.",
+   "kind": "copy",
+   "px": [
+    1442,
+    569
+   ],
+   "bytes": 46913,
+   "sha256": "68e044a11575c42ce6419a7e3d2bacceeae8ecc42b9e32d5b8fa2edd85c49f82",
+   "sources": [
+    {
+     "path": "/data/shared/assets/digital_twin/target_swap_benchmark_20260909/figures/geometry_fidelity.png",
+     "sha256": "8dbfa1ee9662d5de79415e537ba55c8ec5dbc5c913387917ef813faca02ffa04",
+     "bytes": 52871
+    }
+   ],
+   "shows": {
+    "run_id": "20260909T224811Z_target_swap_benchmark_full",
+    "chamfer_m": {
+     "jwst": 2.1e-06,
+     "roman": 6.3e-06
+    },
+    "chamfer_ceiling_m": 0.02,
+    "fscore_0.005m": {
+     "jwst": 1.0,
+     "roman": 1.0
+    },
+    "samples": 20000
+   }
+  },
+  {
+   "file": "a11_chain_wall_clock_both_targets.png",
+   "caption": "Wall clock per stage for the JWST (baseline) and Roman (swap) chains on one axis: the path-traced validation render stage dominates both, and the six geometry, material, label, physics and gate stages together take a fraction of it.",
+   "kind": "copy",
+   "px": [
+    1311,
+    628
+   ],
+   "bytes": 67114,
+   "sha256": "c9d11228d6c69ffe2d5fe87e80a6abb328a64ae4ef21c31fe212fff6b7c3cfe3",
+   "sources": [
+    {
+     "path": "/data/shared/assets/digital_twin/target_swap_benchmark_20260909/figures/chain_wall_clock_pair.png",
+     "sha256": "e6918ea62de45e0e2532aa80aeaef63074c419050af5d266e331dbd65d046d94",
+     "bytes": 76141
+    }
+   ],
+   "shows": {
+    "run_id": "20260909T224811Z_target_swap_benchmark_full",
+    "totals_s": {
+     "jwst": 4973.0,
+     "roman": 4129.0
+    },
+    "validation_renders_s": {
+     "jwst": 3463.0,
+     "roman": 3202.0
+    }
+   }
+  },
+  {
+   "file": "a12_flight_demo_jwst_sunward.png",
+   "caption": "A frame of the true-scale flight demonstration: JWST on 2026-09-12 in the rotating Sun-Earth frame with its sunshield toward the Sun, the velocity arrow, the halo-orbit inset, and the telemetry block computed from the validated tables.",
+   "kind": "copy",
+   "px": [
+    1280,
+    720
+   ],
+   "bytes": 229586,
+   "sha256": "4ebb9b0f17dcfddb1ce339567922051c653a29f5029300e021783995cfca8b17",
+   "sources": [
+    {
+     "path": "${HOME}/jwst_inspect/digital_twin/assets/figures/flight_demos/jwst_sunward.png",
+     "sha256": "1f0eafbba6101aa770ebd6ecfe5bab4b76d9416abb5571445675e6fae242d253",
+     "bytes": 208010
+    }
+   ],
+   "shows": {
+    "film": "flight_demos_v2 truescale_jwst",
+    "epoch": "2026-09-12 00:00:00 TDB",
+    "attitude": "constructed, not recovered telemetry"
+   }
+  },
+  {
+   "file": "a13_flight_demo_dual_orbit.png",
+   "caption": "The dual scene at true scale: Earth at the centre of the Moon's orbit, Roman's transfer threading out to L2 and JWST's halo loop, nothing enlarged, with mission time running at a labelled rate.",
+   "kind": "copy",
+   "px": [
+    1280,
+    720
+   ],
+   "bytes": 177806,
+   "sha256": "e28555bc47c84a3fb5139095f3e44999bc1bd1ee6ea1d5c50f9bc9da17c78cca",
+   "sources": [
+    {
+     "path": "${HOME}/jwst_inspect/digital_twin/assets/figures/flight_demos/dual_orbit_oblique.png",
+     "sha256": "b86a16c3dc8180a030ccb3593403c7a8fbd00856fbac7ff09b4c527a8cdba535",
+     "bytes": 142499
+    }
+   ],
+   "shows": {
+    "film": "flight_demos_v2 truescale_dual",
+    "epoch": "2026-10-02"
+   }
+  },
+  {
+   "file": "a14_propagation_residuals.png",
+   "caption": "Held-out propagation residuals over 30 days from 2026-08-01: point-mass gravity with indirect terms alone drifts to 1,262 km; adding the documented cannonball radiation pressure holds the residual at 269 km against a 2,000 km budget.",
+   "kind": "copy",
+   "px": [
+    1094,
+    591
+   ],
+   "bytes": 55073,
+   "sha256": "fcfe76e8c505347c70e4605f28497fa5f214f9eb50c8b4ee12fd5c0d2d3b9a13",
+   "sources": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/force_attitude_dynamics_v1__20260913T014202Z__apmc5__41ed19/outputs/runs/20260913T050926Z_force_attitude_dynamics_v1_full/figures/propagation_residuals.png",
+     "sha256": "458608389af17fe75a167a926fe7f1bb0eeffa6a18a9bc240bc557cb40545eb7",
+     "bytes": 62326
+    }
+   ],
+   "shows": {
+    "criteria": [
+     "FD-01",
+     "FD-02"
+    ],
+    "gravity_only_max_km": 1261.9,
+    "with_srp_max_km": 268.7,
+    "budget_km": 2000,
+    "window_days": 30
+   }
+  },
+  {
+   "file": "a15_stardome_alignment.png",
+   "caption": "Star-dome alignment: rendered star fields identified against the Gaia catalogue, 29 of 30 matches at a 0.0016 degree median residual, a pure 180 degree spin with 0.001 degree pole tilt.",
+   "kind": "copy",
+   "px": [
+    1600,
+    680
+   ],
+   "bytes": 578164,
+   "sha256": "87d141bddc1352a92408a46fb5d66c8c363c94eaeb22a1e1d55e26b6672d1061",
+   "sources": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/stardome_alignment_v1__20260913T014202Z__apmc5__8ef5c7/outputs/runs/20260913T052202Z_stardome_alignment_v1_full/figures/stardome_alignment.png",
+     "sha256": "ab2bc5118ebb837c8ab0e2a01c73e5e679981daac202963c31bf8900886a925f",
+     "bytes": 971563
+    }
+   ],
+   "shows": {
+    "criteria": [
+     "SD-02",
+     "SD-03"
+    ],
+    "matches": "29/30",
+    "median_residual_deg": 0.0016,
+    "spin_deg": 180.0,
+    "pole_tilt_deg": 0.001
+   }
+  }
+ ]
+}

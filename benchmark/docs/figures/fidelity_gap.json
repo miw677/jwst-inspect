@@ -1,0 +1,17 @@
+{
+  "figure": "fidelity_gap.png",
+  "shows": "paired per-frame mIoU_core under both renderer arms, and the distribution of the difference",
+  "n_paired_frames": 23,
+  "paired_mean": 0.006309117993991951,
+  "paired_sd": 0.013265508792211857,
+  "ci95": [
+    0.0008876603997569742,
+    0.011730575588226927
+  ],
+  "sign_convention": "positive delta = path tracing is harder",
+  "arms": {
+    "realtime": "RealTimePathTracing",
+    "pathtraced": "PathTracing@128spp"
+  },
+  "caveat": "both arms are path tracers; this is a sample-budget gap, not a rasterized-to-path-traced gap - see notebooks/fidelity_gap.ipynb"
+}

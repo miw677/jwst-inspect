@@ -1,0 +1,625 @@
+# Lane L4 leak catalog version 3: sources_leaks_v2.yaml with ho_graur_2014 removed from the gated sources, because its PDF was never retrieved (the HAL archive answered with a bot check)
+# and none of its values were ever matched. Candidate rarefied free-jet references that could not be verified are listed under unverified: below; the damage_sources_v1 runner reads only
+# schema, sources and horizons, so nothing listed there is fetched, matched, cited as a value, or used as a gate. Version 2 header follows.
+# Lane L4 leak catalog version 2: sources_leaks_v1.yaml unchanged plus ho_graur_2014, a rarefied orifice flow-rate reference (DSMC and kinetic-model
+# results over the rarefaction parameter) used as a labelled check of the imposed sonic inlet in the transitional throat regime, where the Ashkenas and Sherman
+# continuum free-jet relations do not apply. Version 1 header follows.
+# Lane L4 leak catalog: the frozen version 4 catalog unchanged except for added facts on stevenson_2024 and esa_cryosat_2023, plus the leak-plume sources appended after
+# nasa_webb_sunshield_page (Ashkenas and Sherman free-jet constants, SPARTA's N2 collision data at the pinned commit, NIST R-236fa and N2 properties, and the GISS statement on
+# N2 infrared absorption). The damage_sources_v1 notebook reads the version 4 calibration sources by name, so the lane catalog carries them; it merges into the next numbered version.
+# Damage-physics source catalog for fault pack v2, version 4: version 3 plus the Kapton tear and elastic values (DuPont) and the sunshield rip-stop construction and layer spacing (NASA) for the tear and debris-spray models. Version 3 was: the version 2 sources plus the coating spall strengths for the crater ladder's
+# coating-loss calibration (gold from an open explosive-shock report, glass from openly distributed abstracts; the cryogenic gold value has no pipeline-downloadable source and is a named gap). Versions 1 and 2 are unchanged records.
+# Every public source the damage, thermal and fault models are calibrated every public source the damage, thermal and fault models are calibrated
+# or judged against, with what we read from it. Values are never typed here: each fact is a regular expression matched in the
+# downloaded document's own text, and the matched snippet, page and digest are recorded by src/dtlib/damage_sources.py.
+# ocr_fixes are literal substitutions applied before matching, listed so a reader sees exactly how scanned text was read.
+schema: damage_sources_v1
+task_cards: [G1-24, G1-12S, G1-26, G1-23]
+sources:
+  - id: heaney_2010
+    group: mirror_impacts
+    title: Micrometeoroid Impacts and Optical Scatter in Space Environment
+    citation: Heaney, J. B., Wang, L. L., He, C. C. (2010), NASA GSFC, NTRS 20180001144
+    landing: https://ntrs.nasa.gov/citations/20180001144
+    url: https://ntrs.nasa.gov/api/citations/20180001144/downloads/20180001144.pdf
+    kind: pdf
+    licence: US Government work, NTRS distribution public
+    use: hypervelocity craters on a gold-coated beryllium mirror replica (JWST-like coating stack), the CP1 calibration and held-out gate
+    ocr_fixes: [["0.2lµm", "0.21µm"], ["2 .2 µm", "2.2 µm"], ["200run", "200nm"], ["120run", "120nm"], ["tol .60µm", "to 1.60µm"], ["O.lµm/nJ", "0.1µm/nJ"]]
+    facts:
+      - {id: oxide_nm, pattern: 'hard oxide layer is approximately (\d+)\s*nm thick', unit: nm, meaning: protective oxide over the gold}
+      - {id: gold_nm, pattern: 'gold layer is about (\d+)\s*nm thick', unit: nm, meaning: gold reflective layer}
+      - {id: latex_density, pattern: 'latex \(p = ([\d.]+) g/cm3\)', unit: g/cm3, meaning: latex projectile density}
+      - {id: iron_density, pattern: 'iron \(p = ([\d.]+) g/cm3\)', unit: g/cm3, meaning: iron projectile density}
+      - {id: size_range_um, pattern: 'sizes ranging from ([\d.]+)µm to ([\d.]+)µm', unit: um, meaning: projectile diameter range over all shots}
+      - {id: speed_range_kms, pattern: 'velocities ranging from ([\d.]+) km/s to ([\d.]+) km/s', unit: km/s, meaning: projectile speed range over all shots}
+      - {id: latex_count, pattern: '(\d+) latex impact craters were individually dimensioned', unit: count, meaning: latex craters measured by SEM}
+      - {id: latex_grain_um, pattern: 'Typical latex particle grain size is ([\d. ]+)µm', unit: um, meaning: latex grain size}
+      - {id: latex_speed_kms, pattern: 'Impact velocities were in the range ([\d.]+)- ?([\d.]+) km/s', unit: km/s, meaning: latex impact speeds}
+      - {id: latex_damage_um, pattern: 'range [\d.]+- ?[\d.]+ km/s\. The average measured damage diameter was ([\d.]+) ± ?([\d.]+)', unit: um, meaning: latex mean and standard deviation of damage diameter}
+      - {id: iron_count, pattern: '(\d+) iron impact craters were examined', unit: count, meaning: iron craters measured}
+      - {id: iron_size_um, pattern: 'iron particles of size ([\d.]+) ± ?([\d.]+)µm', unit: um, meaning: iron particle size mean and spread}
+      - {id: iron_speed_kms, pattern: 'iron particles of size [\d.]+ ± ?[\d.]+µm with velocities ranging from (\d+) to (\d+) km/s', unit: km/s, meaning: iron impact speeds}
+      - {id: iron_damage_um, pattern: 'to \d+ km/s ?\. The average measured damage diameter was ([\d.]+) ± ?([\d.]+)', unit: um, meaning: iron mean and standard deviation of damage diameter}
+      - {id: damage_per_energy, pattern: 'crater diameter \(([\d.]+)µm/nJ\)', unit: um/nJ, meaning: damage diameter per projectile kinetic energy}
+      - {id: table2_masses_g, pattern: 'Projectile Latex Iron ([\d.]+E-\d+) g ([\d.]+E-\d+) g', unit: g, meaning: Table 2 latex and iron projectile masses}
+      - {id: table2_damage_um, pattern: 'Empirical Equation \(1\) ([\d.]+) ± ([\d.]+) ([\d.]+) - ([\d.]+) ([\d.]+) ±([\d.]+) ([\d.]+) - ([\d.]+) Equation \(2\) ([\d.]+) (\d+)', unit: um, meaning: 'Table 2: latex measured mean and sd, latex equation 1 range, iron measured mean and sd, iron equation 1 range, equation 2 latex and iron'}
+      - {id: typical_iron_crater, pattern: 'damage diameter of ([\d.]+) µm, a pit diameter of ([\d.]+) µm, and a pit depth of [-~]? ?([\d.]+) µm', unit: um, meaning: one SPM-profiled iron crater, damage, pit diameter and pit depth}
+    figures:
+      - {id: sem_latex_iron, caption: 'SEM photos of 4 latex impacts', meaning: SEM images of latex and iron craters on the gold-on-Be mirror}
+      - {id: spm_iron, caption: 'SPM image of an iron impact crater', meaning: SPM profile of an iron crater with damage, pit and depth}
+  - id: rigby_2023
+    group: jwst_impact_record
+    title: The Science Performance of JWST as Characterized in Commissioning
+    citation: Rigby, J. et al. (2023), PASP 135, 048001, arXiv:2207.05632
+    landing: https://arxiv.org/abs/2207.05632
+    url: https://arxiv.org/pdf/2207.05632
+    kind: pdf
+    licence: arXiv preprint of an open-access PASP article, CC BY 4.0 per the journal
+    use: the JWST micrometeoroid record over commissioning and the C3 wavefront change
+    facts:
+      - {id: impacts_counted, pattern: 'recorded a total of (\d+) localized', unit: count, meaning: localized deformations attributed to micrometeoroids}
+      - {id: hit_rate_per_month, pattern: 'hit rate of ([\d.]+) per month', unit: per month, meaning: mean rate over the window}
+      - {id: window, pattern: 'Over the period (\d{4} [A-Za-z]+ ?\d+) to (\d{4} [A-Za-z]+ ?\d+),', unit: date, meaning: counting window}
+      - {id: c3_wfe_nm, pattern: 'from (\d+) to (\d+) nm rms', unit: nm rms, meaning: C3 segment wavefront error before and after the May 2022 strike}
+  - id: moorhead_2023
+    group: jwst_impact_record
+    title: The Meteoroid Environment Encountered By the James Webb Space Telescope
+    citation: Moorhead, A., Cooke, W., Pitman, J., Bowers, C. (2023), NASA MSFC talk, NTRS 20230008990
+    landing: https://ntrs.nasa.gov/citations/20230008990
+    url: https://ntrs.nasa.gov/api/citations/20230008990/downloads/ACM_slides_no3rdparty.pdf
+    kind: pdf
+    licence: US Government work, NTRS distribution public
+    use: impact counts against exposure time and the largest impact's energy estimate
+    facts:
+      - {id: first_six_months, pattern: 'detected (\d+) WFE impacts in the first (\d+) months', unit: count and months, meaning: early impact count}
+      - {id: seventeen_months, pattern: '∼ ?(\d+) impacts in (\d+) months', unit: count and months, meaning: later impact count}
+      - {id: largest_energy_j, pattern: 'estimate it at (\d+) J', unit: J, meaning: estimated energy of the largest of the impacts}
+      - {id: largest_energy_range_j, pattern: 'ranges from (\d+) J to (\d+) J', unit: J, meaning: range of that estimate}
+  - id: stray_light_2025
+    group: mirror_impacts
+    title: 'Shedding Light on Large Space-Based Telescopes: Modeling Stray Light due to Primary Mirror Damage from Micrometeoroid Impacts'
+    citation: arXiv:2512.10915 (2025)
+    landing: https://arxiv.org/abs/2512.10915
+    url: https://arxiv.org/pdf/2512.10915
+    kind: pdf
+    licence: arXiv preprint, author copyright, cited for its stated values only
+    use: the Watts and McHugh-Richardson crater laws, the Heliospace 8 J ULE test and the C3 energy estimate
+    facts:
+      - {id: heliospace_test, pattern: 'an (\d+) J impact test on a ULE mirror blank resulted in a damage diameter of ([\d.]+) mm', unit: J and mm, meaning: Heliospace laboratory impact on a ULE blank (private communication cited by the paper)}
+      - {id: laws_at_8j_mm, pattern: 'an 8 J impact would predict damage diameters of ([\d.]+) mm and ([\d.]+) mm', unit: mm, meaning: Watts and MR predictions for that test}
+      - {id: c3_energy_j, pattern: 'range from the C3 event is (\d+) – (\d+) J', unit: J, meaning: estimated C3 impact energy range}
+      - {id: c3_upper_inferred_mm, pattern: 'damage diameter of ([\d.]+) mm for a (\d+) J impact', unit: mm and J, meaning: the paper's calibrated inference at the upper C3 energy}
+      - {id: meteoroid_density, pattern: 'density of ([\d.]+) g/cm3', unit: g/cm3, meaning: impactor density the paper assumes}
+  - id: menzel_2023
+    group: sunshield
+    title: The Design, Verification, and Performance of the James Webb Space Telescope
+    citation: Menzel, M. et al. (2023), PASP 135, 058002, NTRS 20230009106
+    landing: https://ntrs.nasa.gov/citations/20230009106
+    url: https://ntrs.nasa.gov/api/citations/20230009106/downloads/Design%20of%20JWST%20Final%20in%20Publication.pdf
+    kind: pdf
+    licence: US Government work, NTRS distribution public
+    use: sunshield membrane construction and the incident solar power
+    ocr_fixes: [["0 002", "0.002"], ["0 001", "0.001"]]
+    facts:
+      - {id: solar_power_w, pattern: 'illuminated on the Sun side by ([\d,]+) W', unit: W, meaning: solar power on the sun side}
+      - {id: layer1_thickness_in, pattern: 'Layer 1, the hot Sun-facing layer is ([\d.]+)', unit: inch, meaning: layer 1 and 2 Kapton E thickness}
+      - {id: layer35_thickness_in, pattern: 'Layers 3–5, with 5 facing the telescope, are ([\d.]+)', unit: inch, meaning: layers 3 to 5 Kapton E thickness}
+  - id: nasa_sunshield
+    group: sunshield
+    title: Webb's Sunshield
+    citation: NASA Science, Webb mission pages (page last updated 2026-03-17)
+    landing: https://science.nasa.gov/mission/webb/webbs-sunshield/
+    url: https://science.nasa.gov/mission/webb/webbs-sunshield/
+    kind: html
+    licence: NASA web content, public domain unless noted
+    use: modelled layer temperatures, coating thicknesses and the rip-stop grid spacing
+    facts:
+      - {id: layer1_max_k, pattern: 'max temperature of Layer 1 is (\d+) ?K', unit: K, meaning: modelled maximum of layer 1}
+      - {id: layer5_k, pattern: 'max temperature of Layer 5 is (\d+) ?K, and its minimum temperature is a chilly (\d+) ?K', unit: K, meaning: modelled maximum and minimum of layer 5}
+      - {id: silicon_nm, pattern: 'silicon coating is ~(\d+) nanometers', unit: nm, meaning: doped silicon coating thickness}
+      - {id: aluminium_nm, pattern: 'aluminum coating is ~(\d+) nm', unit: nm, meaning: VDA thickness}
+      - {id: layer1_mm, pattern: 'Layer 1 faces the sun and is only ([\d.]+) millimeters', unit: mm, meaning: layer 1 thickness}
+      - {id: layers25_mm, pattern: 'other four layers are ([\d.]+) mm', unit: mm, meaning: layers 2 to 5 thickness}
+      - {id: ripstop_spacing_ft, pattern: 'parent membrane about every (\d+) feet', unit: ft, meaning: rip-stop grid spacing}
+      - {id: dimensions_m, pattern: 'Actual dimensions: ([\d.]+) m x ([\d.]+) m', unit: m, meaning: deployed sunshield dimensions}
+  - id: tfaws_2023
+    group: sunshield
+    title: JWST Thermal (TFAWS 2023)
+    citation: Thomson, S. (2023), Thermal and Fluids Analysis Workshop, NASA
+    landing: https://tfaws.nasa.gov/wp-content/uploads/TFAWS23-ShaunThomson.pdf
+    url: https://tfaws.nasa.gov/wp-content/uploads/TFAWS23-ShaunThomson.pdf
+    kind: pdf
+    licence: NASA workshop material, public
+    use: the sunshield heat rejection and the layer 1 thermo-optical summary
+    facts:
+      - {id: rejection_w, pattern: '~([\d,]+) W of solar impingement to ~(\d+) W', unit: W, meaning: solar impingement reduced to the heat reaching the OTE}
+      - {id: layer1_view, pattern: 'Layer 1 sunshield layer \(~(\d+)K, e=([\d.]+)\)', unit: K and emittance, meaning: layer 1 temperature and emittance as seen from the bus}
+      - {id: si_al_kapton_alpha_over_e, pattern: 'Si-Al-Kapton \(low .{0,12}~([\d.]+) @RT\)', unit: ratio, meaning: absorptance-to-emittance ratio of the sun-facing coating at room temperature}
+  - id: henninger_1984
+    group: thermo_optical
+    title: Solar Absorptance and Thermal Emittance of Some Common Spacecraft Thermal-Control Coatings
+    citation: Henninger, J. H. (1984), NASA Reference Publication 1121, NTRS 19840015630
+    landing: https://ntrs.nasa.gov/citations/19840015630
+    url: https://ntrs.nasa.gov/api/citations/19840015630/downloads/19840015630.pdf
+    kind: pdf
+    licence: US Government work, NTRS distribution public
+    use: measured solar absorptance and normal emittance of vapour-deposited metals and aluminium-backed Kapton by thickness
+    tables:
+      - {id: vapor_deposited, parser: henninger_rows, start: 'VAPOR-DEPOSITED', stop: 'Aclar Film', meaning: vapour-deposited coatings, alpha_s and epsilon_n}
+      - {id: kapton_aluminium_backing, parser: henninger_rows, start: 'Kapton Film (Aluminum', stop: 'Kapton Film (Chromium', meaning: aluminium-backed Kapton film by thickness in mil, alpha_s and epsilon_n}
+  - id: nasa_sunshield_materials
+    group: sunshield
+    title: The Complex Material Engineering of NASA's Webb Telescope Sunshield
+    citation: NASA (2017), Goddard news feature
+    landing: https://www.nasa.gov/universe/the-complex-material-engineering-of-nasas-webb-telescope-sunshield/
+    url: https://www.nasa.gov/universe/the-complex-material-engineering-of-nasas-webb-telescope-sunshield/
+    kind: html
+    licence: NASA web content, public domain unless noted
+    use: rip-stop and thermal spot bond construction
+    facts:
+      - {id: ripstop_spacing_ft, pattern: 'about every (\d+) feet', unit: ft, meaning: rip-stop spacing}
+      - {id: ripstop_arrest, pattern: '(arrest a tear and keep it from extending outside of a given grid area)', unit: statement, meaning: rip-stop tear arrest shown by test}
+  - id: neish_kibe_2001
+    group: membranes
+    title: Hypervelocity impact damage equations for Kapton multi-layered insulation and Teflon second-surface mirrors
+    citation: Neish, M. J., Kibe, S. (2001), Proc. 3rd European Conference on Space Debris, ESA SP-473
+    landing: https://conference.sdo.esoc.esa.int/proceedings/sdc3/paper/48
+    url: https://conference.sdo.esoc.esa.int/proceedings/sdc3/paper/48/SDC3-paper48.pdf
+    kind: pdf
+    licence: ESA conference proceedings, author copyright, cited for its stated equation
+    use: hole growth in Kapton films at 5 km/s
+    facts:
+      - {id: constant, pattern: '= (0\.\d+)\+', unit: dimensionless, meaning: constant term of equation 3}
+      - {id: a_and_b, pattern: 'variable A \(= ([\d.]+)\).{0,120}variable B \(= ([\d.]+)\)', unit: dimensionless, meaning: fitted A and B of equation 3}
+  - id: burchell_2026
+    group: membranes
+    title: Hypervelocity perforation of thin films applicable to debris detection in Low Earth Orbit
+    citation: Burchell, M. J., Alesbrook, L. A., van Ginneken, M., Wozniakiewicz, P. J. (2026), Acta Astronautica 243, 73-90, doi:10.1016/j.actaastro.2026.01.050
+    landing: https://kar.kent.ac.uk/112848/
+    url: https://kar.kent.ac.uk/112848/1/1-s2.0-S0094576526000585-main.pdf
+    kind: pdf
+    licence: author accepted manuscript in the Kent Academic Repository, cited and shown for reference only
+    use: the Neish-Kibe form and its validity range, the Neish et al. hole-to-projectile factor and Kapton hole photographs
+    facts:
+      - {id: neish_kibe_range_um, pattern: 'Kapton films \(thicknesses (\d+)–(\d+) μm\)', unit: um, meaning: thickness range of the Neish-Kibe fit}
+      - {id: neish_factor, pattern: 'by a factor typically ([\d.]+) when the projectile diameter was between ([\d.]+) and (\d+) times', unit: ratio, meaning: hole over projectile diameter in the transition regime}
+      - {id: convergence, pattern: 'converged when the projectile was >(\d+)-(\d+)x the', unit: ratio, meaning: projectile-to-thickness ratio above which hole equals projectile}
+    figures:
+      - {id: kapton_holes, caption: 'Comparison of hole size in Kapton', meaning: hole in 12.5 um Kapton at 5 km/s with a tear starting at its rim}
+  - id: kent_flash_2024
+    group: membranes
+    title: Hypervelocity impact induced light flash experiments on single and dual layer Kapton targets
+    citation: Kent Academic Repository 104841 (University of Kent)
+    landing: https://kar.kent.ac.uk/104841/
+    url: https://kar.kent.ac.uk/104841/1/Hypervelocity%20impact%20induced%20light%20flash%20experiments%20on%20single%20and%20dual.pdf
+    kind: pdf
+    licence: open access in the Kent Academic Repository, cited and shown for reference only
+    use: hole diameter equals projectile diameter in thin-film Kapton, the shot table
+    facts:
+      - {id: hole_tracks_projectile, pattern: 'hole diameters track the projectile diameters to within the uncertainties \((\d+) ?– ?(\d+)%\)', unit: percent, meaning: hole versus projectile agreement}
+      - {id: film_um, pattern: '\((\d+\.\d) µm\) Kapton film', unit: um, meaning: film thickness}
+    tables:
+      - {id: shots, parser: kent_shots, start: 'Summary of shots', stop: 'experiments involving mm sized', meaning: shot speed, projectile diameter, type and density}
+  - id: hst_mli_bay5_2019
+    group: mli
+    title: MLI Impact Phenomenology Observed on the HST Bay 5 MLI Panel
+    citation: NASA Orbital Debris Program Office (2019), First International Orbital Debris Conference, NTRS 20190033942
+    landing: https://ntrs.nasa.gov/citations/20190033942
+    url: https://ntrs.nasa.gov/api/citations/20190033942/downloads/20190033942.pdf
+    kind: pdf
+    licence: US Government work, NTRS distribution public
+    use: impact features per MLI layer in flight-returned Hubble blankets
+    facts:
+      - {id: stack, pattern: '(\d+)-layer MLI stack of (\d+) mil', unit: layers and mil, meaning: Bay 5 stack and outer layer thickness}
+      - {id: deepest, pattern: 'observed through (\d+) of the (\d+) layers', unit: layers, meaning: deepest penetration}
+      - {id: layer1_through_hole_um, pattern: 'through-hole diameters ranged from (\d+) µm to (\d+) µm', unit: um, meaning: layer 1 through-hole range}
+    tables:
+      - {id: features_by_layer, parser: bay5_table1, start: 'Table 1. Through-hole and crater count', stop: 'Fig. 9', meaning: through-holes and craters by diameter range and layer}
+    figures:
+      - {id: petaling, caption: 'Feature nomenclature in a front-lit configuration', meaning: petaled through-hole, front-lit and back-lit}
+      - {id: layers, caption: 'Impact projectile pattern through top and first three inner blanket layers', meaning: impact pattern through successive layers}
+  - id: hst_sm3b_2005
+    group: mli
+    title: Results of impact analysis on HST service mission 3B solar arrays
+    citation: Proc. 4th European Conference on Space Debris (2005), ESA SP-587, paper 97
+    landing: https://conference.sdo.esoc.esa.int/proceedings/sdc4/paper/97
+    url: https://conference.sdo.esoc.esa.int/proceedings/sdc4/paper/97/SDC4-paper97.pdf
+    kind: pdf
+    licence: ESA conference proceedings, author copyright, cited and shown for reference only
+    use: flight-returned glass impact morphology (conchoidal spall) and perforation density
+    facts:
+      - {id: perforations, pattern: 'we found about (\d+) perforations', unit: count, meaning: perforations or near perforations over the sun-facing wings}
+      - {id: holes_per_m2, pattern: 'about (\d+) holes per square metre', unit: per m2, meaning: full-thickness perforation density}
+      - {id: largest, pattern: 'conchoidal diameter of about (\d+) ?mm, corresponding to a maximum damage zone of (\d+) ?mm', unit: mm, meaning: largest impact, spall and damage zone}
+      - {id: ejecta_ratio, pattern: 'about (\d+) times that of the projectile', unit: ratio, meaning: front-surface ejecta volume over projectile volume}
+    figures:
+      - {id: crater_photos, caption: 'Crater Size Distribution', meaning: crater morphology on returned solar cells}
+  - id: hst_mli19_2015
+    group: mli
+    title: Analyses of Hubble Space Telescope Aluminized-Teflon Multilayer Insulation Blankets Retrieved After 19 Years of Space Exposure
+    citation: de Groh, K. K. et al. (2015), NASA, NTRS 20150002706
+    landing: https://ntrs.nasa.gov/citations/20150002706
+    url: https://ntrs.nasa.gov/api/citations/20150002706/downloads/20150002706.pdf
+    kind: pdf
+    licence: US Government work, NTRS distribution public
+    use: embrittlement and cracking of the Al-FEP outer layer
+    facts:
+      - {id: fracture_strain_pct, pattern: 'fracturing like glass at strains of (\d+) to (\d+) percent', unit: percent, meaning: strain at fracture of the retrieved Al-FEP}
+    figures:
+      - {id: onorbit_cracks, caption: 'On-orbit photos of Equipment Bays 5 and 8 just prior to retrieval', meaning: on-orbit photos of the Bay 5 and Bay 8 blankets with large cracks circled (SM4)}
+      - {id: crack_edge, caption: 'Edge on view of an on-orbit formed crack', meaning: edge-on view of a crack formed in orbit in the Al-FEP outer layer}
+  - id: roman_ota_2022
+    group: roman
+    title: Roman Optical Telescope Assembly (OTA) Build and Integration Progress
+    citation: Whitman, T. L. et al. (2022), SPIE 12180-60, NTRS 20220010733
+    landing: https://ntrs.nasa.gov/citations/20220010733
+    url: https://ntrs.nasa.gov/api/citations/20220010733/downloads/SPIE%2012180-60%20RST%20OTA%20Build%20Progress-%20without%20ITAR.pdf
+    kind: pdf
+    licence: US Government work, NTRS distribution public
+    use: Roman primary mirror construction
+    facts:
+      - {id: areal_density, pattern: 'facesheets made with Ultra Low Expansion glass for a mass density of (\d+) kg ?/ ?m ?2', unit: kg/m2, meaning: lightweighted ULE primary areal density}
+  - id: nasa_roman_mirror
+    group: roman
+    title: Primary Mirror for NASA's Roman Space Telescope Completed
+    citation: NASA (2020), Roman mission news
+    landing: https://www.nasa.gov/missions/roman-space-telescope/primary-mirror-for-nasas-roman-space-telescope-completed/
+    url: https://www.nasa.gov/missions/roman-space-telescope/primary-mirror-for-nasas-roman-space-telescope-completed/
+    kind: html
+    licence: NASA web content, public domain unless noted
+    use: Roman primary coating
+    facts:
+      - {id: silver_nm, pattern: 'layer of silver less than (\d+) nanometers thick', unit: nm, meaning: silver coating thickness bound}
+  - id: stevenson_2024
+    group: inspector_faults
+    title: Flight Results and Lessons Learned from the Starling Propulsion System
+    citation: Stevenson, T. (2024), SmallSat Conference, NTRS 20240007110
+    landing: https://ntrs.nasa.gov/citations/20240007110
+    url: https://ntrs.nasa.gov/api/citations/20240007110/downloads/Stevenson_Smallsat_2024_v5.pdf
+    kind: pdf
+    licence: US Government work, NTRS distribution public
+    use: flight cold-gas leak and stuck-valve behaviour
+    facts:
+      - {id: leak_g_per_h, pattern: '\(([\d.]+) grams per hour', unit: g/h, meaning: SV1 propellant leak rate}
+      - {id: leak_force_un, pattern: '([\d.]+)\s*(?:µN|μN)', unit: uN, meaning: body-fixed leak force}
+      - {id: stuck_factor, pattern: 'below the expected levels by a factor of (\d+)', unit: ratio, meaning: thrust shortfall with the refill valves stuck}
+      - {id: unstick_pulses, pattern: 'A total of (\d+) short pulses were commanded', unit: count, meaning: pulses commanded to free the valves}
+      - {id: propellant, pattern: 'Hamlet uses (R-236fa) as propellant', unit: name, meaning: the leaking propellant is R-236fa vapour}
+      - {id: operational_c, pattern: 'operational temperature of (\d+)°C', unit: degC, meaning: Hamlet preheat operational temperature}
+      - {id: coldest_tested_c, pattern: 'is less than (\S?\d+)°C, which was the coldest temperature', unit: degC, meaning: the valve manifold was colder than this during the leak}
+      - {id: leak_g_per_day, pattern: 'loss of (\d+)-(\d+) grams of propellant each day', unit: g/day, meaning: daily loss the authors derived from the force}
+      - {id: exit_assumption, pattern: 'Assuming a pinhole leak \(and thus a (near-sonic) exit velocity\)', unit: statement, meaning: the mass rate was derived from the force assuming a near-sonic exit}
+      - {id: isp_s, pattern: 'specific impulse of only (\d+)\s?s', unit: s, meaning: R-236fa specific impulse in Hamlet}
+  - id: esa_cryosat_2023
+    group: inspector_faults
+    title: Life beyond the leak for ESA's CryoSat
+    citation: ESA Operations news, 2023-11-22
+    landing: https://www.esa.int/Enabling_Support/Operations/Life_beyond_the_leak_for_ESA_s_CryoSat
+    url: https://www.esa.int/Enabling_Support/Operations/Life_beyond_the_leak_for_ESA_s_CryoSat
+    kind: html
+    licence: ESA web content, cited for its stated values
+    use: a growing nitrogen leak in an attitude thruster
+    facts:
+      - {id: tank_kg, pattern: 'up its (\d+) kilograms of compressed nitrogen', unit: kg, meaning: nitrogen load}
+      - {id: deficit_kg, pattern: 'CryoSat has (\d+) kg of fuel left – (\d+) kg less', unit: kg, meaning: remaining and missing nitrogen in November 2023}
+      - {id: detected_year, pattern: 'the leak was detected in (\d{4})', unit: year, meaning: year the leak was detected}
+      - {id: years_in_orbit, pattern: 'during CryoSat.s (\d+) years in orbit', unit: years, meaning: time in orbit at the swap}
+      - {id: swap_date, pattern: 'On (\d+) (\w+) (\d{4}), ESA.s CryoSat satellite swapped', unit: date, meaning: swap to the back-up system}
+      - {id: leak_site, pattern: 'leak to one of CryoSat.s (smaller attitude thrusters)', unit: statement, meaning: the leak exits at an attitude thruster}
+      - {id: valve_closed, pattern: 'the main valve to the primary thrusters was (closed) to stop the flow of gas through the leak', unit: statement, meaning: the leak stopped at the swap}
+  - id: lagadec_star_tracker
+    group: inspector_faults
+    title: 'Using a star-tracker in degraded modes: outputs of the STEAM R&D study'
+    citation: Lagadec, K., Cruz Chambel de Aguiar, G., Rudolph, T., Airbus Defence and Space and ESA ESTEC
+    landing: https://airdrive.eventsair.com/eventsairwesteuprod/production-atpi-public/c93dd597ee11457ea03b79c1d95a1b89
+    url: https://airdrive.eventsair.com/eventsairwesteuprod/production-atpi-public/c93dd597ee11457ea03b79c1d95a1b89
+    kind: pdf
+    licence: conference paper, author copyright, cited for its stated statistics
+    use: in-flight star tracker anomaly statistics
+    facts:
+      - {id: seu_pct, pattern: '(\d+)% of STR anomalies were triggered by SEU', unit: percent, meaning: anomalies triggered by single-event upsets}
+      - {id: recovered_pct, pattern: '(\d+)% of STR anomalies were recovered from with a reset \((\d+)%\) or without any specific recovery action \((\d+)%', unit: percent, meaning: recovered in total, by reset and transiently}
+      - {id: mission_impact_pct, pattern: 'Only (\d+)% of STR anomalies had a final impact', unit: percent, meaning: anomalies with mission-level impact}
+  - id: aqua_lightshade_2003
+    group: inspector_faults
+    title: Performance of the Star Tracker Lightshades on the Earth Observing Satellite (EOS) Aqua
+    citation: NASA GSFC (2003), NTRS 20030022762
+    landing: https://ntrs.nasa.gov/citations/20030022762
+    url: https://ntrs.nasa.gov/api/citations/20030022762/downloads/20030022762.pdf
+    kind: pdf
+    licence: US Government work, NTRS distribution public
+    use: flight straylight versus sun angle against its prediction
+    facts:
+      - {id: violation_angle_deg, pattern: 'when the Sun was (\d+) degrees from the boresight', unit: deg, meaning: sun angle at which the 45 degree background limit was already violated}
+      - {id: outage_s, pattern: 'roughly (\d+) seconds', unit: s, meaning: tracker data ignored}
+      - {id: prediction_factor, pattern: 'off by approximately a factor of (\d+)', unit: ratio, meaning: flight attenuation against prelaunch prediction}
+  - id: pcoe_battery
+    group: inspector_faults
+    title: Battery Data Set
+    citation: Saha, B., Goebel, K. (2007), NASA Prognostics Data Repository, NASA Ames Research Center
+    landing: https://www.nasa.gov/intelligent-systems-division/discovery-and-systems-health/pcoe/pcoe-data-set-repository/
+    url: https://phm-datasets.s3.amazonaws.com/NASA/5.+Battery+Data+Set.zip
+    kind: zip
+    licence: NASA open data, cite as given
+    use: Li-ion capacity fade by cycle for the power fault model
+  - id: mem3_guide
+    group: environment
+    title: MEM 3 User Guide
+    citation: NASA Meteoroid Environment Office, MEM 3 web application guide
+    landing: https://fireballs.ndc.nasa.gov/mem/guide/
+    url: https://fireballs.ndc.nasa.gov/mem/guide/
+    kind: html
+    licence: NASA web content, public domain unless noted
+    use: the MEM 3 trajectory file format and mass range
+    facts:
+      - {id: header_lines, pattern: 'first (\w+) lines of an input file are header', unit: lines, meaning: header lines MEM skips}
+      - {id: mass_limit_g, pattern: 'MEM’s lower mass limit of 1 μg|modeling meteoroids as small as 10–⁠6 g', unit: g, meaning: lower mass limit statement}
+  - id: tm4527
+    group: environment
+    title: Natural orbital environment definition guidelines for use in aerospace vehicle development
+    citation: Anderson, B. J., Smith, R. E. (1994), NASA TM 4527, NTRS 19940031668
+    landing: https://ntrs.nasa.gov/citations/19940031668
+    url: https://ntrs.nasa.gov/api/citations/19940031668/downloads/19940031668.pdf
+    kind: pdf
+    licence: US Government work, NTRS distribution public
+    use: the Grün interplanetary flux as NASA states it, the independent cross-check of MEM
+    ocr_fixes: [['-0"36', '-0.36'], ['-°.85', '-0.85']]
+    facts:
+      - {id: exponents, pattern: 'Cl ?mO\.(\d+) ?\+ ?c2\) ?(-[\d.]+) ?\+ ?c3\(m ?\+ ?c ?4m(\d) ?\+ ?c5m(\d)\) ?(-[\d.]+) ?\+ ?c6\(m ?\+ ?c7m(\d) \(7 -4\) \) ?(-[\d.]+)', unit: dimensionless, meaning: equation 7-4 exponents in order (decimals of the c1 term power, c2 term power, c4 and c5 mass powers, c3 term power, c7 mass power, c6 term power)}
+      - {id: c0, pattern: 'c ?o ?= ?([\d.]+)x10(\d+)', unit: mantissa and exponent, meaning: c0 per m2 per year}
+      - {id: c1, pattern: 'c ?I ?= ?([\d.]+)x10(\d+)', unit: mantissa and exponent, meaning: c1}
+      - {id: c2, pattern: 'c2 ?= ?(\d+)', unit: dimensionless, meaning: c2}
+      - {id: c3, pattern: 'c ?3 ?= ?([\d.]+)x10(-\d+)', unit: mantissa and exponent, meaning: c3}
+      - {id: c4, pattern: 'C4 ?= ?10(\d+)', unit: exponent of ten, meaning: c4}
+      - {id: c5, pattern: 'C5 ?= ?10(\d+)', unit: exponent of ten, meaning: c5}
+      - {id: c6, pattern: 'c ?6 ?= ?([\d.]+)x10(-\d+)', unit: mantissa and exponent, meaning: c6}
+      - {id: c7, pattern: 'C7 ?= ?10(\d+)', unit: exponent of ten, meaning: c7}
+      - {id: mass_limit_g, pattern: '\(for m < (\d+) g\)', unit: g, meaning: upper mass of validity}
+  - id: jdox_maz
+    group: jwst_impact_record
+    title: JWST Micrometeoroid Avoidance Zone
+    citation: STScI, JWST User Documentation
+    landing: https://jwst-docs.stsci.edu/jwst-observatory-characteristics/jwst-target-viewing-constraints/jwst-micrometeoroid-avoidance-zone
+    url: https://jwst-docs.stsci.edu/jwst-observatory-characteristics/jwst-target-viewing-constraints/jwst-micrometeoroid-avoidance-zone
+    kind: html
+    licence: STScI documentation, shown for reference with credit
+    use: the C3 wavefront map and the avoidance zone
+    images:
+      - {id: c3_wavefront, index: 0, meaning: wavefront sensing data showing the May 2022 C3 damage (JDox figure 1)}
+  - id: ngst_films_2001
+    group: membranes
+    title: Effects of Manufacturing and Deployment on Thin Films for the NGST Sunshade
+    citation: NASA Goddard Space Flight Center (2001), NTRS 20020001036
+    landing: https://ntrs.nasa.gov/citations/20020001036
+    url: https://ntrs.nasa.gov/api/citations/20020001036/downloads/20020001036.pdf
+    kind: pdf
+    licence: US Government work, NTRS distribution public
+    use: Kapton E tensile modulus, strength and failure strain at the sunshade's cold and hot extremes, initial tear resistance, and their degradation by handling and radiation
+    facts:
+      - {id: film_um, pattern: 'same nominal thickness of ([\d.]+) ?.m', unit: um, meaning: thickness of every tested film}
+      - {id: kapton_e_cold, pattern: 'KE-C-P-L Control/Pristine/Low ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)', unit: 'ksi, MPa, ksi, MPa, percent', meaning: 'Table 2 pristine Kapton E at the minimum temperature: apparent modulus ksi and MPa, ultimate tensile stress ksi and MPa, failure strain'}
+      - {id: kapton_e_hot, pattern: 'KE-C-P-H Control/Pristine/High ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)', unit: 'ksi, MPa, ksi, MPa, percent', meaning: 'Table 2 pristine Kapton E at the maximum temperature: apparent modulus ksi and MPa, ultimate tensile stress ksi and MPa, failure strain'}
+      - {id: kapton_e_tear_n, pattern: 'Upilex CPI ([\d.]+) [\d.]+ ([\d.]+) [\d.]+ [\d.]+ [\d.]+ [\d.]+ [\d.]+ [\d.]+ [\d.]+ American Institute 49\.!6 ([\d.]+)', unit: N, meaning: 'Table 3 Kapton E average initial tear strength at 22 C, 127 C and -184 C, read from the interleaved table text'}
+      - {id: kapton_e_failure_stress_ksi, pattern: 'Kapton E Kapton HN ([\d.]+) [\d.]+ ([\d.]+) [\d.]+ ([\d.]+) [\d.]+ Coated', unit: ksi, meaning: 'Table 8 Kapton E failure stress pristine, manipulated and manipulated then radiated'}
+      - {id: kapton_e_failure_strain_pct, pattern: 'Kapton E ([\d.]+) ([\d.]+) ([\d.]+) (\d+) Kapton HN [\d.]+ [\d.]+ 28', unit: percent, meaning: 'Table 9 Kapton E failure strain pristine, manipulated, manipulated then radiated, and percent decrease'}
+  - id: fellini_2008
+    group: membranes
+    title: 'James Webb Space Telescope Sunshield: Challenges in Analysis of Gossamer Structures'
+    citation: Fellini, R. (2008), author's publication copy
+    landing: https://www.ryanfellini.com/publications/08SS_Fellini.pdf
+    url: https://www.ryanfellini.com/publications/08SS_Fellini.pdf
+    kind: pdf
+    licence: author copy, cited for its stated design values
+    use: the sunshield's average membrane stress and why it was chosen
+    facts:
+      - {id: average_stress, pattern: 'tensioned with ([\d.]+) psi \(([\d.]+) kPa\) of average stress', unit: 'psi, kPa', meaning: design average membrane stress}
+      - {id: below_tear, pattern: '(below a level likely to cause any tears to propagate)', unit: statement, meaning: the stress was chosen to keep tears from propagating}
+  - id: ngst_preload_2003
+    group: membranes
+    title: Test capabilities for characterizing structural dynamics and thermal deformation of the NGST sunshield
+    citation: NASA (2003), NTRS 20030020805
+    landing: https://ntrs.nasa.gov/citations/20030020805
+    url: https://ntrs.nasa.gov/api/citations/20030020805/downloads/20030020805.pdf
+    kind: pdf
+    licence: US Government work, NTRS distribution public
+    use: corner preload, layer size and film thickness of the reference sunshield layer analysis
+    ocr_fixes: [["comer preload", "corner preload"]]
+    facts:
+      - {id: corner_preload_n, pattern: '([\d.]+) N corner preload', unit: N, meaning: corner preload of one sunshield layer}
+      - {id: layer_size_m, pattern: 'overall size of (\d+) m by (\d+) m', unit: m, meaning: reference layer size}
+      - {id: film_m, pattern: '([\d.]+E-\d+) m thick Kapton', unit: m, meaning: film thickness in the analysis}
+  - id: webb_irb_2018
+    group: membranes
+    title: James Webb Space Telescope Independent Review Board Report and NASA Response
+    citation: NASA (2018), JWST Independent Review Board report
+    landing: https://www.nasa.gov/wp-content/uploads/2015/01/webb_irb_report_and_response_0.pdf
+    url: https://www.nasa.gov/wp-content/uploads/2015/01/webb_irb_report_and_response_0.pdf
+    kind: pdf
+    licence: US Government work
+    use: the sunshield tears found during deployment testing
+    facts:
+      - {id: deployment_tears, pattern: '(tears during testing required repair)', unit: statement, meaning: sunshield tears during deployment testing}
+  - id: spacenews_2018
+    group: membranes
+    title: NASA struggling to get James Webb Space Telescope across the finish line
+    citation: SpaceNews (2018), quoting NASA's Andrucyk
+    landing: https://spacenews.com/nasa-struggling-to-get-james-webb-space-telescope-across-the-finish-line/
+    url: https://spacenews.com/nasa-struggling-to-get-james-webb-space-telescope-across-the-finish-line/
+    kind: html
+    licence: press article, cited for the NASA official's stated tear size
+    use: the size of the largest deployment-test tear; the GAO-18-273 report that records the same tears refuses automated download
+    facts:
+      - {id: largest_tear_cm, pattern: 'largest of which was about (\d+) centimeters long', unit: cm, meaning: largest deployment-test tear}
+  - id: osti_gold_spall_2013
+    group: coating_strength
+    title: Spall strength and ejecta production of gold under explosively driven shock wave compression
+    citation: National Security Technologies (2013), DOE/NV/25946--1946, OSTI 1171643
+    landing: https://www.osti.gov/biblio/1171643
+    url: https://www.osti.gov/servlets/purl/1171643
+    kind: pdf
+    licence: US Government work, OSTI distribution public
+    use: measured spall strength of high-purity cast gold at peak stresses near 40 GPa
+    facts:
+      - {id: spall_gpa, pattern: 'spall strengths from ([\d.]+) to ([\d.]+) GPa \(mean: ([\d.]+) ±([\d.]+) GPa\)', unit: GPa, meaning: 'gold spall strength range, mean and spread'}
+      - {id: peak_stress_gpa, pattern: 'Peak stresses up to (\d+) GPa in gold', unit: GPa, meaning: peak shock stress of the tests}
+      - {id: sample_mm, pattern: 'samples were from ([\d.]+) to ([\d.]+) mm thick', unit: mm, meaning: sample thickness range}
+  - id: davis_2016
+    group: coating_strength
+    title: Laser-shock-induced spall and the intrinsic strength of glass (Crossref record with the published abstract)
+    citation: Davis, J. et al. (2016), Int. J. Appl. Glass Sci. 7(3), doi:10.1111/ijag.12200
+    landing: https://doi.org/10.1111/ijag.12200
+    url: https://api.crossref.org/works/10.1111/ijag.12200
+    kind: html
+    licence: publisher abstract distributed openly through Crossref metadata; the paper body is not open
+    use: spall-threshold bracket for the fused silica overcoat; the abstract gives one range for three glasses including fused silica
+    facts:
+      - {id: spall_gpa, pattern: 'measured spall thresholds \(([\d.]+)(?:\\u2013|–)([\d.]+) GPa, accounting for wave attenuation\)', unit: GPa, meaning: laser-shock spall threshold range of the three glasses}
+      - {id: glasses, pattern: 'three glasses \((fused silica), soda', unit: none, meaning: fused silica is among the glasses measured}
+  - id: rosenberg_1985
+    group: coating_strength
+    title: Spall strength of shock-loaded glass (Crossref record with the published abstract)
+    citation: Rosenberg, Z., Yaziv, D. and Bless, S. (1985), J. Appl. Phys. 58, 3249, doi:10.1063/1.335781
+    landing: https://doi.org/10.1063/1.335781
+    url: https://api.crossref.org/works/10.1063/1.335781
+    kind: html
+    licence: publisher abstract distributed openly through Crossref metadata; the paper body is not open
+    use: glass keeps a large tensile strength below its Hugoniot elastic limit and loses it when shocked above
+    facts:
+      - {id: elastic_tension_kbar, pattern: 'withstand very large tensions \(over (\d+) kbars\)', unit: kbar, meaning: tension soda-lime glass withstands in its elastic range}
+      - {id: above_hel, pattern: 'spall strength (reduced to zero) when shocked just above the HEL', unit: none, meaning: spall strength lost once shocked above the elastic limit}
+  - id: dupont_kapton_summary
+    group: membrane_tear
+    title: DuPont Kapton summary of properties
+    citation: DuPont, Kapton polyimide film summary of properties, EI-10142
+    landing: https://www.dupont.com/electronics-industrial/kapton-polyimide-film.html
+    url: https://www.beta.dupont.com/content/dam/electronics/amer/us/en/electronics/public/documents/en/EI-10142_Kapton-Summary-of-Properties.pdf
+    kind: pdf
+    licence: manufacturer datasheet, public
+    use: Kapton HN propagating (Elmendorf) and initial (Graves) tear strength, tensile modulus and Poisson ratio for the peridynamic tear model; Kapton E has no published tear value, so HN stands in
+    facts:
+      - {id: elmendorf_25um_n, pattern: 'Tear Strength.Propagating \(Elmendorf\), N \(lbf\) ([\d.]+) \(([\d.]+)\) ASTM D-1922', unit: 'N, lbf', meaning: propagating tear strength of 25 um Kapton HN at 23 C}
+      - {id: graves_25um_n, pattern: 'Tear Strength.Initial \(Graves\), N \(lbf\) ([\d.]+) \(([\d.]+)\) ASTM D-1004', unit: 'N, lbf', meaning: initial tear strength of 25 um Kapton HN at 23 C}
+      - {id: modulus_gpa, pattern: 'Tensile Modulus, GPa \(psi\) ([\d.]+) \(([\d,]+)\) ([\d.]+) \(([\d,]+)\) ASTM D-882', unit: 'GPa, psi at 23 C and 200 C', meaning: Kapton HN tensile modulus}
+      - {id: poisson, pattern: 'Poisson.s Ratio ([\d.]+)', unit: dimensionless, meaning: Kapton HN Poisson ratio}
+      - {id: elmendorf_by_thickness_n, pattern: 'Tear Strength.Propagating \(Elmendorf\), N ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) ASTM D-1922', unit: N, meaning: 'propagating tear strength at 25, 50, 75 and 125 um'}
+  - id: nasa_webb_sunshield_page
+    group: membrane_tear
+    title: Webb's Sunshield (NASA Science)
+    citation: NASA Science, Webb's Sunshield, science.nasa.gov/mission/webb/webbs-sunshield
+    landing: https://science.nasa.gov/mission/webb/webbs-sunshield/
+    url: https://science.nasa.gov/mission/webb/webbs-sunshield/
+    kind: html
+    licence: NASA public web page
+    use: rip-stop construction (reinforcing strips of membrane material spot-bonded about every 6 ft, shown by test to arrest tears) and the layer spacing for the debris-spray model
+    facts:
+      - {id: ripstop_strips_ft, pattern: 'reinforcing strips of membrane material are Thermal Spot Bonded to the parent membrane about every (\d+) feet', unit: ft, meaning: rip-stops are strips of the membrane material spot-bonded to the parent film at this spacing}
+      - {id: ripstop_arrest, pattern: '(keep it from extending outside)', unit: statement, meaning: test showed a rip-stop keeps a tear from leaving its grid cell}
+      - {id: layer_gap_edge_in, pattern: 'as close as an inch or two to each other at the center and around (\d+)', unit: inch, meaning: 'layers one to two inches apart at the centre and this far apart at the edges'}
+  - id: ashkenas_sherman_1965
+    group: leak_plume
+    title: Structure and utilization of supersonic free jets in low density wind tunnels
+    citation: Ashkenas, H. and Sherman, F. S. (1965), NASA-CR-60423, NTRS 19660017917
+    landing: https://ntrs.nasa.gov/citations/19660017917
+    url: https://ntrs.nasa.gov/api/citations/19660017917/downloads/19660017917.pdf
+    kind: pdf
+    licence: US Government work, NTRS distribution public
+    use: free-jet far-field relations the DSMC jet is verified against (centerline Mach fit, Eq. 1, and angular density law, Eq. 3, with the Table 1 constants)
+    ocr_fixes: [["0. 13", "0.13"], ["3. 65", "3.65"], ["0. 31", "0.31"], ["1. OD", "1.0D"], ["1. 67", "1.67"], ["1. 365", "1.365"]]
+    facts:
+      - {id: table1_gamma140, pattern: '1\.40 ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) (\d+)D [\d.]+D ([\d.]+)', unit: 'x0/D, x0p/D, A, C, xmin/D, phi', meaning: 'Table 1 constants for a gas of specific heat ratio 1.40'}
+      - {id: angular_accuracy_pct, pattern: 'with a n accuracy of about (\d+) percent of p\(R, 0\)', unit: percent, meaning: accuracy of the angular density law Eq. 3}
+      - {id: mach_fit_deviation, pattern: 'maximum deviations being about (\d)/(\d)% of M', unit: percent fraction, meaning: maximum deviation of the centerline Mach fit Eq. 1}
+      - {id: inverse_square, pattern: 'in proportion t o the (inverse square) of distance', unit: statement, meaning: far-field density falls as the inverse square of distance from the source point}
+  - id: sparta_air_species
+    group: leak_plume
+    title: SPARTA species data file data/air.species at the pinned release commit
+    citation: SPARTA DSMC 24Sep2025, commit 4e6b30b005ad4ebc0802cf419a556bb0a07818dd, data/air.species (D-apmc5-311)
+    landing: https://github.com/sparta/sparta/tree/4e6b30b005ad4ebc0802cf419a556bb0a07818dd/data
+    url: https://raw.githubusercontent.com/sparta/sparta/4e6b30b005ad4ebc0802cf419a556bb0a07818dd/data/air.species
+    kind: html
+    licence: GPL-2.0, distributed with SPARTA, research use
+    use: N2 molecular weight, molecular mass, rotational and vibrational degrees of freedom, relaxation numbers and vibrational temperature for the DSMC jet
+    facts:
+      - {id: n2, pattern: '(?<![\w+])N2 +([\d.]+) +([\d.Ee+-]+) +(\d) +([\d.]+) +(\d) +([\d.Ee+-]+) +([\d.]+) +([\d.]+) +([-\d.]+)', unit: 'amu, kg, -, -, -, -, K, -, e', meaning: 'N2 molwt, molmass, rotational dof, rotational relaxation, vibrational dof, vibrational relaxation, vibrational temperature, species weight, charge'}
+  - id: sparta_air_vss
+    group: leak_plume
+    title: SPARTA VSS collision data file data/air.vss at the pinned release commit
+    citation: SPARTA DSMC 24Sep2025, commit 4e6b30b005ad4ebc0802cf419a556bb0a07818dd, data/air.vss (D-apmc5-311)
+    landing: https://github.com/sparta/sparta/tree/4e6b30b005ad4ebc0802cf419a556bb0a07818dd/data
+    url: https://raw.githubusercontent.com/sparta/sparta/4e6b30b005ad4ebc0802cf419a556bb0a07818dd/data/air.vss
+    kind: html
+    licence: GPL-2.0, distributed with SPARTA, research use
+    use: N2 variable-soft-sphere diameter, viscosity exponent, reference temperature and scattering exponent for the DSMC jet
+    facts:
+      - {id: n2, pattern: '(?<![\w+])N2 +([\d.Ee+-]+) +([\d.]+) +([\d.]+) +([\d.]+)', unit: 'm, -, K, -', meaning: 'N2 VSS diameter, omega, tref, alpha'}
+  - id: nist_r236fa_258k
+    group: leak_plume
+    title: NIST Chemistry WebBook thermophysical properties, R-236fa isotherm at the Starling coldest tested temperature
+    citation: Lemmon, E. W., McLinden, M. O. and Friend, D. G., Thermophysical Properties of Fluid Systems, NIST Chemistry WebBook SRD 69, fluid C690391
+    landing: https://webbook.nist.gov/chemistry/fluid/
+    # T = 258.15 K is the Starling coldest tested -15 C; the pressure range only has to cross the saturation pressure so the table carries its saturated-vapour row
+    url: https://webbook.nist.gov/cgi/fluid.cgi?Action=Data&Wide=on&ID=C690391&Type=IsoTherm&Digits=5&PLow=0.01&PHigh=1.0&PInc=0.33&T=258.15&RefState=DEF&TUnit=K&PUnit=MPa&DUnit=kg%2Fm3&HUnit=kJ%2Fkg&WUnit=m%2Fs&VisUnit=uPa*s&STUnit=N%2Fm
+    kind: html
+    licence: NIST Standard Reference Data, cited for its stated values
+    use: saturated R-236fa vapour sound speed and specific heats for the Starling leak exit speed
+    facts:
+      - {id: sat_vapour, pattern: '(258\.15) ([\d.]+) ([\d.]+) [\d.]+ [-\d.]+ [-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+) ([\d.]+) [-\d.]+ [\d.]+ [\d.]+ vapor 258\.15 \2 ', unit: 'K, MPa, kg/m3, J/g K, J/g K, m/s', meaning: 'saturated vapour T, pressure, density, Cv, Cp, sound speed'}
+  - id: nist_r236fa_313k
+    group: leak_plume
+    title: NIST Chemistry WebBook thermophysical properties, R-236fa isotherm at the Starling operational temperature
+    citation: Lemmon, E. W., McLinden, M. O. and Friend, D. G., Thermophysical Properties of Fluid Systems, NIST Chemistry WebBook SRD 69, fluid C690391
+    landing: https://webbook.nist.gov/chemistry/fluid/
+    # T = 313.15 K is the Starling operational 40 C
+    url: https://webbook.nist.gov/cgi/fluid.cgi?Action=Data&Wide=on&ID=C690391&Type=IsoTherm&Digits=5&PLow=0.01&PHigh=1.0&PInc=0.33&T=313.15&RefState=DEF&TUnit=K&PUnit=MPa&DUnit=kg%2Fm3&HUnit=kJ%2Fkg&WUnit=m%2Fs&VisUnit=uPa*s&STUnit=N%2Fm
+    kind: html
+    licence: NIST Standard Reference Data, cited for its stated values
+    use: saturated R-236fa vapour sound speed and specific heats for the Starling leak exit speed
+    facts:
+      - {id: sat_vapour, pattern: '(313\.15) ([\d.]+) ([\d.]+) [\d.]+ [-\d.]+ [-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+) ([\d.]+) [-\d.]+ [\d.]+ [\d.]+ vapor 313\.15 \2 ', unit: 'K, MPa, kg/m3, J/g K, J/g K, m/s', meaning: 'saturated vapour T, pressure, density, Cv, Cp, sound speed'}
+  - id: nist_n2_isobar
+    group: leak_plume
+    title: NIST Chemistry WebBook thermophysical properties, nitrogen at 0.1 MPa over the Starling temperature bracket
+    citation: Lemmon, E. W., McLinden, M. O. and Friend, D. G., Thermophysical Properties of Fluid Systems, NIST Chemistry WebBook SRD 69, fluid C7727379
+    landing: https://webbook.nist.gov/chemistry/fluid/
+    url: https://webbook.nist.gov/cgi/fluid.cgi?Action=Data&Wide=on&ID=C7727379&Type=IsoBar&Digits=5&P=0.1&THigh=313.15&TLow=258.15&TInc=55&RefState=DEF&TUnit=K&PUnit=MPa&DUnit=kg%2Fm3&HUnit=kJ%2Fkg&WUnit=m%2Fs&VisUnit=uPa*s&STUnit=N%2Fm
+    kind: html
+    licence: NIST Standard Reference Data, cited for its stated values
+    use: N2 specific heats and sound speed, a cross-check of the specific heat ratio SPARTA's rotational degrees of freedom imply
+    facts:
+      - {id: cold, pattern: '(258\.15) ([\d.]+) ([\d.]+) [\d.]+ [-\d.]+ [-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+) ([\d.]+) [-\d.]+ [\d.]+ [\d.]+ vapor', unit: 'K, MPa, kg/m3, J/g K, J/g K, m/s', meaning: 'T, pressure, density, Cv, Cp, sound speed'}
+      - {id: warm, pattern: '(313\.15) ([\d.]+) ([\d.]+) [\d.]+ [-\d.]+ [-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+) ([\d.]+) [-\d.]+ [\d.]+ [\d.]+ vapor', unit: 'K, MPa, kg/m3, J/g K, J/g K, m/s', meaning: 'T, pressure, density, Cv, Cp, sound speed'}
+  - id: giss_2010_greenhouse
+    group: leak_plume
+    title: 'NASA GISS Science Briefs: Taking the Measure of the Greenhouse Effect'
+    citation: Schmidt, G. (2010), NASA Goddard Institute for Space Studies science brief
+    landing: https://www.giss.nasa.gov/research/briefs/2010_schmidt_05/
+    url: https://www.giss.nasa.gov/research/briefs/2010_schmidt_05/
+    kind: html
+    licence: US Government work
+    use: N2 does not absorb infrared, so a nitrogen plume has no LWIR signature without a condensate
+    facts:
+      - {id: n2_ir, pattern: "nitrogen and oxygen molecules which (don.t absorb IR at all)", unit: statement, meaning: N2 is infrared-inactive}
+unverified:
+  - id: ho_graur_2014
+    gating: false
+    citation: Ho, M. T. and Graur, I. (2014), Vacuum 109, 253-265, doi 10.1016/j.vacuum.2014.05.004
+    url: https://hal.science/hal-01784154v1/document
+    reason: HAL served an Anubis bot-check page instead of the PDF to the pipeline fetch, so no fact was ever matched; the reduced flow rate values were never read from the source
+  - id: lefkowitz_1967
+    gating: false
+    citation: NTRS 19670026842
+    url: https://ntrs.nasa.gov/api/citations/19670026842/downloads/19670026842.pdf
+    reason: scanned PDF yields no extractable text, and the reported Reynolds range does not reach the sonic Reynolds numbers of the 1 mm and 4 mm runs; no terminal rotational temperature stated
+  - id: ntrs_20020014787
+    gating: false
+    citation: NTRS 20020014787, rotational relaxation in nonequilibrium free-jet expansions of nitrogen
+    url: https://ntrs.nasa.gov/api/citations/20020014787/downloads/20020014787.pdf
+    reason: the abstract describes terminal rotational temperature in an N2 free jet, the quantity our freeze-out needs, but the record lists no downloads and the PDF URL returns 404
+horizons:
+  center: '500@10'
+  ref_plane: ECLIPTIC
+  ref_system: ICRF
+  targets:
+    jwst: {command: '-170'}
+    roman: {command: '-211'}

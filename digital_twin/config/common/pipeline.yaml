@@ -1,0 +1,139 @@
+# Shared pipeline knobs, target-agnostic; every value is overridable at runtime with DT_<NAME>.
+# Carried forward from the frozen weeks 1 to 6 configs at archive/m2_weeks_01_06/config/ (decision D-155).
+layer: common
+knobs:
+  DATA_ROOT:
+    value: /data/shared/raw
+  MANIFEST_CSV:
+    value: /data/shared/raw/manifest.csv
+  CONTRACT_UP_AXIS:
+    value: Z
+    valid: X|Y|Z
+  CONTRACT_METERS_PER_UNIT:
+    value: 1.0
+    units: m/unit
+  CONTRACT_DEFAULT_PRIM:
+    value: World
+  CONTRACT_LABEL_ATTRIBUTE:
+    value: semantic:class
+  CONTRACT_MAX_UNRESOLVED:
+    value: 0
+    units: references
+  CAMERA_RIG_CONFIG:
+    value: config/camera_rig.yaml
+    note: geometric view rules for the canonical rig; a relative value resolves against the package root
+  EXPOSURE_TONEMAP_OP:
+    value: 1
+    note: RTX tone mapping operator index; 1 is Linear, which keeps the exposure arithmetic invertible
+  EXPOSURE_FILM_ISO:
+    value: 100.0
+    units: ISO
+  EXPOSURE_F_NUMBER:
+    value: 5.0
+    units: f-stop
+  EXPOSURE_RESPONSIVITY:
+    value: 1.0
+    units: dimensionless
+  EXPOSURE_SRGB_TO_GAMMA:
+    value: true
+  EXPOSURE_LADDER:
+    value: 2.0,2e-9,1
+    note: exposure-time bracket as max seconds, min seconds and the step in stops
+  EXPOSURE_LADDER_TEST:
+    value: 2.0,2e-9,4
+  EXPOSURE_LADDER_SPP:
+    value: 32
+    units: samples
+    note: reduced samples for bracket frames; the median is insensitive to sample noise at this count
+  EXPOSURE_BAND_LOW:
+    value: 0.05
+    units: fraction
+  EXPOSURE_BAND_HIGH:
+    value: 0.9
+    units: fraction
+  EXPOSURE_TARGET_MEDIAN:
+    value: 0.2121
+    units: fraction
+    note: the geometric centre of the band, where the bracket aims
+  EXPOSURE_CLIPPED_MAX:
+    value: 0.25
+    units: fraction
+  EXPOSURE_SUBJECT_MIN_FRACTION:
+    value: 0.02
+    units: fraction
+  EXPOSURE_DEPTH_BACKGROUND_FACTOR:
+    value: 3.0
+    units: dimensionless
+  EXPOSURE_PROBE_STOPS:
+    value: 2.0
+    units: stops
+    note: the probe re-renders this many stops darker and requires the median to drop, proving the renderer honours the exposure
+  EXPOSURE_SETTLE_STEPS:
+    value: 1
+    units: steps
+  EXPOSURE_MEDIAN_MIN:
+    value: 0.05
+    units: fraction
+    note: the lower exposure bar on subject pixels; the v1 rig failed here by rendering near black
+  EXPOSURE_MEDIAN_MAX:
+    value: 0.9
+    units: fraction
+    note: the upper bar, above which the subject is washed out
+  EXPOSURE_REPRODUCTION_TOLERANCE:
+    value: 0.02
+    units: fraction
+    note: how far a re-render's median subject luminance may sit from the original before the sidecar is not sufficient to reproduce it
+  RENDER_DENOISER:
+    value: true
+    note: the denoiser state declared for every release render, recorded in the contract and the sidecar
+  KIT_EXPERIENCE:
+    value: /isaac-sim/apps/isaacsim.exp.base.kit
+  KIT_WARMUP_STEPS:
+    value: 2
+    units: steps
+  CACHE_ENABLED:
+    value: true
+  CACHE_REFRESH:
+    value: false
+    note: true forces every stage to recompute and re-store
+  FIGURE_DPI:
+    value: 140
+    units: dpi
+  TELEMETRY_INTERVAL_S:
+    value: 5.0
+    units: s
+  LIBRARY_ROOT:
+    value: /World/Looks/MaterialLibrary
+    note: where the week 2 textured library composes; rebuilt meshes bind it by source material name
+  MEASURED_ROOT:
+    value: /World/Looks/MeasuredMaterials
+    note: where the measured materials compose, under the default prim
+  LABEL_INSTANCE:
+    value: class
+    note: the UsdSemantics LabelsAPI instance name the renderer reads
+  GROUP2_LABEL_ATTRIBUTE:
+    value: semanticClass
+    note: the token attribute the Benchmark generator bridge reads
+  COMPOSE_MIN_BOUND_FRACTION:
+    value: 1.0
+    units: fraction
+    note: every active rebuilt mesh must bind a material that resolves; a shortfall fails the composition
+  REQUIRE_SEMANTIC_CLASSES:
+    value: 2
+    units: classes
+    note: a rendered semantic mask must carry at least this many distinct foreground class ids, which is what proves the labels reach the renderer
+  MAX_UNLABELLED_FRACTION:
+    value: 0.01
+    units: fraction
+    note: share of non-background pixels the renderer may report as unlabelled
+  VALIDATOR_MAX_ERRORS:
+    value: 0
+    units: issues
+    note: error severity tolerated on the release candidate; warnings are counted against the allowlist instead
+  CAPTURE_CPUS_PER_WORKER:
+    value: 4
+    units: CPU threads per worker
+  DETAIL_UV_TILE_M:
+    value: 1.0
+    units: m
+    note: metres one texture tile spans on the UVs the appearance fixes rebuild for detail-mapped surfaces; the measured stage generates detail maps at the same scale, so one knob sets both

@@ -1,0 +1,74 @@
+schema: digital-twin-experiment-v1
+id: anomaly_scene_tear_v1
+study: semantics_zones_anomalies
+protocol: anomaly_scene_tear_v1
+week_navigation: week_11
+task_cards: [G1-24, G1-12S]
+inputs:
+  - role: target_scene_configuration
+    path: config/targets/jwst/anomaly_scenes.yaml (scene pin, inspector camera, footprint table, ranges, truth schema)
+  - role: target_fault_registry
+    path: config/targets/jwst/fault_registry.yaml (sunshield_tear family host class and reference view) and config/targets/jwst/fault_registry_v3.yaml (membrane_tear physics run and seal state)
+  - role: pinned_target_scene
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/ with its PUBLICATION.json manifest_sha256, its sunshield_backlit validation-render views, Kit contract and the calibration view lighting_exposure_v1.json names
+  - role: inspector_camera
+    path: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml with interface/v2/inspector_spec_v1_1.yaml and interface/v2/pixel_footprint_v1.csv
+  - role: tear_physics_run
+    path: the pd_tear_v1 attempt named by DT_TEAR_ATTEMPT (attempt.json, run report, gates, design_tension and arrest tables), re-solved with src/dtlib/pd_membrane.py and the same sources and materials attempts named by DT_DAMAGE_SOURCES_ATTEMPT and DT_SPH_MATERIALS_ATTEMPT
+  - role: truth_schema
+    path: config/common/anomaly_scene_truth_v1.schema.json
+outputs:
+  - outputs/scenes/jwst_sunshield_tear_single/{healthy_scene.usda,anomaly_scene_recorded.usda,anomaly_scene_arrested.usda,cameras.usda,layers/tear_<key>_<film|coated>.usda,layers/isolation_*.json,isolation_<state>.json,truth/simulator_truth.json,masks/*,lighting_presets.json,views.json,REPRODUCE.json,SCENE_MANIFEST.csv,README.md}
+  - outputs/renders/{<state>__<preset>__<view>__*.npy,*.png,*.sidecar.json,capture_report_<state>.json,capture_<state>.log} and outputs/renders/sensor/ev<stops>/, kept in the attempt until the sealed record exists
+  - outputs/tables/{arrest_history,reproduction,tear_cuts,view_selection,opening_readback,isolation,gpu_cost,observability,observability_channels,see_through}.csv and sensor_models.json
+  - outputs/figures/{tear_solve,cut_mesh,healthy_torn_difference,compute_usage}.png with sidecars
+  - outputs/probe/{gpu_probe_recorded.json,render_probe.json}, outputs/compute.parquet, outputs/run_summary.json
+knobs:
+  DT_RUN_MODE: full or test, default full; test renders the family preset and the registry's lighting confounders
+  DT_TEAR_ATTEMPT, DT_DAMAGE_SOURCES_ATTEMPT, DT_SPH_MATERIALS_ATTEMPT: the pd_tear_v1 attempt and the sources and materials attempts it read, required
+  DT_TEAR_CP2_DECISION: the owner's CP2 tear approval every output carries and each truth record's run of record cites, default D-apmc5-390; empty labels every output pending owner CP2 tear approval
+  DT_TEAR_RUN_OF_RECORD_DECISION: the decision that adopted the pd_tear_v1 attempt as the tear model, default D-apmc5-334
+  DT_TEAR_GLOBAL_IDS: global anomaly ids of the recorded and the arrested tear, default 3,4; the site draws from the seed plus the first
+  DT_TEAR_LAYER1_PRIMS: the layer-1 film and its Si-coated copy in the pinned stage, default /World/Sunshield/Layer_000/Geom,/World/Sunshield/Layer_001/Geom; checked as one film (topology, rigid offset, materials)
+  DT_TEAR_LIGHTING_PRESET: published preset that puts the sun on layer 1's side, default sunshield_backlit
+  DT_TEAR_RING_MARGIN_HORIZONS: peridynamic horizons the elliptic rings resolve beyond each tip, default 4
+  DT_TEAR_SITE_DRAWS: seeded sites tried before the sun-side camera line is refused, default 8
+  DT_TEAR_SEE_FRACTIONS: samples across each facing pair of opening vertices in the see-through cast, default 5
+  DT_TEAR_RAY_CHUNK, DT_TEAR_RAY_BATCH: triangles per block and rays per batch of the GPU ray casts, defaults 4096 and 512
+  DT_TEAR_AREA_RTOL: relative agreement of the cut mesh area with the patch area less the opening, default 1e-6
+  DT_PD_CASE_SPACING_MM, DT_PD_STRIP_X_M, DT_PD_SNAG_MAX_N, DT_PD_SNAG_RAMP_CROSSINGS, DT_PD_SNAG_HOLD_CROSSINGS and the pd_membrane knobs: read under the pd_tear_v1 names with the defaults of the run of record's mode; the reproduction check proves them
+  DT_DAMAGE_REPRO_RTOL: relative agreement the reproduction check accepts, default 1e-6
+  DT_SCENES_INSPECTOR_SPEC: visible-channel sheet, default interface/v2/inspector_spec_v1_1.yaml
+  DT_SCENES_RENDER_PRESETS: family, confounders or all, default confounders in test mode and all in full mode
+  DT_SCENES_EXPOSURE_STOPS, DT_RANGE_SAMPLES, DT_RANGE_DETECT_SIGMA: camera-model stops, range returns and the standard errors a range change must exceed, defaults -1,0,1, 1 and 3
+  DT_SCENES_DIAGNOSTIC_TARGET_PX: pixels the recorded tear spans in the diagnostic view, default 256
+  DT_SCENES_OCCLUSION_TOLERANCE_M, DT_SCENES_PROBE_S, DT_SCENES_CAPTURE_HEARTBEAT_S, DT_SCENES_FIGURE_CROP_PX, DT_SCENES_POLL_S, DT_SCENES_EXPECTED_GPUS: defaults 0.01 m, 120 s, 30 s, 48 px, 5 s and 1
+  DT_SEED: project seed, default 50
+  G1_12S_RESOLVABLE_PIXELS, G1_12S_CONTRAST_*: observability thresholds shared with programs/anomaly_visibility.py
+status: executed
+run_of_record: anomaly_scene_tear_v1__20261004T211335Z__apmc5__0275c8 (full mode, slurm 10469, COMPLETED, commit bcb7618c; rendered under CP2 approval D-apmc5-390, finding D-apmc5-427)
+test_runs: [anomaly_scene_tear_v1__20261004T200612Z__apmc5__ed01ec (slurm 10442, FAILED in USD sublayer validation), anomaly_scene_tear_v1__20261004T201320Z__apmc5__158fd7 (slurm 10444, FAILED parsing the anomalies dictionary in the written layer), anomaly_scene_tear_v1__20261004T201817Z__apmc5__e28318 (slurm 10445, COMPLETED), anomaly_scene_tear_v1__20261004T204549Z__apmc5__da7e92 (test mode, slurm 10449, COMPLETED, D-apmc5-402)]
+runs_of_record:
+  - attempt: anomaly_scene_tear_v1__20261004T211335Z__apmc5__0275c8
+    slurm_job: 10469
+    commit: bcb7618c
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_tear_v1__20261004T211335Z__apmc5__0275c8/attempt
+    proof_set: docs/notebooks/anomaly_scene_tear_v1_full_0275c8
+    note: "tear scene run of record, job 10469 (D-apmc5-427)"
+  - attempt: anomaly_scene_tear_v1__20261005T022902Z__apmc5__9a9cb8
+    slurm_job: 10602
+    commit: 21fe2a0f
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_tear_v1__20261005T022902Z__apmc5__9a9cb8/attempt
+    proof_set: docs/notebooks/anomaly_scene_tear_v1_full_9a9cb8
+    note: "tear scene ids 23 and 24, job 10602 (D-apmc5-504)"
+  - attempt: anomaly_scene_tear_v1__20261005T042408Z__apmc5__8837f9
+    slurm_job: 10699
+    commit: 74ae5e97
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_tear_v1__20261005T042408Z__apmc5__8837f9/attempt
+    proof_set: docs/notebooks/anomaly_scene_tear_v1_full_8837f9
+    note: "tear scene ids 25 and 26, job 10699 (D-apmc5-514)"
+source: notebooks/experiments/semantics_zones_anomalies/anomaly_scene_tear_v1.py
+entrypoint: sbatch/run_anomaly_scene_tear_v1.sbatch

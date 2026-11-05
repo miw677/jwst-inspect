@@ -1,0 +1,34 @@
+{
+  "figure": "solar_and_starmap.png",
+  "run_id": "20260803T211030Z_full_scientific",
+  "created_utc": "2026-08-03T21:10:43+00:00",
+  "dpi": 150,
+  "seed": 50,
+  "parameter_hash": "e01126848ec68a5b137380e532ae0deee5466671c1ba6748118d2a36d7aa9634",
+  "data": {
+    "solar_rows": 2528000,
+    "starmaps": [
+      {
+        "file": "starmap_2020_16k.exr",
+        "width": 16384,
+        "height": 8192,
+        "channels": 3,
+        "gb": 0.41
+      },
+      {
+        "file": "starmap_2020_8k.exr",
+        "width": 8192,
+        "height": 4096,
+        "channels": 3,
+        "gb": 0.12
+      },
+      {
+        "file": "starmap_2020_8k_gal.exr",
+        "width": 8192,
+        "height": 4096,
+        "channels": 3,
+        "gb": 0.15
+      }
+    ]
+  }
+}

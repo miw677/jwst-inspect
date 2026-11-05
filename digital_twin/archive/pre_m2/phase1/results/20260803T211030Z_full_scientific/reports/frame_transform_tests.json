@@ -1,0 +1,101 @@
+{
+  "run_id": "20260803T211030Z_full_scientific",
+  "generated_utc": "2026-08-03T21:35:38+00:00",
+  "state": "frame_mapping_pending",
+  "machinery": "dual-implementation rotation chain (Rodrigues matrix versus quaternion) validated at three real ephemeris epochs and three rotations",
+  "max_implementation_diff": 2.220446049250313e-16,
+  "tolerance": 1.0000000000000002e-06,
+  "pending": "the observatory-to-stage leg (V1/V2/V3 axis mapping) is a deferred contract check owned by Michal; until it verifies against an independent attitude reference, no capture is labeled epoch-correct and sun directions are stated as ecliptic-frame vectors applied in the stage frame",
+  "tests": [
+    {
+      "rotation": "identity",
+      "epoch": "A.D. 2023-Jun-30 00:00:00.0000",
+      "impl_diff": 0.0,
+      "vector_diff": 0.0,
+      "orthonormality_err": 0.0,
+      "det_err": 0.0,
+      "norm_drift": 0.0,
+      "round_trip_err": 0.0
+    },
+    {
+      "rotation": "identity",
+      "epoch": "A.D. 2024-Oct-15 18:00:00.0000",
+      "impl_diff": 0.0,
+      "vector_diff": 0.0,
+      "orthonormality_err": 0.0,
+      "det_err": 0.0,
+      "norm_drift": 0.0,
+      "round_trip_err": 0.0
+    },
+    {
+      "rotation": "identity",
+      "epoch": "A.D. 2026-Oct-19 06:00:00.0000",
+      "impl_diff": 0.0,
+      "vector_diff": 0.0,
+      "orthonormality_err": 0.0,
+      "det_err": 0.0,
+      "norm_drift": 0.0,
+      "round_trip_err": 0.0
+    },
+    {
+      "rotation": "boresight_pitch",
+      "epoch": "A.D. 2023-Jun-30 00:00:00.0000",
+      "impl_diff": 0.0,
+      "vector_diff": 0.0,
+      "orthonormality_err": 1.1102230246251565e-16,
+      "det_err": 0.0,
+      "norm_drift": 0.0,
+      "round_trip_err": 4.336808689942018e-19
+    },
+    {
+      "rotation": "boresight_pitch",
+      "epoch": "A.D. 2024-Oct-15 18:00:00.0000",
+      "impl_diff": 0.0,
+      "vector_diff": 0.0,
+      "orthonormality_err": 1.1102230246251565e-16,
+      "det_err": 0.0,
+      "norm_drift": 0.0,
+      "round_trip_err": 1.1102230246251565e-16
+    },
+    {
+      "rotation": "boresight_pitch",
+      "epoch": "A.D. 2026-Oct-19 06:00:00.0000",
+      "impl_diff": 0.0,
+      "vector_diff": 0.0,
+      "orthonormality_err": 1.1102230246251565e-16,
+      "det_err": 0.0,
+      "norm_drift": 0.0,
+      "round_trip_err": 1.1102230246251565e-16
+    },
+    {
+      "rotation": "composite",
+      "epoch": "A.D. 2023-Jun-30 00:00:00.0000",
+      "impl_diff": 2.220446049250313e-16,
+      "vector_diff": 2.220446049250313e-16,
+      "orthonormality_err": 2.220446049250313e-16,
+      "det_err": 0.0,
+      "norm_drift": 2.220446049250313e-16,
+      "round_trip_err": 1.1102230246251565e-16
+    },
+    {
+      "rotation": "composite",
+      "epoch": "A.D. 2024-Oct-15 18:00:00.0000",
+      "impl_diff": 2.220446049250313e-16,
+      "vector_diff": 2.220446049250313e-16,
+      "orthonormality_err": 2.220446049250313e-16,
+      "det_err": 0.0,
+      "norm_drift": 0.0,
+      "round_trip_err": 2.220446049250313e-16
+    },
+    {
+      "rotation": "composite",
+      "epoch": "A.D. 2026-Oct-19 06:00:00.0000",
+      "impl_diff": 2.220446049250313e-16,
+      "vector_diff": 1.1102230246251565e-16,
+      "orthonormality_err": 2.220446049250313e-16,
+      "det_err": 0.0,
+      "norm_drift": 0.0,
+      "round_trip_err": 1.1102230246251565e-16
+    }
+  ]
+}

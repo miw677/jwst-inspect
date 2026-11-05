@@ -1,0 +1,51 @@
+schema: digital-twin-experiment-v1
+id: material_ranges_v1
+study: materials_radiometry
+protocol: material_ranges_v1
+week_navigation: week_09
+inputs:
+  - role: jwst_ranges
+    path: config/targets/jwst/material_ranges_v1.yaml
+  - role: roman_ranges
+    path: config/targets/roman/material_ranges_v1.yaml
+  - role: jwst_materials
+    path: config/targets/jwst/measured_materials.yaml
+  - role: roman_materials
+    path: config/targets/roman/measured_materials.yaml
+  - role: jwst_release
+    path: /data/shared/assets/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda
+  - role: jwst_views
+    path: /data/shared/assets/jwst_inspect_scene_v1_1/validation_renders
+  - role: roman_release
+    path: /data/shared/assets/digital_twin/roman_inspect_scene_v0_2/roman_inspect_scene_v0_2.usda
+  - role: roman_views
+    path: /data/shared/assets/digital_twin/roman_inspect_scene_v0_2/validation_renders
+  - role: optical_constants
+    path: /data/shared/raw/env_lighting/optical_constants
+  - role: certified_tolerance
+    path: /data/groups/digital_twin/records/runs/materials_radiometry/derivations/glare_gate_tolerance_v3.json
+outputs:
+  - reports/ranges_resolved.csv
+  - reports/endpoint_layers.csv
+  - reports/class_statistics.csv
+  - reports/noise_floor.json
+  - reports/endpoint_verdicts.csv
+  - reports/adopted_ranges_jwst.json
+  - reports/adopted_ranges_roman.json
+  - reports/sample_draws.csv
+  - reports/cost.csv
+  - reports/acceptance.json
+knobs:
+  MATERIAL_ROUGHNESS_SPREAD: multiplicative spread of every roughness range about its nominal
+  MATERIAL_NORMAL_STRENGTH_SPREAD: multiplicative spread of the sunshield wrinkle strength about its nominal
+  RANGES_CAPTURE_WORKERS: concurrent capture launches
+  RANGES_REQUIRED_MIB: device memory one capture launch is admitted at
+  RANGES_DETECT_RATIO: multiple of the repeat floor at which an endpoint's effect counts as detected
+  RANGES_MIDPOINT_RUNG: whether a failing endpoint is followed by its midpoint rung in the same run
+serves:
+  - G1-05 material specification and allowed randomization ranges to Arturo M. Gamboa and Yi-wei Liu
+  - G1-21 randomized entries of the mission contract roughness process
+status: executed
+attempts:
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/material_ranges_v1__20260925T130945Z__apmc5__369f17
+    note: "run of record, job 7555 at b16ebb5 (clean), green MR-01 to MR-09, re-executed after reviews 112 and 118 on request 81 at four capture workers on 12 slices (plan_r3.json) with the first run's layers (DT_RANGES_LAYER_DIR=outputs/runs/20260925T131019Z_material_ranges_v1_full/usd): the probe-refused Roman solar-cell lower endpoint rendered with the exposure probe off under the liveness check and passed, restoring the rule bound 0.15, and a 512-sample accumulating anchor per target set the glare floors; proof set docs/notebooks/material_ranges_v1_full_369f17_r3. Its first submission, job 7545, exported the layer knob without its DT_ prefix and was cancelled after a liveness probe (D-apmc5-112). Before it: job 7374 at 150d2b1, green MR-01 to MR-08, re-executed after the per-parameter sampler change of 10ae423 (review 100 on request 81) at one capture worker with the first run's layers, every measured launch a cache hit and the refused Roman solar-cell lower endpoint and its rung refused again (DT_RANGES_LAYER_DIR=outputs/runs/20260925T131019Z_material_ranges_v1_full/usd, plan_reexec.json); proof set docs/notebooks/material_ranges_v1_full_369f17_r2, superseded by r3. Before it: job 7293 rendered 101 of 102 launches and stopped on the Roman solar-cell lower refusal, job 7337 exhausted scratch, job 7338 resumed at ccfe35d (pushed as 2a9e934) green MR-01 to MR-08 with proof set material_ranges_v1_full_369f17, now superseded, job 7365 was cancelled after 9 min 41 s because it ran with the default layer directory and missed the cache for every endpoint launch, and job 7367 was cancelled after it hung past its last warm-up (D-apmc5-087)"

@@ -1,0 +1,34 @@
+# Target layer for golden_set_design (G1-18, OI-19): the Roman release the golden set describes, read by its pinned version path,
+# and the release-specific names the fixtures author against. Loaded after the experiment layer, so these values win.
+layer: target_experiment
+experiment: golden_set_design
+target: roman
+knobs:
+  REGRESSION_RELEASE_STAGE:
+    value: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/roman_inspect_scene_v4.usda
+    note: the published Roman v4 root, by its pinned version path
+  REGRESSION_VIEWS_DIR:
+    value: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders
+    note: the release's own capture reports per preset; each supplies pose, lens and calibrated exposure
+  REGRESSION_GOLDEN_PRESET:
+    value: sunshield_backlit
+    note: the only preset that lights Roman's primary; under mirror_specular and grazing_relief its pixels render black in every view that frames it, so a mirror tilt or roughness change cannot show (job 23401)
+  REGRESSION_FLOOR_RUNS:
+    value: /data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T065721Z__apmc5__676f21/attempt/outputs/runs/20261020T082043Z_golden_set_design_full,/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261020T170018Z__apmc5__b8c84f/attempt/outputs/runs/20261020T170155Z_release_gate_v1_full
+    note: renders of unchanged Roman v4 at the golden parameters from two other jobs, the golden set of job 23835 and the GATE-10 regression arm of job 24510; repeats inside one job match bit for bit while other jobs differ, up to 6.75e-04 MAPD under mirror_specular (job 24678 against 23835) and 1.03e-04 under sunshield_backlit (job 24510 against 23835) (D-apmc5-634)
+  REGRESSION_FLOOR_ACCEPTED_DIFFS:
+    value: layers/physics_v1.usda
+    note: the gate's package records physics:massBudgetPath as the group-root config path where the release records it by commit; a custom string attribute the renderer does not read, the only render input that differs (job 24510)
+  REGRESSION_GOLD_SHADER:
+    value: /World/Looks/MeasuredMaterials/silver_overcoated/MdlSurface
+    note: Roman's coated primary carries the protected-silver shader; the material fixture raises its roughness
+  REGRESSION_LABEL_FROM:
+    value: secondary_mirror
+  REGRESSION_LABEL_TO:
+    value: primary_mirror
+  REGRESSION_EXPECTED_CHANGES:
+    value: config/regression/expected_changes_roman_v1.yaml
+  REGRESSION_REQUIRED_MIB:
+    value: 5863
+    units: MiB
+    note: largest device_memory.process_mib over the 36 v4 validation capture sidecars (5,862.6 MiB)

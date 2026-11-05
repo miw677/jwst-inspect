@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "measured_optics_v2_full_d16dc6",
+ "description": "G1-11S run of record: measured_optics_v2 full run, job 6804 at c3250bb (clean), four owners on eleven slices, acceptance green 7/7, tolerance 1.814e-3 stops; supersedes the f1d4c8 set, whose repeat arm ran degraded (D-apmc5-034)",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/measured_optics_v2__20260924T195619Z__apmc5__d16dc6",
+ "created_utc": "2026-09-24T20:27:51Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "measured_optics_v2_full_d16dc6/measured_optics_v2.ipynb",
+   "stage": "measured_optics_v2",
+   "kind": "ipynb",
+   "sha256": "ccab4c5682b3532129f83fa4d1158aed793c813147b802a579b5a4df3aeadded",
+   "bytes": 2390788,
+   "run_id": "20260924T195625Z_measured_optics_v2_full",
+   "slurm_job_id": "6804",
+   "run_mode": "full",
+   "source_sha256": "e0148ae13f90c6e067382aa83ed9b050647451d0ac05e86d067d00bd99e40238"
+  },
+  {
+   "path": "measured_optics_v2_full_d16dc6/measured_optics_v2.html",
+   "stage": "measured_optics_v2",
+   "kind": "html",
+   "sha256": "9519c2df8340d8eae7a2fafd09bc1b0f25edf6d0d0d270c367e331a64aa8bdeb",
+   "bytes": 2952034,
+   "run_id": "20260924T195625Z_measured_optics_v2_full",
+   "slurm_job_id": "6804",
+   "run_mode": "full",
+   "source_sha256": "5f9c2518ee4278bf63cac57b947a005865806dd986b8b775b6f07e10c624af66"
+  },
+  {
+   "path": "measured_optics_v2_full_d16dc6/measured_optics_v2.pdf",
+   "stage": "measured_optics_v2",
+   "kind": "pdf",
+   "sha256": "2acdaba43af68b9e67f88215de029dd64dd27a7d3df8187ddc9893551939116f",
+   "bytes": 1926097,
+   "run_id": "20260924T195625Z_measured_optics_v2_full",
+   "slurm_job_id": "6804",
+   "run_mode": "full",
+   "source_sha256": "c4e7198cf49e5783dd5a4dc620323b4b3bed5a4b066e9cd0295680d0663b4b73"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "measured_optics_v2": {
+    "ipynb": 455,
+    "html": 425,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

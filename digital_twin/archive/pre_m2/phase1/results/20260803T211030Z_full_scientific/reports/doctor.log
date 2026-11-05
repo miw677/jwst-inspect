@@ -1,0 +1,20 @@
+jwst-gui doctor - checking everything a GUI session needs on this box
+PASS  Slurm controller responding
+PASS  GPU partition visible
+PASS  shared team GPU published as slices
+PASS  Isaac Sim 6.0.1 container image
+PASS  USD Composer container image
+PASS  local Isaac asset library
+PASS  NASA JWST model readable
+PASS  Isaac Lab 3.0 environment
+PASS  Tailscale up (workstation side)
+PASS  your scratch space writable
+PASS  remote desktop (xrdp) services
+PASS  remote desktop port on the tailnet
+PASS  viewer installers staged for download
+INFO  GPU slices free right now: 16 of 16 (a session needs 4; see jwst-submit --status)
+INFO  remote desktops in use: 0 of 24 (RDP client to 100.99.81.84:3389; see kickoff plan step 21)
+INFO  your next port slot: TCP 49100 / UDP 47998 (auto-advances if busy)
+On your LAPTOP also confirm: Tailscale on + WebRTC client 2.0 installed
+(walkthrough: /data/shared/project/laptop_checklist.md)
+RESULT: all checks passed

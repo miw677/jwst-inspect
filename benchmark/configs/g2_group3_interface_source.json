@@ -1,0 +1,21 @@
+{
+  "schema": "g2_group3_interface_source_v1",
+  "commit": "6655fb1a653b6c767ba43720c67d57af8da209e7",
+  "files": {
+    "autonomous/src/jwst_code/interface/group2/group2_capture.py": "290f2fd51b9d59f201e37866609f6821ccb4d22bb0f2da45669601baae349c85",
+    "autonomous/src/jwst_code/interface/group2/group2_storage.py": "7ec2b64f1e42285805ec333bb0e4dbb713def138f712f8b7acc2cbff1a12d069",
+    "autonomous/src/jwst_code/interface/group2/group2_adapter.py": "15fe8340e92e6f0a22a872ce091340c3778224b090647f977239730bf8639ecb",
+    "autonomous/src/jwst_code/interface/group2/group2_reader.py": "2b5129e8b2657a425d261e0859376ff32479f02dbb55eccdd4407ca4dda44d94",
+    "autonomous/src/jwst_code/interface/isaac/isaac_simulation_adapter.py": "c63bf390a11794a4e0eb8e7ef8f518b3e8f24a827cf59ed16d0e29797981d049",
+    "autonomous/src/jwst_code/interface/isaac/isaac_physx_bridge.py": "14c48d2e5923e205a8c46a297fc1d8384af6df275615b25d16d2f380e900f388",
+    "autonomous/src/jwst_code/interface/isaac/isaac_camera_display.py": "d8acb64426d10c63e05a9f1664335cc2917e882d2e94f3dac1a3ab3a0605d8d9",
+    "autonomous/src/jwst_code/autonomous/environment/inspection_environment.py": "2cefb36d1ed58d74ef12a2a68d4966c1e65dbd8d4f227c63d5ea3941aefffc58",
+    "autonomous/src/jwst_code/autonomous/environment/definitions.py": "2fb85766a0396ab2239fc47dcd323f4572049820c5ec86e47551d98fe531564d",
+    "autonomous/src/jwst_code/autonomous/environment/flight_math.py": "f50aab3a90976294f0ea820c93c9f1e6809f859d81a50d7ca62467d36cc24dcf",
+    "autonomous/src/jwst_code/autonomous/environment/nbv_planner.py": "00f8b186174c3050ee072477f4b98a8cfd9ac4816a97a49a2e01eabde887cdf4",
+    "autonomous/src/jwst_code/autonomous/controllers/scripted_controller.py": "30c835fd422b931f8a2a72f5f6e1e8558accd97a09a1fb59a2d82a9095d040de",
+    "autonomous/src/jwst_code/autonomous/environment/task_rules.py": "480ed96e3f8a28337d60627207989499c12528c6867177789fff8036c87e600a"
+  },
+  "scope": "Interface source snapshot; not a published runtime or flight qualification",
+  "factory_sha256": "202f7fdba1f357e4faeef06f57e50b765a3363a8e3c9ed70f50ad0adf71696ff"
+}

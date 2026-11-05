@@ -1,0 +1,122 @@
+id,group,status,due,days_late,owner
+G1-PS,g1,partial,2026-11-06,,"Arthur Perotti, Swapnil Daingade, Sarthak Baral"
+G1-H,g1,partial,2026-12-10,,Arthur Perotti
+G1-RQ1,g1,partial,2026-11-06,,"Sarthak Baral, Michal Maciejewski, Arthur Perotti"
+G1-RQ2,g1,partial,2026-11-06,,"Sarthak Baral, Chenchen Shen"
+G1-RQ3,g1,partial,2026-11-06,,"Swapnil Daingade, Seema Kavatkar, Arthur Perotti"
+G1-AC-ACCURACY,g1,partial,2026-11-06,,Michal Maciejewski
+G1-AC-GEOMETRY,g1,met,,,Sarthak Baral
+G1-AC-MIRROR,g1,met,,,"Swapnil Daingade, Sarthak Baral"
+G1-AC-SUNSHIELD,g1,met,,,"Swapnil Daingade, Sarthak Baral"
+G1-AC-FRAMES,g1,met,,,"Michal Maciejewski, Sarthak Baral"
+G1-AC-SEMANTICS,g1,met,,,Chenchen Shen
+G1-AC-ZONES,g1,met,,,Chenchen Shen
+G1-AC-MATERIALS,g1,met,,,"Michal Maciejewski, Sarthak Baral"
+G1-AC-RENDERS,g1,met,,,Sarthak Baral
+G1-AC-PROVENANCE,g1,partial,2026-11-06,,Seema Kavatkar
+G1-AC-REUSE,g1,met,,,Seema Kavatkar
+G1-ART-STUB,g1,met,,,Swapnil Daingade
+G1-ART-SCENE,g1,met,,,"Arthur Perotti, delivery owner, Michal Maciejewski, Swapnil Daingade"
+G1-ART-INSPECTOR,g1,met,,,Michal Maciejewski
+G1-ART-LABELS,g1,met,,,Chenchen Shen
+G1-ART-FRAMES,g1,met,,,Michal Maciejewski
+G1-ART-MANIFEST,g1,partial,2026-11-06,,Seema Kavatkar
+G1-ART-RENDERS,g1,met,,,Sarthak Baral
+G1-ART-FINAL,g1,not_started,2026-11-06,,"Arthur Perotti, Swapnil Daingade, Sarthak Baral"
+G1-SC-SCENE,g1,met,,,"Sarthak Baral, Seema Kavatkar"
+G1-SC-DELIVERABLE,g1,met,,,Michal Maciejewski
+G1-ETH-S1,g1,met,,,Michal Maciejewski
+G1-ETH-S2,g1,partial,2026-11-06,,"Arthur Perotti, Chenchen Shen"
+G1-ETH-S3,g1,met,,,"Arthur Perotti, Seema Kavatkar"
+G1-ETH-S4,g1,met,,,Arthur Perotti
+G1-ETH-C1,g1,partial,2026-11-06,,Arthur Perotti
+G1-ETH-C2,g1,delayed,2026-10-29,4,Sarthak Baral
+G1-ETH-C3,g1,partial,2026-11-06,,"Sarthak Baral, Michal Maciejewski"
+G1-ETH-C4,g1,in_progress,2026-11-02,,"Seema Kavatkar, Arthur Perotti"
+G1-ETH-R2,g1,partial,2026-11-06,,Arthur Perotti
+G1-ETH-R3,g1,met,,,Arthur Perotti
+G1-ETH-R4,g1,met,,,"Arthur Perotti, Sarthak Baral"
+G1-DL-TRANSFER,g1,delayed,2026-10-23,10,Swapnil Daingade
+G1-DL-EVIDENCE,g1,delayed,2026-10-23,10,Seema Kavatkar
+G1-DL-EPOCH,g1,delayed,2026-10-23,10,Michal Maciejewski
+G1-DL-ZONES,g1,delayed,2026-10-28,5,Chenchen Shen
+G2-PS,g2,partial,2026-11-06,,"Arturo M. Gamboa, Crystal Huang"
+G2-SP1,g2,delayed,2026-10-02,31,Arturo M. Gamboa
+G2-SP2,g2,delayed,2026-09-25,38,"Yi-wei Liu, Yaimara Gonzalez Pineiro"
+G2-SP3,g2,in_progress,2026-11-27,,Yi-wei Liu
+G2-SP4,g2,partial,2026-12-09,,Crystal Huang
+G2-RQ1,g2,partial,2026-11-06,,Arturo M. Gamboa
+G2-RQ2,g2,partial,2026-11-06,,"Crystal Huang, Chi Chun Siu"
+G2-RQ3,g2,partial,2026-12-04,,Crystal Huang
+G2-RQ4,g2,in_progress,2026-11-20,,Yi-wei Liu
+G2-RQ5,g2,not_started,2026-11-20,,Yi-wei Liu
+G2-RQ6,g2,not_started,2026-11-27,,"Arturo M. Gamboa, Yi-wei Liu"
+G2-RQ7,g2,partial,2026-11-27,,"Yi-wei Liu, Chloe Seo"
+G2-H1,g2,partial,2026-11-20,,Yi-wei Liu
+G2-H2,g2,partial,2026-11-27,,Yi-wei Liu
+G2-H3,g2,partial,2026-11-27,,Yi-wei Liu
+G2-H4,g2,not_started,2026-12-09,,Crystal Huang
+G2-M-SEG,g2,met,,,Chloe Seo
+G2-M-ANOMALY,g2,not_started,2026-11-20,,Yaimara Gonzalez Pineiro
+G2-M-DEPTH,g2,missing,2026-11-06,,Yi-wei Liu
+G2-M-R2P,g2,in_progress,2026-11-20,,Yi-wei Liu
+G2-M-THROUGHPUT,g2,partial,2026-11-13,,Chloe Seo
+G2-M-STORAGE,g2,partial,2026-11-06,,Arturo M. Gamboa
+G2-MODE-STANDALONE,g2,partial,2026-11-06,,Arturo M. Gamboa
+G2-MODE-INTEGRATED,g2,in_progress,2026-11-06,,Arturo M. Gamboa
+G2-SC-SAMPLE,g2,partial,2026-12-10,,Crystal Huang
+G2-SC-DELIVERABLE,g2,partial,2026-12-10,,Crystal Huang
+G2-AC-BYTES,g2,delayed,2026-09-23,40,"Arturo M. Gamboa, Crystal Huang"
+G2-AC-PUBLISHED,g2,not_started,2026-12-10,,Crystal Huang
+G2-ART-SCHEMA,g2,met,,,Crystal Huang
+G2-ART-GENERATOR,g2,partial,2026-12-10,,"Arturo M. Gamboa, Crystal Huang"
+G2-ART-SAMPLE,g2,not_started,2026-12-10,,Crystal Huang
+G2-ART-CARD,g2,partial,2026-12-04,,Crystal Huang
+G2-ART-REPORT,g2,partial,2026-12-04,,"Crystal Huang, Yi-wei Liu"
+G2-DL-RANDOMIZATION,g2,delayed,2026-10-02,31,Arturo M. Gamboa
+G2-DL-PROTOCOL,g2,delayed,2026-09-25,38,Yi-wei Liu
+G2-DL-SPLITS,g2,delayed,2026-09-25,38,Crystal Huang
+G2-DL-TAXONOMY,g2,delayed,2026-10-02,31,Yaimara Gonzalez Pineiro
+G2-DL-DATASET02,g2,delayed,2026-10-23,10,Arturo M. Gamboa
+G2-DL-INTERIM,g2,delayed,2026-10-16,17,"Yaimara Gonzalez Pineiro, Yi-wei Liu, Chloe Seo, Chi Chun Siu"
+G3-RQ1,g3,partial,2026-11-27,,Justin Wei
+G3-H1,g3,partial,2026-11-27,,Justin Wei
+G3-STATS,g3,delayed,2026-10-23,10,Justin Wei
+G3-RQ2,g3,delayed,2026-09-25,38,"Haibin Zhang, Christian Coffrant"
+G3-RQ3,g3,met,,,Jonathan Cirone
+G3-RQ4,g3,partial,2026-11-13,,"Gwen Sarapata, Christian Coffrant"
+G3-RQ5,g3,partial,2026-12-04,,unassigned (card owner inactive)
+G3-RQ6,g3,partial,2026-12-10,,Gwen Sarapata
+G3-MVP-ENV,g3,met,,,Christian Coffrant
+G3-MVP-SCRIPTED,g3,met,,,Jonathan Cirone
+G3-MVP-BC,g3,partial,2026-11-13,,Gwen Sarapata
+G3-MVP-PAIRED,g3,partial,2026-11-27,,Justin Wei
+G3-TARGET,g3,in_progress,2026-12-04,,"Justin Wei, David W. Trott"
+G3-STRETCH,g3,partial,2026-12-10,,Gwen Sarapata
+G3-SC-RESULTS,g3,partial,2026-12-04,,unassigned (card owner inactive)
+G3-SC-DELIVERABLE,g3,not_started,2026-12-04,,unassigned (card owner inactive)
+G3-GATE-SCRIPTED,g3,partial,2026-11-13,,Jonathan Cirone
+G3-GATE-FLOORS,g3,partial,2026-11-27,,"Christian Coffrant, Justin Wei"
+G3-ART-ENV,g3,not_started,2026-12-10,,David W. Trott
+G3-ART-SCRIPTED,g3,partial,2026-12-10,,"Jonathan Cirone, David W. Trott"
+G3-ART-CHECKPOINT,g3,partial,2026-11-13,,Christian Coffrant
+G3-ART-CSV,g3,partial,2026-11-27,,Justin Wei
+G3-ART-TAXONOMY,g3,not_started,2026-12-04,,unassigned (card owner inactive)
+G3-ART-REPORT,g3,not_started,2026-12-04,,unassigned (card owner inactive)
+G3-RISK-OWNER,g3,missing,2026-11-06,,Group 3 co-leads
+G3-RISK-CUSTODY,g3,missing,2026-11-06,,Group 3 co-leads
+G3-DL-CONTRACT,g3,delayed,2026-09-25,38,Haibin Zhang
+G3-DL-METRICS,g3,delayed,2026-09-25,38,Haibin Zhang
+G3-DL-CONSTRAINTS,g3,delayed,2026-10-02,31,Jonathan Cirone
+G3-DL-BC,g3,delayed,2026-10-16,17,Gwen Sarapata
+G3-DL-CORPUS,g3,delayed,2026-10-16,17,Gwen Sarapata
+G3-DL-REGISTRY,g3,delayed,2026-10-23,10,Justin Wei
+G3-DL-FAULTS,g3,delayed,2026-10-23,10,Jonathan Cirone
+G3-DL-ROMAN,g3,delayed,2026-10-23,10,Haibin Zhang
+P-01,project,partial,2026-11-06,,all three teams
+P-02,project,partial,2026-11-06,,"Seema Kavatkar, team delivery owners"
+P-03,project,met,,,Group 1
+P-04,project,partial,2026-12-10,,Group 2
+P-05,project,not_started,2026-12-04,,Group 3
+P-06,project,partial,2026-12-04,,"Seema Kavatkar, Sarthak Baral"
+P-FINAL,project,partial,2026-12-10,,all three teams

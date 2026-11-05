@@ -1,0 +1,69 @@
+--- a/src/io.cu
++++ b/src/io.cu
+@@ -42,6 +42,9 @@
+ 
+ extern double startTime;
+ 
++/* set when an HDF5 restart read every running extreme from its input dump, so init_values continues them */
++int extremes_from_file = FALSE;
++
+ extern double Smin;
+ extern double alphamin;
+ extern double emin;
+@@ -175,6 +178,7 @@
+         matId = p_host.materialId[i];
+ 
+ #if MORE_OUTPUT
++        if (!extremes_from_file) {
+ #if PALPHA_POROSITY
+         p_host.p_max[i] = p_host.p[i];
+         p_host.p_min[i] = p_host.p[i];
+@@ -193,6 +197,7 @@
+         p_host.e_min[i] = p_host.e[i];
+         p_host.cs_max[i] = -DBL_MAX;
+         p_host.cs_min[i] = DBL_MAX;
++        }
+ #endif
+ 
+ #if PALPHA_POROSITY
+@@ -923,6 +928,30 @@
+             fprintf(stderr, "Warning: restart, but no /total_integrated_strain in input file. Starting with eps_tot = 0.\n");
+         }
+ # endif
++#  if MORE_OUTPUT
++        {
++            const char *ext_names[8] = {"/p_min", "/p_max", "/rho_min", "/rho_max", "/e_min", "/e_max", "/cs_min", "/cs_max"};
++            double *ext_dest[8] = {p_host.p_min, p_host.p_max, p_host.rho_min, p_host.rho_max, p_host.e_min, p_host.e_max, p_host.cs_min, p_host.cs_max};
++            int ext_found = 0;
++            for (int k = 0; k < 8; k++)
++                ext_found += H5Lexists(file_id, ext_names[k], H5P_DEFAULT) > 0;
++            if (ext_found == 8) {
++                x = (double *) malloc(sizeof(double) * my_anop);
++                for (int k = 0; k < 8; k++) {
++                    hid_t ext_id = H5Dopen(file_id, ext_names[k], H5P_DEFAULT);
++                    status = H5Dread(ext_id, H5T_NATIVE_DOUBLE, H5S_ALL, H5S_ALL, H5P_DEFAULT, x);
++                    status = H5Dclose(ext_id);
++                    for (i = 0; i < my_anop; i++)
++                        ext_dest[k][i] = x[i];
++                }
++                free(x);
++                extremes_from_file = TRUE;
++                fprintf(stdout, "Restart: continuing the p, rho, e and cs extremes stored in the input file.\n");
++            } else {
++                fprintf(stderr, "Warning: HDF5 input carries %d of 8 running extremes; they restart from the current state.\n", ext_found);
++            }
++        }
++#  endif
+         H5Fclose(file_id);
+ 
+ 
+@@ -2972,7 +3001,8 @@
+     int startNumber = atoi(inputFileNumber);
+     // set output filename
+     char outputFileEnding[256];
+-    sprintf(outputFileEnding, "%04d", startNumber+timestep+1);
++    /* the integration loop already starts at the input file number, so a restart continues the dump numbering instead of adding it twice */
++    sprintf(outputFileEnding, "%04d", timestep >= 0 ? timestep+1 : startNumber+timestep+1);
+     strcat(outputFile.name, outputFileEnding);
+     // write
+     write_particles_to_file(outputFile);

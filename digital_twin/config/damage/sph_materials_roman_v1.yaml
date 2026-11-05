@@ -1,0 +1,191 @@
+# Material catalog for the Roman target: version 2 plus the silver mirror coating, from the LASL silver table (scanned title SHYER) with its fit checked against the Wallace, Winey and Gupta 2021 linear Hugoniot and measured ambient sound speeds. Version 2 is unchanged.
+schema: damage_sources_v1
+purpose: Public shock, strength and thermal data behind the SPH material models of the mirror crater runs.
+sources:
+  - id: lasl_shd
+    group: shock
+    title: LASL Shock Hugoniot Data (Marsh, ed., 1980)
+    citation: S. P. Marsh (ed.), LASL Shock Hugoniot Data, University of California Press, 1980
+    landing: https://www.osti.gov/biblio/6177198
+    url: http://large.stanford.edu/publications/power/references/docs/shd.pdf
+    kind: pdf
+    licence: public copy hosted by Stanford for teaching; Los Alamos data compendium
+    use: Hugoniot points, initial densities and sound speeds for every SPH material
+    facts: []
+  - id: llnl_be_au_eos
+    group: shock
+    title: Equations of State for Be, Ni, W, and Au (LLNL)
+    citation: D. A. Young et al., UCRL-TR-230393, OSTI 918304
+    landing: https://www.osti.gov/biblio/918304
+    url: https://www.osti.gov/servlets/purl/918304
+    kind: pdf
+    licence: US government report, public release
+    use: Grueneisen parameter at the reference density for Be and Au
+    facts:
+      - {id: gref_be_ni_w_au, pattern: 'GREF\s*\|?\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)', unit: dimensionless, meaning: 'Grueneisen parameter at RTP for Be, Ni, W and Au in Table 1 column order'}
+  - id: vniief_be_strength
+    group: strength
+    title: Beryllium strength models (VNIIEF report hosted by OSTI)
+    citation: OSTI 1129991, section 2.1 Steinberg model for S-200 beryllium
+    landing: https://www.osti.gov/biblio/1129991
+    url: https://www.osti.gov/servlets/purl/1129991
+    kind: pdf
+    licence: OSTI public release
+    use: Be shear modulus and Steinberg yield parameters
+    facts:
+      - {id: steinberg_be, pattern: 'G0=(\d+) ?GPa, Y0=([\d.]+) ?GPa, Ymax=([\d.]+) ?GPa, β=(\d+), n=([\d.]+)', unit: 'GPa, GPa, GPa, -, -', meaning: 'S-200 Be G0, Y0, Ymax, beta, n'}
+  - id: au_film_nanoindent
+    group: strength
+    title: Scale effects of nanomechanical properties of Au nanoparticles and thin film (Beilstein J. Nanotechnol. 2014)
+    citation: Maharaj and Bhushan, Beilstein J. Nanotechnol. 5, 822 (2014), CC BY
+    landing: https://www.beilstein-journals.org/bjnano/articles/5/94
+    url: https://beilstein-journals.org/bjnano/content/pdf/2190-4286-5-94.pdf
+    kind: pdf
+    licence: CC BY 2.0
+    use: hardness and modulus of a 100 nm gold film, close to the 120 nm mirror coating
+    facts:
+      - {id: table2_au, pattern: 'Bulk Au \[46\] (\d+) ± (\d+) (\d+) ± (\d+) ([\d.]+) ± ([\d.]+) ([\d.]+) ± ([\d.]+) (\d+) ± (\d+) (\d+) ± (\d+) ([\d.]+) (\d+)', unit: 'nm, GPa', meaning: 'Table 2: contact depth particle and film, hardness particle and film, modulus particle and film, bulk hardness, bulk modulus'}
+  - id: nasa_iss_silica
+    group: strength
+    title: Fracture Mechanics Properties of Fused Silicas used for International Space Station Windowpanes
+    citation: NTRS 20220006236
+    landing: https://ntrs.nasa.gov/citations/20220006236
+    url: https://ntrs.nasa.gov/api/citations/20220006236/downloads/Russian%20Silica%20Summary%20Report%20III%20Rev%2012%20with%20Expo%20X.pdf
+    kind: pdf
+    licence: NASA public release
+    use: fused silica Weibull modulus, inert strength and fracture toughness
+    facts:
+      - {id: table1, pattern: 'Quartzsilica ([\d.]+) ± (\d+) (\d+) (\d+) ([\d.]+) ± [\d.]+; ([\d.]+) 7940 ([\d.]+) ± (\d+) (\d+) (\d+) ([\d.]+) ± [\d.]+; ([\d.]+)', unit: 'MPa, -, MPa, GPa, -', meaning: 'Table 1: inert strength, Weibull modulus, characteristic strength, modulus, Poisson for quartz silica then Corning 7940; the header prints GPa but the text states MPa'}
+      - {id: strength_unit, pattern: 'inert value \((\d+) vs (\d+) MPa\)', unit: MPa, meaning: 'text evidence that Table 1 strengths are in MPa'}
+      - {id: kic, pattern: '\(([\d.]+) ?MPa√m in N2\)', unit: MPa m^0.5, meaning: inert fracture toughness}
+  - id: fused_silica_hel
+    group: strength
+    title: Changes to the shock response of fused quartz due to glass modification (OSTI)
+    citation: OSTI 1147532
+    landing: https://www.osti.gov/biblio/1147532
+    url: https://www.osti.gov/servlets/purl/1147532
+    kind: pdf
+    licence: OSTI public release
+    use: Hugoniot elastic limit of fused silica
+    facts:
+      - {id: hel, pattern: 'For fused silica the HEL determined in this manner is reported as ([\d.]+) GPa', unit: GPa, meaning: fused silica Hugoniot elastic limit}
+  - id: fused_silica_densification
+    group: strength
+    title: Fused silica shock structure (OSTI 1464952)
+    citation: OSTI 1464952
+    landing: https://www.osti.gov/biblio/1464952
+    url: https://www.osti.gov/servlets/purl/1464952
+    kind: pdf
+    licence: OSTI public release
+    use: elastic regime and densification range bounding the oxide model
+    facts:
+      - {id: elastic_regime, pattern: 'elastic regime extending to ([\d-]+) GPa', unit: GPa, meaning: upper end of the elastic regime}
+  - id: corning_7980
+    group: thermal
+    title: Corning HPFS 7980 Standard Grade product information
+    citation: Corning Incorporated, HPFS Fused Silica Standard Grade data sheet
+    landing: https://www.corning.com/worldwide/en/products/advanced-optics/product-materials/semiconductor-laser-optic-components/high-purity-fused-silica.html
+    url: https://psec.uchicago.edu/glass/HPFSFusedSilicaStandardGradeCorning.pdf
+    kind: pdf
+    licence: vendor data sheet, public
+    use: fused silica elastic moduli and density
+    facts:
+      - {id: bulk_gpa, pattern: 'Bulk Modulus ([\d.]+) GPa', unit: GPa, meaning: bulk modulus}
+      - {id: shear_gpa, pattern: 'Shear Modulus ([\d.]+) GPa', unit: GPa, meaning: shear modulus}
+      - {id: poisson, pattern: 'Poisson.s Ratio ([\d.]+)', unit: dimensionless, meaning: Poisson ratio}
+      - {id: density, pattern: 'Density ([\d.]+) g/cm', unit: g/cm3, meaning: density}
+  - id: corning_hpfs_brochure
+    group: thermal
+    title: Corning HPFS 7979, 7980, 8655 fused silica brochure
+    citation: Corning Incorporated, HPFS product brochure 2015
+    landing: https://www.corning.com/worldwide/en/products/advanced-optics/product-materials/semiconductor-laser-optic-components/high-purity-fused-silica.html
+    url: https://3376896.fs1.hubspotusercontent-na1.net/hubfs/3376896/HPFS_Product_Brochure_All_Grades_2015_07_21.pdf
+    kind: pdf
+    licence: vendor brochure, public
+    use: fused silica specific heat and thermal expansion for the thermodynamic Grueneisen parameter
+    facts:
+      - {id: specific_heat, pattern: 'Specific Heat ([\d.]+) J/\(g K\)', unit: J/(g K), meaning: specific heat}
+      - {id: cte_5_35c, pattern: '5 ˚C to 35 ˚C ([\d.]+) x 10-6', unit: 1/K x 1e-6, meaning: linear expansion 5 to 35 C}
+  - id: jwst_pmsa_trl6
+    group: target
+    title: JWST Primary Mirror Technology Development (NTRS 20100035687)
+    citation: NTRS 20100035687
+    landing: https://ntrs.nasa.gov/citations/20100035687
+    url: https://ntrs.nasa.gov/api/citations/20100035687/downloads/20100035687.pdf
+    kind: pdf
+    licence: NASA public release
+    use: JWST segment material and substrate geometry
+    facts:
+      - {id: jwst_column, pattern: '22 nm-rms ([\d.]+) m (\d+) (\d+) mm (\d+) Hz ([\d.]+) kg/m', unit: 'm, count, mm, Hz, kg/m2', meaning: 'JWST point to point, pockets, substrate thickness, first mode, substrate areal density'}
+  - id: nasa_webb_mirrors
+    group: target
+    title: Webb's Mirrors (NASA Science)
+    citation: NASA Science, Webb's Mirrors
+    landing: https://science.nasa.gov/mission/webb/webbs-mirrors/
+    url: https://science.nasa.gov/mission/webb/webbs-mirrors/
+    kind: html
+    licence: NASA public web page
+    use: segment flat-to-flat size and rib thickness
+    facts:
+      - {id: segment_flat_m, pattern: 'is ([\d.]+) meters \([\d.]+ feet\) in diameter, flat to flat', unit: m, meaning: segment flat-to-flat size}
+      - {id: rib_mm, pattern: 'ribs are only about (\d+) millimeter', unit: mm, meaning: rib thickness}
+  - id: ngst_films_2001
+    group: strength
+    title: Mechanical and thermal property characterization of candidate NGST sunshield membrane materials
+    citation: NASA NTRS 20020001036 (AIAA 2001), NGST sunshield film tests
+    landing: https://ntrs.nasa.gov/citations/20020001036
+    url: https://ntrs.nasa.gov/api/citations/20020001036/downloads/20020001036.pdf
+    kind: pdf
+    licence: NASA technical report, public
+    use: Kapton E failure stress and strain at ambient temperature, the film strength of the perforation runs
+    facts:
+      - {id: kapton_e_failure_stress_ksi, pattern: 'Kapton E Kapton HN ([\d.]+) [\d.]+ ([\d.]+) [\d.]+ ([\d.]+) [\d.]+ Coated', unit: ksi, meaning: 'Table 8 Kapton E failure stress pristine, manipulated and manipulated then radiated, from the tensile tests after the L2 study at ambient temperature'}
+      - {id: kapton_e_failure_strain_pct, pattern: 'Kapton E ([\d.]+) ([\d.]+) ([\d.]+) (\d+) Kapton HN [\d.]+ [\d.]+ 28', unit: percent, meaning: 'Table 9 Kapton E failure strain pristine, manipulated, manipulated then radiated, and percent decrease'}
+
+  - id: lasl_shd_silver
+    group: target_materials
+    title: LASL Shock Hugoniot Data (Marsh, ed., 1980), silver
+    citation: S. P. Marsh (ed.), LASL Shock Hugoniot Data, University of California Press, 1980, silver table
+    landing: https://www.osti.gov/biblio/6177198
+    url: http://large.stanford.edu/publications/power/references/docs/shd.pdf
+    kind: pdf
+    licence: public copy hosted by Stanford for teaching; Los Alamos data compendium
+    use: silver initial density and sound speeds, the anchor of a silver Hugoniot fit for the Roman coating; the compendium's fused quartz is already read by the materials catalog
+    ocr_fixes: [["SHYER", "SILVER"], ["!ongitudinal", "longitudinal"]]
+    facts:
+      - {id: silver_rho_sound, pattern: 'SILVER Average p, = ([\d.]+) Sound velocities References 4, g/cm3\. longitudinal ([\d.]+) km/s\. shear ([\d.]+) km/s', unit: 'g/cm3, km/s, km/s', meaning: 'silver average initial density, longitudinal and shear sound speeds (the scanned title reads SHYER)'}
+  - id: osti_silver_hugoniot_2021
+    group: target_materials
+    title: 'Shock compression of silver to 300 GPa: wave profile measurements and melting transition (accepted manuscript)'
+    citation: Wallace, M. K., Winey, J. M., Gupta, Y. M. (2021), Phys. Rev. B 104, 014101, OSTI 1818140
+    landing: https://www.osti.gov/biblio/1818140
+    url: https://www.osti.gov/servlets/purl/1818140
+    kind: pdf
+    licence: US Government sponsored accepted manuscript, OSTI public release
+    use: the linear silver shock-velocity Hugoniot from 30 to 300 GPa and the measured ambient density and sound speeds
+    facts:
+      - {id: us_up_fit, pattern: 'C0 = ([\d.]+) ± ([\d.]+) mm/\S*s and S = ([\d.]+) ± (\d+\.\d+)', unit: 'km/s, km/s, -, -', meaning: 'C0, its uncertainty, S and its uncertainty of Us = C0 + S up (the text extraction drops the micro sign)'}
+      - {id: ambient, pattern: 'average density, determined using the Archimedean method, was ([\d.]+) ± ([\d.]+) g/cc\. Average longitudinal and shear sound speeds, measured using the pulse-echo technique, were ([\d.]+) ± ([\d.]+) mm/\S*s and ([\d.]+) ± ([\d.]+) mm/\S*s', unit: 'g/cm3, km/s', meaning: 'density, longitudinal and shear sound speed with uncertainties'}
+      - {id: stress_range_gpa, pattern: 'peak stresses between (\d+) and (\d+) GPa', unit: GPa, meaning: peak stress range of the fitted experiments}
+# Hugoniot model per material: n_breaks of the continuous piecewise fit, anchor (bulk sound speed from LASL's sound velocities at Up = 0, or none),
+# and first_break (hel: the particle velocity at the Hugoniot elastic limit, HEL / (rho0 c_long)).
+lasl_materials:
+  - {id: beryllium, pattern: 'BERYLLIUM\s*,\s*sintered', role: substrate, n_breaks: 0, anchor: none, first_break: none}
+  - {id: gold, pattern: '(?m)^\s*GOLD\s*$', role: coating, n_breaks: 0, anchor: none, first_break: none}
+  - {id: fused_silica, pattern: 'QUAR\S*\s*[,.]\s*fused', role: overcoat, n_breaks: 2, anchor: bulk, first_break: hel}
+  - {id: styrolux, pattern: 'POLYS\S*\s*,\s*Styro\S*', role: latex projectile analogue, n_breaks: 1, anchor: bulk, first_break: none}
+  - {id: iron, pattern: '(?m)^\s*IRON\s*$', role: iron projectile, n_breaks: 2, anchor: bulk, first_break: none}
+  - {id: polyimide, pattern: 'P[O0D]LYIMIDE', role: sunshield film (Kapton), n_breaks: 1, anchor: bulk, first_break: none,
+     strength: {route: fact, source: ngst_films_2001, fact: kapton_e_failure_stress_ksi, index: 0, scale_pa: 6894757.0, text: 'published: Kapton E pristine failure stress at ambient temperature, NTRS 20020001036 Table 8'},
+     gap: {finding: 'the film strength is a quasi-static tensile failure stress at ambient temperature; the sunshield runs from 36 to 383 K and impacts load it at very high strain rate', consequence: 'the perforation gates are room-temperature shots, so the ambient value is the matched one; the operating extremes are a later bracket from the Table 2 low- and high-temperature rows'}}
+  - {id: steel_304, pattern: '(?m)^\s*ST\S*EEL\s*,\s*304\s*$', role: Kent projectile, n_breaks: 1, anchor: bulk, first_break: none,
+     strength: {route: fluid, text: 'assumed: fluid at impact pressures far above its strength; the run reports the projectile pressure'},
+     gap: {finding: 'Kent fired 304 and 420 steels; LASL tabulates 304 only', consequence: 'the 420 shots use the 304 Hugoniot, a recorded analogue'}}
+  - {id: pyrex, pattern: '[GC]LASS\s*[,.]\s*pyrex', role: analogue of the Neish-Kibe soda-lime glass beads, n_breaks: 2, anchor: bulk, first_break: none,
+     strength: {route: fluid, text: 'assumed: fluid at impact pressures far above its strength; the run reports the projectile pressure'},
+     gap: {finding: 'LASL has no soda-lime glass; Pyrex borosilicate (2.23 g/cm3) stands in for the Neish-Kibe beads', consequence: 'the projectile mass at a given diameter is lower than soda-lime glass; the Neish-Kibe comparison is against the bead diameter as published'}}
+  - {id: silver, pattern: '(?m)^\s*S(?:HY|ILV)ER\s*$', role: Roman mirror coating, n_breaks: 0, anchor: none, first_break: none,
+     strength: {route: none, text: 'not set: no sourced silver yield'},
+     published_fit: {source: osti_silver_hugoniot_2021, fact: us_up_fit, c0: 0, c0_sigma: 1, s: 2, s_sigma: 3, stress_range: stress_range_gpa, ambient: ambient, rho_index: 0},
+     published_ambient: {source: osti_silver_hugoniot_2021, fact: ambient, rho_index: 0, cl_index: 2, cs_index: 4},
+     gap: {finding: 'no sourced yield strength for a silver film of the Roman coating thickness; the scanned LASL title reads SHYER', consequence: 'silver enters the crater runs as a Hugoniot-only coating; a film strength is a later bracket once a sourced value exists'}}

@@ -1,0 +1,1692 @@
+# Experiment layer for native_observatory_v1; overridable with the OBS_<NAME> knob each value names. The runtime reads
+# config/observatory/observatory.json as its configuration authority; this layer records the tunables the launcher,
+# the component suite and the reproduction notebook expose, with their sources, so a reviewer changes a knob and
+# re-runs rather than editing a source line.
+layer: experiment
+experiment: native_observatory_v1
+knobs:
+  DEVELOPMENT_ATTEMPT_ROOT:
+    note: required; the private development attempt identity named by the staged candidate; verification re-reads and re-hashes the candidate's retained receipts; export DT_DEVELOPMENT_ATTEMPT_ROOT to the root printed by tools/allocate_attempt.py
+  PUBLICATION_ROOT:
+    value: /data/shared/assets/digital_twin/solar_system_observatory/versions/v7_r2
+    note: the assembled publication whose handoff receipts (requirements, controls, issues, publication, manifest) the notebook verifies; a staging directory under private scratch verifies the same way before the request
+  VERIFY_GPU_UUID:
+    note: required DT_VERIFY_GPU_UUID; physical GPU UUID of the verification allocation, pinned before the notebook opens CUDA; the maintained batch template requests one shard and sbatch --gres overrides the grant when retained memory evidence requires more
+  OBS_PUBLICATION_MIN_COMPONENTS:
+    value: 8
+    note: minimum labelled components each configured target's completed survey must resolve at least once; publication records this floor and checks every buffer hash without a size exclusion
+  OBS_PUBLICATION_PROGRESS_FRAMES:
+    value: 25
+    units: frames
+    note: heartbeat cadence while verifying complete survey frame and buffer hashes
+  AGENT_LOG_INDEX:
+    value: /data/groups/digital_twin/agent_logs/index.csv
+    note: the group session index the manifest's closed agent logs are verified against
+  TELEMETRY_INTERVAL_S:
+    value: 2.0
+    units: s
+    note: compute sampling cadence across the notebook
+  OBS_PACKAGE_ROOT:
+    value: null
+    note: source root the launcher snapshots and the Kit bootstrap imports from; null means the package root the tools sit in (observatory.layout.package_root)
+  OBS_HASH_CACHE_CHECKPOINT_S:
+    value: 30.0
+    units: s
+    note: launch-input hash cache checkpoint and progress cadence (src/observatory/launching.py hash_launch_inputs); the v4 session hashed 0.63 GB/s, so a checkpoint holds about 19 GB of work and a killed launch resumes from it (records/runs/reuse_reproduction/observatory_launch_hash_resume_v1__20261013T213853Z__apmc5__0a4850)
+  OBS_JOB_TIME:
+    value: "08:00:00"
+    note: scheduler wall request for an authoring session; a diagnostic or probe session asks 00:30:00 (tools/observatory/launch.py)
+  OBS_LAUNCH_CPUS:
+    value: 32
+    units: cpus
+    note: native session CPU request; at 12 the Kit main thread was starved in 78 ms stalls during camera transitions (13-28 frames over 50 ms per transition), at 32 it held 0-4 (fresh sessions 102d1f45 and ef6063d5 against da2990f6 and 185ea3de, 2026-09-25, Max-Q card); the live affinity ladder measures admission
+  OBS_LAUNCH_MEM:
+    value: "96G"
+    note: native session memory request, capped to the invoking account's partition limit in OBS_LAUNCH_PRINCIPAL_POLICY; a member's interactive limit is 64 GiB and the measured session peak RSS was 19.4 GiB (job 8919)
+  OBS_LAUNCH_PRINCIPAL_POLICY:
+    value: /etc/slurm/jwst_principal_policy.conf
+    note: the scheduler's principal policy table; its PART row for the invoking account and partition caps the session's CPUs, memory and wall time so the job is admitted instead of refused at submission
+  OBS_LAUNCH_PARTITION:
+    value: interactive
+    note: partition of the native session's srun; a desktop session is a human interactive session, which the interactive partition admits without a GPU plan within its QOS (slurm_policy.md, GPU Plan Gate); a gated partition needs OBS_LAUNCH_GPU_PLAN (tools/observatory/launch.py)
+  OBS_LAUNCH_GPU_PLAN:
+    value: ""
+    note: path of the measured jwst-gpu-plan the session's srun carries in its comment; required on a gated partition, where the launcher refuses before any preparation without one (tools/observatory/launch.py)
+  OBS_LAUNCH_GPU_PLAN_CONF:
+    value: /etc/slurm/jwst_gpu_plan.conf
+    note: the scheduler's GPU plan gate configuration whose GPU_PLAN_PARTITIONS the launcher reads to know which partitions are gated
+  OBS_WINDOW_WIDTH:
+    value: 1440
+    units: px
+    note: normal window width, clamped to OBS_WINDOW_DISPLAY_FRACTION of the measured display
+  OBS_WINDOW_HEIGHT:
+    value: 900
+    units: px
+  OBS_WINDOW_DISPLAY_FRACTION:
+    value: 0.75
+    units: fraction
+    note: cap on the window relative to the display read from xdpyinfo for a normal window; a maximized launch defaults it to 1.0 and accepts 1.0
+  OBS_WINDOW_MAXIMIZED:
+    value: 0
+    units: flag
+    note: 1 starts the native window maximized to the measured display for a film session (D-243); 0 keeps the normal unraised window for interactive work
+  OBS_WINDOW_FULLSCREEN:
+    value: 0
+    units: flag
+    note: 1 puts the native window in the window manager's fullscreen state so the whole display is the application with no desktop bars in the film, and the compositor stops redirecting it; implies the maximized sizing; the film launch environment sets it
+  OBS_TRANSPORT_CARRY_S:
+    value: 0.5
+    units: s
+    note: wall time of frames that waited on a pending physical state or a busy solver, carried into the next physical request so playback holds the requested rate (src/observatory/transport.py); captures, the recorder and scientific sequences use 0, one frame per step; before it the live encounter lost every waited frame and ran 12-17 simulated s/s at a requested 60 (session 73e1fce7)
+  OBS_ENCOUNTER_CHAIN_MAX:
+    value: 2
+    units: intervals
+    note: most proximity-solver intervals flown in one exchange when a request is longer than maximum_environment_interval_s; each stays inside the limit and every one is a solver state; two kept the throughput of four (32-36 s/s) at twice the solver states per second (session 7d32bf57)
+  OBS_MOTION_HITCH_S:
+    value: 0.05
+    units: s
+    note: frame period counted as a hitch by the motion and simulation benchmark (src/observatory/motion_metrics.py)
+  OBS_MOTION_SMOOTH_WINDOW_S:
+    value: 0.5
+    units: s
+    note: window of the benchmark's local quadratic fit and of the local motion that stalls and jumps are judged against
+  OBS_MOTION_MIN_STEP_PX:
+    value: 0.2
+    units: px
+    note: local motion below which the benchmark does not judge a track for stalls or jumps
+  OBS_MOTION_SETTLE_WAIT_S:
+    value: 60.0
+    units: s
+    note: how long the benchmark retries an action refused only because in-flight work is still landing (tools/observatory/motion_benchmark.py)
+  OBS_MOTION_PROBE_GRACE_S:
+    value: 30.0
+    units: s
+    note: time past a probe window the benchmark waits for the frame probe's file before failing the window
+  OBS_MOTION_GPU_SAMPLE_MS:
+    value: 100
+    units: ms
+    note: nvidia-smi sampling period of the benchmark's GPU record; slowing it to 60000 changed no frame statistic (session 1c00f08f)
+  OBS_ENCOUNTER_RECEIPT_LAG:
+    value: 1
+    units: intervals
+    note: how many answered proximity-solver intervals of the interactive encounter runtime may still be writing their receipt in the solver's writer process (src/observatory/encounter_worker.py); the receipt JSON (40-50 ms of a 92 ms interval, session 1c00f08f) then overlaps the next interval, a handoff flushes first and closing drains, and receipts are byte-identical except created_utc; EncounterService used directly (offline trials, tests) defaults to 0, every receipt on disk when its result returns
+  OBS_PLAY_SIMULATIONS:
+    value: 0
+    units: flag
+    note: 1 lets Kit step PhysX with the timeline, which only a local PhysX diagnostic needs; every session defaults to 0 (interactive since 2026-09-25; 150x survey playback on session 7d32bf57 held 17-63 frames over 50 ms with it off against 55-113 on, medians 2-5 ms lower) because the orbital solver owns every transform and PhysX only holds local colliders that never touch, and stepping the 1636 kinematic colliders cost 2 to 5 ms per frame with 60 to 110 ms stalls (frame-time ladders under outputs/validation/update_profile, session 50ba6b65)
+  OBS_TIMELINE_NATIVE_ADVANCE_CODES:
+    value: 1
+    units: time codes
+    note: with OBS_PLAY_SIMULATIONS=0 Kit advances a playing timeline by one time code every 512 frames even with auto update off (per-frame watch on film session 1903880643cd42938bdc1f9c5394f7f7, logs/<session>/timeline_watch_rows.json); a lone forward tick up to this many codes past the accepted epoch while the transport plays is written back instead of dispatched as an operator seek (src/observatory/transport.py)
+  OBS_GEOMETRY_STREAMING:
+    value: 1
+    units: flag
+    note: RTX geometry streaming active with asynchronous loads; a film session sets 0 (streamer inactive, geometry loads synchronous) because the Kit CPU trace outputs/validation/kit_trace/jwst_dwell.gz shows the render thread inside GeometryStreaming postSync 'Wait for budget' for 63 ms of every long frame while the main thread waits in Poll HydraEngines sync
+  OBS_EXPOSURE_FNUMBER:
+    value: 16.0
+    units: f-number
+    note: daylight camera aperture, the sunny-sixteen rule at one astronomical unit
+  OBS_EXPOSURE_ISO:
+    value: 100.0
+    units: ISO
+    note: daylight camera sensitivity
+  OBS_EXPOSURE_SHUTTER_RECIPROCAL:
+    value: 200.0
+    units: 1/s
+    note: daylight camera shutter at one astronomical unit as a reciprocal (1/200 s); scaled by the focus body's squared heliocentric distance when OBS_DAYLIGHT_EXPOSURE_DISTANCE_SCALING is on
+  OBS_DAYLIGHT_EXPOSURE_DISTANCE_SCALING:
+    value: 1
+    units: flag
+    note: the daylight camera exposes for the sunlight at the focus body, shutter time times the square of its heliocentric distance in astronomical units; the planet gate on session 3706259e (2026-09-20) rendered Jupiter nearly black and Saturn, Uranus and Neptune invisible under Earth's sunny-sixteen shutter
+  OBS_ASTRONOMICAL_UNIT_M:
+    value: 149597870700.0
+    units: m
+    note: the IAU 2012 astronomical unit, the reference distance of the daylight exposure
+  OBS_DARK_SKY_FNUMBER:
+    value: 2.8
+    units: f-number
+    note: dark-sky camera aperture
+  OBS_DARK_SKY_ISO:
+    value: 1600.0
+    units: ISO
+    note: dark-sky camera sensitivity
+  OBS_DARK_SKY_EXPOSURE_S:
+    value: 1.0
+    units: s
+    note: dark-sky camera shutter
+  OBS_PLANET_GATE_HUE_TOL_DEG:
+    value: 25.0
+    units: deg
+    note: hue difference the planet gate allows between the rendered disc and its sourced map; the tone mapper scales saturation but a wrong map turns the hue (the Mars normal map read as colour sat 122 deg away)
+  OBS_PLANET_GATE_NEUTRAL_SATURATION:
+    value: 0.03
+    units: chromaticity distance
+    note: below this a map counts as neutral and only a coloured render of it fails; a saturation loss under this on a pale map is within the tone mapper's reach
+  OBS_PLANET_GATE_SATURATION_FRACTION:
+    value: 0.5
+    units: fraction
+    note: the rendered disc keeps at least this fraction of the map's saturation
+  OBS_PLANET_GATE_DETAIL_FRACTION:
+    value: 0.25
+    units: fraction
+    note: the rendered disc keeps at least this fraction of the map's high-pass residual at the rendered scale unless the map is featureless
+  OBS_PLANET_GATE_FEATURELESS_STD:
+    value: 0.05
+    units: fraction
+    note: a map whose luminance spread over mean is under this is featureless (Uranus) and passes on colour alone
+  OBS_PLANET_GATE_HIGHPASS_SIGMA_PX:
+    value: 3.0
+    units: px
+    note: Gaussian scale of the high-pass that separates texture from limb shading on the rendered disc; mapped to the map's pixels through half its width over the disc diameter
+  OBS_PLANET_GATE_LIMB_ERODE_PX:
+    value: 6
+    units: px
+    note: erosion of the disc mask before the high-pass so the limb step is not read as texture
+  OBS_PLANET_GATE_BACKGROUND_LUMINANCE:
+    value: 8.0
+    units: 8-bit luminance
+    note: pixels above this belong to the body
+  OBS_PLANET_GATE_MIN_BODY_PIXELS:
+    value: 5000
+    units: px
+    note: fewer body pixels than this and the capture cannot be judged (the outer planets under Earth's shutter before D-254)
+  OBS_PLANET_GATE_COLOUR_SHADERS:
+    value: "Texture,Color"
+    units: shader prim names
+    note: the texture shaders the planet gate compares against; a terrain tile also binds ocean and height rasters
+  OBS_PLANET_GATE_MAX_TILE_TEXTURES:
+    value: 64
+    units: count
+    note: visible terrain tile maps pooled for a terrain body's texture statistics
+  OBS_PLANET_GATE_COLOUR_WAIVERS:
+    value: "Earth=ocean fallback material without ocean or cloud data, accepted by the owner 2026-09-20; land detail still judged"
+    units: body=reason list separated by semicolons
+    note: bodies whose disc is dominated by an accepted fallback material; the colour check is waived with the reason in the receipt and the detail check still applies
+  OBS_PLANET_GATE_SETTLE_S:
+    value: 4.0
+    units: s
+    note: seconds the renderer accumulates after a focus arrival before the gate captures the viewport
+  OBS_PLANET_GATE_CAPTURE_STALL_S:
+    value: 30.0
+    units: s
+    note: stall window on the viewport capture file appearing
+  OBS_CURTAIN_FADE_FRAMES:
+    value: 5
+    units: frames
+    note: frames the film curtain takes to fade the viewport to black and back; the camera and the world keep moving underneath
+  OBS_CURTAIN_HOLD_FRAMES:
+    value: 14
+    units: frames
+    note: frames the curtain holds black, sized to the twelve white frames the dark-sky exposure produced at the two large scene changes of take 14 (review of R/outputs/film/3fc209ae/c89f81b4)
+  OBS_FILM_CURTAIN:
+    value: 1
+    units: flag
+    note: the film director places a curtain before an exposure switch to the dark-sky camera and before every camera route or frame change made under it; the review counts cuts inside a curtain window as planned
+  OBS_FILM_TRANSITION_CURTAIN:
+    value: 1
+    units: flag
+    note: a film chapter's mission load, reseed and encounter seed dip to black behind a planned curtain because each holds the main thread for half a second or more; the application cut of film_mission_v2 froze 0.53 and 0.83 s at its mission start without it (outputs/film_takes/20260925T025910Z_0ae4453c); 0 leaves those transitions bare
+  OBS_FILM_TRANSITION_CURTAIN_HOLD_FRAMES:
+    value: 40
+    units: frames
+    note: "frames a film's transition curtain (mission load, reseed, encounter seed) holds black; the world keeps loading after the main thread returns from a reseed, and 14 frames lifted 0.02 s before a 0.58 s hold at the Roman approach of film_mission_v3 (take 20260925T095613Z_9284eb56)"
+  OBS_SURVEY_PLAYBACK_WORKERS:
+    value: 16
+    units: processes
+    note: "processes that read and hash the recorded encounter interval receipts for tools/observatory/build_survey_archive.py; each receipt is about 2.4 MB, and the JWST and Roman first passes (3051 and 2470 receipts) read in 12 s on 16"
+  OBS_SURVEY_PLAYBACK_MAX_GAP_S:
+    value: 5.0
+    units: s
+    note: "largest spacing between recorded intervals a survey playback segment accepts; the encounter records one receipt per 5 s environment interval (maximum_environment_interval_s), so a larger gap means a missing receipt"
+  OBS_SURVEY_DEEP_SHADOW_LIT_FRACTION:
+    value: 0.015
+    units: fraction
+    note: "largest share of pixels above 4 of 255 a retained survey photograph may have, under its survey exposure (f/8, ISO 100, 1/200 s), to count toward a shadowed side's deep shadow; the survey film switches to the floodlights' design exposure, 1000 times brighter, only there. JWST's first pass holds 1 to 1.4 percent from about 4600 to 7200 s after the ring starts, Roman's under 0.5 percent only near 5300 to 5600 s"
+  OBS_SURVEY_DEEP_SHADOW_P999:
+    value: 60.0
+    units: 8-bit level
+    note: "largest 99.9th-percentile level a deep-shadow survey photograph may have: the few sunlit edges that stay in view there clip under the floodlight exposure, and this bounds how bright they already are"
+  OBS_SURVEY_PLAYBACK_JOIN_S:
+    value: 1.0
+    units: s
+    note: "where the station hold meets a spliced survey pass, one hold sample sits this far outside each end of the pass so the jump between the two owners is confined to it; the survey film seeks a few seconds inside the pass and never plays across a join"
+  OBS_DISPLAY_RECORDS:
+    value: /run/jwst-display-*/display.json
+    units: glob
+    note: display records the display service writes for X servers beyond the login display (the Workstation card on :1, D-276); the launcher pairs each card with the display measured on it through NV-CONTROL and offers only cards that present (D-277)
+  OBS_POINTER_BRIDGE:
+    value: 1
+    units: flag
+    note: a session on a display other than the login display starts x2x so the desktop pointer crosses onto that monitor; 0 leaves the window to MCP control
+  OBS_POINTER_BRIDGE_SIDE:
+    value: east
+    units: edge
+    note: the login display edge the pointer leaves through to reach the second monitor (east, west, north or south), matching where the monitor stands
+  OBS_FP32_RENDER_TARGETS:
+    value: 1
+    units: flag
+    note: /rtx/rtpt/fp32Target and /rtx/raytracing/fp32Target; fp16 targets clamp emissive radiance near 2e7 cd/m2 per channel and rendered the photosphere as a flat neutral disc on session 260199c3 (D-294); fp32 cost about a tenth of the frame rate at the Earth view (88 against 97 fps medians, outputs/validation/planet_gate/260199c3.../pt_probe)
+  OBS_PHOTOSPHERE_DISPLAY_SCALE:
+    value: 0.125
+    units: fraction
+    note: fraction of the physical disk-centre luminance the Sun disc emits; fp32 targets still clamp emissive surfaces near 6e8 cd/m2 per channel (probes on session 260199c3), so the disc emits under the ceiling while SolarRadiance keeps the physical energy; the record carries both values (D-294)
+  OBS_SOLAR_LIMB_COEFFICIENT:
+    value: 0.6
+    units: linear limb coefficient
+    note: grey Eddington approximation; RealTimePathTracing renders the EDF directional factor as diffuse emission, PathTracing shows the law (limb over centre 0.79 measured at one eighth luminance)
+  OBS_CLOUD_OPACITY_FLOOR:
+    value: 0.35
+    units: cloud fraction
+    note: monthly cloud fraction below which the cloud shell reads as clear sky; the linear mapping greyed every ocean (outputs/validation/earth_layers_native/cloud_remap_preview.png)
+  OBS_CLOUD_OPACITY_GAMMA:
+    value: 1.6
+    units: exponent
+    note: power law applied above the floor so persistent systems stay opaque and thin haze fades; appearance calibration, not a radiative cloud model
+  OBS_CLOUD_LAYER_ALTITUDE_M:
+    value: 12000.0
+    units: m
+    note: height of the cloud shell above the ellipsoid; the upper troposphere, not a per-cloud altitude
+  OBS_NIGHT_LIGHTS_FLOOR:
+    value: 0.06
+    units: fraction of full scale
+    note: night composite texels at or below this fraction read as unlit; the Black Marble land background carries a faint glow that the dark-sky camera otherwise turns into a lavender wash (session ec2bb587 capture under outputs/validation/earth_layers_native/ec2bb587)
+  OBS_NIGHT_LIGHTS_EMISSION:
+    value: 0.7
+    units: cd/m2 at full scale
+    note: luminance a full-scale night-light texel emits; a bright city core seen from orbit reaches VIIRS DNB radiances near 1e-7 W cm-2 sr-1, about 0.7 cd/m2 photopic; a reference value, not a per-city measurement
+  OBS_OCEAN_DEFAULT_WIND_M_S:
+    value: 7.0
+    units: m/s
+    note: climatological wind speed whose Cox-Munk Beckmann slope sets the water roughness where no dated wind field is applied; the previous mirror-smooth default read as a polished ball
+  OBS_OCEAN_ROUGHNESS:
+    value: ""
+    units: Beckmann alpha
+    note: explicit water roughness override; empty derives it from OBS_OCEAN_DEFAULT_WIND_M_S
+  OBS_FRAMING_MARGIN:
+    value: 1.15
+    units: factor
+    note: margin on the fitted distance of the L2 and Earth + Telescopes framings (D-293)
+  OBS_L2_FRAME_RADIUS_MIN_M:
+    value: 1.0e9
+    units: m
+    note: floor on the radius framed about the L2 point so an epoch with short retained halo paths still shows the region
+  OBS_L2_VIEW_DIRECTION:
+    value: "-0.6,-0.6,0.55"
+    units: rotating-frame axes
+    note: view direction of the L2 framing in the Sun-Earth rotating frame (x Sun to Earth, z orbit normal); oblique from the sunward side so the halo loops read as loops
+  OBS_EARTH_TELESCOPES_VIEW_MIX:
+    value: "0.75,0.45,0.45"
+    units: weights
+    note: weights of toward-Sun, rotating-frame y and rotating-frame z in the Earth + Telescopes view direction; a sunward three-quarter angle that lights Earth and separates the telescopes
+  OBS_PLANET_GATE_SUN_MAX_SATURATED:
+    value: 0.2
+    units: fraction
+    note: saturated fraction of the Sun disc above which its capture is judged blown out
+  OBS_PLANET_GATE_SUN_LIMB_RATIO_MIN:
+    value: 0.15
+    units: ratio
+    note: lower bound of limb over centre luminance where the renderer evaluates the limb law
+  OBS_PLANET_GATE_SUN_LIMB_RATIO_MAX:
+    value: 0.85
+    units: ratio
+    note: upper bound of limb over centre luminance; a flat disc reads 1.0
+  OBS_PLANET_GATE_SUN_DETAIL_MIN:
+    value: 0.002
+    units: fraction
+    note: floor on the high-pass residual over mean of the Sun disc; the HMI continuum contrast is a few percent at source resolution
+  OBS_PLANET_GATE_SUN_TARGET_LUMINANCE:
+    value: 140.0
+    units: 8-bit level
+    note: disc mean the solar exposure ladder descends toward before the judgement capture
+  OBS_PLANET_GATE_SUN_LADDER_STEPS:
+    value: 14
+    units: count
+    note: bound on exposure ladder steps; the ladder descends in coarse stops while the disc is blown out, then scales by the target over what it read
+  OBS_PLANET_GATE_SUN_LADDER_COARSE_STEP:
+    value: 16.0
+    units: factor
+    note: shutter divisor per step while the disc is saturated (a blown-out disc reports nothing about how far over it is)
+  OBS_STARTUP_VIEW:
+    value: config/observatory/startup_view.json
+    units: path
+    note: the composition the application opens on once the stage, terrain and epoch are ready (solar overview under the dark-sky camera and the enhanced sky, fitted to the window, paused at realtime); applied through waited actions before the first-frame capture, receipt under outputs/validation/native_startup_epoch/<session>/
+  OBS_STARTUP_VIEW_STALL_S:
+    value: 60.0
+    units: s
+    note: stall window on the startup view's accepted actions completing before the first frame is captured
+  OBS_SOLAR_SYSTEM_MARGIN:
+    value: 1.15
+    units: factor
+    note: margin on the fitted distance that places the outermost active body's orbit inside the working window for the solar_system preset; replaces the fixed 2.3 outer factor that ignored the window aspect
+  OBS_VSYNC:
+    value: 0
+    units: flag
+    note: 1 passes /app/vsync=true so the main loop paces to the display refresh; on session 298d469d the unpaced loop spun 85 iterations per second with 26 render stalls of 60 to 70 ms per 6 s, paced it showed 12 (agent log evidence); the film launch environment sets it
+  OBS_ANTIALIASING_OP:
+    value: -1
+    units: /rtx/post/aa/op enumeration
+    note: -1 leaves the renderer's antialiasing operator alone and is the film setting too; the RealTimePathTracing renderer holds DLSS (3) and reverts any other value on the next frame (session f83a9b5eb59a4db98fb5ef257c300ffe, 2026-09-20, set 1 read 3), so a pin is not honoured and the layout receipt would only report the drift; when a pin is set the runtime re-asserts it at the UI refresh cadence outside a jump hold and the layout receipt refuses a drift
+  OBS_NATIVE_FILM_FPS:
+    value: 59.95
+    units: Hz
+    note: display capture cadence; the default is the active display refresh read from xrandr at record time, this value is the refresh measured on 2026-09-19; a headless X screen without a monitor mode (the Workstation card on :1, D-272) has no refresh clock, so the knob is required there and the sidecar records capture_rate_source
+  OBS_NATIVE_FILM_PRESET:
+    value: "veryfast"
+    note: libx264 preset for the film encoder on the login-session CPUs
+  OBS_NATIVE_FILM_CRF:
+    value: 18
+    note: libx264 constant rate factor for the film
+  OBS_NATIVE_FILM_PIXEL_FORMAT:
+    value: "yuv420p"
+    note: film pixel format; 4:2:0 plays in every viewer the film is shared through, scientific frames keep their own capture contract
+  OBS_NATIVE_FILM_QUEUE_FRAMES:
+    value: 1024
+    units: frames
+    note: x11grab input thread queue so a slow encoder frame is queued rather than dropped
+  OBS_NATIVE_FILM_MAX_DUP_FRACTION:
+    value: 0.05
+    units: fraction
+    note: duplicated capture frames over total frames above which a film is failed; measured on the first display-mode take, tighten from evidence
+  OBS_NATIVE_FILM_MAX_DROP_FRACTION:
+    value: 0.01
+    units: fraction
+    note: dropped capture frames over total frames above which a film is failed
+  OBS_NATIVE_FILM_IDENTITY_S:
+    value: 2.0
+    units: s
+    note: cadence of the identity, geometry, state and Console gate ticks during a film
+  OBS_NATIVE_FILM_HOLD_ABOVE:
+    value: 1
+    units: flag
+    note: hold the native window above every other client of the display for the length of a display recording and lift the state afterwards; the display is a person's desktop and a raised window ruins the take
+  OBS_NATIVE_FILM_STACK_POLL_S:
+    value: 0.5
+    units: s
+    note: cadence at which the recorder reads the window manager's stacking order; a client that lands above the native window fails the take by name and is recorded as an occlusion
+  OBS_TERRAIN_WORKERS:
+    value: 4
+    units: processes
+    note: raster-holding processes for the offline film terrain prefetch (prepare film_terrain); the native runtime keeps one builder thread because its factory shares raster handles, and after a complete prefetch it only loads cache hits
+  OBS_FILM_TERRAIN_SPHERE_SAMPLES:
+    value: 96
+    units: directions
+    note: camera directions sampled around each standoff body view when computing the tiles a film will request
+  OBS_FILM_DWELL_YAW_DEG_S:
+    value: 2.0
+    units: deg/s
+    note: default dwell orbit rate when a chapter's motion omits yaw_deg_per_s
+  OBS_FILM_PROGRESS_S:
+    value: 2.0
+    units: s
+    note: film progress event cadence
+  OBS_CAMERA_TRANSITION_S:
+    value: 2.5
+    units: s
+    note: base camera blend duration before distance scaling
+  OBS_CAMERA_TRANSITION_MIN_S:
+    value: 1.0
+    units: s
+  OBS_CAMERA_TRANSITION_MAX_S:
+    value: 10.0
+    units: s
+    note: ceiling of a distance-scaled blend so an astronomical dolly reads as motion rather than a cut
+  OBS_CAMERA_TRANSITION_DISTANCE_GAIN:
+    value: 1.0
+    note: multiplier on log10(1 + route length over the closer standoff) that stretches the base duration
+  OBS_DIRECTOR_COLUMNS:
+    value: 3
+    units: columns
+    note: maximum Director control columns; every launch.py session applies config/observatory/director_launch_env.json, which sets 6 so every control fits the right dock without scrolling (--no-director-env skips it)
+  OBS_DIRECTOR_SECTION_COLUMNS:
+    value: 1
+    units: columns
+    note: Director control sections tiled side by side in balanced columns; the director launch environment sets 3 so 107 controls fit a 1255 px dock without scrolling (measured session 4b55e26a); one section scrolled 991 px on session c9d3a8f5; the film launch environment sets 5 on the 0.6 dock of film_layout_v1 so the 157 controls of the VERITAS sections fit (session 674703aa, 0 px scroll, 28 px headroom)
+  OBS_STARTUP_LAYOUT:
+    value: film_layout_v1
+    units: layout name
+    note: screen layout the runtime applies as soon as the Viewport and Console windows exist, so the Director is a permanent right dock and the Console sits beneath the viewport with warnings and errors visible; empty disables the startup layout
+  OBS_STARTUP_LAYOUT_SETTLE_FRAMES:
+    value: 30
+    units: frames
+    note: frames the runtime waits after the Viewport and Console windows appear before docking; a dock_in issued before Kit builds its dock nodes leaves the Director floating (observed session c9d3a8f5)
+  OBS_STARTUP_LAYOUT_MAX_FRAMES:
+    value: 600
+    units: frames
+    note: frames the startup layout waits for the native Viewport and Console windows before reporting layout.failed to the Console
+  OBS_RENDER_WIDTH:
+    units: pixels
+    note: viewport render width; unset, launch.py renders at the measured display width (native) or the stream frame width (webrtc), and an explicit value is honoured and checked by the film layout receipt
+  OBS_RENDER_HEIGHT:
+    units: pixels
+    note: viewport render height; unset, launch.py renders at the measured display height (native) or the stream frame height (webrtc)
+  OBS_STREAM_WIDTH:
+    value: 1920
+    units: pixels
+    note: application window width of a --transport webrtc session, the frame the WebRTC Streaming Client receives
+  OBS_STREAM_HEIGHT:
+    value: 1080
+    units: pixels
+    note: application window height of a --transport webrtc session
+  OBS_STREAM_GRES_TYPE:
+    value: user
+    units: shard type
+    note: shard type of the card a --transport webrtc session defaults to; a stream presents on no display, so the shared team card is the default and --gpu still selects another
+  OBS_STREAM_INTERFACE:
+    value: tailscale0
+    units: interface
+    note: network interface whose IPv4 address a streamed session signals on; streaming stays on the private network
+  OBS_STREAM_TCP_BASE:
+    value: 49100
+    units: port
+    note: first WebRTC signalling port; the slot scheme matches jwst-stream so sessions of both launchers never collide
+  OBS_STREAM_UDP_BASE:
+    value: 47998
+    units: port
+    note: first WebRTC media port, paired with OBS_STREAM_TCP_BASE slot by slot
+  OBS_STREAM_SLOTS:
+    value: 10
+    units: slots
+    note: streaming slots opened on the tailnet firewall; a session takes the first free slot starting from its account uid modulo the count
+  OBS_STREAM_RESERVED_SLOTS:
+    value: ""
+    units: comma-separated slots
+    note: slots a streamed observatory session never takes
+  OBS_KIT_CACHE_ROOT:
+    value: ""
+    units: path under /data
+    note: Kit portable root for the session (shader, derived-data and texture caches); empty keeps the container home caches; the digital-twin-demo launcher points it at the account's folder under /data/shared/ov-cache/digital-twin-demo so a demo opens on warm caches
+  OBS_KIT_LOG_FILE:
+    value: ""
+    units: path under /data
+    note: Kit log file; empty keeps Kit's default; the digital-twin-demo launcher writes it under /data/shared/ov-cache/logs
+  OBS_DIRECTOR_DOCK_FRACTION:
+    value: ""
+    units: fraction of the viewport width
+    note: overrides the startup layout's Director dock fraction without a new layout file; recorded in the layout receipt overrides
+  OBS_CONSOLE_DOCK_FRACTION:
+    value: ""
+    units: fraction of the viewport height
+    note: overrides the startup layout's Console dock fraction without a new layout file; recorded in the layout receipt overrides
+  OBS_DIRECTOR_SELF_PREREQUISITES:
+    value: 0
+    units: boolean (0 or 1)
+    note: when 1, a Director control whose prerequisite is a state the observatory can reach (a focus, the station encounter, ending an encounter or a pause) runs those steps first and states them in the activity line; a stop with nothing to stop reports it; failures and waits stay disabled; the digital-twin-demo launcher sets 1 so every control is operable from the first frame
+  OBS_DIRECTOR_LEAD_GROUPS:
+    value: ""
+    units: comma-separated control groups
+    note: Director control groups placed above Transport, in order; demo_screenshare_v1 sessions name Demo Scenes so Demo Day is the first control of a quarter-width dock
+  OBS_ORBIT_OCCLUSION:
+    value: 1
+    units: flag
+    note: hide every orbit, history and design path run that the rendered scene sits in front of; the overlay attaches the distance_to_image_plane annotator to the viewport render product and tests each projected chain against that depth image, so a path ends exactly at the drawn silhouette (mirror gaps, struts and the inspector included)
+  OBS_OVERLAY_OCCLUSION_STEP_PX:
+    value: 1.0
+    units: px
+    note: screen-space sampling step along each projected path segment for the depth test; the silhouette cut lands within one step
+  OBS_OVERLAY_DEPTH_TOLERANCE:
+    value: 0.01
+    units: ratio
+    note: a path sample counts as hidden only when it lies this fraction farther than the rendered depth at its pixel, so a trail drawn on the surface it follows is not eaten by depth quantisation
+  OBS_OVERLAY_DEPTH_FLOOR_M:
+    value: 0.0
+    units: m
+    note: absolute depth margin added to the relative tolerance before a sample counts as hidden
+  OBS_VIEWPORT_SHOW_CAMERAS:
+    value: 0
+    units: flag
+    note: Kit draws a camera manipulator for every UsdGeom.Camera in the viewport, including the inspector's mounted cameras, which read as a giant camera over the vehicle; the runtime turns the per-viewport switch off and the film layout refuses it on
+  OBS_INSPECTOR_FLOODLIGHTS_ON:
+    value: 1
+    units: flag
+    note: build-time activation of the four inspector floodlight DiskLights authored beside the emissive lenses; off builds the lamps as geometry only
+  OBS_INSPECTOR_FLOODLIGHT_INTENSITY_SCALE:
+    value: 1.0
+    units: ratio
+    note: multiplier on each floodlight PhotometricAreaLightAPI luminous power (5000 lm each, assumed), the same photometric convention the Sun light uses
+  OBS_INSPECTOR_FLOODLIGHT_CONE_SOFTNESS:
+    value: 0.3
+    units: ratio
+    note: UsdLux shaping cone softness of the floodlights
+  OBS_INSPECTOR_LENS_EMISSIVE_INTENSITY:
+    value: 40.0
+    units: OmniPBR radiant exitance
+    note: emissive intensity of an emitting material family that names no luminance source; the v5 lamp LEDs (FloodEmitter) take the luminance that emits the declared flux from their dome surfaces instead, pi times that luminance as OmniPBR exitance
+  OBS_INSPECTOR_ARTICULATION_MARGIN_M:
+    value: 0.001
+    units: m
+    note: least clearance the build requires between every swept wing or lamp part and the fixed vehicle across its whole travel; a smaller gap refuses the build
+  OBS_INSPECTOR_ARTICULATION_STEP_DEG:
+    value: 1.0
+    units: deg
+    note: angle step of the build's articulation sweep over each wing drive and lamp pan and tilt travel
+  OBS_VERITAS_ENVELOPE_TOLERANCE_M:
+    value: 1.0e-06
+    units: m
+    note: how far the composed rest pose may lie outside the adapter's declared body envelope before the engineering body bounds are refused
+  OBS_VERITAS_ARTICULATION_LIMIT_TOLERANCE_RAD:
+    value: 1.0e-09
+    units: rad
+    note: how far a driven wing or lamp op may sit past its declared travel before geometry integrity reports it
+  OBS_VIEWPORT_PHYSX_MASS_DISPLAY:
+    value: 0
+    units: enum
+    note: value written to /persistent/physics/visualizationDisplayMassProperties at startup (0 none, 1 selected, 2 all); the persisted user preference was 1 on 2026-09-22 and every click-selection of /World/Bodies/JWST then queried PhysX for mass properties the observatory propagator owns, logging ERROR_TIMEOUT
+  OBS_VIEWPORT_PHYSX_MASS_MANIPULATOR:
+    value: 0
+    units: flag
+    note: value written to /persistent/physics/massDistributionManipulator at startup; the mass distribution gizmo has no meaning for bodies PhysX does not simulate here
+  OBS_DIRECTOR_MIN_SECTION_WIDTH:
+    value: 135.0
+    units: px
+    note: narrowest a Director section column may be (one button width); the configured OBS_DIRECTOR_SECTION_COLUMNS is reduced until every column keeps this width, and a dock that crosses the boundary rebuilds the Director. Measured on a 567 px half-width dock, three single-button section columns scroll 1680 px of content (session 2680e31e) against 1960 px for one three-button column (session 64e65666), so the section count is not reduced above one button width; a maximized 1255 px dock fits every control without scrolling (director_launch_env.json)
+  OBS_DIRECTOR_TOOLTIP_CHARS:
+    value: 80
+    units: characters
+    note: cap on a Director tooltip line; the tooltip is the first clause of the control's help plus a one-line unavailable reason, and the full help stays on the control record (owner finding 2026-09-22, D-346)
+  OBS_SEEK_REFERENCE_SPAN_S:
+    value: 31557600.0
+    units: s
+    note: a seek or Set Year that moves the clock by more than this in dynamics mode lands in reference mode (labeled source ephemeris) instead of integrating the force model across the span; one Julian year, because integrating a 9.5 year jump held session af1ea420 indefinitely on 2026-09-22 while every body a jump shows is on its reference anyway (D-344)
+  OBS_PATH_REFERENCE_CYCLES:
+    value: 0
+    units: flag
+    note: draw the source reference curves (full dated planet cycles, dated telescope arcs) instead of the traveled layer; off by default since 2026-09-22 because the owner's rule is that day zero shows no path and a body draws only the path it has traveled (D-351)
+  OBS_TRAVELED_CADENCE_S:
+    value: 21600.0
+    units: s
+    note: sample spacing of the traveled layer from day zero; six hours gives Mercury (the fastest body, 88 day period) 352 samples per loop and a ten year jump 14,610 samples per body, which the history pyramid reduces per frame
+  OBS_ENCOUNTER_CHAIN_STEPS:
+    value: 1
+    units: flag
+    note: a mounted-camera recording asks for its whole cadence in one step and the runtime chains the environment sub-steps inside one worker exchange; zero restores one step action per environment interval; the frame time is set by the proximity solver (about 1.5 s of CPU per 5 s interval), so chaining changed it little (sweep c11383a7, D-355)
+  OBS_ENCOUNTER_CHAIN_MAX_SUBSTEPS:
+    value: 64
+    units: count
+    note: most environment sub-steps one chained step may carry; above it the step is refused and the caller steps in pieces, so a day step from the Director stays refused during a proximity encounter
+  OBS_ENCOUNTER_CHAIN_ROUNDING:
+    value: 1.0e-9
+    units: fraction
+    note: relative slack when counting sub-steps and checking each one against the environment interval, so an exact multiple of the interval does not gain a spurious extra sub-step
+  OBS_PHOTOMETRIC_LIGHT_MODE:
+    value: scaled
+    units: token
+    note: overrides config/observatory/photometric_units.json; published keeps the inspector lights as the asset authors them, scaled multiplies photometric:power by the scale measured at the 25 m survey clearance, because on the 1000 m per unit world the metre-authored floodlight lit a plate 1.01e5 times its metre-stage illuminance and whitened every face of Roman in sweep eedc7c70
+  OBS_PHOTOMETRIC_POWER_SCALE:
+    value: 9.884053280519283e-06
+    units: ratio
+    note: overrides the record's photometric:power multiplier for the scaled mode; the record's value restored the metre-stage illuminance at 25 m to 0.998 (job 6396)
+  OBS_PHOTOMETRIC_PROBE_BUFFER_CEILING:
+    value: 65504.0
+    units: buffer value
+    note: the half-float HdrColor ceiling; a probe case that reaches it is saturated and carries no ratio (the radius-in-stage-units case under the rig read exactly this on job 6400)
+  OBS_PHOTOMETRIC_PROBE_DISTANCE_M:
+    value: 25.0
+    units: m
+    note: lamp to plate distance of the unit probe, the mounted survey's clearance bound (packet surface_clearance_bound_m 25.025 m on the Roman sweep)
+  OBS_PHOTOMETRIC_PROBE_SECOND_DISTANCE_M:
+    value: 5.0
+    units: m
+    note: second lamp distance of the unit probe; a power correction is only valid when the kilometre-to-metre ratio is the same at both distances
+  OBS_PHOTOMETRIC_PROBE_MODES:
+    value: counterscaled
+    units: comma-separated tokens
+    note: kilometre light authoring modes the probe measures at both distances before rendering a confirmation pair for the most physical one
+  OBS_PHOTOMETRIC_UNIT_TOLERANCE:
+    value: 0.05
+    units: fraction
+    note: relative agreement the corrected kilometre lamp and the distance pair need for the probe to accept the factor
+  OBS_TRAVELED_FILL_PER_FRAME:
+    value: 2000
+    units: samples
+    note: most reference samples the overlay worker adds to the traveled layer per computed frame, so a jump of years draws itself in over a few frames instead of holding one; measured ref.states cost bounds it
+  OBS_PATH_LEGEND_VISIBLE:
+    value: 0
+    units: flag
+    note: draw the path legend (frames, line styles, design coverage) in the viewport corner; off by default since 2026-09-22 because the owner wants no fixed text over the live scene, and the same lines stay in the Director's paths label
+  OBS_SPACECRAFT_FOLLOW_REFERENCE:
+    value: 1
+    units: flag
+    note: in dynamics mode a controlled spacecraft (JWST, Roman) is held on its official ephemeris while that ephemeris covers the epoch, because the flown trajectory includes stationkeeping and insertion burns the force model has no source for; a free coast from a libration orbit left both telescopes far from L2 within the 106 propagated days of 2026-09-17 to 2027-01-01 (owner finding 2026-09-22); past coverage the vehicle coasts and the snapshot names the coast
+  OBS_MISSION_CRUISE_UP:
+    value: ecliptic_north
+    units: name
+    note: up reference of the recorded-mission cruise attitude (back to the Sun, arm axis rolled toward this up so the H reads upright); only ecliptic_north is accepted because the survey ring basis does not exist in cruise
+  OBS_VIEWPORT_SHOW_LIGHTS:
+    value: 0
+    units: flag
+    note: the same per-viewport switch for light manipulators; the inspector floodlights and the Sun are scene objects, their gizmos are not part of the picture
+  OBS_VIEWPORT_SHOW_GRID:
+    value: 0
+    units: flag
+    note: Kit's per-viewport editor grid (guide/grid/visible) is a persisted preference that drew a ground plane across the solar system (owner request 2026-10-02); the demo turns it off at startup and the layout receipt flags it if it returns
+  OBS_DIRECTOR_SECTION_HEADER_HEIGHT:
+    value: 30.0
+    units: px
+    note: collapsable section header height; each section frame is sized to this plus its rows (a content-sized frame omits its own header and a stretched one clips a tall section under the next header, both observed on session 92b19056), and the same figure balances sections across columns
+  OBS_DIRECTOR_ROW_MARGIN:
+    value: 4.0
+    units: px
+    note: vertical margin the button style adds to every Director grid row beyond OBS_BUTTON_HEIGHT; consecutive 24 px buttons sit 28 px apart on session f81fb3c (native window capture, Focus section), and a grid sized without it clips its last row
+  OBS_DIRECTOR_SECTION_PADDING:
+    value: 4.0
+    units: px
+    note: frame border and padding added to every section frame height beyond its header and rows
+  OBS_BUTTON_HEIGHT:
+    value: 27
+    units: px
+    note: Director button height; the film launch environment sets 24
+  OBS_DIRECTOR_SPACING:
+    value: 4
+    units: px
+    note: Director stack spacing; the film launch environment sets 2
+  OBS_DIRECTOR_CHARACTER_WIDTH:
+    value: 7.0
+    units: px per character
+    note: label width estimate that decides how many buttons fit a row; the film launch environment sets 6.0, measured against the 14 px UI font on session 4b55e26a with no label clipped
+  OBS_DIRECTOR_BUTTON_PADDING:
+    value: 24.0
+    units: px
+    note: padding added to the label estimate; the film launch environment sets 18
+  OBS_TELEMETRY_LABEL_HEIGHT:
+    value: 280
+    units: px
+    note: Director telemetry text height; the film launch environment sets 140 for the seven telemetry lines
+  OBS_PATH_LEGEND_HEIGHT:
+    value: 96
+    units: px
+    note: paths legend height; the film launch environment sets 60
+  OBS_CLOCK_LABEL_HEIGHT:
+    value: 94
+    units: px
+    note: film launch environment 78
+  OBS_ACTIVITY_LABEL_HEIGHT:
+    value: 68
+    units: px
+    note: film launch environment 60
+  OBS_DIRECTOR_PREREQUISITE_HEIGHT:
+    value: 40
+    units: px
+    note: film launch environment 24
+  OBS_PHOTOGRAPH_PANEL_HEIGHT:
+    value: 180
+    units: px
+    note: height of the Director's Onboard Photograph panel, which shows the newest frame a mounted camera retained with its UTC epoch, target and camera
+  OBS_DIRECTOR_SENSOR_STEP_S:
+    value: 30.0
+    units: s
+    note: physical cadence of the Director's Record <camera> control, which records the whole remaining survey (frames sized from the encounter's approach, passes and retreat, ended when the encounter completes); at the declared 0.02 m/s survey speed one frame every 30 s moves the inspector 0.6 m along the ring, under one degree of ring angle at the JWST ring radius
+  OBS_DIRECTOR_VERITAS_STEP_M:
+    value: 1.0
+    units: m
+    note: waypoint displacement of one VERITAS Flight move button along the vehicle's own axes; the proximity controller flies it on its thrusters under its speed limits, and a waypoint deeper than the survey ring or past the abort shell is refused
+  OBS_DIRECTOR_VERITAS_TURN_DEG:
+    value: 10.0
+    units: deg
+    note: pointing change of one VERITAS Flight yaw, pitch or roll button about the vehicle's own axes; Look at target restores the target pointing
+  OBS_DIRECTOR_VERITAS_LAMP_STEP_DEG:
+    value: 10.0
+    units: deg
+    note: pan or tilt change of one VERITAS Lamps aim button on the selected lamp, clamped to that lamp's declared gimbal travel
+  OBS_DIRECTOR_VERITAS_WING_STEP_DEG:
+    value: 10.0
+    units: deg
+    note: angle change of one VERITAS Arrays aft or fore button; the wing then holds that angle, clamped between its tracking authority and its closed fold
+  OBS_COVERAGE_MIN_PIXELS:
+    value: 64
+    units: px
+    note: a labelled component counts as resolved in a frame when the retained semantic segmentation gives it at least this many pixels (an 8 by 8 patch at the mounted camera's resolution); coverage_frames.csv and coverage_summary.csv beside the sequence manifest carry the per-frame counts and the sha256 manifest
+  OBS_LABEL_GEOMETRY_MIN_PIXELS:
+    value: 64
+    units: px
+    note: instances with fewer pixels are not judged by the label geometry check (observatory.label_geometry), the coverage floor
+  OBS_LABEL_GEOMETRY_QUANTILE:
+    value: 0.005
+    units: fraction
+    note: an instance's span along each direction is read between this quantile and its complement of its back-projected points, so a stray edge pixel cannot widen it
+  OBS_LABEL_GEOMETRY_REL_TOL:
+    value: 0.25
+    units: fraction
+    note: an instance may span its prim's bounding-box diagonal times one plus this; retained captures that label correctly peak at 0.785 of the allowance and the desynchronized captures of session 9d9ef077 at 42.8 to 88.3 (outputs/validation/label_geometry/calibration_jwst and roman_dc25813874904c2391c91eda0207bb2c receipts)
+  OBS_LABEL_GEOMETRY_MARGIN_PX:
+    value: 4.0
+    units: px
+    note: pixel footprints at the instance's median depth added to its allowance for antialiased silhouettes
+  OBS_FLIP_DOWNSCALE:
+    value: 2
+    units: factor
+    note: tools/observatory/count_frame_flips.py judges native recordings at this fraction of their capture resolution
+  OBS_FLIP_PIXEL_LEVEL:
+    value: 24
+    units: grey levels
+    note: a pixel counts as changed between two frames when its grey level differs by more than this; repeated capture frames of session ee1960f4 change at most 0.025 percent of pixels by this much and rendered frame steps 0.3 to 1.8 percent (outputs/validation/flicker/ee1960f4df604d81ab55c7149cab9597)
+  OBS_FLIP_DUPLICATE_FRACTION:
+    value: 0.0005
+    units: fraction
+    note: consecutive capture frames changing fewer pixels than this are one rendered frame repeated by the capture
+  OBS_FLIP_MIN_FRACTION:
+    value: 0.002
+    units: fraction
+    note: a rendered frame must change at least this fraction of pixels against both neighbours to count as a flip
+  OBS_FLIP_RATIO:
+    value: 3.0
+    units: ratio
+    note: a flip changes this many times more pixels against each neighbour than the neighbours change against each other
+  OBS_FLIP_CHUNK_FRAMES:
+    value: 64
+    units: frames
+    note: frame pairs compared per device batch, bounding the flip counter's memory inside a shared allocation
+  OBS_DAY_SELECTION_LABEL_HEIGHT:
+    value: 42
+    units: px
+    note: film launch environment 24
+  OBS_NATIVE_FILM_POINTER_X:
+    value: 2559
+    units: px
+    note: where the pointer is parked before a display capture so no hover help is drawn; default is the display's last column
+  OBS_NATIVE_FILM_POINTER_Y:
+    value: 0
+    units: px
+  OBS_FILM_FPS_FLOOR:
+    value: 30.0
+    units: fps
+    note: rendered frame rate every film chapter must hold (OBS-21 motion target)
+  OBS_FILM_FPS_GATING:
+    value: 0
+    units: flag
+    note: the fps floor is reported per chapter in every review; set 1 to also fail the take on it, off by default because a path-traced chapter renders under the floor by design (D-302)
+  OBS_FILM_REVIEW_FREEZE_S:
+    value: 0.5
+    units: s
+    note: a viewport scene band whose changed-pixel fraction stays under OBS_FILM_REVIEW_FREEZE_CHANGED_FRACTION for this long fails the review
+  OBS_FILM_REVIEW_FREEZE_LIT_FRACTION:
+    value: 0.01
+    units: fraction of lit scene pixels
+    note: a frame counts as moving when this fraction of the lit pixels (above the change level in the frame or its reference) differs from the last visibly different frame; the graphics cut of take 25 read two 0.57 s slow-motion stretches over black sky as freezes under the whole-band fraction alone
+  OBS_FILM_FPS_FLOOR_PERCENTILE:
+    value: 10.0
+    units: percentile
+    note: the chapter fps percentile the review holds to OBS_FILM_FPS_FLOOR; the minimum is still reported (D-273)
+  OBS_FILM_REVIEW_CURTAIN_WINDOW_S:
+    value: 1.0
+    units: s
+    note: a scene stall that starts within this window after a film curtain is the curtain, not a freeze
+  OBS_FILM_REVIEW_FREEZE_CHANGED_FRACTION:
+    value: 0.0002
+    units: fraction
+    note: fraction of viewport scene pixels (HUD band excluded) that must change between consecutive frames, else the frame counts as unchanged; the first take showed a mean-difference metric cannot see thin orbit lines moving at the overview distance
+  OBS_FILM_REVIEW_CHANGE_LEVEL:
+    value: 8
+    units: gray levels
+    note: per-pixel difference that counts as a change
+  OBS_FILM_REVIEW_HUD_BAND_FRACTION:
+    value: 0.12
+    units: fraction
+    note: top band of the viewport excluded from the freeze metric because the HUD counters change every frame
+  OBS_FILM_REVIEW_WIDTH_PX:
+    value: 640
+    units: px
+    note: analysis width the film is decoded at for motion metrics
+  OBS_FILM_REVIEW_FLICKER_FACTOR:
+    value: 12.0
+    note: a frame difference above this multiple of the film median (and above OBS_FILM_REVIEW_FLICKER_FLOOR_MAD) is a flicker spike
+  OBS_FILM_REVIEW_FLICKER_FLOOR_MAD:
+    value: 12.0
+    units: gray levels
+  OBS_FILM_REVIEW_CUT_MAD:
+    value: 40.0
+    units: gray levels
+    note: a spike above this is a cut; film chapters blend every camera move, so the only planned cuts are the scripted exposure, sky and frame toggles
+  OBS_FILM_REVIEW_TOGGLE_WINDOW_S:
+    value: 1.0
+    units: s
+    note: a cut within this window after a scripted exposure, sky or frame toggle completed is that toggle showing on screen and is listed as planned, not failed; take 20260920T120300Z_a6a6e0a2 showed the sky layer's step 0.53 s after the toggle stamp because the star texture re-renders on its own cadence
+  OBS_FILM_REVIEW_TOGGLE_LEAD_S:
+    value: 0.25
+    units: s
+    note: a cut may sit this far before the toggle's activity stamp; the same take placed two exposure steps 0.01 and 0.03 s before their stamps, the skew between the recorder's start stamp and the frame index
+  OBS_FILM_REVIEW_SHEET_STEP_S:
+    value: 2.0
+    units: s
+    note: contact sheet sampling step, plus one frame at every chapter boundary
+  OBS_FILM_LEAD_S:
+    value: 3.0
+    units: s
+    note: recorder running before the film's first action
+  OBS_FILM_TAIL_S:
+    value: 3.0
+    units: s
+  OBS_FILM_ACTION_STALL_S:
+    value: 120.0
+    units: s
+    note: stall window on an accepted film or layout action with no new progress event; nothing is stopped on elapsed time
+  OBS_FILM_RECORDER_STALL_S:
+    value: 120.0
+    units: s
+    note: stall window on the recorder's own files (encoder flush, frame count, hash) after SIGTERM; take 20260920T120300Z_a6a6e0a2 finalized a 259 s 1440p film in more than the 60 s the earlier fixed wait allowed and was wrongly marked failed
+  OBS_NATIVE_CONSOLE_HEIGHT_FRACTION:
+    value: 0.25
+    units: fraction
+    note: height of the Console dock under the viewport when the recorder shows it
+  OBS_CAPTURE_RENDER_POLICY:
+    value: "synchronous"
+    note: synchronous disables the installed asynchronous rendering paths before Kit starts so scientific capture is same-frame; film sessions use synchronous because mission chapters collect mounted-camera photographs; application_default leaves the installed settings and refuses unsafe capture; asynchronous overlaps display work but cannot collect synchronized scientific frames; sizing measurements must use the selected startup policy
+  OBS_RUNTIME_HEARTBEAT_SAMPLE_S:
+    value: 5.0
+    units: s
+    note: cadence of the runtime heartbeat the launcher watches
+  OBS_RUNTIME_HEARTBEAT_STALL_S:
+    value: 30.0
+    units: s
+    note: stall window on the runtime heartbeat; a liveness probe prints before any verdict, nothing is killed on elapsed time
+  OBS_GPU_SAMPLE_S:
+    value: 1.0
+    units: s
+    note: device sampling cadence during the session, per GPU_PREFLIGHT_SAMPLE_S
+  OBS_CONTAINER_FREE_IMAGE_FACTOR:
+    value: 3.0
+    units: fraction
+    note: free space required at the container extraction root as a multiple of the image size
+  OBS_CONTAINER_REUSE:
+    value: 0
+    note: 1 names the session's Pyxis container <image stem>-<image sha256 prefix> and keeps it, so later sessions of the account skip the 20 GB extraction (26 s) and reuse the bytecode Kit compiled (the app loaded at 27.9 s against 42.5 s); 0 extracts a fresh unnamed container per session, the pristine default for scientific sessions; the demo launcher sets 1 (records/runs/reuse_reproduction/observatory_container_reuse_v1__20261014T013129Z__apmc5__0e3b8d)
+  OBS_TEST_LANE:
+    value: "container"
+    note: component suite lane; container is the pinned Isaac interpreter, venv the attempt validation environment, mcp the connector tests under the MCP SDK interpreter
+  OBS_TEST_IMAGE:
+    value: "/data/shared/containers/isaac-sim-6.1.0.sqsh"
+    note: pinned Isaac Sim image the container lane runs the suite in; the same image the native session used for its receipts
+  OBS_TEST_CPUS:
+    value: 4
+    units: cpus
+  OBS_CAPTURE_OUTPUT_WORKERS:
+    value: 4
+    units: threads
+    note: reusable independent array and PNG output workers; one native capture and one frame remain in flight; one selects serial persistence
+  OBS_TEST_JOB_ID:
+    value: ""
+    note: running GPU allocation to reuse; defaults to SLURM_JOB_ID when already inside a job; required for container and scalar-reference venv lanes
+  OBS_TEST_GPU_UUID:
+    value: ""
+    note: allocated device UUID required by the production GPU container lane
+  OBS_TEST_CUPY_PATH:
+    value: "/isaac-sim/exts/isaacsim.ucx.core/pip_prebundle"
+    note: pinned container CuPy bundle used by the production GPU suite
+  OBS_TEST_CUDA_BUNDLE:
+    value: "/isaac-sim/exts/isaacsim.pip.nv/pip_prebundle"
+    note: pinned container CUDA runtime and NVRTC bundle used by the production GPU suite
+  OBS_TEST_SCHEDULER_STALL_S:
+    value: 20.0
+    units: s
+    note: scheduler query response window before starting an allocation reuse step
+  OBS_TEST_MEM:
+    value: "16G"
+  OBS_TEST_JOB_TIME:
+    value: "02:00:00"
+    note: scheduler wall request the CPU partition needs for a suite job; the suite is never killed on it by the runner
+  OBS_MCP_INTERPRETER:
+    value: "/data/shared/ov-pool/venvs/isaacsim-mcp/bin/python"
+    note: the only interpreter on the workstation carrying the MCP SDK (1.30.0 per the retained mcp_live receipt); used by the mcp lane and by the jwst-observatory stdio server
+  OBS_MCP_TEST_NAMES:
+    value: "test_mcp_bridge,test_mcp_server_lifecycle,test_control_client,test_control_transport"
+    note: connector test modules the mcp lane runs
+  OBS_KERNEL_ROOT:
+    value: ""
+    note: directory holding the SPICE kernels; empty reads the configuration's kernel_root (the shared raw dataset /data/shared/raw/naif_spice, D-apmc5-192) and falls back to the attempt's inputs/kernels only when neither is set
+  OBS_INPUT_ROOT_SKY:
+    value: ""
+    note: directory holding the sky raw inputs (catalogs, photometry, XP spectra, colorimetry); empty reads the configuration's input_roots (the shared raw dataset /data/shared/raw/observatory_inputs/sky), attempt reads the attempt's inputs/sky
+  OBS_INPUT_ROOT_SURFACES:
+    value: ""
+    note: directory holding the Earth and Moon surface raw inputs; empty reads the configuration's input_roots (/data/shared/raw/observatory_inputs/surfaces), attempt reads the attempt's inputs/surfaces
+  OBS_INPUT_ROOT_OCEAN:
+    value: ""
+    note: directory holding the ocean colour, aerosol and wind raw inputs; empty reads the configuration's input_roots (/data/shared/raw/observatory_inputs/ocean), attempt reads the attempt's inputs/ocean
+  OBS_INPUT_ROOT_SOLAR:
+    value: ""
+    note: directory holding the solar raw inputs (TSIS-1 HSRS spectrum, HMI observations); empty reads the configuration's input_roots (/data/shared/raw/observatory_inputs/solar), attempt reads the attempt's inputs/solar
+  OBS_PRIVATE_EXECUTIONS:
+    value: "/data/scratch/{account}/digital_twin/executions"
+    note: the private executions root a seal that names its source by attempt id alone came from; the publication maps that folder to the sealed record
+  OBS_LEGACY_PATHS:
+    value: "/data/shared/assets/LEGACY_PATHS.csv"
+    note: the published legacy asset path mapping; hydration rewrites each version alias an earlier package carried to the pinned version path it names
+  OBS_ASSETS_ROOT:
+    value: "/data/shared/assets"
+    note: the shared asset tree the legacy mapping's old paths are relative to
+  OBS_RAW_MANIFEST:
+    value: "/data/shared/raw/manifest.csv"
+    note: the shared raw manifest a kernel held in a shared dataset is verified against (relpath, bytes, sha256, source_url) instead of being downloaded
+  OBS_ENCOUNTER_ENVIRONMENT_BACKEND:
+    value: cuda
+    note: CuPy batch interpolation for independent encounter midpoint environments; scalar is the explicit CPU test oracle, not an automatic fallback; backend is retained in encounter source identity
+  OBS_ENCOUNTER_HANDOFF_MASS_TOL:
+    value: 1.0e-12
+    units: fraction
+    note: relative and absolute tolerance on the handoff mass distribution and total mass (observatory.encounter.from_state)
+  OBS_ENCOUNTER_ROTATION_TOLERANCE:
+    value: 1.0e-10
+    note: orthonormality tolerance on a handed-off attitude rotation
+  OBS_UI_REFRESH_HZ:
+    value: 10.0
+    units: Hz
+    note: cadence of the clock, telemetry and Director enablement refresh; the render loop no longer exports the full state every frame
+  OBS_OVERLAY_HZ:
+    value: 20.0
+    units: Hz
+    note: annotation overlay redraw cadence; curves between redraws keep the last projection, and a redraw is skipped while the worker still holds the previous one; one redraw costs 13 ms of interpreter time at 67 curves (session 298d469d profile), so 20 Hz keeps the overlay near a quarter of one core
+  OBS_PY_SWITCH_INTERVAL_S:
+    value: 0.0005
+    units: s
+    note: interpreter switch interval applied when the overlay worker is enabled; bounds the render thread's wait for the interpreter lock while the worker projects
+  OBS_OVERLAY_WORKER:
+    value: 1
+    note: project and lay out the annotation overlay on a worker thread, leaving the render thread only the scene-object writes; 0 runs both on the render thread
+  OBS_ACTIVITY_ECHO_SAMPLED_EVENTS:
+    value: physics.snapshot,camera.origin_rebased
+    note: activity events whose Console and Kit-log echo is sampled; every row still reaches logs/activity.jsonl, and each echoed sample carries the count of rows it stands for
+  OBS_ACTIVITY_ECHO_INTERVAL_S:
+    value: 1.0
+    units: s
+    note: minimum spacing between echoed samples of one sampled event; the per-snapshot firehose was 71 percent of the Kit log and 40 Console appends per second
+  OBS_ORBIT_PYRAMID:
+    value: 1
+    note: draw reference paths from the importance pyramid (prefetched per calendar year by prepare_path_pyramid) instead of full resolution
+  OBS_ORBIT_PYRAMID_FLOOR_FRACTION:
+    value: 1.0e-7
+    units: fraction of curve extent
+    note: smallest chord deviation the importance pyramid records; part of the pyramid cache identity
+  OBS_ORBIT_SCREEN_ERROR_PX:
+    value: 0.5
+    units: px
+    note: screen-space chord error the drawn curve level is allowed
+  OBS_ORBIT_PYRAMID_SAFETY:
+    value: 0.5
+    note: safety factor applied to the screen error when choosing the pyramid level
+  OBS_ORIGIN_FOLLOWS_FOCUS:
+    value: 1
+    note: inside the float32 precision window the rendering origin rides on the focus body so its hierarchy keeps a constant authored transform
+  OBS_BODY_SCREEN_ERROR_PX:
+    value: 0.25
+    units: px
+    note: a body transform is re-authored only when the change would shift or turn it by more than this on screen
+  OBS_ASSET_WARM_FRAMES:
+    value: 45
+    units: frames
+    note: frames the film preflight keeps every heavy spacecraft hierarchy visible so its render geometry is built before the take; the first switch-in of a hidden hierarchy stalled 0.55 s on take 24 and keeping both resident for the film cost 10 fps on take 26
+  OBS_ASSET_WARM_SETTLE_S:
+    value: 3.0
+    units: s
+    note: seconds the preflight waits after the warm-up action before the recorder starts
+  OBS_BODY_LOD_PX:
+    value: 0.5
+    units: px
+    note: a heavy hierarchy (OBS_BODY_LOD_PRIM_FLOOR prims or more) is hidden while its apparent radius is under this, and not re-posed until it can fill a pixel
+  OBS_BODY_LOD_PRIM_FLOOR:
+    value: 100
+    units: prims
+    note: subtree size from which a body counts as heavy for the apparent-size LOD; planets and moons stay visible as sub-pixel points of light
+  OBS_HISTORY_PYRAMID_BLOCK:
+    value: 128
+    units: vertices
+    note: an accepted-snapshot trail is scored for importance once per closed block of this many vertices; the open block draws raw
+  OBS_ORBIT_TOLERANCE_SAMPLES:
+    value: 128
+    units: vertices
+    note: sparse camera-distance sample along a trail from which the per-stretch chord tolerance profile is built
+  OBS_FILM_REVIEW_FLICKER_RETURN_FRACTION:
+    value: 0.5
+    units: fraction
+    note: a frame difference is flicker only when the following frame returns to within this fraction of the spike of the frame before it; a sustained camera move is motion, not flicker
+  OBS_NATIVE_FILM_ENCODER:
+    value: h264_nvenc
+    note: film encoder; h264_nvenc runs the grab and encode inside the session's allocation on its card, libx264 runs in the login session on CPU
+  OBS_NATIVE_FILM_NVENC_PRESET:
+    value: p4
+    note: NVENC quality preset for the film encode
+  OBS_NATIVE_FILM_NVENC_CQ:
+    value: 19
+    note: NVENC constant-quality target for the film encode
+  OBS_FILM_COTENANT_WAIT_S:
+    value: 3600.0
+    units: s
+    note: how long record_film holds a take for the team card to fall quiet before recording anyway with the tenants on the record
+  OBS_FILM_COTENANT_QUIET_S:
+    value: 30.0
+    units: s
+    note: seconds without another job on the team card before a take is allowed to start
+  OBS_SQUEUE_TIMEOUT_S:
+    value: 20.0
+    units: s
+    note: deadline the scheduler client is given for one squeue read in the co-tenant probe
+  OBS_ASCENT_AZIMUTH_DEG:
+    value: 90.0
+    units: deg
+    note: launch azimuth of the recorded ascent when the launch window scan does not choose one
+  OBS_ASCENT_STEP_S:
+    value: 1.0
+    units: s
+    note: sample step of the reconstructed recorded ascent track
+  OBS_ASCENT_BURN_STEP_S:
+    value: 0.5
+    units: s
+    note: integration step of the injection extension burn
+  OBS_ASCENT_MAX_EXTENSION_S:
+    value: 600.0
+    units: s
+    note: longest injection extension burn the reconstruction accepts before refusing the target apoapsis
+  OBS_ASCENT_CUTOFF_BISECTIONS:
+    value: 40
+    units: iterations
+    note: bisections that place the extension cutoff on the target apoapsis
+  OBS_ASCENT_PERIGEE_FLOOR_FRACTION:
+    value: 0.5
+    units: fraction
+    note: the reconstructed injection perigee may not fall under this fraction of the recorded profile's
+  OBS_ASCENT_SPEED_RESIDUAL_TOL_M_S:
+    value: 60.0
+    units: m/s
+    note: largest speed residual against the published profile the reconstruction accepts
+  OBS_ASCENT_STAGE_RESIDUAL_KG:
+    value: 0.0
+    units: kg
+    note: upper-stage propellant residual carried at separation; the inert mass and the separation delay default to the sourced launch entry
+  OBS_LAUNCH_WINDOW_STEP_MIN:
+    value: 30.0
+    units: min
+    note: launch epoch step of the launch window scan
+  OBS_LAUNCH_WINDOW_WORKERS:
+    value: 8
+    units: processes
+    note: processes the launch window scan spreads its candidates over on the CPU partition
+  OBS_LAUNCH_WINDOW_RANKED:
+    value: 25
+    units: candidates
+    note: how many ranked candidates the scan keeps in full beside the best
+  OBS_LEG_A_ARRIVAL_MIN_DAYS:
+    value: 20.0
+    units: days
+    note: earliest station arrival after separation the Leg A survey considers
+  OBS_LEG_A_ARRIVAL_MAX_DAYS:
+    value: 45.0
+    units: days
+    note: latest station arrival after separation the Leg A survey considers
+  OBS_LEG_A_INJECTION_TARGETING:
+    value: 1
+    units: flag
+    note: Leg A carries an upper-stage injection correction at separation as a targeting unknown; the ballistic separation state missed the JWST station by 390467 km on the best surveyed epoch (launch_window a9c1157f69a6) and that error belongs to the launch vehicle
+  OBS_LEG_MIDCOURSE_OFFSET_S:
+    value: 86400.0
+    units: s
+    note: midcourse burn epoch after the leg start
+  OBS_LEG_ARRIVAL_BURN_OFFSET_S:
+    value: 21600.0
+    units: s
+    note: arrival burn epoch before the station arrival
+  OBS_LEG_ASCENT_EPOCH_TOL_S:
+    value: 1e-6
+    units: s
+    note: agreement required between the written ascent record and its in-memory reconstruction on the separation epoch
+  OBS_LEG_SAMPLE_S:
+    value: 600.0
+    units: s
+    note: sample cadence of every leg propagation
+  OBS_LEG_MAX_STEP_S:
+    value: 3600.0
+    units: s
+    note: largest integrator step in a leg propagation
+  OBS_LEG_RTOL:
+    value: 1e-11
+    units: relative
+    note: relative tolerance of the primary DOP853 leg propagation; refinements multiply it for the survey and the impulsive pass
+  OBS_LEG_POSITION_ATOL_M:
+    value: 1e-3
+    units: m
+    note: absolute position tolerance of the primary propagation
+  OBS_LEG_VELOCITY_ATOL_M_S:
+    value: 1e-9
+    units: m/s
+    note: absolute velocity tolerance of the primary propagation
+  OBS_LEG_MASS_ATOL_KG:
+    value: 1e-9
+    units: kg
+    note: absolute mass tolerance of the primary propagation
+  OBS_LEG_HARMONICS_RADIUS_M:
+    value: 2.0e8
+    units: m
+    note: geocentric radius inside which Earth gravity harmonics act on the leg
+  OBS_LEG_HEARTBEAT_S:
+    value: 30.0
+    units: s
+    note: heartbeat cadence of a long leg propagation
+  OBS_LEG_IMPULSIVE_REFINEMENT:
+    value: 100.0
+    units: factor
+    note: tolerance relaxation of the impulsive Newton pass propagations
+  OBS_LEG_SURVEY_REFINEMENT:
+    value: 100.0
+    units: factor
+    note: tolerance relaxation of the ballistic survey propagation
+  OBS_LEG_REPLAY_REFINEMENT:
+    value: 1.0
+    units: factor
+    note: tolerance factor of the independent RK45 replay
+  OBS_LEG_IMPULSE_EPOCH_TOL_S:
+    value: 1e-6
+    units: s
+    note: epoch agreement for an impulsive burn to be applied to a state at that epoch
+  OBS_LEG_IMPULSIVE_POSITION_TOL_M:
+    value: 1000.0
+    units: m
+    note: position residual that ends the impulsive seeding pass; at its hundredfold-relaxed integrator tolerances the pass floors near 100 to 300 m (Leg A run 20260920T1203Z stalled there for twelve iterations), so it hands over well above that floor
+  OBS_LEG_IMPULSIVE_VELOCITY_TOL_M_S:
+    value: 1e-2
+    units: m/s
+    note: velocity residual that ends the impulsive seeding pass
+  OBS_LEG_POSITION_TOL_M:
+    value: 80.0
+    units: m
+    note: station position residual a leg solve must reach, under the encounter's 100 m handover window; the approach controller closes the rest under cold gas, and a 35-day finite-burn propagation at the primary tolerances carries tens of metres of integration noise (leg_a 2026-06-21T11:00 run, finite pass floor 27 to 142 m; the 62 kg load run stalled at 59 m against the earlier 50 m line), so a metre would chase round-off
+  OBS_LEG_VELOCITY_TOL_M_S:
+    value: 5e-3
+    units: m/s
+    note: station velocity residual a leg solve must reach; within the approach controller's authority
+  OBS_ENCOUNTER_ARRIVAL_POSITION_WINDOW_M:
+    value: 100.0
+    units: m
+    note: how far from the nominal station an arriving leg state may hand over to the encounter; twice the leg tolerance, and the approach phase flies the remainder closed-loop
+  OBS_ENCOUNTER_ARRIVAL_SPEED_WINDOW_M_S:
+    value: 1e-2
+    units: m/s
+    note: relative speed an arriving leg state may carry into the encounter; twice the leg tolerance
+  OBS_LEG_STAGE_DV_CAP_M_S:
+    value: 4000.0
+    units: m/s
+    note: a Newton iterate whose upper-stage injection correction exceeds this ends the arrival epoch as not a launch-vehicle-sized correction; converged Leg A points carry 400 to 1400 m/s of stage injection and the wandering points of the first arrival scan reached 15 km/s, while 1500 cut valid iterates at their second step (porkchop job 5947)
+  OBS_LEG_STAGE_STEP_M_S:
+    value: 50.0
+    units: m/s
+    note: per-iteration trust radius on the upper-stage injection parameters; a perigee injection moves the arrival by tens of thousands of kilometres per metre per second, and the line search halves a step that overshoots
+  OBS_LEG_NEWTON_BACKTRACKS:
+    value: 4
+    units: count
+    note: halvings the Newton line search tries before accepting the smallest step; a step that does not reduce the tolerance-scaled residual is never taken whole
+  OBS_MISSION_CAPTURE_COAST_S:
+    value: 172800.0
+    units: s
+    note: physical span of the recorded coast after the Earth capture, capped at one orbital period; the declared 1000 by 400,000 km orbit is lunar-perturbed on its first apogee pass (70,653 km from the Moon, perigee under the surface ten days after capture), so the record ends outbound at two days and states the Earth and Moon distances it met
+  OBS_LEG_DEPARTURE_OFFSET_S:
+    value: 3600.0
+    units: s
+    note: a chained leg's departure burn starts this long after the dwell ends, so the burn anchored at its start never spills back into the hold
+  OBS_LEG_RETURN_WINDOW_S:
+    value: 5184000.0
+    units: s
+    note: how far past the departure the Earth return survey coasts each candidate looking for its closest approach (60 days)
+  OBS_LEG_CAPTURE_MARGIN_S:
+    value: 4000.0
+    units: s
+    note: floor on how long after the perigee the Earth capture leg ends on the captured orbit; the capture burn is centred on the perigee and the leg must hold its whole window
+  OBS_LEG_CAPTURE_MARGIN_FACTOR:
+    value: 1.5
+    units: factor
+    note: the capture leg ends at least this many whole seeded capture-burn durations after the perigee, so the centred burn stays inside the leg when the solve grows it; the solved capture has come out near twice its seed (v3 leg_c seed 4306 s against a solved 7731 s, and the v4 vehicle's solve then ran outside a 4000 s margin), and a 200,000 km apogee trial on a 66 kg vehicle seeded a 9750 s burn that the floor could not hold
+  OBS_LEG_IMPULSIVE_CAPTURE_REFINEMENT:
+    value: 1.0
+    units: factor
+    note: integrator relaxation of the impulsive pass for an Earth capture leg; the residual is measured 4000 s past a 10 km/s perigee where a 0.2 s phase error is 2 km, so the capture leg's seed runs at the finite pass tolerances rather than the coarse OBS_LEG_IMPULSIVE_REFINEMENT
+  OBS_LEG_NEWTON_RCOND:
+    value: 1.0e-12
+    units: ratio
+    note: relative singular-value floor below which a parameter direction is dropped from the Newton step after the residual rows are scaled to their tolerances; nearly null directions above it are damped, not dropped
+  OBS_LEG_NEWTON_LM_SEED:
+    value: 1.0e-6
+    units: tolerance units squared per (m/s) squared
+    note: first Levenberg-Marquardt damping applied when a Newton line search stalls; the Leg C capture Jacobian spanned singular values 3.2e5 to 7.6e-3 in tolerance units, the undamped step asked 39 m/s of capture correction for a 0.2 m/s residual and the residual along that direction is second order, so the pass damps the direction on the same Jacobian instead of stopping
+  OBS_LEG_NEWTON_LM_GROWTH:
+    value: 100.0
+    units: factor
+    note: growth of the Levenberg-Marquardt damping per stalled line search, and its relaxation per undamped success
+  OBS_LEG_NEWTON_LM_ESCALATIONS:
+    value: 4
+    units: count
+    note: damping escalations tried on one Jacobian before a stalled line search ends the pass
+  OBS_LEG_A_LAMBERT_SEED:
+    value: 1
+    units: flag
+    note: seed the Leg A injection from an Earth-centered two-body Lambert arc to the station; from zero the Newton must rotate the departure asymptote through the perigee's ill-conditioned linearization (exact linear step 2717 m/s for a 15 degree miss, R/outputs/validation/cpu_lane/20260920T171423Z_1c99ad28)
+  OBS_LEG_A_MIDCOURSE_TARGETING:
+    value: 0
+    units: flag
+    note: include the midcourse burn as a targeting unknown beside the stage injection; a day after injection it is degenerate with the stage and the Newton oscillates, so the nominal leg keeps it as a dispersion reserve
+  OBS_LEG_A_SCAN_STEP_DAYS:
+    value: 1.0
+    units: days
+    note: arrival epoch step of the Leg A arrival scan
+  OBS_LEG_A_SCAN_WORKERS:
+    value: 8
+    units: processes
+    note: spawned workers of the Leg A arrival scan; spawned, never forked, because CSPICE kernel state does not survive a fork
+  OBS_LAUNCH_WINDOW_INSPECTOR_DV_WEIGHT:
+    value: 10.0
+    units: ratio
+    note: weight of the inspector's arrival relative speed against the stage's injection in the Lambert launch ranking; the stage's propellant is the launch vehicle's, the inspector's is the mission's
+  OBS_LAUNCH_WINDOW_LAMBERT_STEP_S:
+    value: 86400.0
+    units: s
+    note: arrival epoch step of the Lambert launch survey inside the arrival window
+  OBS_LEG_REPLAY_POSITION_TOL_M:
+    value: 200.0
+    units: m
+    note: position agreement required between the primary DOP853 propagation and the independent RK45 replay; the replay's round-off over a 35-day arc grows with the thrusting time (0.005 m for the 57 kg vehicle's 4.5 h arrival burn, 19.9 m at 115 kg, 107.8 m at 117 kg with a 9.7 h burn), so the line sits above that floor and under twice the encounter's 100 m handover window
+  OBS_LEG_REPLAY_VELOCITY_TOL_M_S:
+    value: 1e-3
+    units: m/s
+    note: velocity agreement required between the primary propagation and the independent replay
+  OBS_LEG_NEWTON_ITERATIONS:
+    value: 24
+    units: iterations
+    note: Newton iterations per targeting pass; the trust radius spends the first iterations on a far initial guess (Leg A from the raw ballistic state needed five clipped steps and converged quadratically from iteration 8, run 20260920T1157Z), so 12 was too few
+  OBS_LEG_NEWTON_PERTURBATION_M_S:
+    value: 1e-3
+    units: m/s
+    note: finite-difference perturbation of the Newton Jacobian
+  OBS_LEG_NEWTON_DAMPING:
+    value: 1.0
+    units: factor
+    note: damping applied to every Newton step
+  OBS_LEG_NEWTON_MAX_STEP_M_S:
+    value: 200.0
+    units: m/s
+    note: trust radius on one Newton step; a linearization of a 45 day coast from a 390467 km miss asked for 1164 m/s and exhausted the inspector's propellant before this clip existed
+  OBS_LEG_UPPER_STAGE_DV_WEIGHT:
+    value: 1.0
+    units: weight
+    note: least-norm weight of an upper-stage injection parameter in an underdetermined Newton step
+  OBS_LEG_VEHICLE_DV_WEIGHT:
+    value: 100.0
+    units: weight
+    note: least-norm weight of an inspector burn parameter; a hundred times the stage's so the step spends the launch vehicle's correction before the inspector's propellant
+  OBS_LIVE_LAMP_ADVANCE_MAX_STEPS:
+    value: 40
+    units: steps
+    note: chained steps probe_live_lamps.py takes toward the survey ring before it reports no centred target
+  OBS_LIVE_LAMP_ADVANCE_STEP_S:
+    value: 30.0
+    units: s
+    note: chained step the live lamp probe advances by until the survey phase centres the target
+  OBS_LIVE_LAMP_CAMERA:
+    value: /World/Inspector/Sensors/PortNavigation
+    units: prim path
+    note: mounted camera the live lamp probe captures
+  OBS_LIVE_LAMP_CLIP_MARGIN:
+    value: 0.01
+    units: fraction
+    note: clipped-fraction difference within which two lamp states count as the same photograph
+  OBS_LIVE_LAMP_ENCOUNTER:
+    value: encounter_roman.json
+    units: file
+    note: encounter configuration the live lamp probe starts when it sets the session up
+  OBS_LIVE_LAMP_HANDOVER_UTC:
+    value: 2026-10-06T12:10:50
+    units: UTC
+    note: epoch the live lamp probe seeks to, the Inspect Roman scene's handover
+  OBS_LIVE_LAMP_INTERVAL_S:
+    value: 5.0
+    units: s
+    note: environment interval the serial comparison steps by
+  OBS_LIVE_LAMP_LADDER_REPEATS:
+    value: 2
+    units: count
+    note: repeats of each chained step length in the sizing ladder
+  OBS_LIVE_LAMP_LADDER_S:
+    value: 5,15,30
+    units: comma-separated s
+    note: chained step lengths timed in the survey phase, the ladder on sub-steps per exchange
+  OBS_LIVE_LAMP_PLAY_WALL_S:
+    value: 0.0
+    units: s
+    note: wall seconds the probe plays before its captures; zero leaves the clock alone
+  OBS_LIVE_LAMP_STALL_S:
+    value: 300.0
+    units: s
+    note: no progress on a probe action for this long is a stall
+  OBS_LIVE_LAMP_STEP_S:
+    value: 30.0
+    units: s
+    note: chained step timed against the serial steps during setup
+  OBS_PHOTOMETRIC_PROBE_CAMERA_M:
+    value: 3.0
+    units: m
+    note: probe camera distance from the plate
+  OBS_PHOTOMETRIC_PROBE_DEPTH_FACTOR:
+    value: 2.0
+    units: ratio
+    note: depth band around the plate distance that counts as plate pixels
+  OBS_PHOTOMETRIC_PROBE_EXPOSURE_S:
+    value: 1.0
+    units: s
+    note: probe camera exposure
+  OBS_PHOTOMETRIC_PROBE_HEIGHT:
+    value: 256
+    units: px
+    note: probe render height
+  OBS_PHOTOMETRIC_PROBE_PLATE_M:
+    value: 2.0
+    units: m
+    note: probe Lambert and calibration plate edge
+  OBS_PHOTOMETRIC_PROBE_REFLECTANCE:
+    value: 0.5
+    units: fraction
+    note: probe Lambert plate reflectance
+  OBS_PHOTOMETRIC_PROBE_SPP:
+    value: 64
+    units: samples
+    note: probe path-traced samples per pixel
+  OBS_PHOTOMETRIC_PROBE_TIMEOUT_S:
+    value: 1800.0
+    units: s
+    note: deadline dtlib.renderstage.capture requires per probe render; the renderer's own client needs one, and the probe renders finished far inside it (jobs 6396, 6400, 6405)
+  OBS_PHOTOMETRIC_PROBE_WIDTH:
+    value: 256
+    units: px
+    note: probe render width
+  OBS_PHOTO_LEVEL_DARK:
+    value: 8.0
+    units: 8-bit level
+    note: a pixel whose brightest channel is at or below this is unlit
+  OBS_PHOTO_LEVEL_HIGH:
+    value: 215.0
+    units: 8-bit level
+    note: upper bound of the midtone band of lit pixels
+  OBS_PHOTO_LEVEL_LOW:
+    value: 40.0
+    units: 8-bit level
+    note: lower bound of the midtone band of lit pixels
+  OBS_SURVEY_CADENCE_S:
+    value: 30.0
+    units: s
+    note: recorded cadence of a survey sweep; six 5 s sub-steps per frame (sweep sizing record roman_b7e7039)
+  OBS_SURVEY_CAMERA:
+    value: /World/Inspector/Sensors/PortNavigation
+    units: prim path
+    note: mounted camera a survey sweep records
+  OBS_SURVEY_MAX_CLIPPED_SHARE_OF_LIT:
+    value: 0.15
+    units: fraction
+    note: record_survey.py stops a sweep whose first lit photograph clips more of its lit pixels than this; twice the lamps-off 0.072 on the Roman survey ring (live_lamps receipt 20260923T005036Z)
+  OBS_SURVEY_MIN_LIT_FRACTION:
+    value: 0.01
+    units: fraction
+    note: share of the frame lit before a photograph counts as the sweep's first; approach frames hold the maneuver attitude off the target
+  OBS_SURVEY_POLL_S:
+    value: 5.0
+    units: s
+    note: interval record_survey.py reads the sequence manifest at
+  OBS_SURVEY_STALL_S:
+    value: 180.0
+    units: s
+    note: no new sweep frame for this long is a stall; about ten of the 16.9 s frames in the sweep sizing record
+  OBS_ENCOUNTER_SOLVER_PROCESS:
+    value: 1
+    units: flag
+    note: integrate encounter intervals in a child process (observatory.encounter_worker) so the ordered 0.01 s steps do not share Kit's interpreter lock; a survey interval took 0.7 s standalone against 1.4 to 1.6 s inside the session (R/outputs/validation/encounter_profile/)
+  OBS_ENCOUNTER_SOLVER_POLL_S:
+    value: 0.5
+    units: s
+    note: interval the service checks the solver child is alive while it waits for an interval
+  OBS_ENCOUNTER_SOLVER_CLOSE_S:
+    value: 10.0
+    units: s
+    note: grace a closing service gives the solver child to exit after its input closes before it is killed
+  OBS_PROFILE_ENCOUNTER_INTERVALS:
+    value: 6
+    units: count
+    note: retained intervals profile_encounter_interval.py replays
+  OBS_PROFILE_ENCOUNTER_TOP:
+    value: 30
+    units: count
+    note: functions listed per profile ordering
+  OBS_SURVEY_CAPTURE_PHASES:
+    value: survey
+    units: comma-separated tokens
+    note: encounter phases a survey sweep photographs; approach and retreat hold the plume-avoiding maneuver attitude with the camera off the target (D-361)
+  OBS_ENCOUNTER_KERNEL:
+    value: auto
+    units: token
+    note: "integrator of the encounter's 0.01 s steps: numba compiles the step physics between control updates (observatory.encounter_kernel), python is the reference loop, auto takes numba where the interpreter has it; every interval receipt records the kernel and any fallback step, and a compiled survey interval took 0.03 to 0.05 s against 0.35 s (R/outputs/validation/encounter_kernel/)"
+  OBS_ENCOUNTER_SOLVER_PYTHON:
+    value: /data/shared/env/miniforge3/envs/jwst-dt/bin/python
+    units: path
+    note: interpreter of the encounter solver child; the project interpreter carries numba, Kit's does not
+  OBS_KERNEL_COMPARE_PHASES:
+    value: approach,survey
+    units: comma-separated tokens
+    note: encounter phases compare_encounter_kernels.py replays
+  OBS_KERNEL_COMPARE_INTERVALS:
+    value: 6
+    units: count
+    note: consecutive retained intervals per phase the kernel comparison advances
+  OBS_DECISIONS_PATH:
+    value: /data/groups/digital_twin/decisions.md
+    units: path
+    note: decision log record_survey.py reads to confirm the entry named by --accepted-no-go accepts a NO_GO sizing record
+  OBS_OVERLAY_PATH_BACKEND:
+    value: "usd_curves"
+    units: "backend name"
+    note: "usd_curves draws orbit paths as scene ribbon meshes (overlay_usd.py, D-apmc5-282); native_depth and registered_aov keep the earlier line batches"
+  OBS_ORBIT_WIDTH_PX:
+    value: 2.0
+    units: "display pixels"
+    note: "width of reference and design paths; the 1.5 px debug lines read too thin and the 3 px ribbons (measured 2.7 px on the 2560x1440 display, session 34fadd71) too heavy"
+  OBS_ACTIVE_ORBIT_WIDTH_PX:
+    value: 2.5
+    units: "display pixels"
+    note: "width of traveled and active paths, kept half a pixel above the reference paths so the active path still reads first"
+  OBS_ORBIT_DISPLAY_LEVEL:
+    value: 0.00065
+    units: "emission times linear exposure scale"
+    note: "emission that displays a palette colour as itself under the ACES tonemapper; ladder in /data/shared/ov-cache/logs/apmc5/inplace_repair/evidence/orbit_emission_ladder.json"
+  OBS_ORBIT_USD_MAX_POINTS:
+    value: 4096
+    units: "vertices"
+    note: "stride decimation limit per path; a growing path keeps its vertices until its stride doubles"
+  OBS_ORBIT_USD_MIN_POINTS:
+    value: 256
+    units: "vertices"
+    note: "densify sparse paths along their segments to at least this many vertices"
+  OBS_ORBIT_USD_SLOT_STEP:
+    value: 256
+    units: "vertices"
+    note: "slot capacity step, so a growing path rewrites points rather than topology"
+  OBS_ORBIT_REFACE_FRACTION:
+    value: 0.05
+    units: "fraction of the nearest path distance"
+    note: "a frame mesh faces the camera again once the eye moves this far, bounding width and facing error"
+  OBS_ORBIT_REANCHOR_FRACTION:
+    value: 4.0
+    units: "multiple of the nearest path distance"
+    note: "a frame mesh moves its anchor only once the eye is this far from it, so facings change points and never the transform"
+  OBS_DISPLAY_POSE_CLOCK:
+    value: "epoch"
+    units: "epoch or arrival"
+    note: "epoch advances the shown epoch at the fitted arrival rate; arrival shows the epoch that arrived one buffer delay ago"
+  OBS_DISPLAY_POSE_FIT_WINDOW_S:
+    value: 2.0
+    units: "s"
+    note: "arrivals the epoch clock fits its rate to"
+  OBS_DISPLAY_POSE_CLOCK_GAIN:
+    value: 0.08
+    units: "fraction per frame"
+    note: "how fast the epoch clock eases towards the fitted epoch one buffer delay ago"
+  OBS_DISPLAY_POSE_CLOCK_STALE_S:
+    value: 0.5
+    units: "s"
+    note: "a clock state older than this restarts at the fitted epoch"
+  OBS_CALENDAR_PREFETCH:
+    value: 1
+    units: "boolean (0 or 1)"
+    note: "prepare the neighbouring years' path bundles after a calendar change so a year crossing swaps geometry without waiting"
+  OBS_DIRECTOR_RATE_PLAYS:
+    value: 1
+    units: "boolean (0 or 1)"
+    note: "a playback-rate press starts playback when paused"
+  OBS_DIRECTOR_MANUAL_HANDOVER:
+    value: 1
+    units: "boolean (0 or 1)"
+    note: "away from a station dwell, hand flight first runs the handover chapter of the Inspect scene of the telescope in view"
+  OBS_VERITAS_FLIGHT_PLAYS:
+    value: 1
+    units: "boolean (0 or 1)"
+    note: "a flight command starts playback when paused"
+  OBS_VERITAS_FLIGHT_RATE:
+    value: 10.0
+    units: "s/s"
+    note: "playback rate a flight command starts at when the rate is outside zero to this value"
+  OBS_PHYSX_STAGE_LOAD_COOKING:
+    value: 0
+    units: "boolean (0 or 1)"
+    note: "supportui cooking of the disabled target colliders at stage load; off, so no Physics Tasks bar holds the first minutes"
+  OBS_LAMP_AUTO:
+    value: 1
+    units: "boolean (0 or 1)"
+    note: "floodlights switch on while VERITAS H views the unlit side of the telescope it inspects and off in sunlight; edge-triggered, so an operator's switch holds until the light changes"
+  OBS_LAMP_AUTO_RANGE_M:
+    value: 1000.0
+    units: "m"
+    note: "lamp automation acts only within this distance of the inspected telescope"
+  OBS_LAMP_AUTO_ON_DEG:
+    value: 100.0
+    units: "deg"
+    note: "Sun-target-inspector angle at or past which the lamps switch on"
+  OBS_LAMP_AUTO_OFF_DEG:
+    value: 80.0
+    units: "deg"
+    note: "Sun-target-inspector angle at or below which the lamps switch off"
+  OBS_FOCUS_DAYLIGHT_EXPOSURE:
+    value: 1
+    units: "boolean (0 or 1)"
+    note: "focusing a body or spacecraft at a body-scale view under the dark-sky camera switches to the daylight exposure for its sunlight; films keep their own exposure"
+  OBS_LAMP_AUTO_EXPOSURE:
+    value: 1
+    units: "boolean (0 or 1)"
+    note: "automatic lamps also switch the viewport from daylight to the floodlights design exposure (floodlight_requirement scaled by the viewport daylight against the navigation camera) and back; an operator exposure is left alone"
+  OBS_LAMP_PLANNER:
+    value: 1
+    units: "boolean (0 or 1)"
+    note: "automatic lamps chosen per light from what the tracked sensor, the navigation camera and the viewport see (lamp_planner); 0 keeps the earlier rule that follows the boresight point alone, which every plan also logs as its legacy verdict"
+  OBS_LAMP_PLAN_HZ:
+    value: 4.0
+    units: "Hz"
+    note: "light plans per second, inside the Director's refresh"
+  OBS_LAMP_GRID_X:
+    value: 48
+    units: "rays"
+    note: "rays across each camera's frame in the plan's traced grid"
+  OBS_LAMP_GRID_Y:
+    value: 40
+    units: "rays"
+    note: "rays down each camera's frame"
+  OBS_LAMP_CENTRE_SIGMA:
+    value: 0.6
+    units: "fraction of the half-frame"
+    note: "Gaussian width of the weight that favours the centre of each frame, where the camera looks"
+  OBS_LAMP_RAY_OFFSET_M:
+    value: 0.02
+    units: "m"
+    note: "offset of shadow and light rays off the surface they start on"
+  OBS_LAMP_VISIBLE_SHARE:
+    value: 0.25
+    units: "fraction of a sunlit surface"
+    note: "brightness a lit shadowed point must reach at the camera's light-matched exposure, against a sunlit point at its declared exposure, to count as made visible"
+  OBS_LAMP_DARK_ON:
+    value: 0.35
+    units: "fraction of the target in view"
+    note: "centre-weighted share of the target in shadow at or above which a camera asks for light"
+  OBS_LAMP_DARK_OFF:
+    value: 0.15
+    units: "fraction of the target in view"
+    note: "share in shadow at or below which a camera stops asking for light; between the two marks the camera keeps its last request"
+  OBS_LAMP_MIN_COVER:
+    value: 0.02
+    units: "fraction of the frame"
+    note: "share of a camera's rays that must meet the target before it asks for light"
+  OBS_LAMP_SERVE_TARGET:
+    value: 0.85
+    units: "fraction of the shadowed view"
+    note: "share of the shadowed view the plan stops adding lights at"
+  OBS_LAMP_MIN_GAIN:
+    value: 0.03
+    units: "fraction of the shadowed view"
+    note: "least share of the shadowed view a light must make visible to be switched on"
+  OBS_LAMP_MIN_HOLD_S:
+    value: 3.0
+    units: "s of wall time"
+    note: "a light the plan switched on stays on at least this long, so the view does not flicker as a shadow edge crosses the frame; the battery floor overrides it"
+  OBS_LAMP_SHADOW_FRAME_DARK:
+    value: 0.5
+    units: "fraction of the target in view"
+    note: "share in shadow at or above which a served camera takes its light's exposure: the telephoto frame synchronised to the strobe pulse, the navigation camera's floodlight shadow frame, the viewport's lamp exposure"
+  OBS_LAMP_BATTERY_FULL:
+    value: 0.6
+    units: "battery fraction"
+    note: "at or above this charge every light may be on"
+  OBS_LAMP_BATTERY_LOW:
+    value: 0.3
+    units: "battery fraction"
+    note: "between this and the full mark the floodlight budget falls from four lamps to one with the charge"
+  OBS_LAMP_BATTERY_FLOOR:
+    value: 0.15
+    units: "battery fraction"
+    note: "between this and the low mark only the strobe heads may fire; below it every light stays off, above the encounter's 10 percent abort floor"
+  OBS_LAMP_WEIGHT_TRACKED:
+    value: 1.0
+    note: "weight of the tracked sensor's shadowed view in the plan"
+  OBS_LAMP_WEIGHT_NAVIGATION:
+    value: 0.5
+    note: "weight of the navigation camera's shadowed view when another sensor is tracked"
+  OBS_LAMP_WEIGHT_VIEWPORT:
+    value: 1.0
+    note: "weight of the Director viewport's shadowed view; 0 plans for the inspector's own cameras only"
+  OBS_LAMP_FLOOD_PROFILE_FACTOR:
+    value: 1.0
+    note: "on-axis intensity of the floodlight's soft shaping cone over a hard cone of the same flux; 1 plans with the hard cone"
+  OBS_LAMP_AIM_STEP_DEG:
+    value: 2.0
+    units: "deg"
+    note: "gimbal turn past which a lit floodlight is re-aimed at its shadow"
+  OBS_LAMP_LOG_S:
+    value: 2.0
+    units: "s of wall time"
+    note: "interval of the plan's sample events in the activity log, beside an event at every change"
+  OBS_WALL_LIGHT_HEIGHT:
+    value: 34
+    units: "px"
+    note: "height of the Sensor Wall's lights strip"
+  OBS_WALL_LIGHT_FONT:
+    value: 15
+    units: "px"
+    note: "font size of the lights strip and its status line"
+  OBS_WALL_LIGHT_TITLE_WIDTH:
+    value: 56
+    units: "px"
+    note: "width of the strip's title"
+  OBS_PLANET_MESH_SUBDIVISIONS:
+    value: 2
+    units: "levels"
+    note: "each level splits every triangle of a NASA planet globe into four on the sphere with linear texture coordinates; the source globes carry 1.6k to 3.3k vertices and read polygonal at the limb, two levels give 25k to 50k (tests/observatory/test_refine_globe.py)"
+  OBS_SOLAR_FILTER_DENSITY:
+    value: 4.0
+    units: "optical density"
+    note: "a body-scale Sun focus applies sunny-sixteen attenuated by this white-light filter density; the ladder 3.5 to 5.5 kept the disc unclipped with centre luma 244, 214, 144, 68, 25 of 255 and 4.0 read as a bright filtered Sun with the HMI spot groups visible (inplace_repair/evidence/solar_filter_ladder.jsonl); 0 disables"
+  OBS_SUN_RENDERER:
+    value: "pathtraced"
+    units: "realtime or pathtraced"
+    note: "renderer while the Sun fills the view; RTX Real-Time renders the photosphere EDF as diffuse emission and only path tracing carries its limb law (D-302); the Sun view path-traced at 78 fps on the 6-slice grant; the previous mode returns when focus leaves the Sun"
+  OBS_PLANET_GATE_COLOUR_INPUTS:
+    value: "albedo"
+    units: "comma-separated shader input names"
+    note: "shader inputs the planet gate reads as a body's colour texture; Earth's lit Land/Surface material carries its land colour on albedo, so the gate found no land texture until it read that input (planet gate 20261002T051906Z, 11 tile colour maps)"
+  OBS_TERRAIN_PUBLISHED_ROOT:
+    value: "/data/shared/assets"
+    units: "path"
+    note: "a terrain cache entry that is a link resolving under this root is a published tile the reseal refresh linked into the attempt; validation accepts it and repair replaces the link, never writes through it"

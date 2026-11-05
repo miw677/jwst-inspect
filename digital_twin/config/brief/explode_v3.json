@@ -1,0 +1,183 @@
+{
+ "schema": "brief-explode-v3",
+ "note": "the newest scenes (JWST v4, Roman v5) lit by a key, a fill and a rim light that travel with the camera, with a uniform environment the mirrors reflect but the camera does not see, over a plain black background with no star field, exposed on the subject for print with almost no clipping; the camera lights are 4 degrees wide, softer than the Sun's 0.53, so the wrinkled sunshield layers return broad highlights rather than clipped glints",
+ "lighting": {
+  "kind": "camera",
+  "lights": [
+   {
+    "kind": "distant",
+    "intensity_from": "/World/Environment/Sun",
+    "offset_up_deg": 25.0,
+    "offset_right_deg": 35.0,
+    "angle_deg": 4.0
+   },
+   {
+    "kind": "distant",
+    "intensity_from": "/World/Environment/Sun",
+    "intensity_scale": 0.35,
+    "offset_up_deg": 10.0,
+    "offset_right_deg": -55.0,
+    "angle_deg": 4.0
+   },
+   {
+    "kind": "distant",
+    "intensity_from": "/World/Environment/Sun",
+    "intensity_scale": 0.5,
+    "offset_up_deg": 40.0,
+    "offset_right_deg": 165.0,
+    "angle_deg": 4.0
+   }
+  ],
+  "environment": {
+   "intensity_from": "/World/Environment/Sun",
+   "intensity_scale": 0.15,
+   "colour": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "visible_in_primary_ray": false
+  }
+ },
+ "orbit_lighting": {
+  "kind": "camera",
+  "lights": [
+   {
+    "kind": "distant",
+    "intensity_from": "/World/Environment/Sun",
+    "offset_up_deg": 25.0,
+    "offset_right_deg": 35.0,
+    "angle_deg": 4.0
+   },
+   {
+    "kind": "distant",
+    "intensity_from": "/World/Environment/Sun",
+    "intensity_scale": 0.35,
+    "offset_up_deg": 10.0,
+    "offset_right_deg": -55.0,
+    "angle_deg": 4.0
+   },
+   {
+    "kind": "distant",
+    "intensity_from": "/World/Environment/Sun",
+    "intensity_scale": 0.5,
+    "offset_up_deg": 40.0,
+    "offset_right_deg": 165.0,
+    "angle_deg": 4.0
+   }
+  ],
+  "environment": {
+   "intensity_from": "/World/Environment/Sun",
+   "intensity_scale": 0.15,
+   "colour": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "visible_in_primary_ray": false
+  }
+ },
+ "render_knobs": {
+  "EXPOSURE_TARGET_MEDIAN": 0.24,
+  "EXPOSURE_CLIPPED_MAX": 0.04
+ },
+ "targets": {
+  "jwst": {
+   "scene": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/jwst_inspect_scene_v4.usda",
+   "contract": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/scene_contract_v1.yaml",
+   "root": "/World",
+   "up": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "view": [
+    1.0,
+    -0.85,
+    0.3
+   ],
+   "top": [
+    "primary_mirror_segments",
+    "secondary_support",
+    "isim"
+   ],
+   "bottom": [
+    "sunshield_layers",
+    "spacecraft_bus"
+   ],
+   "split_units": [
+    "sunshield_layers"
+   ],
+   "labels": {
+    "isim": "instrument module",
+    "sunshield_layers": "sunshield layer",
+    "primary_mirror_segments": "primary mirror segments"
+   },
+   "frame_px": [
+    3240,
+    3240
+   ],
+   "frame_note": "a square frame holds the stack at full height and leaves the side columns for the labels, which a portrait frame pushed across the telescope",
+   "riders": {
+    "spacecraft_bus": [
+     "solar_array",
+     "star_trackers"
+    ]
+   },
+   "shared_riders": {
+    "antenna": [
+     "spacecraft_bus",
+     "secondary_support"
+    ]
+   },
+   "riders_note": "the solar array and star trackers are mounted on the bus and move with it; the antenna component holds the bus's antenna elements and the omni elements at the top of the secondary support, so each part rides with the unit whose bounds lie nearest; stacked as units of their own they set a frame 32 m tall in which the telescope filled a third",
+   "lights_extra": [
+    {
+     "kind": "distant",
+     "reflect_off": "primary_mirror_segments",
+     "angle_cover": 0.9,
+     "intensity_from": "/World/Environment/Sun",
+     "intensity_scale": 3.0,
+     "diffuse": 0.0
+    }
+   ],
+   "lights_extra_note": "the gold segments are a smooth metal that mirrors a black room and reads near black under the camera lights; a light with no diffuse response, turned so the segments' area-weighted surface mirrors it into the camera and wide enough to cover the reflections of nine tenths of their area, makes them read gold; probes at intensity scales 1 and 3 raised the segments' median from 0.021 to 0.045 and their 90th percentile from 0.061 to 0.117 while the matte bus and blankets moved by less than 0.03"
+  },
+  "roman": {
+   "scene": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/roman_inspect_scene_v5.usda",
+   "contract": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/scene_contract.yaml",
+   "root": "/World",
+   "up": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "view": [
+    -0.6,
+    -1.0,
+    0.45
+   ],
+   "top": [
+    "primary_mirror_segments",
+    "support_truss",
+    "optical_barrel",
+    "secondary_mirror",
+    "aperture_cover",
+    "secondary_support"
+   ],
+   "bottom": [
+    "solar_array_sunshield",
+    "high_gain_antenna",
+    "instrument_module",
+    "spacecraft_bus",
+    "star_tracker"
+   ],
+   "split_units": [],
+   "frame_px": [
+    3240,
+    3240
+   ],
+   "frame_note": "Roman's exploded layout is about as wide as it is tall, so its frame is square"
+  }
+ }
+}

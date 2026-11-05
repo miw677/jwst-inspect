@@ -1,0 +1,14 @@
+{
+  "CIE_xyz_1931_2deg.csv": {
+    "url": "https://files.cie.co.at/CIE_xyz_1931_2deg.csv",
+    "sha256": "fa663e3535a7e0763a745993a1f0a192eb0275ac46ad2d1befd7626841e713c1",
+    "bytes": 24021,
+    "retrieved_at_utc": "2026-08-20T04:05:07.399901+00:00"
+  },
+  "CIE_std_illum_D65.csv": {
+    "url": "https://files.cie.co.at/CIE_std_illum_D65.csv",
+    "sha256": "e76f210bffff3d552ef7113025da5f325d5dfec200dd4b878b1a2f3a507032cb",
+    "bytes": 6820,
+    "retrieved_at_utc": "2026-08-20T04:05:37.688884+00:00"
+  }
+}

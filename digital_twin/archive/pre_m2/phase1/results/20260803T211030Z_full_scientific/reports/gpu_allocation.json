@@ -1,0 +1,39 @@
+{
+  "slurm_job_id": "",
+  "slurm_step_id": "",
+  "slurm_job_name": "",
+  "slurm_partition": "",
+  "slurm_qos": "",
+  "slurm_gpus_on_node": "",
+  "slurm_shards_on_node": "",
+  "cuda_visible_devices": "",
+  "gpu_profile": "single",
+  "gpu_lanes": 1,
+  "team_shards_requested": 2,
+  "site_shard_count": 16,
+  "standalone_gres": "gpu:admin:1",
+  "step_mode": "standalone_srun",
+  "devices": [
+    {
+      "index": 0,
+      "name": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+      "uuid": "GPU-6fef62e5-5a2d-df2f-5d7c-322253bec328",
+      "total_mib": 97887,
+      "power_limit_w": 525.0,
+      "compute_capability": "12.0"
+    },
+    {
+      "index": 1,
+      "name": "NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition",
+      "uuid": "GPU-0663d34b-8e26-1cbf-1839-95829593d38c",
+      "total_mib": 97887,
+      "power_limit_w": 300.0,
+      "compute_capability": "12.0"
+    }
+  ],
+  "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-org.chromium.Chromium-1757422.scope",
+  "host": "NVIDIA-AI-Workstation",
+  "recorded_utc": "2026-08-03T21:10:31+00:00",
+  "sacct_exit": null,
+  "sacct": []
+}

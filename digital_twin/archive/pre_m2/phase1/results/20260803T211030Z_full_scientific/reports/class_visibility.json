@@ -1,0 +1,290 @@
+{
+  "min_target_frac": 0.05,
+  "min_instance_px": 64,
+  "state": "class_visibility_pass",
+  "occupancy_failures": [],
+  "invisible_instances": [],
+  "classes": [
+    {
+      "class": "primary_mirror_segment",
+      "view": "class_view_primary_mirror_segment",
+      "az_deg": 0.0,
+      "elev_deg": 30.0,
+      "target_px": 347855,
+      "target_frac": 0.21231,
+      "labeled_px_frac": 0.52315,
+      "instances_in_class": 18,
+      "instances_visible": 18,
+      "meets_occupancy": true
+    },
+    {
+      "class": "sunshield_layer",
+      "view": "class_view_sunshield_layer",
+      "az_deg": 315.0,
+      "elev_deg": 30.0,
+      "target_px": 177624,
+      "target_frac": 0.10841,
+      "labeled_px_frac": 0.13212,
+      "instances_in_class": 5,
+      "instances_visible": 5,
+      "meets_occupancy": true
+    },
+    {
+      "class": "spacecraft_bus",
+      "view": "class_view_spacecraft_bus",
+      "az_deg": 90.0,
+      "elev_deg": -30.0,
+      "target_px": 133074,
+      "target_frac": 0.08122,
+      "labeled_px_frac": 0.52018,
+      "instances_in_class": 0,
+      "instances_visible": 0,
+      "meets_occupancy": true
+    },
+    {
+      "class": "instrument_housing",
+      "view": "class_view_instrument_housing",
+      "az_deg": 180.0,
+      "elev_deg": 30.0,
+      "target_px": 214497,
+      "target_frac": 0.13092,
+      "labeled_px_frac": 0.91697,
+      "instances_in_class": 0,
+      "instances_visible": 0,
+      "meets_occupancy": true
+    },
+    {
+      "class": "high_gain_antenna",
+      "view": "class_view_high_gain_antenna",
+      "az_deg": 250.0,
+      "elev_deg": 15.0,
+      "target_px": 136795,
+      "target_frac": 0.08349,
+      "labeled_px_frac": 0.39053,
+      "instances_in_class": 0,
+      "instances_visible": 0,
+      "meets_occupancy": true
+    },
+    {
+      "class": "truss",
+      "view": "class_view_truss",
+      "az_deg": 180.0,
+      "elev_deg": 30.0,
+      "target_px": 127078,
+      "target_frac": 0.07756,
+      "labeled_px_frac": 0.47435,
+      "instances_in_class": 0,
+      "instances_visible": 0,
+      "meets_occupancy": true
+    }
+  ],
+  "instances": [
+    {
+      "component_instance_id": "primary_mirror_segment_01",
+      "semantic_class": "primary_mirror_segment",
+      "view": "class_view_primary_mirror_segment",
+      "pixels": 23651,
+      "frac_of_frame": 0.014435,
+      "frac_of_class": 0.06799,
+      "visible": true
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_02",
+      "semantic_class": "primary_mirror_segment",
+      "view": "class_view_primary_mirror_segment",
+      "pixels": 19638,
+      "frac_of_frame": 0.011986,
+      "frac_of_class": 0.05645,
+      "visible": true
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_03",
+      "semantic_class": "primary_mirror_segment",
+      "view": "class_view_primary_mirror_segment",
+      "pixels": 15895,
+      "frac_of_frame": 0.009702,
+      "frac_of_class": 0.04569,
+      "visible": true
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_04",
+      "semantic_class": "primary_mirror_segment",
+      "view": "class_view_primary_mirror_segment",
+      "pixels": 17726,
+      "frac_of_frame": 0.010819,
+      "frac_of_class": 0.05096,
+      "visible": true
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_05",
+      "semantic_class": "primary_mirror_segment",
+      "view": "class_view_primary_mirror_segment",
+      "pixels": 20545,
+      "frac_of_frame": 0.01254,
+      "frac_of_class": 0.05906,
+      "visible": true
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_06",
+      "semantic_class": "primary_mirror_segment",
+      "view": "class_view_primary_mirror_segment",
+      "pixels": 24968,
+      "frac_of_frame": 0.015239,
+      "frac_of_class": 0.07178,
+      "visible": true
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_07",
+      "semantic_class": "primary_mirror_segment",
+      "view": "class_view_primary_mirror_segment",
+      "pixels": 24795,
+      "frac_of_frame": 0.015134,
+      "frac_of_class": 0.07128,
+      "visible": true
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_08",
+      "semantic_class": "primary_mirror_segment",
+      "view": "class_view_primary_mirror_segment",
+      "pixels": 19073,
+      "frac_of_frame": 0.011641,
+      "frac_of_class": 0.05483,
+      "visible": true
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_09",
+      "semantic_class": "primary_mirror_segment",
+      "view": "class_view_primary_mirror_segment",
+      "pixels": 24977,
+      "frac_of_frame": 0.015245,
+      "frac_of_class": 0.0718,
+      "visible": true
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_10",
+      "semantic_class": "primary_mirror_segment",
+      "view": "class_view_primary_mirror_segment",
+      "pixels": 20544,
+      "frac_of_frame": 0.012539,
+      "frac_of_class": 0.05906,
+      "visible": true
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_11",
+      "semantic_class": "primary_mirror_segment",
+      "view": "class_view_primary_mirror_segment",
+      "pixels": 23636,
+      "frac_of_frame": 0.014426,
+      "frac_of_class": 0.06795,
+      "visible": true
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_12",
+      "semantic_class": "primary_mirror_segment",
+      "view": "class_view_primary_mirror_segment",
+      "pixels": 19639,
+      "frac_of_frame": 0.011987,
+      "frac_of_class": 0.05646,
+      "visible": true
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_13",
+      "semantic_class": "primary_mirror_segment",
+      "view": "class_view_primary_mirror_segment",
+      "pixels": 17727,
+      "frac_of_frame": 0.01082,
+      "frac_of_class": 0.05096,
+      "visible": true
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_14",
+      "semantic_class": "primary_mirror_segment",
+      "view": "class_view_primary_mirror_segment",
+      "pixels": 12145,
+      "frac_of_frame": 0.007413,
+      "frac_of_class": 0.03491,
+      "visible": true
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_15",
+      "semantic_class": "primary_mirror_segment",
+      "view": "class_view_primary_mirror_segment",
+      "pixels": 12104,
+      "frac_of_frame": 0.007388,
+      "frac_of_class": 0.0348,
+      "visible": true
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_16",
+      "semantic_class": "primary_mirror_segment",
+      "view": "class_view_primary_mirror_segment",
+      "pixels": 15894,
+      "frac_of_frame": 0.009701,
+      "frac_of_class": 0.04569,
+      "visible": true
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_17",
+      "semantic_class": "primary_mirror_segment",
+      "view": "class_view_primary_mirror_segment",
+      "pixels": 17449,
+      "frac_of_frame": 0.01065,
+      "frac_of_class": 0.05016,
+      "visible": true
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_18",
+      "semantic_class": "primary_mirror_segment",
+      "view": "class_view_primary_mirror_segment",
+      "pixels": 17449,
+      "frac_of_frame": 0.01065,
+      "frac_of_class": 0.05016,
+      "visible": true
+    },
+    {
+      "component_instance_id": "sunshield_layer_01",
+      "semantic_class": "sunshield_layer",
+      "view": "class_view_sunshield_layer",
+      "pixels": 10346,
+      "frac_of_frame": 0.006315,
+      "frac_of_class": 0.05825,
+      "visible": true
+    },
+    {
+      "component_instance_id": "sunshield_layer_02",
+      "semantic_class": "sunshield_layer",
+      "view": "class_view_sunshield_layer",
+      "pixels": 10019,
+      "frac_of_frame": 0.006115,
+      "frac_of_class": 0.05641,
+      "visible": true
+    },
+    {
+      "component_instance_id": "sunshield_layer_03",
+      "semantic_class": "sunshield_layer",
+      "view": "class_view_sunshield_layer",
+      "pixels": 9529,
+      "frac_of_frame": 0.005816,
+      "frac_of_class": 0.05365,
+      "visible": true
+    },
+    {
+      "component_instance_id": "sunshield_layer_04",
+      "semantic_class": "sunshield_layer",
+      "view": "class_view_sunshield_layer",
+      "pixels": 8243,
+      "frac_of_frame": 0.005031,
+      "frac_of_class": 0.04641,
+      "visible": true
+    },
+    {
+      "component_instance_id": "sunshield_layer_05",
+      "semantic_class": "sunshield_layer",
+      "view": "class_view_sunshield_layer",
+      "pixels": 139487,
+      "frac_of_frame": 0.085136,
+      "frac_of_class": 0.78529,
+      "visible": true
+    }
+  ]
+}

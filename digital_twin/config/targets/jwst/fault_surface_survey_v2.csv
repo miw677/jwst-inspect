@@ -1,0 +1,4 @@
+semantic_class,meshes,faces_median,area_m2_median,face_edge_m_p05,face_edge_m_median,face_edge_m_p95,stage,stage_sha256
+thermal_blanket,567,84,0.0180767,0.00198213,0.0107759,0.089456,/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda,e62838b7016d0f4e31fd7814388bcdac6945cd8f6c0e6283c6ebbb36d82b6989
+sunshield_membrane,7,18304,156.725,0.09617,0.099679,0.101622,/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda,e62838b7016d0f4e31fd7814388bcdac6945cd8f6c0e6283c6ebbb36d82b6989
+primary_mirror_segment,18,96,1.50162,0.162998,0.176671,0.176685,/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda,e62838b7016d0f4e31fd7814388bcdac6945cd8f6c0e6283c6ebbb36d82b6989

@@ -1,0 +1,209 @@
+# Week 3 parameters. Every value is overridable at runtime with DT_<NAME>.
+week: week_03
+knobs:
+  RUN_MODE: {value: full, valid: full|test}
+  DATA_ROOT: {value: /data/shared/raw}
+  INTERFACE_DIR: {value: /data/groups/digital_twin/interface}
+  MODEL_A_STAGE: {value: /data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc}
+  SHADING_NETWORK_JSON: {value: /data/shared/raw/jwst_geometry/model_a/shading_network_model_a.json}
+  OPTICAL_CONSTANTS_DIR: {value: /data/shared/raw/env_lighting/optical_constants}
+  SOLAR_SPECTRUM_CSV: {value: /data/shared/raw/env_lighting/solar/tsis1_hsrs.csv}
+  STARMAP_DIR: {value: /data/shared/raw/env_lighting/starmaps}
+
+  SEGMENT_FLAT_TO_FLAT_M:
+    value: 1.32
+    units: m
+    note: published JWST primary mirror segment flat-to-flat dimension; the selection derives point-to-point from it
+  SEGMENT_SPAN_TOLERANCE:
+    value: 0.05
+    units: fraction
+    note: fractional tolerance on the derived point-to-point span when selecting segment plates
+  SEGMENT_MAX_THINNESS:
+    value: 0.35
+    units: ratio
+    note: thinnest axis over longest axis above which a part is not a plate
+  PRIMARY_MIRROR_SEGMENTS:
+    value: 18
+    units: prims
+    note: hierarchy floor; a bar may rise but never fall
+
+  LOD_TARGET_RATIOS:
+    value: 0.1,0.25,0.5
+    units: fraction
+    note: quadric-edge-collapse target face ratios against the triangulated reference, coarse to fine
+  LOD_TARGET_RATIOS_TEST:
+    value: 0.1,0.5
+    units: fraction
+  LOD_MIN_FACES:
+    value: 8
+    units: faces
+    note: the triangle floor below which a mesh is left at full resolution instead of collapsed into a degenerate sliver
+  LOD_PROTECT_PATTERNS:
+    value: /World/PrimaryMirror,/World/Sunshield,/World/SecondarySupport
+    note: composed path prefixes kept at full resolution at every level, because a candidate that merges them is a different scene
+  LOD_RENDER_WIDTH: {value: 1024, units: px, note: the plan's fixed LOD sweep resolution}
+  LOD_RENDER_HEIGHT: {value: 1024, units: px}
+  LOD_RENDER_TOTAL_SPP:
+    value: 64
+    units: samples
+    note: where the harness starts rather than where it is fixed; the count that resolves an LOD difference is measured by the noise-floor pilot
+  NOISE_FLOOR_REPEATS:
+    value: 3
+    units: renders
+    note: how many times one candidate is rendered under identical settings to measure within-condition noise
+  NOISE_FLOOR_REPEATS_TEST: {value: 2, units: renders}
+  LOD_REQUIRED_MIB:
+    value: 11602
+    units: MiB
+    note: the budget the sweep asserts before launching; a shortfall blocks the sweep rather than shrinking it
+
+  SUN_ANGULAR_DIAMETER_DEG:
+    value: 0.53
+    units: deg
+    note: the sun's angular diameter at 1 AU, which sets the DistantLight cone and therefore shadow softness
+  ENVIRONMENT_BAND_NM_LOW: {value: 400.0, units: nm}
+  ENVIRONMENT_BAND_NM_HIGH: {value: 700.0, units: nm}
+  STARMAP_SELECTION:
+    value: starmap_2020_16k
+    note: which all-sky map becomes the dome light; the 16k map is the highest resolution available in the corpus
+  DOME_INTENSITY_SCALE:
+    value: 1.0
+    units: multiplier
+    note: multiplier on the star map's own values; 1.0 keeps the map physically as measured, and the dome is background-only because the map has no established radiometric scale
+
+  CAL_TARGET_REFLECTANCE:
+    value: 0.18
+    units: fraction
+    note: albedo of the Lambertian calibration plate; the photographic grey-card value, chosen so the plate sits mid-band under a correct exposure
+  CAL_TARGET_SIZE_M: {value: 1.0, units: m, note: edge length of the square calibration plate}
+  CAL_CAMERA_DISTANCE_M: {value: 3.0, units: m, note: height of the calibration camera above the plate, looking straight down along the sun axis}
+  CAL_TOLERANCE:
+    value: 0.10
+    units: fraction
+    note: allowed relative error between measured and expected plate luminance before the calibration gate fails
+  CAL_RENDER_WIDTH: {value: 512, units: px}
+  CAL_RENDER_HEIGHT: {value: 512, units: px}
+  CAL_RENDER_SPP: {value: 256, units: samples, note: enough samples that residual path-tracing noise is far inside the gate tolerance}
+  CAL_RENDER_SPP_TEST: {value: 64, units: samples}
+  CAL_REQUIRED_MIB: {value: 11602, units: MiB, note: the budget the calibration render asserts; matches the measured week 2 baseline requirement}
+  CAL_TIMEOUT_S: {value: 3600.0, units: s}
+  CAL_TONEMAP_OP:
+    value: 0
+    note: "RTX tone mapping operator for the gate render; 0 is Clamp, which skips the tone curve but not exposure; the light-response probe measured HdrColor as post-exposure under every operator"
+  CAL_EXPOSURE_TIME_S:
+    value: 0.02
+    units: s
+    note: "fixed exposure time for the gate render; enters the exposure factor the gate divides out, so it must match the capture contract"
+  CAL_EXPOSURE_CONSTANT:
+    value: 31.831
+    note: "measured RTX camera response constant; buffer = nits * time * iso * responsivity / (fnumber^2 * constant); the delta-sun probe case measured 31.79, matching 100/pi within 0.13 percent; provenance data/calibration/light_response_verdict.json"
+
+  GOLD_TABLE: {value: Au_Johnson, note: which measured gold table grounds the mirror material}
+  KAPTON_ALUMINIUM_TABLE: {value: Al_McPeak, note: the aluminium table grounding the sunshield coating; McPeak spans the whole render band}
+  MATERIAL_REFERENCE_WAVELENGTH_NM:
+    value: 550.0
+    units: nm
+    note: the wavelength the single-value roughness and reflectance are quoted at
+
+  PHYSICS_MASS_BUDGET:
+    value: /data/groups/digital_twin/config/mass_budget_week03.yaml
+    note: week 3 knowledge-state budget; the cited mirror group plus the observatory remainder by subtraction owns the still-unlabelled meshes, and the full per-element budget takes over in week 5
+  PHYSICS_DEVICE:
+    value: cpu
+    valid: cpu|gpu
+    note: an asserted decision recorded on the physics scene rather than an inherited default
+  PHYSICS_DEFAULT_APPROXIMATION: {value: convexHull, valid: none|convexHull|convexDecomposition|boundingCube|boundingSphere|meshSimplification}
+  PHYSICS_CLASS_APPROXIMATIONS:
+    value: primary_mirror_segment=convexHull,sunshield_membrane=meshSimplification
+    note: per component class, because one approximation cannot serve a rigid plate and a membrane
+  PHYSICS_CLASS_FIDELITY_LIMITS:
+    value: primary_mirror_segment=0.05,sunshield_membrane=0.02
+    note: per class, because a tolerance a mirror segment passes trivially is one a membrane cannot fail
+
+  CONTRACT_UP_AXIS: {value: Z, valid: X|Y|Z}
+  CONTRACT_METERS_PER_UNIT: {value: 1.0, units: m/unit}
+  CONTRACT_DEFAULT_PRIM: {value: World}
+  CONTRACT_LABEL_ATTRIBUTE: {value: "semantic:class"}
+  CONTRACT_MAX_UNRESOLVED: {value: 0, units: references}
+
+  FIGURE_DPI: {value: 140, units: dpi}
+  TELEMETRY_INTERVAL_S: {value: 5.0, units: s}
+
+  # Composition, rendering, exposure and cache knobs added by the composition-time fix (decisions D-039 to D-043, D-048).
+  LIBRARY_ROOT: {value: /World/Looks/MaterialLibrary, note: where the week 2 textured library composes; rebuilt meshes bind it by source material name}
+  LABEL_INSTANCE: {value: class, note: the UsdSemantics LabelsAPI instance name the renderer reads}
+  GROUP2_LABEL_ATTRIBUTE: {value: semanticClass, note: token attribute the Benchmark generator converts to renderer semantics}
+  COMPOSE_MIN_BOUND_FRACTION: {value: 1.0, units: fraction, note: every active rebuilt mesh must bind a material that resolves; a shortfall fails the composition}
+  LOD_REQUIRE_PROTECTED:
+    value: /World/PrimaryMirror
+    note: "protected prefixes that must match at least one mesh in this week's working scene, which carries only the segments"
+  CAMERA_RIG_VIEWS:
+    value: /data/groups/digital_twin/interface/camera_rig_v1.json
+    note: "the canonical rig week 1 derives from the measured envelope and publishes; every capture in the programme shoots through these transforms"
+  LOD_SWEEP_VIEW_NAMES:
+    value: "mirror_face_on,mirror_oblique,mirror_closeup,secondary_instrument_side"
+    note: "rig views the pilot and sweep render; mirror-facing because this week's working scene carries the segment array"
+  LOD_SWEEP_VIEW_NAMES_TEST: {value: mirror_face_on}
+  LOD_SWEEP_SPP_LADDER:
+    value: "64,256,1024"
+    units: samples
+    note: "the rungs the pilot climbs until the noise floor resolves the fidelity threshold"
+  LOD_SWEEP_SPP_LADDER_TEST: {value: 64, units: samples}
+  LOD_FLOOR_ANCHOR_FACTOR:
+    value: 4
+    units: ratio
+    note: "multiple of the top ladder rung the reference renders once as the convergence anchor; the deterministic accumulator makes repeats of a converged rung identical, so the noise floor falls back to the residual against this anchor"
+  LOD_DENOISER_OFF_REPEATS:
+    value: 2
+    units: renders
+    note: ratified floor; the reference is also rendered with the denoiser off so the denoiser is a declared condition rather than an undocumented default
+  LOD_DENOISER_OFF_REPEATS_TEST: {value: 2, units: renders}
+  LOD_DETECT_RATIO:
+    value: 3.0
+    units: ratio
+    note: ratified floor; a candidate-to-reference difference must exceed this multiple of the measured repeat noise to count as detected
+  LOD_FIDELITY_THRESHOLD: {value: 0.02, units: fraction, note: mean absolute pixel difference against the reference below which a candidate is indistinguishable}
+  LOD_DELTA_REGION: {value: subject, valid: subject|frame, note: where the image difference is measured; subject masks to pixels that hit the target}
+  LOD_SWEEP_TIMEOUT_S: {value: 7200.0, units: s}
+  EXPOSURE_TONEMAP_OP:
+    value: 1
+    note: "RTX tone mapping operator index; 1 is Linear, which keeps the exposure arithmetic invertible"
+  EXPOSURE_FILM_ISO: {value: 100.0, units: ISO}
+  EXPOSURE_F_NUMBER: {value: 5.0, units: f-stop}
+  EXPOSURE_RESPONSIVITY: {value: 1.0, units: dimensionless}
+  EXPOSURE_SRGB_TO_GAMMA: {value: true}
+  EXPOSURE_LADDER:
+    value: "2.0,2e-9,1"
+    note: "exposure-time bracket as max seconds, min seconds and the step in stops"
+  EXPOSURE_LADDER_TEST:
+    value: "2.0,2e-9,4"
+  EXPOSURE_LADDER_SPP: {value: 32, units: samples, note: reduced samples for bracket frames; the median is insensitive to sample noise at this count}
+  EXPOSURE_BAND_LOW: {value: 0.05, units: fraction}
+  EXPOSURE_BAND_HIGH: {value: 0.90, units: fraction}
+  EXPOSURE_TARGET_MEDIAN:
+    value: 0.2121
+    units: fraction
+    note: "the geometric centre of the band, where the bracket aims"
+  EXPOSURE_CLIPPED_MAX: {value: 0.25, units: fraction}
+  EXPOSURE_SUBJECT_MIN_FRACTION: {value: 0.02, units: fraction}
+  EXPOSURE_DEPTH_BACKGROUND_FACTOR: {value: 3.0, units: dimensionless}
+  EXPOSURE_PROBE_STOPS:
+    value: 2.0
+    units: stops
+    note: "the probe re-renders this many stops darker and requires the median to drop, proving the renderer honours the exposure"
+  EXPOSURE_SETTLE_STEPS: {value: 1, units: steps}
+  RENDER_DENOISER:
+    value: true
+    note: "the denoiser state declared for every non-sweep render, recorded in the contract and the sidecar"
+  KIT_EXPERIENCE: {value: /isaac-sim/apps/isaacsim.exp.base.kit}
+  KIT_WARMUP_STEPS: {value: 2, units: steps}
+  CACHE_ROOT: {value: /data/groups/digital_twin/runs/_cache, note: identity-keyed cache for finished renders and candidates; a hit is validated file by file}
+  CACHE_ENABLED: {value: true}
+  CACHE_REFRESH: {value: false, note: true forces every stage to recompute and re-store}
+  PHYSICS_LEVELS:
+    value: "convexHull,boundingCube,boundingSphere"
+    note: "collider levels measured per class before one is chosen"
+  PHYSICS_DEFAULT_FIDELITY_LIMIT: {value: 0.1, units: fraction, note: ratified floor; excess collider volume over the reference volume tolerated per class}
+  PHYSICS_FIDELITY_FLOOR_M: {value: 0.25, units: m, note: ratified floor; mean collider padding below which a class passes regardless of its fraction}
+  PHYSICS_MIN_LEVELS: {value: 2, units: levels, note: ratified floor; distinct collider levels that must survive de-duplication per class}
+  PHYSICS_COLLIDER_COVERAGE_FLOOR: {value: 1.0, units: fraction, note: ratified floor; every active mesh carries a collider}

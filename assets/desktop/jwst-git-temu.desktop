@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Git Temu
+Comment=Sign in to the JWST-Inspect forge with your workstation account
+Exec=/usr/local/bin/git-temu --no-terminal
+Icon=/data/shared/assets/_workstation/icons/git-temu.png
+Terminal=false
+Categories=Development;Science;Education;
+StartupNotify=false

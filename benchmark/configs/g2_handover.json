@@ -1,0 +1,41 @@
+{
+  "schema": "g2_handover_sources_v1",
+  "sources": {
+    "measurement": {
+      "path": "/data/shared/assets/digital_twin/group1_handoff/versions/20260925_r10/interface_v2/inspector_spec_v1.yaml",
+      "member": "interface_v2/inspector_spec_v1.yaml",
+      "sha256": "85eda13fc5fc31b7d7664ef093dc57d88669d7a805e49b43e715f77bdcc5a772"
+    },
+    "mission": {
+      "path": "/data/shared/assets/digital_twin/group1_handoff/versions/20260925_r10/interface_v2/mission_contract_v1_1.yaml",
+      "member": "interface_v2/mission_contract_v1_1.yaml",
+      "sha256": "a10bba4ad939714493aff2ec6f0303d3ecaa5d4f75e8b1bd60ff03332a376c87"
+    },
+    "label_zone": {
+      "path": "/data/shared/assets/digital_twin/group1_handoff/versions/20260925_r10/interface_v2/label_zone_contract_v1.yaml",
+      "member": "interface_v2/label_zone_contract_v1.yaml",
+      "sha256": "541c6e7d780e2e451cd62d197c32d1a24b424c2eb2d100a4273f754c3330cd28"
+    },
+    "footprint": {
+      "path": "/data/shared/assets/digital_twin/group1_handoff/versions/20260925_r10/interface_v2/pixel_footprint_v1.csv",
+      "member": "interface_v2/pixel_footprint_v1.csv",
+      "sha256": "97ea0577c52eb17e37f306f4daf6a20505393573939ad5a1fe6de84f0e565ca3"
+    },
+    "handover_provenance": {
+      "path": "/data/shared/assets/digital_twin/group1_handoff/versions/20260925_r10/provenance.json",
+      "sha256": "09580ca22564c29dc0c576f9cea7b26c39cf7954e6af04f6f1abcb9c626a222d"
+    },
+    "inspector_sheet": {
+      "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml",
+      "sha256": "efebf5ab09cc08623e9e622332f7486a290af40d2c096f480d91bc2ec5fb21bc"
+    },
+    "inspector_publication": {
+      "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/PUBLICATION.json",
+      "sha256": "ae500cd4515acef08fa439be9f18c8bb8bfcfd715d67b25dde4c2885003a7b9c"
+    },
+    "inspector_manifest": {
+      "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/PUBLICATION_MANIFEST.csv",
+      "sha256": "c1af4d069c0c2d4b5a520ede9fdf5de4b3bfaf0de8cbb9e30a7a50c59de9a2f0"
+    }
+  }
+}

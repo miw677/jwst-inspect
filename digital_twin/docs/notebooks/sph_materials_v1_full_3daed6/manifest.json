@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "sph_materials_v1_full_3daed6",
+ "description": "SPH materials Roman run, job 10155",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/sph_materials_v1__20261004T035655Z__apmc5__3daed6",
+ "created_utc": "2026-10-05T15:54:35Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "sph_materials_v1": {
+    "ipynb": 52,
+    "html": 43,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "sph_materials_v1_full_3daed6/sph_materials_v1.ipynb",
+   "stage": "sph_materials_v1",
+   "kind": "ipynb",
+   "sha256": "b1ab5708da534b6780b82863398defdde6a249a431c7d18cddf8b4e7f32e7dc1",
+   "bytes": 1158555,
+   "source_sha256": "c554139c0ff65b916c254d204a91ef827123552c2e2b0f03299d7e237c87c515",
+   "run_id": "sph_materials_v1__20261004T035655Z__apmc5__3daed6",
+   "slurm_job_id": "10155",
+   "run_mode": "full"
+  },
+  {
+   "path": "sph_materials_v1_full_3daed6/sph_materials_v1.html",
+   "stage": "sph_materials_v1",
+   "kind": "html",
+   "sha256": "9f5e01cb61e0f2d77497ba2463f376bc146b8cafe6e9374282b7a493eb56d04f",
+   "bytes": 1522604,
+   "source_sha256": "9f1c467a3335ba3358ec1664e688200daea21810858a4f9dfa5bc9e7edbf38d3",
+   "run_id": "sph_materials_v1__20261004T035655Z__apmc5__3daed6",
+   "slurm_job_id": "10155",
+   "run_mode": "full"
+  },
+  {
+   "path": "sph_materials_v1_full_3daed6/sph_materials_v1.pdf",
+   "stage": "sph_materials_v1",
+   "kind": "pdf",
+   "sha256": "ccc329cfc7b1a330cfdbac58b6a6f57cfd66e78cab103f163311951699b006fe",
+   "bytes": 840892,
+   "source_sha256": "7c144d9c7b3a0b4b06efe732eb846e42d3b9ff660249b7fab3cd586d492f14f9",
+   "run_id": "sph_materials_v1__20261004T035655Z__apmc5__3daed6",
+   "slurm_job_id": "10155",
+   "run_mode": "full"
+  }
+ ]
+}

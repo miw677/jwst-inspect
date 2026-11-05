@@ -1,0 +1,29 @@
+schema: digital-twin-experiment-v1
+id: inspector_mount_clearance_v1
+study: inspector_physics
+protocol: inspector_mount_clearance_v1
+week_navigation: week_12
+task_cards: [G1-08]
+inputs:
+  - role: asset
+    path: /data/shared/assets/digital_twin/inspector_microsat/versions/v2 (inspector_microsat_v2.usd and inspector_spec.yaml#camera.mounts)
+  - role: specification
+    path: interface/v2/inspector_spec_v1_1.yaml (mounts.thermal_camera)
+  - role: model
+    path: tools/inspector_mount_clearance.py, NVIDIA Warp 1.16.0 mesh queries in the jwst-dt environment
+outputs:
+  - outputs/mount_clearance.json
+  - outputs/mount_clearance.csv
+knobs:
+  DT_RUN_MODE, DT_ATTEMPT_ROOT, DT_INSPECTOR_PACKAGE, DT_INSPECTOR_SPEC: mode (default full), attempt root, published inspector version and measurement specification
+  DT_MOUNT_FOV_GRID, DT_MOUNT_SPHERE_RAYS: field-of-view rays per axis, default 65 (test 9), and sphere directions, default 16384 (test 1024)
+  DT_MOUNT_MAX_RAY_M, DT_MOUNT_NEAR_HIT_M, DT_MOUNT_WINDING_INSIDE: ray length, default 100 m; near-hit distance reported as the mount's own housing, default 0.05 m; winding threshold of the diagnostic, default 0.5
+  DT_MOUNT_FOV_BLOCKED_MAX: largest blocked field-of-view fraction a mount may show, default 0.05
+status: executed
+runs_of_record:
+  - attempt: inspector_mount_clearance_v1__20261009T002509Z__apmc5__f0ce81
+    slurm_job: 12539
+    commit: 5e629f60
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/inspector_physics/inspector_mount_clearance_v1__20261009T002509Z__apmc5__f0ce81/attempt
+    note: "G1-08 mount clearance of inspector_microsat/versions/v2 (stage 2f63bb69); MC-01 to MC-03 pass; cited by docs/findings/inspector_microsat_v2_v6_acceptance.md"

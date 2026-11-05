@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "mission_frames_v1_full_93f898",
+ "description": "mission_frames_v1 full-mode run, job 4831",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/mission_frames_v1__20260913T014202Z__apmc5__93f898",
+ "created_utc": "2026-09-13T04:14:33Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "mission_frames_v1_full_93f898/mission_frames_v1.ipynb",
+   "stage": "mission_frames_v1",
+   "kind": "ipynb",
+   "sha256": "dfb9ce628fa988926b12d0b61c6e98f77bed72c792831787c57a60822920493a",
+   "bytes": 532833,
+   "run_id": "20260913T014457Z_mission_frames_v1_full",
+   "slurm_job_id": "4831",
+   "run_mode": "full",
+   "source_sha256": "60b71c46c4f82f52017dac451712e425228635d8aa396ae043589fe1ad4a9f66"
+  },
+  {
+   "path": "mission_frames_v1_full_93f898/mission_frames_v1.html",
+   "stage": "mission_frames_v1",
+   "kind": "html",
+   "sha256": "a71954c556da59857f12937220d165290625deadeb0eb51802580da80fcf4b7c",
+   "bytes": 887384,
+   "run_id": "20260913T014457Z_mission_frames_v1_full",
+   "slurm_job_id": "4831",
+   "run_mode": "full",
+   "source_sha256": "05f982969511856452590d158fdcbc0d783edcdb7867049ffa479031261a981a"
+  },
+  {
+   "path": "mission_frames_v1_full_93f898/mission_frames_v1.pdf",
+   "stage": "mission_frames_v1",
+   "kind": "pdf",
+   "sha256": "ccca8158c4e97cfe8e34b45a7f56f35e0729af9da3aff9a53545fa5f76bc2bbf",
+   "bytes": 475513,
+   "run_id": "20260913T014457Z_mission_frames_v1_full",
+   "slurm_job_id": "4831",
+   "run_mode": "full",
+   "source_sha256": "66ce3cec6a2e6c9c86aeb91ceff3f0cea54007226dce1b45ef4486513d97504f"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "mission_frames_v1": {
+    "ipynb": 33,
+    "html": 24,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

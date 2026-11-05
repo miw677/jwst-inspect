@@ -1,0 +1,50 @@
+{
+  "subject": "six stages of the rebuild ladder through the face-on mirror camera, each labeled with the week whose work the stage carries",
+  "figure": "weeks_hero_strip.png",
+  "chain_job": "3523",
+  "columns": 3,
+  "cell_width_px": 1280,
+  "px": [
+    3896,
+    1550
+  ],
+  "sources": [
+    {
+      "week": "week_05",
+      "path": "/data/groups/digital_twin/runs/20260821T193657Z_week_05_full/renders/rebuild/raw_import/mirror_face_on__rgb.png",
+      "label": "raw_import (week 1): the decoded GLB conversion, axes untouched",
+      "sha256": "b25b229d3a224d9ca933c59a126188a284439d6b0b6b5f941214409369d686a8"
+    },
+    {
+      "week": "week_05",
+      "path": "/data/groups/digital_twin/runs/20260821T193657Z_week_05_full/renders/rebuild/segments_extracted/mirror_face_on__rgb.png",
+      "label": "segments_extracted (week 3): 18 posable segments, nothing else",
+      "sha256": "d4a8aa84e38eaee40486f65ed146a4dc5604f43bff2b33a477f7e5bd52ad009e"
+    },
+    {
+      "week": "week_05",
+      "path": "/data/groups/digital_twin/runs/20260821T193657Z_week_05_full/renders/rebuild/hierarchy_rebuilt/mirror_face_on__rgb.png",
+      "label": "hierarchy_rebuilt (week 4): 16 component subtrees, unshaded",
+      "sha256": "fdfe5b5dcab173583b2fa31d65da16d01c334b7cb1b31e175d50978dd971e795"
+    },
+    {
+      "week": "week_05",
+      "path": "/data/groups/digital_twin/runs/20260821T193657Z_week_05_full/renders/rebuild/materials_bound/mirror_face_on__rgb.png",
+      "label": "materials_bound (weeks 3 and 4): measured surfaces, no maps",
+      "sha256": "7ce84e638246ab24df8f8acd9d58a858ee63eec27d9571c39fb05a73c5f82049"
+    },
+    {
+      "week": "week_05",
+      "path": "/data/groups/digital_twin/runs/20260821T193657Z_week_05_full/renders/rebuild/textures_bound/mirror_face_on__rgb.png",
+      "label": "textures_bound (week 2): the converted maps, gold and kapton",
+      "sha256": "0d36ca23e41f72eddd05786e438255f2f0e0db286942e46245ecbea7e678b50d"
+    },
+    {
+      "week": "week_05",
+      "path": "/data/groups/digital_twin/runs/20260821T193657Z_week_05_full/renders/rebuild/final/mirror_face_on__rgb.png",
+      "label": "final (weeks 5 and 6): calibrated, gated and published",
+      "sha256": "e217b3665e048689a100fadb2801fa5ec846ba1989367b0cc8d51f1518cc0759"
+    }
+  ],
+  "built_utc": "2026-08-22T02:48:10.060634Z"
+}

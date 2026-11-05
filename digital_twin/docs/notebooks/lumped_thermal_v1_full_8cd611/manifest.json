@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "lumped_thermal_v1_full_8cd611",
+ "description": "lumped_thermal_v1 full-mode run, job 8443",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lumped_thermal_v1__20260929T162447Z__mmaciejewski__8cd611",
+ "created_utc": "2026-09-29T16:26:30Z",
+ "collected_by": "mmaciejewski",
+ "files": [
+  {
+   "path": "lumped_thermal_v1_full_8cd611/lumped_thermal_v1.ipynb",
+   "stage": "lumped_thermal_v1",
+   "kind": "ipynb",
+   "sha256": "86b81236692394bb777674c68ddda96d2143b3bf5eb28c7953ac280796c05aaf",
+   "bytes": 416038,
+   "run_id": "20260929T162552Z_lumped_thermal_v1_full",
+   "slurm_job_id": "8443",
+   "run_mode": "full",
+   "source_sha256": "4e2e6c9955785d0b4c579f778c20976d60383d4cdcf0ddd7aa56e3440d2d20bc"
+  },
+  {
+   "path": "lumped_thermal_v1_full_8cd611/lumped_thermal_v1.html",
+   "stage": "lumped_thermal_v1",
+   "kind": "html",
+   "sha256": "17581f01b05669e9cf405f998760e99d68f3221688f8980144fc85d7e54f7004",
+   "bytes": 791294,
+   "run_id": "20260929T162552Z_lumped_thermal_v1_full",
+   "slurm_job_id": "8443",
+   "run_mode": "full",
+   "source_sha256": "3dbe7fd1a4d7d2ec0dfa2f68c9aeb3c4433ee33b53428a284c728b664677bdbc"
+  },
+  {
+   "path": "lumped_thermal_v1_full_8cd611/lumped_thermal_v1.pdf",
+   "stage": "lumped_thermal_v1",
+   "kind": "pdf",
+   "sha256": "be64459d4ed718343a24326ef7867c02264a22b6db739812b8abc7dfa90c7dfa",
+   "bytes": 414995,
+   "run_id": "20260929T162552Z_lumped_thermal_v1_full",
+   "slurm_job_id": "8443",
+   "run_mode": "full",
+   "source_sha256": "c565abcd927ea5ec6358096dcdaf9dbbaa10136b9312efd96197dfa79432f5f1"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "lumped_thermal_v1": {
+    "ipynb": 32,
+    "html": 24,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

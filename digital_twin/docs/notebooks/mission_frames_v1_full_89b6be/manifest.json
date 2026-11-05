@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "mission_frames_v1_full_89b6be",
+ "description": "mission_frames_v1 on the current jwst_inspect_scene v3 and roman_inspect_scene v5 roots (job 26646, export run 20261026T201208Z), the calibrations flight_stages v6 authors",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/mission_frames_v1__20261026T200857Z__apmc5__89b6be",
+ "created_utc": "2026-10-26T20:23:54Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "mission_frames_v1": {
+    "ipynb": 33,
+    "html": 24,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "mission_frames_v1_full_89b6be/mission_frames_v1.ipynb",
+   "stage": "mission_frames_v1",
+   "kind": "ipynb",
+   "sha256": "26714e203925d9c278e1f642b83c198d3c84fd15502510a44cfec0514796343d",
+   "bytes": 535991,
+   "source_sha256": "35fd6f0dc1aaf8ac63eeaebc2dd8b143894cbe7fdfabcdea82e870755f2c0d4f",
+   "run_id": "20261026T201208Z_mission_frames_v1_full",
+   "slurm_job_id": "26646",
+   "run_mode": "full"
+  },
+  {
+   "path": "mission_frames_v1_full_89b6be/mission_frames_v1.html",
+   "stage": "mission_frames_v1",
+   "kind": "html",
+   "sha256": "73a7ad6cebeb46c4fc24f0841d948658bee5a196e4e7f1c52758f7fd73e50eaf",
+   "bytes": 894964,
+   "source_sha256": "5e88c2fee8747962bc831b0b6179adbd34b26499ad195141893637614eca1014",
+   "run_id": "20261026T201208Z_mission_frames_v1_full",
+   "slurm_job_id": "26646",
+   "run_mode": "full"
+  },
+  {
+   "path": "mission_frames_v1_full_89b6be/mission_frames_v1.pdf",
+   "stage": "mission_frames_v1",
+   "kind": "pdf",
+   "sha256": "c453a980f9326bb0b54fb819a9042eb1d96a72e290cd279d9afacb5b823018ff",
+   "bytes": 482185,
+   "source_sha256": "821a9f4eb1c911259609d24dbe4d6c17be27de348cf0c1f578899b6f7be0bfb4",
+   "run_id": "20261026T201208Z_mission_frames_v1_full",
+   "slurm_job_id": "26646",
+   "run_mode": "full"
+  }
+ ]
+}

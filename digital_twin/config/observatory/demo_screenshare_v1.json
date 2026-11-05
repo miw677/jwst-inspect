@@ -1,0 +1,10 @@
+{
+  "schema": "observatory-film-layout-v1",
+  "purpose": "Screen-share cut for live demonstrations: the viewport carries the scene with every HUD readout on, the Director is a right dock of at most a quarter of the window that opens on the groups OBS_DIRECTOR_LEAD_GROUPS names (Demo Scenes for the demo launcher) and scrolls for the rest, and the Console is a short bottom strip filtered to warnings and errors so a problem stays visible and one click away without crowding the view.",
+  "viewport": "Viewport",
+  "console": {"window": "Console", "dock": "bottom", "fraction": 0.14, "minimum_level": "warn"},
+  "hidden_windows": ["Content", "Stage", "Layer", "Render Settings", "Property", "Robot Inspector", "Semantics Schema Editor", "Physics Debug"],
+  "director": {"dock": "right", "fraction": 0.25, "require_no_scroll": false},
+  "hud": {"renderFPS": true, "deviceMemory": true, "processMemory": true, "renderResolution": true, "renderProgress": true, "cameraSpeed": true},
+  "settle_frames": 3
+}

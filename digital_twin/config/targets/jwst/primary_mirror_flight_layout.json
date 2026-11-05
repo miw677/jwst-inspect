@@ -1,0 +1,24 @@
+{
+  "schema": "primary_mirror_flight_layout_v1",
+  "frame": {
+    "definition": "+V1 is the telescope boresight and points toward the secondary mirror, +V3 points away from the sunshield, +V2 completes a right-handed frame",
+    "source_url": "https://jwst-docs.stsci.edu/jwst-observatory-hardware/jwst-fine-guidance-sensor/reference-frames-relevant-to-fgs-operations-and-data-products",
+    "second_source_url": "https://jwst-docs.stsci.edu/jwst-observatory-hardware/jwst-target-observability-and-observatory-coordinate-system",
+    "scene_anchors": {"v1_from": "/World/PrimaryMirror", "v1_to": "/World/SecondaryMirror", "v3_away_from": "/World/Sunshield", "segments_root": "/World/PrimaryMirror"}
+  },
+  "layout": {
+    "source_url": "https://jwst-docs.stsci.edu/jwst-observatory-hardware/jwst-telescope",
+    "locator": "Figure 1, OTE_entrance_pupil_annotated_Oct2016.png, viewed along -V1 with +V2 right and +V3 up",
+    "figure_url": "https://jwst-docs.stsci.edu/files/216456682/216456691/1/1762453201147/OTE_entrance_pupil_annotated_Oct2016.png",
+    "figure_sha256": "1dbaf8654a5d04c98e218a891c56961b25dc8cc13c1daa127a3810546e16fd3b",
+    "figure_retrieved_utc": "2026-09-30T00:45:48Z",
+    "cross_check": "the same page places B2, C2, B3 on one deployable wing and B5, C5, B6 on the other",
+    "angle_convention": "degrees from +V2 toward +V3 in the V2-V3 plane about the primary mirror centre",
+    "rings": {
+      "A": {"order": 0, "positions_deg": {"A1": 90, "A2": 30, "A3": -30, "A4": -90, "A5": -150, "A6": 150}},
+      "C": {"order": 1, "positions_deg": {"C1": 60, "C2": 0, "C3": -60, "C4": -120, "C5": 180, "C6": 120}},
+      "B": {"order": 2, "positions_deg": {"B1": 90, "B2": 30, "B3": -30, "B4": -90, "B5": -150, "B6": 150}}
+    }
+  },
+  "residual_assumption": "the NASA 3D model reproduces flight handedness; the cited figure fixes the frame but no left-right asymmetric feature in it tests a mirrored export"
+}

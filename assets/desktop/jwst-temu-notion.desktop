@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Temu Notion
+Comment=Project management for JWST-Inspect: tasks, timelines, meeting notes, Temu Jensen
+Exec=temu-notion
+Icon=/data/shared/assets/_workstation/icons/temu-notion.png
+Terminal=false
+Categories=Science;Education;Office;
+StartupNotify=false

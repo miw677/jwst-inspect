@@ -16,7 +16,7 @@ ABORT    - only when the 3-sigma clearance to the keep-out zone is
            predicted to be violated. Return-to-HOME is attempted first.
 
 Thresholds live in configs/limits.yaml and are derived from replay data in
-Stage 1, not set by hand.
+Stage 1 (development log), not set by hand.
 """
 from dataclasses import dataclass
 from enum import Enum

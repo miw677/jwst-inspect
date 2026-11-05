@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Seat: Roman Flight Replay (true scale) - native window, display card
+Comment=Roman's transfer to L2 in one true-scale scene; continuous camera flights from the Sun-Earth scale onto the spacecraft; native Isaac Sim window on the workstation console from a card the X server can present from (the team card first), never a stream; live Kit log kept in this terminal
+Exec=bash -c "env JWST_GUI_SEAT=direct JWST_GUI_DEVICE=auto JWST_GUI_LIVE_LOG=1 JWST_OPEN_STAGE=/data/scratch/ov-pool/demo_data/truescale_roman.usdc JWST_DEMO_PRESET=solar_overview JWST_DEMO_EXPOSURE=sunward JWST_DEMO_EPOCH='2026-10-01 00:00:00' JWST_DEMO_SCRIPT=truescale_roman /data/shared/bin/jwst-gui seat"
+Terminal=true
+Icon=applications-science
+Categories=Science;

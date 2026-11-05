@@ -1,0 +1,270 @@
+{
+  "stage": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/scene_check_model_a.usda",
+  "name": "negative_control",
+  "profile": "smoke",
+  "generated_utc": "2026-08-03T21:10:48+00:00",
+  "stage_sha256": "cbb122f00531b0c7a592b3040b4a4a2e76717ac816dcfad3737158fae8193a57",
+  "verdict": "fail",
+  "allowlist": {
+    "effective_classes": [
+      "backplane",
+      "inspector",
+      "secondary_mirror",
+      "secondary_support_strut",
+      "star_tracker"
+    ],
+    "effective_checks": [
+      "L01",
+      "S06"
+    ],
+    "contract_entries": [
+      {
+        "class": "secondary_mirror",
+        "reason": "delivered model A stage carries no prim-name evidence for this component",
+        "owner": "Swapnil",
+        "repair_task": "G1-02 hierarchy rebuild",
+        "expiry": "M2 scene v1.1 (2026-09-04)"
+      },
+      {
+        "class": "star_tracker",
+        "reason": "delivered model A stage carries no prim-name evidence for this component",
+        "owner": "Swapnil",
+        "repair_task": "G1-02 hierarchy rebuild",
+        "expiry": "M2 scene v1.1 (2026-09-04)"
+      },
+      {
+        "class": "backplane",
+        "reason": "delivered model A stage carries no prim-name evidence for this component",
+        "owner": "Swapnil",
+        "repair_task": "G1-02 hierarchy rebuild",
+        "expiry": "M2 scene v1.1 (2026-09-04)"
+      },
+      {
+        "class": "inspector",
+        "reason": "target-only check scene; the inspector microsat is a separate authoring task",
+        "owner": "Arthur",
+        "repair_task": "inspector asset authoring",
+        "expiry": "M2 scene v1.1 (2026-09-04)"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "check_id": "S01",
+      "description": "stage opens",
+      "measured": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/scene_check_model_a.usda",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "S02",
+      "description": "up axis is Z",
+      "measured": "Z",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "S03",
+      "description": "meters per unit is 1.0",
+      "measured": "1.0",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "S04",
+      "description": "default prim authored",
+      "measured": "World",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "S05",
+      "description": "origin lies within the default prim bounds (plus margin)",
+      "measured": "bounds (-18.641004198569902, -7.386676454667743, -0.786933483866294) to (9.721711158752441, 7.386687089536747, 11.245913264690056)",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "S06",
+      "description": "zero unresolved asset references",
+      "measured": "0 unresolved",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "L01",
+      "description": "geometry label coverage (gprims under a labeled ancestor) at or above 1.0",
+      "measured": "0.44",
+      "kind": "gate",
+      "result": "fail_allowlisted"
+    },
+    {
+      "check_id": "Z01",
+      "description": "keep-out radius strictly inside the standoff radius",
+      "measured": "inner 20.50109035492079 outer 34.168483924867985",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "Z02",
+      "description": "approach corridor reaches at least to the standoff shell",
+      "measured": "corridor height 51.25272588730198 standoff 34.168483924867985",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "M01",
+      "description": "material binding fraction (reported until scene v1.1)",
+      "measured": "1.000 bound on 1600 renderable gprims",
+      "kind": "report",
+      "result": "pass"
+    },
+    {
+      "check_id": "M02",
+      "description": "every authored material binding resolves",
+      "measured": "0 unresolved bindings",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "SC01",
+      "description": "largest extent versus cited reference dims (reported; gates in the release profile)",
+      "measured": "largest 28.36 units, ratios {'primary_mirror_nominal': 4.363, 'primary_mirror_tip_to_tip': 4.297, 'sunshield_length': 1.338, 'sunshield_width': 2.003}",
+      "kind": "report",
+      "result": "pass"
+    },
+    {
+      "check_id": "A01",
+      "description": "allowlist growth guard: allowlisted failures within the governed budget",
+      "measured": "1 of budget 7 (effective classes 5, checks 2)",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-primary_mirror_segment",
+      "description": "at least 18 prims labeled primary_mirror_segment",
+      "measured": "36 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-sunshield_layer",
+      "description": "at least 5 prims labeled sunshield_layer",
+      "measured": "7 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-secondary_support_strut",
+      "description": "at least 3 prims labeled secondary_support_strut",
+      "measured": "0 found",
+      "kind": "gate",
+      "result": "fail_allowlisted"
+    },
+    {
+      "check_id": "C-spacecraft_bus",
+      "description": "at least 1 prims labeled spacecraft_bus",
+      "measured": "32 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-solar_array",
+      "description": "at least 1 prims labeled solar_array",
+      "measured": "6 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-high_gain_antenna",
+      "description": "at least 1 prims labeled high_gain_antenna",
+      "measured": "19 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-instrument_housing",
+      "description": "at least 1 prims labeled instrument_housing",
+      "measured": "78 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-truss",
+      "description": "at least 1 prims labeled truss",
+      "measured": "99 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-aft_optics",
+      "description": "at least 1 prims labeled aft_optics",
+      "measured": "150 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-secondary_mirror",
+      "description": "at least 1 prims labeled secondary_mirror",
+      "measured": "0 found",
+      "kind": "gate",
+      "result": "fail_allowlisted"
+    },
+    {
+      "check_id": "C-star_tracker",
+      "description": "at least 2 prims labeled star_tracker",
+      "measured": "0 found",
+      "kind": "gate",
+      "result": "fail_allowlisted"
+    },
+    {
+      "check_id": "C-backplane",
+      "description": "at least 1 prims labeled backplane",
+      "measured": "0 found",
+      "kind": "gate",
+      "result": "fail_allowlisted"
+    },
+    {
+      "check_id": "C-inspector",
+      "description": "at least 1 prims labeled inspector",
+      "measured": "0 found",
+      "kind": "gate",
+      "result": "fail_allowlisted"
+    },
+    {
+      "check_id": "C-keep_out_zone",
+      "description": "at least 1 prims labeled keep_out_zone",
+      "measured": "1 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-standoff_shell",
+      "description": "at least 1 prims labeled standoff_shell",
+      "measured": "1 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-approach_corridor",
+      "description": "at least 1 prims labeled approach_corridor",
+      "measured": "1 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-abort_boundary",
+      "description": "at least 1 prims labeled abort_boundary",
+      "measured": "1 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-nonexistent_component_xyz",
+      "description": "at least 1 prims labeled nonexistent_component_xyz",
+      "measured": "0 found",
+      "kind": "gate",
+      "result": "fail"
+    }
+  ]
+}

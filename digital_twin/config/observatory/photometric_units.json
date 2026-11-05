@@ -1,0 +1,59 @@
+{
+  "schema": "observatory-photometric-units-v1",
+  "purpose": "How the inspector's metre-authored floodlights are composed onto the 1000 m per unit world. A normalized photometric DiskLight carried by the MetersToStage rig lit a Lambert plate 1.01e5 times its metre-stage illuminance at 25 m and 814 times at 5 m, darker at 5 m than at 25 m in the world while the metre stage follows the inverse square; authoring the light at world scale one changed the level by exactly four and left the distance behaviour unchanged, and authoring its radius in stage units under the rig saturated the buffer. No single power factor restores the metre lamp at every range, so the power is scaled at the survey clearance both encounters fly (25 m), where the correction was confirmed. Disk lights keep this scale; point sphere lights, which the v6 inspection floodlights are, compose as authored (point_lights).",
+  "mode": "scaled",
+  "power_scale": 9.884053280519283e-06,
+  "calibration_distance_m": 25.0,
+  "stage_units_m": 1000.0,
+  "range_behaviour": "illuminance in the world grows about linearly with range instead of falling with its square; scaled at 25 m the lamp is about 14 times its metre-stage illuminance at 60 m and about 0.008 times at 5 m, and in both cases stays far below sunlight on the target",
+  "evidence": [
+    {
+      "role": "power scale confirmed at 25 m (km_lambert_implied, ratio to the metre stage 0.99833)",
+      "attempt_relative_path": "outputs/validation/photometric_units/20260922T232715Z/receipt.json",
+      "sha256": "b74c105738683709b62bd89eaf17242e80b8321acb901830294bb8eb27dc5796",
+      "job_id": "6396"
+    },
+    {
+      "role": "authoring modes at 25 m and 5 m: rig 101173 and 814.42, world scale one 25292.4 and 203.68, near over far 0.00789 of the inverse square in both",
+      "attempt_relative_path": "outputs/validation/photometric_units/modes_20260923T000555Z/receipt.json",
+      "sha256": "baa81d8cd23691871bdbae1c8b4b57d9cadbc594660f7a2552d9436c62553f09",
+      "job_id": "6405"
+    },
+    {
+      "role": "radius authored in stage units under the rig saturates the half-float buffer (65504) at both distances",
+      "attempt_relative_path": "outputs/validation/photometric_units/20260922T235133Z/receipt.json",
+      "sha256": "6b2dc750db60b539e567f6912c3401fc8513cec0e2d2c82afe66501c08c0c887",
+      "job_id": "6400"
+    }
+  ],
+  "point_lights": {
+    "mode": "physical",
+    "authoring": "SphereLight with treatAsPoint, PhotometricAreaLightAPI photometric:power in lumens, ShapingAPI cone, inside the metre-to-stage rig",
+    "basis": "the only authoring whose illuminance follows the inverse square on the kilometre world: against a plate lit by a Sun-convention reference light it gives the same ratio to the hard-cone beam at 5, 25 and 60 m on the metre and kilometre stages (falloff exponent -1.993 on both), while disk lights and illuminance-at-distance authorings grow with range or saturate there; a point light therefore composes as authored and the disk-light power scale above no longer applies to it",
+    "profile_factor_at_design_cone": 1.3671070809947592,
+    "profile_basis": "on-axis illuminance of the shaped point light over that of its flux spread uniformly over the hard cone, at the v6 floodlight's 22 degree cone and the default cone softness, measured at the 25 m survey clearance",
+    "evidence": [
+      {
+        "role": "nine authorings at 5, 25 and 60 m on both stages against the Sun-convention plate; only sphere_point_power_rig is physical on both",
+        "attempt_relative_path": "outputs/validation/lamp_authoring/ladder_20260924T134434Z",
+        "receipts": [
+          "outputs/validation/lamp_authoring/ladder_20260924T134434Z/a/receipt.json",
+          "outputs/validation/lamp_authoring/ladder_20260924T134434Z/b/receipt.json",
+          "outputs/validation/lamp_authoring/ladder_20260924T134434Z/c/receipt.json"
+        ],
+        "sha256": [
+          "281109a82bbaf35acb644bb3eef55562e4355f39fe25350864a4cff188335785",
+          "faece4f2bad5b3dca0e98e917707b5c96dd091999138bae1ea25d3bed202a892",
+          "41b5a240205ae9a3af1e8b4bcba5f62309364e8793426e8f7524ea803e589bb4"
+        ],
+        "job_id": "6663"
+      },
+      {
+        "role": "the v6 floodlight as authored (8100.8 lm beam, 22 degree cone) at 5, 25 and 60 m on both stages",
+        "attempt_relative_path": "outputs/validation/lamp_authoring/design_v6_20260924T153353Z/probe/receipt.json",
+        "sha256": "01a7abb8a74324676ed14d083f4e4ccd3987740bcc3d220ea67752b30bd4b7e9",
+        "job_id": "6679"
+      }
+    ]
+  }
+}

@@ -1,0 +1,168 @@
+# Experiment layer for damage_detection_v1 (G1-23, G1-24, G1-27); overridable with DT_<NAME>.
+# Pre-registered damage-detection comparison: the published v2 inspector against the v3 payload on every drawn site of the current fault pack's flagship scene, at the recorded survey ring and at the contract standoff shell, judged by the fault pack's own observability rule (programs.anomaly_visibility.measure_pair).
+layer: experiment
+experiment: damage_detection_v1
+knobs:
+  DD_MISSION_SCENE:
+    value: /data/shared/assets/digital_twin/mission_scene/versions/v3/mission_scene_v3.usda
+    note: published mission scene both aim candidates sublayer; pinned version path
+  DD_V2_ENGINEERING:
+    value: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/engineering.json
+  DD_V2_DESIGN:
+    value: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/design/inspector_design_v2.json
+  DD_V2_ASSET:
+    value: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_microsat_v2.usd
+    note: the published v2 vehicle the vehicle sheet renders
+  DD_V3_PACKAGE:
+    value: /data/groups/digital_twin/records/runs/inspector_physics/inspector_v3_build_v1__20261025T004218Z__apmc5__f3834d/attempt/outputs/runs/20261025T004223Z_inspector_v3_build_v1_full/package
+    note: the inspector_v3_build_v1 full run's package (job 25882), the package publication request 46bf578f carries
+  DD_SELECTION:
+    value: /data/groups/digital_twin/records/runs/inspector_physics/payload_trade_v1__20261024T213329Z__apmc5__624974/attempt/outputs/runs/20261024T213339Z_payload_trade_v1_full/reports/payload_selection.json
+    note: payload_trade_v1 full run, job 25856; the strobe pulse is the telephoto's shadow exposure
+  DD_FAULT_SCENE:
+    value: /data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v3/combined/combined_full
+    note: the current fault pack's flagship scene folder (healthy and labelled damaged roots, truth, views, lighting presets, thermal hot spots), pinned version path
+  DD_DAMAGE_LABELS:
+    value: /data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v3/labels/damage_labels.csv
+    note: the pack's label table; every truth record's position and size is checked against its row
+  DD_PACK_REPRODUCE:
+    value: /data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v3/REPRODUCE.json
+    note: carries the LWIR record (CP3 sealed record, rule of record, boundary case) the LWIR scene is rebuilt from
+  DD_PACK_COMBINED_CONFIG:
+    value: config/targets/jwst/anomaly_scene_combined_v1.yaml
+    note: the combined-scene configuration the pack's release spec (config/targets/jwst/anomaly_scenes_release_v3.yaml) names; its LWIR unsourced-window limit is the LWIR rule's
+  DD_THERMAL_CONFIG:
+    value: config/thermal/sunshield_thermal_v1.yaml
+    note: the CP3 membrane and coating sheet the LWIR scene reads, the pack's own
+  DD_CONTRACT:
+    value: interface/v2/label_zone_contract_v1.yaml
+    note: the label and zone contract; its centre, keep-out radius and standoff radius set the standoff poses
+  DD_SURVEY_POSES:
+    value: /data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/inspector_v3_poses/directory/poses_jwst_sunshield_backlit.csv
+    note: recorded JWST survey poses of the native encounter (inspector_v2_baseline_v1 inputs); their mean range about their manifest's target centre is the survey ring
+  DD_SCENARIO_HEALTHY:
+    value: dd_healthy
+    note: scenario variant on /World referencing the pack's healthy_scene.usda
+  DD_SCENARIO_DAMAGED:
+    value: dd_damaged
+    note: scenario variant on /World referencing the pack's anomaly_scene_labeled.usda
+  DD_CONTROL_SIZE_M:
+    value: 1.0e-5
+    units: m
+    note: sites smaller than this are negative controls (the pack's two 2.3 micrometre craters); they are rendered and scored and must never be visible
+  DD_SHADOW_PRESET:
+    value: sunshield_backlit
+    note: the pack's shadow confounder preset; mirror craters are also rendered under it, the flight state in which the sunshield shades the mirror
+  DD_SHADOW_FAMILIES:
+    value: micrometeoroid_crater
+  DD_AZIMUTH_STEP_DEG:
+    value: 15.0
+    units: deg
+    note: rotation step about the site's outward normal when the pack's line of sight is blocked at a pose's range
+  DD_MIN_OFF_SPECULAR_DEG:
+    value: 6.0
+    units: deg
+    note: least angle between the line of sight and the site's outward normal; at twice it the strobe glint from a mirror misses the lens by more than the strobe beam's 2.54 degree half-angle
+  DD_LOS_TOLERANCE_M:
+    value: 0.05
+    units: m
+    note: a line of sight is clear when its first hit lies within this of the site
+  DD_LOS_IGNORE:
+    value: approach_corridor,keep_out_shell,standoff_shell,mirror_survey_zone,sunshield_survey_zone,inspector_body
+    note: zone volumes and the inspector, which are not surface and never occlude a line of sight
+  DD_TARGET_GAIN:
+    value: 1
+    units: sites
+    note: pre-registered target per family at the standoff shell under the family preset; v3's best visible-band condition must find at least min(family sites, v2 best + this) sites
+  DD_NAV_MOUNT:
+    value: PortNavigation
+  DD_TELE_MOUNT:
+    value: PortTelephoto
+  DD_LWIR_MOUNT:
+    value: LowerLWIR
+  DD_SUN_PRIM:
+    value: /World/Environment/Sun
+  DD_INSPECTOR_ROOT:
+    value: /World/Inspector
+  DD_RESOLUTION_SCALE:
+    value: 1.0
+    note: the full native sensor in each axis; resolvability is the question
+  DD_TOTAL_SPP:
+    value: 128
+    units: samples
+    note: the published validation sample count
+  DD_SPP_PER_ITERATION:
+    value: 128
+    units: samples
+  DD_HDR_STEP_STOPS:
+    value: 2.0
+    units: stops
+    note: largest spacing of the telephoto bracket between its daylight-equivalent and strobe exposures
+  DD_ANNOTATORS:
+    value: rgb,distance_to_camera,semantic_segmentation,instance_id_segmentation,HdrColor
+    note: measure_pair reads rgb, depth, semantic and instance-id buffers
+  DD_CAPTURE_WORKERS:
+    value: 1
+    units: workers
+    note: concurrent Kit launches; set from the measured ladder of the probe job
+  DD_REQUIRED_MIB:
+    value: 9000
+    units: MiB
+    note: per-worker budget asserted before capture; set from the probe job's measured peak process VRAM
+  DD_CAPTURE_TIMEOUT_S:
+    value: 14400.0
+    units: s
+  DD_CACHE_ENABLED:
+    value: true
+  DD_CROP_WIDTH_M:
+    value: 0.06
+    units: m
+    note: physical width of the side-by-side crops, so every crop of one site shows the same patch of surface
+  DD_CROP_SIZE_MARGIN:
+    value: 1.4
+    units: ratio
+    note: a crop is at least this many times its site's true size, so a 100 mm tear is shown whole beside its true-size circle
+  DD_SHADOW_CROP_WIDTH_M:
+    value: 0.03
+    units: m
+    note: physical width of the shadowed-crater panels, narrower than the side-by-side crops so a lit crater spans enough display pixels to read
+  DD_FIELD_FAMILIES:
+    value: film_perforation,membrane_or_panel_tear,micrometeoroid_crater
+    units: family classes
+    note: preference order for the site of the field-scale figure, among the sites v3 finds at the standoff shell; the sunshield's film shows surface texture in both frames, a mirror shows black space
+  DD_POSE_OUTLINE_SAMPLES:
+    value: 60000
+    units: triangles
+    note: line-of-sight triangles sampled to draw JWST's outline behind the poses
+  DD_SHEET_FOCAL_MM:
+    value: 35.0
+    units: mm
+    note: vehicle-sheet camera focal length on the telephoto sensor format
+  DD_SHEET_FILL:
+    value: 1.15
+    note: vehicle-sheet framing margin over the vehicle's bound sphere
+  DD_SHEET_AZIMUTH_DEG:
+    value: 35.0
+    units: deg
+    note: vehicle-sheet front three-quarter view about the body's boresight axis
+  DD_SHEET_ELEVATION_DEG:
+    value: 20.0
+    units: deg
+  DD_SHEET_FILL_FRACTION:
+    value: 0.03
+    units: fraction
+    note: presentation dome fill of the vehicle sheet only, never in a measurement; its radiance is this share of the mission Sun's illuminance over pi, so a surface facing open dome receives this share of the Sun
+  DD_SHEET_SUN_UP_DEG:
+    value: 25.0
+    units: deg
+    note: the sheet's Sun comes from over the camera's shoulder, this far above the line of sight
+  DD_SHEET_SUN_SIDE_DEG:
+    value: 20.0
+    units: deg
+    note: and this far to the camera's right
+  DD_FIGURE_DPI:
+    value: 150
+    units: dpi
+  DD_TEST_SITES:
+    value: A0503,A0510
+    note: test mode renders one crater and one perforation; the probe job uses the same two sites

@@ -1,0 +1,34 @@
+{
+  "records_root": "/data/groups/benchmark/records/g2_03_review_001",
+  "receipt_sha256": "38dc65d5f6ab2faa9f15b98431334446df32d0fe8e9e35a71aa4762c29069d4a",
+  "schema": "g2-03-retention-seal-v1",
+  "created_at": "2026-09-27T00:39:20.988668+00:00",
+  "created_by": "csiu",
+  "authorization": "Owner explicitly directed copying and sealing these prepared packages in a new folder under /data/groups/benchmark/records/; exception limited to this new record.",
+  "proof_commit": "75e19ea64767b9f5b3cba4d38b706dff6056d91b",
+  "status": "verified_retained_copy",
+  "packages": [
+    {
+      "path": "/data/groups/benchmark/records/g2_03_review_001/csiu_g2_03_portable_001",
+      "files": 3373,
+      "bytes": 8664731550,
+      "manifest_sha256": "c74af85fdc6562ece705c0e20923e6b36ddb964e80cdfe35f209f1a50852eb39",
+      "source": "/data/groups/benchmark/runs/csiu_g2_03_portable_001"
+    },
+    {
+      "path": "/data/groups/benchmark/records/g2_03_review_001/csiu_g2_03_chrome_export_001",
+      "files": 145,
+      "bytes": 22844298,
+      "manifest_sha256": "9cefd5479a905d817ff0f5db34942a9fbc5a69ee32c61925308dee6dbdc76334",
+      "source": "/data/groups/benchmark/runs/csiu_g2_03_chrome_export_001"
+    }
+  ],
+  "release_verification": {
+    "exit_code": 1,
+    "stdout": "gate=fixtures derived_status=pass\ngate=corruptions derived_status=pass\ngate=pilot_1 derived_status=fail\ngate=pilot_2 derived_status=fail\nvalidation_passed=False release_accepted=False reason=Release is permanently held until a reviewed acceptance-record contract is implemented; failed V1 captures remain rejected\n",
+    "stderr": "",
+    "policy_environment": "removed"
+  },
+  "historical_statuses": "Nested manifests and READMEs preserve their original pending status byte-for-byte. This outer receipt records completed retention; it grants neither dataset acceptance nor a forge log receipt.",
+  "readme_sha256": "884cb14c4929511b7871cb3c807e5098069accd5d507b63ae2789e426f224274"
+}

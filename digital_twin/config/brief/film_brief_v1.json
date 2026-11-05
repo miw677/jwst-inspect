@@ -1,0 +1,175 @@
+{
+ "schema": "brief-film-script-v1",
+ "note": "Sponsor film: live segments are cut from the v7 release session's own recordings of display :1 (session 5a626cd0, the tour and the planet gate, sealed with the brief), frame-locked segments are path traced 4K renders, and stills are figures with sidecars. Roots: live is the recordings directory, brief the brief attempt's outputs. The planet gate pauses transport for its captures, so only its camera flight to Earth is used; the exploded clips stop after the explosion and its first hold frames, since the designed hold reads as a freeze.",
+ "segments": [
+  {
+   "id": "solar_system",
+   "kind": "clip",
+   "source": "{live}/v7_planets_5a626cd0.mp4",
+   "start_s": 22.7,
+   "duration_s": 5.8,
+   "title": "The Solar System Observatory",
+   "label": "Live, real time on one RTX PRO 6000",
+   "caption": "Earth in the ephemeris-driven observatory scene"
+  },
+  {
+   "id": "handover",
+   "kind": "clip",
+   "source": "{live}/v7_tour_5a626cd0.mp4",
+   "start_s": 19.0,
+   "duration_s": 30.0,
+   "title": "Handover at L2: VERITAS H takes over beside JWST",
+   "label": "Live, real time on one RTX PRO 6000"
+  },
+  {
+   "id": "triptych",
+   "kind": "still",
+   "source": "{brief}/triptychs/jwst_chamber_a_2017/jwst_chamber_a_2017_triptych.png",
+   "hold_s": 8.0,
+   "title": "Photograph, NASA model, our reconstruction",
+   "label": "Path traced 4K from the camera fitted to the photograph"
+  },
+  {
+   "id": "versions_jwst",
+   "kind": "still",
+   "source": "{brief}/figures/version_strip_jwst.png",
+   "hold_s": 6.0,
+   "title": "JWST twin, versions 1.1 to 3",
+   "label": "Path traced 4K, one camera"
+  },
+  {
+   "id": "explode_jwst",
+   "kind": "clip",
+   "source": "{brief}/exploded/jwst/jwst_explode_assemble.mp4",
+   "title": "JWST v3 exploded in contract order",
+   "label": "Frame-locked 4K path trace",
+   "start_s": 0.0,
+   "duration_s": 4.6
+  },
+  {
+   "id": "explode_roman",
+   "kind": "clip",
+   "source": "{brief}/exploded/roman/roman_explode_assemble.mp4",
+   "title": "Roman v5 exploded in contract order",
+   "label": "Frame-locked 4K path trace",
+   "start_s": 0.0,
+   "duration_s": 4.6
+  },
+  {
+   "id": "versions_roman",
+   "kind": "still",
+   "source": "{brief}/figures/version_strip_roman.png",
+   "hold_s": 6.0,
+   "title": "Roman twin, versions 4 and 5",
+   "label": "Path traced 4K, one camera"
+  },
+  {
+   "id": "inspector",
+   "kind": "still",
+   "source": "{brief}/figures/version_strip_inspector.png",
+   "hold_s": 6.0,
+   "title": "VERITAS H inspector, v2 and v3",
+   "label": "Path traced 4K, one camera"
+  },
+  {
+   "id": "payload",
+   "kind": "still",
+   "source": "{brief}/figures/vehicle_sheet.png",
+   "hold_s": 8.0,
+   "title": "Inspector v3 payload: telephoto, LWIR, strobes, thermal zoom",
+   "label": "Path traced, damage detection proof notebook"
+  },
+  {
+   "id": "jwst_approach",
+   "kind": "clip",
+   "source": "{live}/v7_tour_5a626cd0.mp4",
+   "start_s": 58.0,
+   "duration_s": 40.0,
+   "title": "Approach inside the safety shells",
+   "label": "Live, real time on one RTX PRO 6000"
+  },
+  {
+   "id": "jwst_survey",
+   "kind": "clip",
+   "source": "{live}/v7_tour_5a626cd0.mp4",
+   "start_s": 140.0,
+   "duration_s": 45.0,
+   "title": "Scripted survey policy: the tracked area held on the boresight",
+   "label": "Live, real time on one RTX PRO 6000",
+   "caption": "Sensor Wall: four RGB, three LWIR, range, IMU and attitude"
+  },
+  {
+   "id": "jwst_lwir",
+   "kind": "clip",
+   "source": "{live}/v7_tour_5a626cd0.mp4",
+   "start_s": 545.0,
+   "duration_s": 30.0,
+   "title": "Area tour with telephoto and LWIR feeds",
+   "label": "Live, real time on one RTX PRO 6000"
+  },
+  {
+   "id": "thermal",
+   "kind": "still",
+   "source": "{brief}/figures/thermal_windows.png",
+   "hold_s": 8.0,
+   "title": "The thermal zoom confirms damage the wide lens misses",
+   "label": "Path traced, damage detection proof notebook"
+  },
+  {
+   "id": "orbit_jwst",
+   "kind": "clip",
+   "source": "{brief}/orbits/jwst/jwst_orbit.mp4",
+   "title": "JWST twin, full orbit",
+   "label": "Frame-locked 4K path trace"
+  },
+  {
+   "id": "orbit_roman",
+   "kind": "clip",
+   "source": "{brief}/orbits/roman/roman_orbit.mp4",
+   "title": "Roman twin, full orbit",
+   "label": "Frame-locked 4K path trace"
+  },
+  {
+   "id": "roman_approach",
+   "kind": "clip",
+   "source": "{live}/v7_tour_5a626cd0.mp4",
+   "start_s": 712.0,
+   "duration_s": 40.0,
+   "title": "Roman benchmark pass",
+   "label": "Live, real time on one RTX PRO 6000"
+  },
+  {
+   "id": "roman_survey",
+   "kind": "clip",
+   "source": "{live}/v7_tour_5a626cd0.mp4",
+   "start_s": 812.0,
+   "duration_s": 40.0,
+   "title": "Roman survey: telephoto and LWIR on the tracked area",
+   "label": "Live, real time on one RTX PRO 6000"
+  },
+  {
+   "id": "stills",
+   "kind": "still",
+   "source": "{brief}/figures/stills_grid.png",
+   "hold_s": 8.0,
+   "title": "Inspector telephoto stills at tracked areas",
+   "label": "Path traced 4K from the mounted camera pose"
+  },
+  {
+   "id": "tracking",
+   "kind": "still",
+   "source": "{brief}/figures/tracking_error.png",
+   "hold_s": 8.0,
+   "title": "Tracking acceptance: zero steady misses",
+   "label": "Release session record"
+  },
+  {
+   "id": "performance",
+   "kind": "still",
+   "source": "{brief}/figures/performance.png",
+   "hold_s": 8.0,
+   "title": "Live performance across the tour",
+   "label": "Release session heartbeat"
+  }
+ ]
+}

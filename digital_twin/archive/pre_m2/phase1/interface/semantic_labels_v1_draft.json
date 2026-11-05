@@ -1,0 +1,215 @@
+{
+  "schema_version": "1-draft",
+  "generated_utc": "2026-08-02T00:13:12+00:00",
+  "generator": "phase1_weeks1_2.ipynb run 20260802T001303Z_full",
+  "provenance": {
+    "specification": "COMPONENT_SPEC, SAFETY_CLASSES, EXTRA_COMPONENTS, TAXONOMY_ADD_CLASSES knobs",
+    "citation": "6.5 m nominal aperture: NASA JWST observatory characteristics (webb.nasa.gov quick facts); 6.6 m tip-to-tip segmented aperture: proposal literature review after McElwain et al. 2023; sunshield: NASA quick facts",
+    "model_a_evidence_stage": "/data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc",
+    "model_a_sha256": "2ef613a2213de7b26a12a6e36ff80e536b4c096fa03d85ceae7e0755f04faf65"
+  },
+  "classes": [
+    {
+      "id": 0,
+      "name": "background"
+    },
+    {
+      "id": 1,
+      "name": "primary_mirror_segment"
+    },
+    {
+      "id": 2,
+      "name": "sunshield_layer"
+    },
+    {
+      "id": 3,
+      "name": "secondary_support_strut"
+    },
+    {
+      "id": 4,
+      "name": "spacecraft_bus"
+    },
+    {
+      "id": 5,
+      "name": "solar_array"
+    },
+    {
+      "id": 6,
+      "name": "high_gain_antenna"
+    },
+    {
+      "id": 7,
+      "name": "instrument_housing"
+    },
+    {
+      "id": 8,
+      "name": "truss"
+    },
+    {
+      "id": 9,
+      "name": "aft_optics"
+    },
+    {
+      "id": 10,
+      "name": "secondary_mirror"
+    },
+    {
+      "id": 11,
+      "name": "star_tracker"
+    },
+    {
+      "id": 12,
+      "name": "backplane"
+    },
+    {
+      "id": 13,
+      "name": "keep_out_zone"
+    },
+    {
+      "id": 14,
+      "name": "standoff_shell"
+    },
+    {
+      "id": 15,
+      "name": "approach_corridor"
+    },
+    {
+      "id": 16,
+      "name": "abort_boundary"
+    },
+    {
+      "id": 17,
+      "name": "inspector"
+    },
+    {
+      "id": 18,
+      "name": "sensor_rgb"
+    },
+    {
+      "id": 19,
+      "name": "sensor_depth"
+    },
+    {
+      "id": 20,
+      "name": "sensor_imu"
+    }
+  ],
+  "components": [
+    {
+      "class": "primary_mirror_segment",
+      "instances": 18,
+      "match": [
+        "mirror",
+        "segment"
+      ]
+    },
+    {
+      "class": "sunshield_layer",
+      "instances": 5,
+      "match": [
+        "shield",
+        "sunshield"
+      ]
+    },
+    {
+      "class": "secondary_support_strut",
+      "instances": 3,
+      "match": [
+        "strut"
+      ]
+    },
+    {
+      "class": "spacecraft_bus",
+      "instances": 1,
+      "match": [
+        "bus"
+      ]
+    },
+    {
+      "class": "solar_array",
+      "instances": 1,
+      "match": [
+        "fin5"
+      ]
+    },
+    {
+      "class": "high_gain_antenna",
+      "instances": 1,
+      "match": [
+        "hga",
+        "antenna"
+      ]
+    },
+    {
+      "class": "instrument_housing",
+      "instances": 1,
+      "match": [
+        "isim",
+        "iec"
+      ]
+    },
+    {
+      "class": "truss",
+      "instances": 1,
+      "match": [
+        "truss",
+        "midstr",
+        "tube"
+      ]
+    },
+    {
+      "class": "aft_optics",
+      "instances": 1,
+      "match": [
+        "aft"
+      ]
+    },
+    {
+      "class": "secondary_mirror",
+      "instances": 1,
+      "match": [
+        "secondary_mirror",
+        "sec_mirror"
+      ]
+    },
+    {
+      "class": "star_tracker",
+      "instances": 2,
+      "match": [
+        "tracker",
+        "startrack"
+      ]
+    },
+    {
+      "class": "backplane",
+      "instances": 1,
+      "match": [
+        "backplane"
+      ]
+    }
+  ],
+  "safety_classes": [
+    "keep_out_zone",
+    "standoff_shell",
+    "approach_corridor",
+    "abort_boundary"
+  ],
+  "model_a_name_evidence": {
+    "primary_mirror_segment": 90,
+    "sunshield_layer": 52,
+    "secondary_support_strut": 52,
+    "spacecraft_bus": 87,
+    "solar_array": 12,
+    "high_gain_antenna": 44,
+    "instrument_housing": 259,
+    "truss": 264,
+    "aft_optics": 358,
+    "secondary_mirror": 0,
+    "star_tracker": 1,
+    "backplane": 0
+  },
+  "matcher_findings": {
+    "multi_match_prims": 73,
+    "unmatched_prims": 2548
+  }
+}

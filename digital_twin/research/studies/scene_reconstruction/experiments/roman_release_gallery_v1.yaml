@@ -1,0 +1,29 @@
+schema: digital-twin-experiment-v1
+id: roman_release_gallery_v1
+study: scene_reconstruction
+protocol: roman_release_gallery_v1
+week_navigation: week_11
+inputs:
+  - role: release
+    path: /data/shared/assets/digital_twin/roman_inspect_scene/versions/<version>/
+  - role: reference_package
+    path: /data/shared/assets/digital_twin/roman_reference_model/versions/v1/ (root, reports/svs_match.csv, reports/svs_spin_camera.json)
+  - role: final_configuration
+    path: /data/shared/raw/telescope_photos/roman_svs_14971/Roman2025_360Spin_ProRes4444Alpha_3840x2160_30.mov
+  - role: earlier_versions
+    path: config/targets/roman/version_comparison_spec_v004.json
+  - role: exposure
+    path: the sealed look-dev clean-room capture report of target_build_v1 attempt 03ca0f
+outputs:
+  - outputs/runs/<run_id>/side_by_side/ (comparison composites and contact sheet, SVS match sheet and table, orbit loops with sidecars, MANIFEST.csv, REPRODUCE.json)
+  - outputs/runs/<run_id>/ (run tree, figures, reports, compute samples)
+knobs:
+  DT_ROMAN_RELEASE_ROOT: release root; a test run may name a staged release
+  ROMAN_SVS_IOU_TOLERANCE: largest per-frame IoU difference from the reference package that counts as the same geometry
+  COMPARE_WORKERS and ORBIT_WORKERS: capture owners, from the measured ladder
+serves:
+  - G1-25 Roman target, the side-by-side record of a new release
+status: executed
+attempts:
+  - root: records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731
+    note: "run of record: job 13463 at 92725eba, batch partition, 3 user-card slices, 1 capture owner under its measured plan, clean; 4 of 4 criteria PASS (RGL-01 to RGL-04); run 20261011T164853Z_roman_release_gallery_v1_full; release IoU equals the reference package's within 1.1e-16 over 24 SVS frames; proof set docs/notebooks/roman_release_gallery_v1_full_123731"

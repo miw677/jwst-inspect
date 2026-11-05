@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "sph_crater_cp1_full_ebab23",
+ "description": "CP1 crater run, job 9647",
+ "attempt_root": "/data/cold/apmc5/digital_twin/executions/sph_crater_cp1__20261003T015722Z__apmc5__ebab23",
+ "created_utc": "2026-10-05T15:54:32Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "sph_crater_cp1": {
+    "ipynb": 14,
+    "html": 14,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "sph_crater_cp1_full_ebab23/sph_crater_cp1.ipynb",
+   "stage": "sph_crater_cp1",
+   "kind": "ipynb",
+   "sha256": "74ce579bedd4bed1485ffc1813ef660eda8b382160d0c0cc79e9b93664a910e9",
+   "bytes": 5119565,
+   "source_sha256": "099f5bf4a6a98a6800a0535f62c6183d46d7c44b9cf35c28b511fdb04eb2fdc5",
+   "run_id": "sph_crater_cp1__20261003T015722Z__apmc5__ebab23",
+   "slurm_job_id": "9647",
+   "run_mode": "full"
+  },
+  {
+   "path": "sph_crater_cp1_full_ebab23/sph_crater_cp1.html",
+   "stage": "sph_crater_cp1",
+   "kind": "html",
+   "sha256": "7361459f908d4022279421a1a59d4db7d8f341ab805f00a13bcb0f96427b8dc2",
+   "bytes": 5575950,
+   "source_sha256": "3e3bb6a4ca7f11d15356cb23fad7b04a1b4b4a10a6b18f6d3bd08b0339fe29a4",
+   "run_id": "sph_crater_cp1__20261003T015722Z__apmc5__ebab23",
+   "slurm_job_id": "9647",
+   "run_mode": "full"
+  },
+  {
+   "path": "sph_crater_cp1_full_ebab23/sph_crater_cp1.pdf",
+   "stage": "sph_crater_cp1",
+   "kind": "pdf",
+   "sha256": "68369224fda7c96c3b5f84dd39084960be89eedda7e059f88aa5b3ff911170e3",
+   "bytes": 2648151,
+   "source_sha256": "82c7e61bc240c4e400526e618ca911461eed647e230d61a0dc9f908d6c68c90c",
+   "run_id": "sph_crater_cp1__20261003T015722Z__apmc5__ebab23",
+   "slurm_job_id": "9647",
+   "run_mode": "full"
+  }
+ ]
+}

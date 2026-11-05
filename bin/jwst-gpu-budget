@@ -1,0 +1,71 @@
+#!/bin/sh
+# jwst-gpu-budget - how much VRAM this job is expected to stay under.
+# Slices do not fence GPU memory, so the budget is a convention: your job may
+# physically allocate more, but going over is what makes other people's jobs on
+# the same card fail, and it is what the resource watch reports on.
+#
+# Usage:
+#   jwst-gpu-budget                 human-readable summary for this job
+#   jwst-gpu-budget --export        shell lines to eval into your environment
+#   jwst-gpu-budget --fraction      just the fraction of the card, for scripts
+#   jwst-gpu-budget --mib           just the budget in MiB
+#
+# Works inside a container too: it reads the slice settings from
+# /data/shared/project/gpu-shard.env, which container jobs already mount.
+
+SHARD_ENV="${JWST_SHARD_ENV:-}"
+if [ -z "${SHARD_ENV}" ]; then
+    for c in /etc/jwst/gpu-shard.env /data/shared/project/gpu-shard.env; do
+        [ -r "${c}" ] && { SHARD_ENV="${c}"; break; }
+    done
+fi
+[ -n "${SHARD_ENV}" ] && [ -r "${SHARD_ENV}" ] || {
+    echo "ERROR: cannot read the GPU slice settings (tried /etc/jwst/gpu-shard.env and /data/shared/project/gpu-shard.env)" >&2
+    echo "FIX:   inside a container, mount /data; otherwise tell the admin (apmc5)" >&2
+    exit 1
+}
+# shellcheck disable=SC1090
+. "${SHARD_ENV}"
+
+TOTAL_SLICES="${GPU_SHARD_COUNT:-16}"
+SLICE_MIB="${GPU_SHARD_BUDGET_MIB:-0}"
+VRAM_MIB="${GPU_SHARD_VRAM_TOTAL_MIB:-0}"
+
+SHARDS="${SLURM_SHARDS_ON_NODE:-0}"
+case "${SHARDS}" in ''|*[!0-9]*) SHARDS=0 ;; esac
+
+if [ "${SHARDS}" -gt 0 ]; then
+    BUDGET_MIB=$(( SHARDS * SLICE_MIB ))
+elif [ -n "${SLURM_JOB_GPUS:-}" ] || [ -n "${SLURM_GPUS_ON_NODE:-}" ]; then
+    BUDGET_MIB="${VRAM_MIB}"
+else
+    BUDGET_MIB=0
+fi
+
+FRACTION=$(awk -v b="${BUDGET_MIB}" -v t="${VRAM_MIB}" \
+    'BEGIN{ if (t<=0) {print "0.000"} else {f=b/t; if (f>1) f=1; printf "%.3f", f} }')
+BUDGET_GB=$(awk -v b="${BUDGET_MIB}" 'BEGIN{printf "%.1f", b/1024}')
+
+case "${1:-}" in
+  --export)
+    echo "export JWST_GPU_SHARDS=${SHARDS}"
+    echo "export JWST_GPU_MEM_BUDGET_MIB=${BUDGET_MIB}"
+    echo "export JWST_GPU_MEM_BUDGET_GB=${BUDGET_GB}"
+    echo "export JWST_GPU_MEM_FRACTION=${FRACTION}"
+    ;;
+  --fraction) echo "${FRACTION}" ;;
+  --mib) echo "${BUDGET_MIB}" ;;
+  --gb) echo "${BUDGET_GB}" ;;
+  -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
+  "")
+    if [ "${BUDGET_MIB}" -le 0 ]; then
+      echo "This job has no GPU allocation, so there is no VRAM budget."
+      exit 0
+    fi
+    echo "Slices held:  ${SHARDS} of ${TOTAL_SLICES}"
+    echo "VRAM budget:  ${BUDGET_GB} GB (${BUDGET_MIB} MiB), ${FRACTION} of the card"
+    echo "In PyTorch:   torch.cuda.set_per_process_memory_fraction(${FRACTION})"
+    echo "In shell:     eval \"\$(jwst-gpu-budget --export)\""
+    ;;
+  *) echo "ERROR: unknown option '$1'" >&2; exit 2 ;;
+esac

@@ -1,0 +1,26 @@
+# Target layer for golden_set_design (G1-18, OI-19): the JWST release the golden set describes, read by its pinned version path,
+# and the release-specific names the fixtures author against. Loaded after the experiment layer, so these values win.
+layer: target_experiment
+experiment: golden_set_design
+target: jwst
+knobs:
+  REGRESSION_RELEASE_STAGE:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda
+    note: the published JWST v2 root, by its pinned version path
+  REGRESSION_VIEWS_DIR:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders
+    note: the release's own capture reports per preset; each supplies pose, lens and calibrated exposure
+  REGRESSION_GOLD_SHADER:
+    value: /World/Looks/MeasuredMaterials/gold_overcoated/MdlSurface
+    note: the coated-mirror shader in v2, renamed from gold_mirror (D-sbaral-016)
+  REGRESSION_LABEL_FROM:
+    value: secondary_mirror
+  REGRESSION_LABEL_TO:
+    value: primary_mirror_segment
+  REGRESSION_EXPECTED_CHANGES:
+    value: config/regression/expected_changes_jwst_v2.yaml
+    note: gold_overcoated binds the primary segments and the secondary mirror in v2
+  REGRESSION_REQUIRED_MIB:
+    value: 7355
+    units: MiB
+    note: largest device_memory.process_mib over the 36 v2 validation capture sidecars (7,354.8 MiB)

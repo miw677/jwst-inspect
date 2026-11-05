@@ -1,0 +1,16 @@
+{
+  "figure": "triptych_warm_pair.png",
+  "run_id": "20260803T211030Z_full_scientific",
+  "created_utc": "2026-08-03T21:57:53+00:00",
+  "dpi": 150,
+  "seed": 50,
+  "parameter_hash": "e01126848ec68a5b137380e532ae0deee5466671c1ba6748118d2a36d7aa9634",
+  "data": {
+    "mean_abs_diff": 1.6850489146236214e-06,
+    "max_abs_diff": 0.003921575844287872,
+    "rmse": 8.128982881316915e-05,
+    "ssim_mean": 0.9999984502792358,
+    "p99_abs_diff": 0.0,
+    "sat_frac_current": 6.751543209876544e-06
+  }
+}

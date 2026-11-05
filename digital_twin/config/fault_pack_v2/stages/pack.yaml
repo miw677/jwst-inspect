@@ -1,0 +1,57 @@
+schema: fault-pack-v2-stage-card-v1
+stage: pack
+task_card: G1-24
+owner: session_a
+checkpoint:
+  id: cp6
+  decisions:
+  - D-apmc5-300
+  - D-apmc5-520
+notebook: notebooks/experiments/semantics_zones_anomalies/g1_24_fault_pack_v2.py
+entry_point: sbatch/run_g1_24_fault_pack_v2.sbatch
+target_knob: DT_TARGET
+approval:
+  state: pending
+  detail: cp6_owner_review
+  decisions:
+  - D-apmc5-520
+  note: the owner reviews CP6 on request 148; the pack publishes as fault_pack v2 only when the administrator approves its asset request
+runs:
+  jwst:
+  - attempt: g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130/attempt
+    role: run_of_record
+    primary: true
+    note: 'pack run of record at b75c9c7e: 31 families, gates 179/182, 1884 masks, 376 pairs'
+    digests:
+      outputs/run_summary.json: 090746d1d9881de369e25b4a6ccca593688b38022ce8fa5faae7d672f9b2a1c1
+      outputs/fault_pack/tables/validation_gates.csv: 8aed68e3ee12895e522ae2684986441b496c4bae99e4531fafc9ff17e1c7ef50
+      outputs/fault_pack/tables/fault_families.csv: 821c6a1f1449035170fb9d648933849aaa991898cfa74d47b731f07a6f42b294
+      outputs/fault_pack/PACK_MANIFEST.csv: b8182b12456d640284c5d8ac09ca3bae0f4c7e72308a69b9aa04add25cfa6e56
+  - attempt: g1_24_fault_pack_v2__20261009T010814Z__apmc5__27662c
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261009T010814Z__apmc5__27662c/attempt
+    role: reproduction
+    primary: false
+    note: 'rerun at 22f691dd from the sealed stage records and the sealed buffer snapshots snapshots_20261008/<run>__buffers, job 12546: 31 families, gates 179/182, 1884 masks, 376 pairs, every mask and pair digest equal to e9d130; the source of the fault_pack v2 publication'
+    digests:
+      outputs/run_summary.json: 1e8d584447657f29cdfbdd4cd64cd67430e65b0989d08df8bd83ec2e0ac7f997
+      outputs/fault_pack/tables/validation_gates.csv: 52a90376a1260fc7389f2df849dbffb9dca6b44e17eccb6da3822be29f77e986
+      outputs/fault_pack/tables/fault_families.csv: 6c94caf97f3291f827d7e713e092873021049da7f2e59596da70ba008a27bd02
+      outputs/fault_pack/PACK_MANIFEST.csv: b6a0dd3ac1a557299861cac69f8069d86549d8b20cd16a4620939522500f47b3
+gates: outputs/fault_pack/tables/validation_gates.csv
+summary: outputs/run_summary.json
+figure: outputs/fault_pack/media/benchmark_observability.png
+gaps: null
+headline:
+- label: families
+  file: outputs/run_summary.json
+  key: families
+- label: gates
+  file: outputs/run_summary.json
+  key: gates
+- label: masks
+  file: outputs/run_summary.json
+  key: masks
+- label: pairs
+  file: outputs/run_summary.json
+  key: pairs

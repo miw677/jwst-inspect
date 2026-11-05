@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "mli_damage_v3_full_1fc7ba",
+ "description": "MLI damage v3, job 10340 (D-apmc5-379)",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/mli_damage_v3__20261004T163200Z__apmc5__1fc7ba",
+ "created_utc": "2026-10-05T15:54:42Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "mli_damage_v3": {
+    "ipynb": 17,
+    "html": 17,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "mli_damage_v3_full_1fc7ba/mli_damage_v3.ipynb",
+   "stage": "mli_damage_v3",
+   "kind": "ipynb",
+   "sha256": "cb21aa13514ef0309deda17ccc2fc9621c365ada0ca9a6f44e24388ee1ee913b",
+   "bytes": 512505,
+   "source_sha256": "822402d617422a74c3a0f056759c51e9a31a8352f29c6de6615c13d759a5638a",
+   "run_id": "mli_damage_v3__20261004T163200Z__apmc5__1fc7ba",
+   "slurm_job_id": "10340",
+   "run_mode": "full"
+  },
+  {
+   "path": "mli_damage_v3_full_1fc7ba/mli_damage_v3.html",
+   "stage": "mli_damage_v3",
+   "kind": "html",
+   "sha256": "02b6c606e2bd4b1f865ead8945c7711f5cbaad1f4571044f31ca7b9c4fa287dd",
+   "bytes": 908921,
+   "source_sha256": "c74e3e9eb3c2f59888437e535a7a2c0e3386cceb3440542fac1d0d23947f764a",
+   "run_id": "mli_damage_v3__20261004T163200Z__apmc5__1fc7ba",
+   "slurm_job_id": "10340",
+   "run_mode": "full"
+  },
+  {
+   "path": "mli_damage_v3_full_1fc7ba/mli_damage_v3.pdf",
+   "stage": "mli_damage_v3",
+   "kind": "pdf",
+   "sha256": "1eca9275d709bc6ffa300a54f2765a3d878b9b852d0874f44bb4b628ffb050ef",
+   "bytes": 466108,
+   "source_sha256": "dac677f14e23a0160bdc0d0cc96bc814db7424d401981d4e93f4ce4d8f7c17f3",
+   "run_id": "mli_damage_v3__20261004T163200Z__apmc5__1fc7ba",
+   "slurm_job_id": "10340",
+   "run_mode": "full"
+  }
+ ]
+}

@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "flight_epoch_replay_full_c183da",
+ "description": "flight_epoch_replay full-mode run, job 4829",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/flight_epoch_replay__20260913T014202Z__apmc5__c183da",
+ "created_utc": "2026-09-13T05:44:08Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "flight_epoch_replay_full_c183da/flight_epoch_replay.ipynb",
+   "stage": "flight_epoch_replay",
+   "kind": "ipynb",
+   "sha256": "97114528d7f6514181bd93856e2832bafe56cd3b2afe891468397df041352626",
+   "bytes": 869208,
+   "run_id": "20260913T052947Z_flight_epoch_replay_full",
+   "slurm_job_id": "4829",
+   "run_mode": "full",
+   "source_sha256": "7bfcf0fe83545864f8bfdf86f932775f5a9f7318bf406dc650f4f2bf243833a4"
+  },
+  {
+   "path": "flight_epoch_replay_full_c183da/flight_epoch_replay.html",
+   "stage": "flight_epoch_replay",
+   "kind": "html",
+   "sha256": "4b4259a0c6d8fd1e948055845ffd2752fc8b7133bab18439b9a9985b3e5aec5b",
+   "bytes": 1354421,
+   "run_id": "20260913T052947Z_flight_epoch_replay_full",
+   "slurm_job_id": "4829",
+   "run_mode": "full",
+   "source_sha256": "7d76547e8395949c47ec850ca5f38fc6fcc8ce0035c5a62390402c91952cf041"
+  },
+  {
+   "path": "flight_epoch_replay_full_c183da/flight_epoch_replay.pdf",
+   "stage": "flight_epoch_replay",
+   "kind": "pdf",
+   "sha256": "a290a3cb3efd79a0fee2b871b21607fa4ae56e9aaf5b5a45891929367bb1ac51",
+   "bytes": 744897,
+   "run_id": "20260913T052947Z_flight_epoch_replay_full",
+   "slurm_job_id": "4829",
+   "run_mode": "full",
+   "source_sha256": "039dabd4e5f1be4ad9b2e8adfab49d65e8af7cecec290eb6289b01f18ec7d51e"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "flight_epoch_replay": {
+    "ipynb": 67,
+    "html": 56,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

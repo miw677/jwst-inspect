@@ -1,0 +1,320 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "jwst_full_26d016",
+ "description": "JWST v2 run of record from the clean clone at 1472c82f: front chain and look-dev job 8185 (owner-approved run 20260928T194018Z, D-apmc5-193), validation and gate job 8189, GATE-01 to GATE-08 pass",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/target_build_v1__20260928T192814Z__apmc5__26d016",
+ "created_utc": "2026-09-28T21:13:41Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "jwst_full_26d016/calibrated_environment_v1.ipynb",
+   "stage": "calibrated_environment_v1",
+   "kind": "ipynb",
+   "sha256": "73585efc7badc685b9ed9c6d00fa8d7390a6869695603084c73c778d995ead0a",
+   "bytes": 1058080,
+   "run_id": "20260928T192838Z_calibrated_environment_v1_full",
+   "slurm_job_id": "8185",
+   "run_mode": "full",
+   "source_sha256": "feef4b3b7d3b081dc19abf3910342ad4471f06d908108949aa52c56a1d848f87"
+  },
+  {
+   "path": "jwst_full_26d016/calibrated_environment_v1.html",
+   "stage": "calibrated_environment_v1",
+   "kind": "html",
+   "sha256": "d4cfe74d5738f8f3302b31cc7f74642ce0eb15f12c212441e4ba4871e0dc5285",
+   "bytes": 1520198,
+   "run_id": "20260928T192838Z_calibrated_environment_v1_full",
+   "slurm_job_id": "8185",
+   "run_mode": "full",
+   "source_sha256": "aa2c25879863894555c77e3ce1a452e7f1b6660aae91d6fd6674b0243bdcc74e"
+  },
+  {
+   "path": "jwst_full_26d016/calibrated_environment_v1.pdf",
+   "stage": "calibrated_environment_v1",
+   "kind": "pdf",
+   "sha256": "9d1a17cdaace30746bfdf4d73f17cf329f0b2d3a4cd8146fe2b8cfe005cd0253",
+   "bytes": 873287,
+   "run_id": "20260928T192838Z_calibrated_environment_v1_full",
+   "slurm_job_id": "8185",
+   "run_mode": "full",
+   "source_sha256": "5c3aeb20b1440af329b205db4039c131012499dcf513422dafb2ea1afcf13cc4"
+  },
+  {
+   "path": "jwst_full_26d016/geometry_rebuild_v1.ipynb",
+   "stage": "geometry_rebuild_v1",
+   "kind": "ipynb",
+   "sha256": "e377c9f25cd52be69d5debe6c528624536831f6e2d7bd29168420cf328f9d517",
+   "bytes": 4480263,
+   "run_id": "20260928T192945Z_geometry_rebuild_v1_full",
+   "slurm_job_id": "8185",
+   "run_mode": "full",
+   "source_sha256": "983f447d72cbfe1699d527047a2b28be9498e3f7277468770b0a38825a000253"
+  },
+  {
+   "path": "jwst_full_26d016/geometry_rebuild_v1.html",
+   "stage": "geometry_rebuild_v1",
+   "kind": "html",
+   "sha256": "af86dbe0d19343dae22d791904ec05a068149f567290d127ce17a7a06f5fbe3e",
+   "bytes": 5121847,
+   "run_id": "20260928T192945Z_geometry_rebuild_v1_full",
+   "slurm_job_id": "8185",
+   "run_mode": "full",
+   "source_sha256": "bbda69b1b156164acff0d882acd50fa1d13bbf5478ec2ccdf5cdd9de5f19b93a"
+  },
+  {
+   "path": "jwst_full_26d016/geometry_rebuild_v1.pdf",
+   "stage": "geometry_rebuild_v1",
+   "kind": "pdf",
+   "sha256": "b34835cb423f89bed669219ba243510c3b745628a75834dadd416d4a39c8f82e",
+   "bytes": 3395673,
+   "run_id": "20260928T192945Z_geometry_rebuild_v1_full",
+   "slurm_job_id": "8185",
+   "run_mode": "full",
+   "source_sha256": "939b2a1cd61e324ab27616ff3f373cc265dcb0ff1282c77ba28f76bfef60ae47"
+  },
+  {
+   "path": "jwst_full_26d016/labels_and_zones_v1.ipynb",
+   "stage": "labels_and_zones_v1",
+   "kind": "ipynb",
+   "sha256": "5e21ae79bdb0dc4852b6cc9b1ec67507cb990914a1e33a22ede7ab7128bcd8b1",
+   "bytes": 2766779,
+   "run_id": "20260928T193302Z_labels_and_zones_v1_full",
+   "slurm_job_id": "8185",
+   "run_mode": "full",
+   "source_sha256": "1282f345e6460cfa151b9897a06b2cb50c14e359f34c6b61f65fda2f7733cad0"
+  },
+  {
+   "path": "jwst_full_26d016/labels_and_zones_v1.html",
+   "stage": "labels_and_zones_v1",
+   "kind": "html",
+   "sha256": "b27959da6263fbb67a2e01fa98ff354eec6f9e5dea335e6a8de4115ae9608320",
+   "bytes": 3261503,
+   "run_id": "20260928T193302Z_labels_and_zones_v1_full",
+   "slurm_job_id": "8185",
+   "run_mode": "full",
+   "source_sha256": "bcaf7e6a9cde3678c564078c8a44e5ef5059af60c716015cf1c8bf7a6136ade3"
+  },
+  {
+   "path": "jwst_full_26d016/labels_and_zones_v1.pdf",
+   "stage": "labels_and_zones_v1",
+   "kind": "pdf",
+   "sha256": "2e8f1199e85ee437d9eb128c7a53f19d3ec8744f50e91332e86a9398cbec09f5",
+   "bytes": 2094646,
+   "run_id": "20260928T193302Z_labels_and_zones_v1_full",
+   "slurm_job_id": "8185",
+   "run_mode": "full",
+   "source_sha256": "479da3da8ff95d4a1898b49b96bb7b7948bb19fd409bb70f0a91d2d6dfcd54a6"
+  },
+  {
+   "path": "jwst_full_26d016/lookdev_review_v1.ipynb",
+   "stage": "lookdev_review_v1",
+   "kind": "ipynb",
+   "sha256": "bae0a97e2ca46906207553409c3156c9823ace70e46ddb4e9e9df5a4dd7c1573",
+   "bytes": 12451857,
+   "run_id": "20260928T194018Z_lookdev_review_v1_full",
+   "slurm_job_id": "8185",
+   "run_mode": "full",
+   "source_sha256": "a75b6186596a2234b97f699e794766d3c5c906d3030841262a03b7a813f2558b"
+  },
+  {
+   "path": "jwst_full_26d016/lookdev_review_v1.html",
+   "stage": "lookdev_review_v1",
+   "kind": "html",
+   "sha256": "aaa612473d3b09c56746b2cbc53e0d4e283c5e5bf0640e43b6f0756b310c3b51",
+   "bytes": 12909305,
+   "run_id": "20260928T194018Z_lookdev_review_v1_full",
+   "slurm_job_id": "8185",
+   "run_mode": "full",
+   "source_sha256": "ba845458e9b90849be573a8629578dc00d55bbeb99aafc6713537aa935d4e269"
+  },
+  {
+   "path": "jwst_full_26d016/lookdev_review_v1.pdf",
+   "stage": "lookdev_review_v1",
+   "kind": "pdf",
+   "sha256": "4354c1cdde73a13173dba890d4c314630f4b8533c5f4771b170cbfd36e986de2",
+   "bytes": 10879411,
+   "run_id": "20260928T194018Z_lookdev_review_v1_full",
+   "slurm_job_id": "8185",
+   "run_mode": "full",
+   "source_sha256": "71fe66fa6285b6fd547605ac20b02eafde1935e6078fa1c623649a8951039944"
+  },
+  {
+   "path": "jwst_full_26d016/measured_materials_v1.ipynb",
+   "stage": "measured_materials_v1",
+   "kind": "ipynb",
+   "sha256": "f9a153606b560dbfab226e7bc5c69f60cf4ffecc552bce7745de1dffdcc58305",
+   "bytes": 2157113,
+   "run_id": "20260928T193154Z_measured_materials_v1_full",
+   "slurm_job_id": "8185",
+   "run_mode": "full",
+   "source_sha256": "6ce619bcb9450f38101e48d1316f58f1baf3934fb85b921572b103ab46a5ba5f"
+  },
+  {
+   "path": "jwst_full_26d016/measured_materials_v1.html",
+   "stage": "measured_materials_v1",
+   "kind": "html",
+   "sha256": "d25c62dfabce95da037d8bc825be4f31283ee8a97512e8d96a2adfe33c9cd197",
+   "bytes": 2751432,
+   "run_id": "20260928T193154Z_measured_materials_v1_full",
+   "slurm_job_id": "8185",
+   "run_mode": "full",
+   "source_sha256": "d02c10b801ddfa8ce9a060c1143b75316871c9e1eba9e31d4c35e14130fc88c9"
+  },
+  {
+   "path": "jwst_full_26d016/measured_materials_v1.pdf",
+   "stage": "measured_materials_v1",
+   "kind": "pdf",
+   "sha256": "0a015a0539afe4ca82e896c7ffad741df6ad3946e153b021f297dd476a80aa86",
+   "bytes": 1887679,
+   "run_id": "20260928T193154Z_measured_materials_v1_full",
+   "slurm_job_id": "8185",
+   "run_mode": "full",
+   "source_sha256": "7ae65d8ff1945cb44af3ee297c986c4c9dacb5f50a58eb89213233af1131dab7"
+  },
+  {
+   "path": "jwst_full_26d016/physics_overlay_v1.ipynb",
+   "stage": "physics_overlay_v1",
+   "kind": "ipynb",
+   "sha256": "f6f3358212243faa7f1d48cbc94f619edc3be0c0d1e02f9330ac1f3b2a8df59a",
+   "bytes": 885831,
+   "run_id": "20260928T193811Z_physics_overlay_v1_full",
+   "slurm_job_id": "8185",
+   "run_mode": "full",
+   "source_sha256": "e6724b98ccf9a21cd29e46958741346561421cad3ba9b7fbe64ceca3109ee240"
+  },
+  {
+   "path": "jwst_full_26d016/physics_overlay_v1.html",
+   "stage": "physics_overlay_v1",
+   "kind": "html",
+   "sha256": "25c6c791097654cc199f9181339751096db93ccb3dd3ea9162990b03be25f237",
+   "bytes": 1312444,
+   "run_id": "20260928T193811Z_physics_overlay_v1_full",
+   "slurm_job_id": "8185",
+   "run_mode": "full",
+   "source_sha256": "10232c058c161387d89d3ea40e5ba86c3f1d10129409d010b0bb409995c1f4d4"
+  },
+  {
+   "path": "jwst_full_26d016/physics_overlay_v1.pdf",
+   "stage": "physics_overlay_v1",
+   "kind": "pdf",
+   "sha256": "257ca3e200aad9596811f1300ebb9e228636e4f0144c71a19660bc402b74e3b2",
+   "bytes": 702187,
+   "run_id": "20260928T193811Z_physics_overlay_v1_full",
+   "slurm_job_id": "8185",
+   "run_mode": "full",
+   "source_sha256": "c36b3c99fc09ad51bdc6b81672c955365561b9eb2c09cb73a4bd6fe6915178d3"
+  },
+  {
+   "path": "jwst_full_26d016/release_gate_v1.ipynb",
+   "stage": "release_gate_v1",
+   "kind": "ipynb",
+   "sha256": "aa62fc64598cdf9b0d46f54e2e21e83e49620be8de9650b858b08834ce129f3a",
+   "bytes": 3846929,
+   "run_id": "20260928T204040Z_release_gate_v1_full",
+   "slurm_job_id": "8189",
+   "run_mode": "full",
+   "source_sha256": "6860a7764424eafdda3c2001d2106e96a9390d89c01cff139129aed1db6e3b34"
+  },
+  {
+   "path": "jwst_full_26d016/release_gate_v1.html",
+   "stage": "release_gate_v1",
+   "kind": "html",
+   "sha256": "e05af801c1d2b61acda67d8c53983d14c5f7f7052266cab3487cfc74b9a1c99c",
+   "bytes": 4715313,
+   "run_id": "20260928T204040Z_release_gate_v1_full",
+   "slurm_job_id": "8189",
+   "run_mode": "full",
+   "source_sha256": "09a3df8e2e6df8c96e11818337b1fcada191e2eafb4a4994ddd9e22a8a9d75c6"
+  },
+  {
+   "path": "jwst_full_26d016/release_gate_v1.pdf",
+   "stage": "release_gate_v1",
+   "kind": "pdf",
+   "sha256": "fb698c10fd1f42b180e7ae2a89102747b060dde6f935c0cf9e40e91088265ce0",
+   "bytes": 2862998,
+   "run_id": "20260928T204040Z_release_gate_v1_full",
+   "slurm_job_id": "8189",
+   "run_mode": "full",
+   "source_sha256": "d955420933eebd3bf3c02edacfd32965e606b0ec236ad08c6133ef51f6dd0505"
+  },
+  {
+   "path": "jwst_full_26d016/validation_renders_v1.ipynb",
+   "stage": "validation_renders_v1",
+   "kind": "ipynb",
+   "sha256": "8f5725422d8579f8fcb3ef2b9a5bcb30ab424ca48cbbbf7ad253c6ffc136b571",
+   "bytes": 9331062,
+   "run_id": "20260928T195529Z_validation_renders_v1_full",
+   "slurm_job_id": "8189",
+   "run_mode": "full",
+   "source_sha256": "4ddcd1611a3fec07352dc84ec3a9c50f884a254c3d86f238d06a183154fdca5d"
+  },
+  {
+   "path": "jwst_full_26d016/validation_renders_v1.html",
+   "stage": "validation_renders_v1",
+   "kind": "html",
+   "sha256": "c51a5b6e23f3acb2b070b04374f1e0cb2289f7c10872c12655bc631a277a5028",
+   "bytes": 10011291,
+   "run_id": "20260928T195529Z_validation_renders_v1_full",
+   "slurm_job_id": "8189",
+   "run_mode": "full",
+   "source_sha256": "a4f590429c117908772fcd427bb4097f38b1121e991f051f42ad11092d1cb1f0"
+  },
+  {
+   "path": "jwst_full_26d016/validation_renders_v1.pdf",
+   "stage": "validation_renders_v1",
+   "kind": "pdf",
+   "sha256": "3f3935b8049ded16019a9e988484d0a4a5030b3e1b892c0cf87b27be19901f87",
+   "bytes": 7160520,
+   "run_id": "20260928T195529Z_validation_renders_v1_full",
+   "slurm_job_id": "8189",
+   "run_mode": "full",
+   "source_sha256": "33c5a912c3bae15782d1c5b412b0cb2193c4a2aa6c523a5d96dacde79c3efad2"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "calibrated_environment_v1": {
+    "ipynb": 53,
+    "html": 46,
+    "pdf": "exported from the tokenized notebook"
+   },
+   "labels_and_zones_v1": {
+    "ipynb": 90,
+    "html": 77,
+    "pdf": "exported from the tokenized notebook"
+   },
+   "geometry_rebuild_v1": {
+    "ipynb": 105,
+    "html": 83,
+    "pdf": "exported from the tokenized notebook"
+   },
+   "lookdev_review_v1": {
+    "ipynb": 127,
+    "html": 103,
+    "pdf": "exported from the tokenized notebook"
+   },
+   "physics_overlay_v1": {
+    "ipynb": 108,
+    "html": 83,
+    "pdf": "exported from the tokenized notebook"
+   },
+   "measured_materials_v1": {
+    "ipynb": 81,
+    "html": 63,
+    "pdf": "exported from the tokenized notebook"
+   },
+   "validation_renders_v1": {
+    "ipynb": 311,
+    "html": 296,
+    "pdf": "exported from the tokenized notebook"
+   },
+   "release_gate_v1": {
+    "ipynb": 358,
+    "html": 344,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:04:12Z"
+ }
+}

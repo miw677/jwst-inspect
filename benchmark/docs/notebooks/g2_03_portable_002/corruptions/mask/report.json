@@ -1,0 +1,6 @@
+{
+  "status": "fail",
+  "failures": [
+    "FixtureRejected: plane: no interior pixels to validate"
+  ]
+}

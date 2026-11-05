@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# jwst-install-launchers - put the project app launchers (with icons) on every
+# user's Desktop and in their app menu. Run as root:
+#   jwst-install-launchers            # all people in the admin roster
+#   jwst-install-launchers <user>...  # specific user(s), e.g. a new account
+# Idempotent: re-running refreshes the launchers in place.
+# Admin-only native scene launchers come from desktop-admin and are installed
+# only for roster usernames whose role is admin, never for member aliases.
+set -euo pipefail
+
+SRC="${LAUNCHER_SRC:-/data/shared/assets/_workstation/desktop}"
+ADMIN_SRC="${LAUNCHER_ADMIN_SRC:-/data/shared/assets/_workstation/desktop-admin}"
+ROSTER="${LAUNCHER_ROSTER:-/data/shared/admin/roster.csv}"
+[ -d "$SRC" ] || { echo "ERROR: launcher source missing: $SRC"; exit 1; }
+[ "$(id -u)" -eq 0 ] || { echo "ERROR: run as root (sudo)"; exit 1; }
+
+roster_is_admin_username() {
+  local u="$1"
+  [ -r "$ROSTER" ] || return 1
+  awk -F, -v u="$u" '
+    NR > 1 {
+      sub(/\r$/, "")
+      if ($1 == u && $4 == "admin") found=1
+    }
+    END { exit !found }
+  ' "$ROSTER"
+}
+
+if [ "$#" -gt 0 ]; then
+  USERS="$*"
+else
+  [ -r "$ROSTER" ] || { echo "ERROR: launcher roster missing or unreadable: $ROSTER"; exit 1; }
+  # column 5 is optional aliases (QA / secondary accounts such as aperotti)
+  USERS="$(awk -F, '{
+    sub(/\r$/, "")
+    if (NR > 1 && ($4 == "admin" || $4 == "member")) {
+      print $1
+      if ($5 != "") {
+        n = split($5, a, /[ ,]+/)
+        for (i = 1; i <= n; i++) if (a[i] != "") print a[i]
+      }
+    }
+  }' "$ROSTER" | sort -u | tr '\n' ' ')"
+fi
+
+count=0
+for u in $USERS; do
+  home="$(getent passwd "$u" | cut -d: -f6)" || { echo "skip $u (no passwd entry)"; continue; }
+  [ -d "$home" ] || { echo "skip $u (no home)"; continue; }
+  # create each missing path component individually and chown it right away:
+  # a bare `mkdir -p` here once left root-owned intermediate dirs (~/.local/share)
+  # in fresh homes, which broke enroot/pyxis container launches for those users
+  for dir in "$home/Desktop" "$home/.local" "$home/.local/share" "$home/.local/share/applications"; do
+    [ -d "$dir" ] || { mkdir "$dir"; chown "$u:$u" "$dir"; }
+  done
+  for f in "$SRC"/*.desktop; do
+    base="$(basename "$f")"
+    dest="$home/Desktop/$base"
+    install -m 0755 -o "$u" -g "$u" "$f" "$dest"
+    install -m 0644 -o "$u" -g "$u" "$f" "$home/.local/share/applications/$base"
+    runuser -u "$u" -- gio set "$dest" metadata::trusted true >/dev/null 2>&1 || true
+  done
+  extra=0
+  if roster_is_admin_username "$u" && [ -d "$ADMIN_SRC" ]; then
+    for f in "$ADMIN_SRC"/*.desktop; do
+      [ -e "$f" ] || continue
+      base="$(basename "$f")"
+      dest="$home/Desktop/$base"
+      install -m 0755 -o "$u" -g "$u" "$f" "$dest"
+      install -m 0644 -o "$u" -g "$u" "$f" "$home/.local/share/applications/$base"
+      runuser -u "$u" -- gio set "$dest" metadata::trusted true >/dev/null 2>&1 || true
+      extra=$((extra + 1))
+    done
+  fi
+  # Git Temu used to land as GitTemu.desktop; the official name is jwst-git-temu.desktop
+  for stale in GitTemu.desktop git-temu.desktop; do
+    rm -f "$home/Desktop/$stale" "$home/.local/share/applications/$stale"
+  done
+  echo "launchers installed for $u ($(ls "$SRC"/*.desktop | wc -l) shared, ${extra} admin-only)"
+  count=$((count + 1))
+done
+echo "done: $count user(s). GNOME may ask 'Allow Launching' on first double-click if trusted metadata did not apply."

@@ -1,0 +1,160 @@
+# Inspector v3 consumer map (G1-23, X-15): every consumer of the published inspector, the file through which it pins it,
+# the inspector aspects it depends on and the change a move to v3 asks of it. tools/observatory/inspector_v3_impact.py reads
+# each file, records its digest and the inspector versions it names, and marks which dependencies v3 actually changes.
+schema: dt-inspector-consumer-map-v1
+aspects:
+  asset_hash: the bytes of the published asset and its textures; any new version changes them
+  mass_inertia: dry mass, centre of mass and inertia; v3 adds the payload lumps
+  navigation_camera: the PortNavigation camera block of the sheet (sensor, lens, mount, exposure)
+  new_sensors: telephoto, LWIR pair, star trackers, processor and temperature points that v3 adds
+  lamps: the four published floodlights; v3 keeps them and adds strobed spots
+  power: loads, arrays and battery basis
+  lighting_policy: inspection fill lights and lamp power outside the published scene lighting
+consumers:
+  - id: g1_mission_scene
+    group: 1
+    consumer: mission scene release (next version v4)
+    path: config/releases/mission_scene_v3.yaml
+    depends_on: [asset_hash, lamps]
+    change: compose the v3 asset with the aim and exposure capture modes as mission scene v4; v3 stays pinned to the inspector v2 it was gated with
+    regeneration: regenerate
+  - id: g1_mission_contract
+    group: 1
+    consumer: mission contract v1.4 draft
+    path: PACKAGE/mission_contract_v1_4.yaml
+    depends_on: [new_sensors, power, lamps]
+    change: freeze v1.4 from the draft the build wrote once the gate decides; v1.3 stays the contract of record until then
+    regeneration: none
+  - id: g1_spec
+    group: 1
+    consumer: measurement sheet v1.2
+    path: PACKAGE/inspector_spec_v1_2.yaml
+    depends_on: [navigation_camera, new_sensors]
+    change: publish beside the v1.1 keys it keeps unchanged
+    regeneration: none
+  - id: g1_dynamics_reference
+    group: 1
+    consumer: dynamics reference
+    path: config/releases/dynamics_reference_v1.yaml
+    depends_on: [mass_inertia]
+    change: a dynamics reference v2 from the v3 mass properties
+    regeneration: rerun
+  - id: g1_frame_reference
+    group: 1
+    consumer: frame reference
+    path: config/experiments/frame_reference_v1.yaml
+    depends_on: [asset_hash]
+    change: the frame graph of v2 carries into v3 unchanged for the body; the payload frames are added
+    regeneration: rerun
+  - id: g1_inspector_faults
+    group: 1
+    consumer: inspector fault families
+    path: config/experiments/inspector_faults_v2.yaml
+    depends_on: [new_sensors, lamps]
+    change: add the v3 families (camera loss, lamp loss, strobe degradation, star tracker outage) the build wrote
+    regeneration: rerun
+  - id: g1_lane_fixtures
+    group: 1
+    consumer: renderer lane fixtures
+    path: config/experiments/lane_fixtures_v1.yaml
+    depends_on: [navigation_camera, lamps]
+    change: certify the spot calibration record in the raster lane with the v3 spot cone
+    regeneration: rerun
+  - id: g1_fault_registry_jwst
+    group: 1
+    consumer: JWST fault registry
+    path: config/targets/jwst/fault_registry.yaml
+    depends_on: [navigation_camera]
+    change: none while the thruster and camera blocks it cites keep their v1.1 keys
+    regeneration: none
+  - id: g1_fault_registry_roman
+    group: 1
+    consumer: Roman fault registry
+    path: config/targets/roman/fault_registry.yaml
+    depends_on: [navigation_camera]
+    change: none while the blocks it cites keep their v1.1 keys
+    regeneration: none
+  - id: g1_encounter_jwst
+    group: 1
+    consumer: Observatory JWST encounter configuration (battery basis)
+    path: config/observatory/encounter_jwst.json
+    depends_on: [power, mass_inertia]
+    change: the strobe load in place of the floods and the v3 mass; the pack sizing in its basis note assumes the floods
+    regeneration: rerun
+  - id: g1_encounter_roman
+    group: 1
+    consumer: Observatory Roman encounter configuration (battery basis)
+    path: config/observatory/encounter_roman.json
+    depends_on: [power, mass_inertia]
+    change: as for JWST
+    regeneration: rerun
+  - id: g1_task_card_map
+    group: 1
+    consumer: evidence task card map
+    path: config/evidence/task_card_map.yaml
+    depends_on: [asset_hash]
+    change: add the v3 evidence beside the v2 rows
+    regeneration: none
+  - id: g1_golden_sets
+    group: 1
+    consumer: regression golden sets rendering the inspector
+    path: config/releases/mission_scene_v3.yaml
+    depends_on: [asset_hash, lamps]
+    change: new golden frames for mission scene v4; the v3 goldens stay for v3
+    regeneration: regenerate
+  - id: g2_sensor_configuration
+    group: 2
+    consumer: Group 2 sensor configuration
+    path: /data/groups/benchmark/source/configs/g2_sensor_configuration.json
+    depends_on: [navigation_camera]
+    change: none for the navigation stream; the telephoto is a new data stream needing new capture code, never a silent replacement
+    regeneration: none
+  - id: g2_sensor_reference
+    group: 2
+    consumer: Group 2 inspector sensor reference v2
+    path: /data/groups/benchmark/source/interface/inspector_sensor_reference_v2.json
+    depends_on: [navigation_camera, new_sensors]
+    change: a register entry for the telephoto and LWIR pair, proposed to Group 2
+    regeneration: none
+  - id: g2_measurement_register
+    group: 2
+    consumer: Group 2 measurement register v2
+    path: /data/groups/benchmark/source/interface/measurement_register_v2.json
+    depends_on: [navigation_camera, new_sensors]
+    change: proposed entries for the new sensors; existing entries hold
+    regeneration: none
+  - id: g2_dynamics_reference
+    group: 2
+    consumer: Group 2 dynamics reference
+    path: /data/groups/benchmark/source/configs/g2_dynamics_reference.json
+    depends_on: [mass_inertia, asset_hash]
+    change: re-pin to dynamics reference v2 when Group 1 publishes it
+    regeneration: rerun
+  - id: g2_handover
+    group: 2
+    consumer: Group 2 handover record
+    path: /data/groups/benchmark/source/configs/g2_handover.json
+    depends_on: [asset_hash]
+    change: a new handover row naming the v3 publication
+    regeneration: none
+  - id: g3_asset_lock
+    group: 3
+    consumer: Group 3 asset lock
+    path: /data/groups/autonomous/source/src/jwst_code/interface/group1/asset_lock.json
+    depends_on: [asset_hash, mass_inertia]
+    change: a new asset lock and profile; the lock's hash refusal and the behaviour-cloning teacher's contract-hash refusal both trip, so the scripted gate reruns for a new baseline
+    regeneration: rerun
+  - id: g3_runtime_assets
+    group: 3
+    consumer: Group 3 runtime assets
+    path: /data/groups/autonomous/source/src/jwst_code/interface/runtime_assets.json
+    depends_on: [asset_hash]
+    change: re-pinned with the asset lock
+    regeneration: none
+  - id: g3_lighting
+    group: 3
+    consumer: Group 3 L0 inspection lighting
+    path: /data/groups/autonomous/source/src/jwst_code/interface/isaac/isaac_lighting.py
+    depends_on: [lighting_policy, lamps]
+    change: retire the fills for evaluation under the brief's lighting policy and keep L0 as a named legacy state; its vision models trained under L0 are scored on paired L0 and v3 frames before any retraining is decided
+    regeneration: retrain

@@ -1,0 +1,19 @@
+schema: digital-twin-experiment-v1
+id: microgravity_experiments_v1
+study: inspector_physics
+protocol: microgravity_experiments_v1
+week_navigation: week_07
+inputs:
+  - role: flight_stage
+    path: /data/shared/assets/digital_twin/flight_stages_v1/flight_stage_jwst_epoch.usda
+outputs:
+  - reports/microgravity_report.json
+  - reports/acceptance.json
+knobs:
+  DT_MG_STEPS: steps per phase, default documented at the call site
+  DT_MG_FORCE_N: residual force, default documented at the call site
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: executed
+attempts:
+  - root: records/runs/inspector_physics/microgravity_experiments_v1__20260913T014202Z__apmc5__72e94e
+    note: "run of record: job 4824 at 638db1ea, clean; 4/4; run 20260913T050625Z_microgravity_experiments_v1_full; proof set docs/notebooks/microgravity_experiments_v1_full_72e94e; sealed 2026-10-08; finding research/studies/inspector_physics/findings/microgravity_experiments_v1.md"

@@ -1,0 +1,55 @@
+schema: digital-twin-experiment-v1
+id: native_observatory_v1
+study: reuse_reproduction
+protocol: native_observatory_v1
+week_navigation: week_08
+inputs:
+  - role: jwst_scene_package
+    path: /data/shared/assets/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda
+  - role: roman_scene_package
+    path: /data/shared/assets/digital_twin/roman_inspect_scene_v0_2/roman_inspect_scene_v0_2.usda
+  - role: veritas_h_exterior
+    path: /data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/attempt/inputs/veritas/vendor/VERITAS_H_Full_Scene.usdz
+  - role: predecessor_demo_stage
+    path: ${DT_PRIVATE_SCRATCH}/demo_data/truescale_dual.usdc
+  - role: runtime_configuration
+    path: config/observatory/observatory.json
+  - role: reconstructed_targets
+    path: config/observatory/reconstructed_targets.json
+  - role: veritas_engineering
+    path: config/observatory/veritas_engineering.json
+outputs:
+  - outputs/scene_current.json
+  - outputs/config.json
+  - outputs/reference_paths.npz
+  - outputs/mission/maneuver_reconstruction.json
+  - logs/<session>/launch.json
+  - logs/<session>/maneuver_preflight.json
+  - logs/<session>/first_frame.png
+  - outputs/validation/component_suite/<stamp>/result.json
+  - outputs/validation/mcp_live/<id>/result.json
+  - outputs/handoff/<id>/manifest.json
+knobs:
+  OBS_PACKAGE_ROOT: source root the launcher snapshots and the Kit bootstrap imports from, default the package root the tools sit in
+  OBS_JOB_TIME: scheduler wall request for a native session, default documented in tools/observatory/launch.py
+  OBS_LAUNCH_CPUS: CPUs requested for the native session, default documented at the call site
+  OBS_LAUNCH_MEM: memory requested for the native session, default documented at the call site
+  OBS_CAPTURE_RENDER_POLICY: synchronous or application_default, default synchronous
+  OBS_TEST_LANE: component suite lane, container or venv or mcp, default container
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: implementation
+attempts:
+  - root: /data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/attempt
+    note: private development attempt that carries the raw inputs, selected scene, retained native sessions and the handoff package; predates the package relocation and is referenced, never copied
+  - root: /data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20261026T233242Z__apmc5__dc7887/attempt
+    note: release attempt for solar_system_observatory v6 and v6_r1, hydrated from v5 and rebuilt on JWST v3, Roman v5, inspector v3, flight_stages v6 and surface_thermal_states v1; v6 was staged from publishing session 3d1e71d8 at a635d075 and v6_r1 from publishing session 18c916a3 at 42c377c9
+  - root: /data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20261027T062340Z__apmc5__174b67/attempt
+    note: verification of the v6 candidate, job 27047, proof set docs/notebooks/native_observatory_v1_full_174b67; v6 lacked the outputs/lwir_thermal subtree, so a session hydrated from it could not open the LWIR Sensor window, and v6_r1 supersedes it
+  - root: /data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20261027T081408Z__apmc5__67bb5a/attempt
+    note: verification of the v6_r1 candidate, job 27165, proof set docs/notebooks/native_observatory_v1_full_67bb5a
+  - root: /data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20261027T081242Z__apmc5__0f90b5/attempt
+    note: LWIR proof on session 48ec258b hydrated from the v6_r1 candidate, which shows the package alone carries what the LWIR Sensor window reads
+  - root: /data/groups/digital_twin/records/runs/reuse_reproduction/snapshots_20261027/native_observatory_v6_r1_publishing_session
+    note: publishing session 18c916a3 of release attempt dc7887 (logs, scientific receipts, LWIR snapshots, validation receipts), sealed beside the dc7887 record that predates it
+  - root: /data/groups/digital_twin/records/runs/reuse_reproduction/snapshots_20261027/native_observatory_v6_r1_publishing_evidence
+    note: proof outputs of publishing session 18c916a3 (telephoto, LWIR proof with frame-time ladder and window captures, planet preparation)

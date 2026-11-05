@@ -1,0 +1,33 @@
+schema: digital-twin-experiment-v1
+id: mli_damage_v1
+study: semantics_zones_anomalies
+protocol: mli_damage_v1
+week_navigation: week_10
+inputs:
+  - role: facts_and_table
+    path: the damage_sources_v1 attempt of config/damage/sources_mli_v1.yaml named by DT_DAMAGE_SOURCES_ATTEMPT (Bay 5 stack, Table 1 and Table 2, survey completeness and morphology; Neish-Kibe equation 3 and its calibration conditions; HST Al-FEP cracking; the JWST OTE blanket outer layer)
+  - role: constructions
+    path: config/damage/mli_stacks_v1.yaml, every value a reference to a catalog fact; unsourced stacks carry gap records
+  - role: model
+    path: src/dtlib/mli_damage.py, a CuPy Monte Carlo of the impactor and debris cloud through the blanket
+  - role: impactors
+    path: optional lane L2 sampler output named by DT_MLI_IMPACTOR_SAMPLES (parquet with dp_um or mass_g, density_gcc, speed_kms, angle_deg)
+outputs:
+  - outputs/tables/{relations,stacks,observed,observed_audit,scaling,laws,agreement,depth,target_records,gaps,gates}.csv
+  - outputs/tables/{candidates,population_records,sweep}.parquet and predictions_bins.csv (l2_records.parquet when impactors are supplied)
+  - outputs/figures/{observed,neish_kibe,calibration,features_by_layer,size_by_layer,penetration_depth,sweep,example_hole,compute_usage}.png with sidecars
+  - checkpoints/calibration_<key>.parquet, outputs/compute.parquet and outputs/run_summary.json
+knobs:
+  DT_SEED, DT_ATTEMPT_ROOT, DT_DAMAGE_SOURCES_ATTEMPT, DT_MLI_STACKS, DT_MLI_IMPACTOR_SAMPLES, DT_EXPECTED_GPUS: seed 50, attempt root, inputs and the expected device count, default 1
+  DT_MLI_FIT_LAYERS: declared fit split of the Bay 5 table, default 1,2; every other layer is held out
+  DT_MLI_FRAGMENTATION_LAWS: laws calibrated, default constant,thickness; the lower fit-split deviance is selected
+  DT_MLI_FIT_IMPACTS, DT_MLI_CANDIDATES, DT_MLI_REFINE_ROUNDS, DT_MLI_REFINE_TOP, DT_MLI_REFINE_SHRINK, DT_MLI_CANDIDATE_CHUNK: impacts per candidate, default 40000 (test 4000); random-search candidates, default 8192 (test 512); refinement rounds, default 6 (test 2); candidates kept per round, default 64 (test 16); step shrink, default 0.6; device chunk, default 128
+  DT_MLI_PRIOR_S, DT_MLI_PRIOR_FRAG_CONSTANT, DT_MLI_PRIOR_FRAG_THICKNESS, DT_MLI_PRIOR_Q_FRAC, DT_MLI_PRIOR_G, DT_MLI_PRIOR_SIGMA_D, DT_MLI_PRIOR_SIGMA_F: search boxes, defaults 0.3:6, 0.02:1, 0.01:100, 0.001:1, 0.3:30, 0:3, 0:3; a best fit on a bound is flagged
+  DT_MLI_ENSEMBLE_CL, DT_MLI_ENSEMBLE_MAX: chi-square level of the ensemble band, default 0.68, and its member cap, default 256 (test 32)
+  DT_MLI_PREDICT_IMPACTS, DT_MLI_PREDICT_CHUNK, DT_MLI_REPLICAS, DT_MLI_INTERVAL: impacts per member, default 200000 (test 20000); members per device chunk, default 8; posterior-predictive replicas, default 20000 (test 2000); predictive interval, default 0.95
+  DT_MLI_MC_FLOOR_IMPACTS, DT_MLI_NK_ITERS, DT_MLI_NK_TABLE: expected-count floor in simulated impacts, default 0.5; bisection steps, default 48; inverse table log10 excess range and points, default -9:5:8192
+  DT_MLI_SWEEP_POINTS, DT_MLI_SWEEP_SPEED_FACT, DT_MLI_POPULATION_RECORDS, DT_MLI_EXAMPLE_MIN_DEPTH: sweep grid side, default 64 (test 16); catalog fact bounding swept speeds, default heaney_2010:speed_range_kms; population impacts recorded, default 20000 (test 2000); minimum depth of the example impact, default 2
+  DT_GATE_MLI_P_MIN: posterior-predictive and depth gate level, default 0.05
+status: defined_not_executed
+source: notebooks/experiments/semantics_zones_anomalies/mli_damage_v1.py
+entrypoint: sbatch/run_mli_damage_v1.sbatch

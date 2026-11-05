@@ -1,0 +1,652 @@
+# G1-23 inspector sensor, actuator and observability specification v1.1, drafted October 4 and frozen October 8, 2026. It is
+# v1 of September 25 plus a separately configured LWIR thermal camera (D-apmc5-349) and the inspector star tracker
+# (D-apmc5-355), pinned to the current inspector sheet and Group 2 register (D-apmc5-527). v1 stays as frozen history and is
+# not edited; a consumer that ignores the thermal camera and the star tracker reads the v1 sensor contract. Every new value carries a source, a derivation or a named gap, and
+# src/dtlib/inspector_spec.py checks each typed datasheet value against the catalog facts table of its run of record.
+# The footprint table beside it is generated, never typed. A later change is a new version.
+schema: inspector_measurement_spec_v1_1
+task_card: G1-23
+related_cards: [G1-26]
+status: frozen
+drafted_on: '2026-10-04'
+frozen_on: '2026-10-08'
+supersedes: interface/v2/inspector_spec_v1.yaml
+extends_specification:
+  path: interface/v2/inspector_spec_v1.yaml
+  relation: v1 stays frozen as history and its pins have gone stale (sheet e498af83, register af38ca8e); v1.1 adds sensors.thermal_camera, mounts.thermal_camera, timing.sampling_chart.thermal_camera, star_tracker, two observable fields, two truth-only fields and the gaps block, and pins the current inspector sheet
+  decisions: [D-apmc5-349, D-apmc5-355, D-apmc5-527, D-apmc5-537]
+authority:
+  owner: Michal Maciejewski
+  reviewer: Chi Chun Siu
+  actuator_and_safety_review: Jonathan Cirone
+  completeness_review: Seema Kavatkar
+  sign_off:
+    - {role: delivery_owner, name: Arthur Perotti, status: approved 2026-10-08 on the canonical request that merges the freeze; the freeze was taken over from the card owner so the October 13 gate could run (D-apmc5-537)}
+    - {role: owner, name: Michal Maciejewski, status: requested 2026-10-08}
+    - {role: reviewer, name: Chi Chun Siu, status: requested 2026-10-08; a review is never a completion condition (D-apmc5-133)}
+    - {role: actuator_and_safety_review, name: Jonathan Cirone, status: requested 2026-10-08}
+    - {role: completeness_review, name: Seema Kavatkar, status: requested 2026-10-08}
+  sign_off_rule: frozen on its date and in force on publication (D-apmc5-133); each approval, and any requested change, is recorded on the canonical request that merges this file, and a requested change gets a new version
+  notices: docs/handoffs/inspector_spec_v1_1/notice_group2.md and notice_group3.md
+extends:
+  path: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml
+  sha256: efebf5ab09cc08623e9e622332f7486a290af40d2c096f480d91bc2ec5fb21bc
+  publication: 20260924T214203Z-digital_twin-inspector_microsat_v2-0367f447, amended in place on 2026-10-02 (D-apmc5-288)
+  resolved_through: /data/shared/assets/CURRENT.csv row digital_twin,inspector_microsat,v2
+  manifest_sha256: c1af4d069c0c2d4b5a520ede9fdf5de4b3bfaf0de8cbb9e30a7a50c59de9a2f0
+  note: v1 pins e498af83, the sheet before the D-apmc5-288 amendment, so v1's own validator now reports a stale pin; the camera block v1 restates is unchanged by the amendment (gap G-SPEC-01)
+  superseded:
+    - sha256: e498af83749e288d742cc3f4301aa94afbf957fd14cec8e837b08164feda52c1
+      publication: 20260924T214203Z-digital_twin-inspector_microsat_v2-0367f447 (v6 as first published, the sheet v1 pins)
+      readable_copy: /data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261005/inspector_microsat_v2_v6_first_publication/directory/inspector_spec.yaml
+      differs_in: [actuators.thrusters, mass.center_of_mass_wet_body_m, mass.dry_kg, mass.inertia_wet_com_body_kg_m2, mass.initial_wet_kg]
+      unchanged: the camera, the exclusions, and the cold-gas thrust, minimum impulse and command delay this specification restates
+    - sha256: 4e86d38e116e9f8bccc4e7091b832e2ad2a915bac95f7905b8a48ea3bad3f09a
+      publication: 20260922T054230Z-digital_twin-inspector_microsat_v2-f4cd4e79 (v4, candidate_05)
+      readable_copy: /data/shared/assets/digital_twin/inspector_microsat/versions/v2.replaced_20260924T215627Z/inspector_spec.yaml
+      differs_in: [actuators.cold_gas.axes_basis, actuators.thrusters, mass.center_of_mass_wet_body_m, mass.dry_kg, mass.inertia_wet_com_body_kg_m2, mass.initial_wet_kg, stores.hydrazine_kg.initial_kg]
+      unchanged: the camera, and the cold-gas thrust, minimum impulse and command delay this specification restates
+    - sha256: abc89ed2f263d18ca16e970ca43871ef094e57f45f2e4cc228c61205bf1b7d35
+      publication: 20260921T231253Z-digital_twin-inspector_microsat_v2-1cb13848 (first publication, candidate_04)
+      readable_copy: /data/shared/assets/digital_twin/inspector_microsat/versions/v2.replaced_20260922T054256Z/inspector_spec.yaml
+      differs_in: [actuators.cold_gas.axes_basis, actuators.thrusters, mass.center_of_mass_wet_body_m, mass.dry_kg, mass.inertia_wet_com_body_kg_m2, mass.initial_wet_kg, stores.hydrazine_kg.initial_kg]
+      unchanged: the camera, the exclusions, radiation pressure and the observable and truth-only field lists
+      note: benchmark/interface/inspector_sensor_reference_v1.json still pins this digest; every field it copies is unchanged in the current sheet, so only the pinned digest is stale
+aligned_with:
+  measurement_register: benchmark/interface/measurement_register_v1.yaml
+  measurement_register_sha256: b2aceaefc41157a4db7984ddebf755d8dee72519a4fa20f5057e7fb5ffd7d105
+  measurement_register_note: read from the monorepo beside this package, or from DT_MEASUREMENT_REGISTER when the package is checked out alone; a register whose digest differs from the pin is a changed Group 2 interface and fails validation until this specification is realigned
+  observation_contract: benchmark/interface/observation_contract_v1.json
+  temporal_contract: benchmark/interface/temporal_contract_v1.schema.json
+sources:
+  camera_datasheet:
+    url: https://www.alliedvision.com/assets/support/Camera-Documentation/Allied-Vision/Cameras/Alvium/Alvium-USB/Data-Sheets/Alvium_1800_U-507_DataSheet_en.pdf
+    revision: V1.3.0, 2024-Jun-13
+    retrieved_utc: '2026-09-23T23:58:07Z'
+    bytes: 1693170
+    sha256: a0fd4a7d7b07ba8f4ce76a01f7c4a05163d62d0b7a0f80770bec6bde9cfbb216
+    note: EMVA 1288 Release 3.1 typical values for monochrome models measured without optical filter
+  flir_boson_datasheet:
+    url: https://flir.netx.net/file/asset/15754/original
+    landing: https://oem.flir.com/products/boson/
+    revision: Teledyne FLIR Boson Thermal Imaging Core Product Datasheet, Doc. 102-2013-40 rel. 340 (2021)
+    retrieved_utc: '2026-10-04T02:33:12Z'
+    bytes: 12092552
+    sha256: 4646e96ced8ea1d5662f089bb8016689034bd30510b8636683dd33d930f78219
+    catalog: config/damage/sources_targets_v2.yaml#flir_boson_datasheet on branch apmc5/fp2-target-swap (lane L1), sha256 e0628fbdd04b12412a8ef98fb5a3ac77e4d13c020d67498ccb268eaeea319f56
+    run_of_record: damage_sources_v1__20261004T032405Z__apmc5__254b67 (Slurm job 10132, COMPLETED, 186 of 186 facts)
+    raw_copy: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/damage_sources_v1__20261004T032405Z__apmc5__254b67/attempt/outputs/raw/flir_boson_datasheet.pdf
+    facts_table:
+      path: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/damage_sources_v1__20261004T032405Z__apmc5__254b67/attempt/outputs/tables/facts.csv
+      sha256: bbe8e12f9fdc12428a276b9471daf43cc7b4afccd3ff0c6377e4129c06f242b9
+    note: the run of record is sealed under records/runs/semantics_zones_anomalies/; the facts table pin is the sealed copy's
+timing:
+  clock_domain: simulation
+  capture_convention: exposure midpoint
+  timestamp_representation: normalized sec and nanosec
+  source: benchmark/interface/measurement_register_v1.yaml protocol block
+  sample_times: every sample carries t_acquired_s and t_received_s; t_received_s is t_acquired_s plus the sensor latency below, and an actor may use a sample only at or after t_received_s (project_alignment.md section 5.2)
+  sampling_chart:
+    camera:
+      device_maximum_hz: {value: 34.0, basis: datasheet, source: camera_datasheet}
+      capture_cadence_hz: {value: 0.2, basis: configuration, source: config/common/mission_envelope.yaml#SURVEY_CAPTURE_RATE_HZ, note: survey cadence; timestamped close-up requests add captures up to the device maximum}
+      latency_s: {value: 0.0319, basis: derived, derivation: half the exposure (sensors.camera.exposure_s) to the exposure midpoint plus one frame transfer at the device maximum rate, 0.0025 + 1/34}
+    thermal_camera:
+      device_maximum_hz: {value: 60.0, units: Hz, basis: datasheet, source: flir_boson_datasheet, fact: frame_rate_hz, index: 0, note: fast configuration default (p17); the export configuration runs at 8.6 Hz, which is not catalogued}
+      capture_cadence_hz: {value: 0.2, basis: configuration, source: config/common/mission_envelope.yaml#SURVEY_CAPTURE_RATE_HZ, note: the thermal channel follows the RGB survey cadence; close-up requests add frames up to the device maximum}
+      latency_s: {value: 0.016666666666666666, basis: derived, source: one frame period at the sourced 60 Hz, the convention v1 uses for the range and inertial channels, derivation: 1/60, gap_id: G-LWIR-03}
+    range:
+      rate_hz: {value: 10.0, basis: design_assumption, source: sensors.range.sample_rate_hz}
+      latency_s: {value: 0.1, basis: derived, derivation: one sample period at the declared rate}
+    inertial:
+      rate_hz: {value: 100.0, basis: design_assumption, source: sensors.inertial.sample_rate_hz}
+      latency_s: {value: 0.01, basis: derived, derivation: one sample period at the declared rate}
+    attitude_estimate:
+      rate_hz: {value: 5.0, basis: design_assumption, source: sensors.attitude_estimate.sample_rate_hz, note: faster than the 1 Hz section 5.1 proposes}
+      latency_s: {value: 0.2, basis: derived, derivation: one update period at the declared rate}
+    actuation:
+      control_rate_hz: {value: 5.0, basis: configuration, source: config/observatory/encounter_jwst.json#parameters.control_period_s, note: half the 10 Hz section 5.1 proposes; the mission contract excludes claims at 10 Hz}
+      command_delay_s: {value: 0.05, basis: published, source: actuators.cold_gas_command_delay_s}
+mounts:
+  camera:
+    value: the PortNavigation and every other entry of the published camera mounts, each with camera_to_body_rotation, optical_axis_body, up_body, position_body_m and source_prim
+    basis: published
+    source: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml#camera.mounts
+  thermal_camera:
+    value:
+      name: UpperMultispectral
+      source_prim: /World/VeritasH/CenterBusPivot/Bus/Sensors/UpperMultispectral
+      position_body_m: [-0.176999993622303, 0.2914999852180481, 0.07899999804794788]
+      camera_to_body_rotation: [[1, 0, 0], [0, 0, -1], [0, 1, 0]]
+      optical_axis_body: [0, 1, 0]
+      up_body: [0, 0, 1]
+    basis: derived
+    source: the published navigation-camera mount rule (src/observatory/veritas_asset.py, lens bounds centre moved to the baffle front plus the entrance-pupil clearance) applied to the published UpperMultispectral housing; the same code reproduces the published PortNavigation position exactly
+    usd: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_microsat_v2.usd
+    usd_sha256: 2f63bb69e9151cd56b164280ebd78d04e527805a5fd3246a9964532840000862
+    entrance_pupil_clearance_m: {value: 0.001, basis: published, source: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml#camera.resolved.entrance_pupil_clearance_m}
+    housing_rule: of the two geometry-only multispectral housings on the published exterior, the one whose mount lies nearest the PortNavigation mount, to keep RGB to LWIR parallax smallest
+    alternatives:
+      - {name: LowerMultispectral, position_body_m: [-0.1770000010728836, 0.2914999852180481, -0.05999999865889549], distance_to_port_navigation_m: 0.1604337770632981}
+    selected_distance_to_port_navigation_m: 0.14638988658268487
+    rotation_note: the multispectral housings face +Y like the navigation cameras, so the published navigation rotation is reused
+    gap_id: G-LWIR-08
+  range:
+    value: the lidar housings on the published exterior, boresight along the navigation camera's optical axis
+    basis: design_assumption
+    source: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml#camera.other_visible_sensors
+  inertial:
+    value: at the body origin, axes aligned with the body frame
+    basis: design_assumption
+    source: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml#frame
+  attitude_estimate:
+    value: expressed in the body frame
+    basis: design_assumption
+    source: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml#frame
+sensors:
+  camera:
+    measurement: RGB image at the declared mounts
+    units: display-encoded pixel value 0 to 255 per channel, linear electrons before encoding
+    geometry:
+      value: published intrinsics, resolution, pixel pitch, focal length and mount transforms
+      basis: published
+      source: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml camera block
+    fixture:
+      experiment: research/studies/render_fidelity_regression/experiments/lane_fixtures_v1.yaml
+      protocol: research/studies/render_fidelity_regression/protocols/lane_fixtures_v1.md
+      attempts:
+        - /data/groups/digital_twin/records/runs/render_fidelity_regression/lane_fixtures_v1__20260929T032911Z__apmc5__e42b5e/attempt
+        - /data/groups/digital_twin/records/runs/render_fidelity_regression/lane_fixtures_v1__20260929T164642Z__apmc5__f986d5/attempt
+      result: the analytic camera fixture of plan section 3.2, run with this camera block's intrinsics (2464 by 2056, fx 4637.68 px, 16 mm, aperture 8.5008 by 7.0932 mm) at the footprint table's ranges on JWST v2 (job 8366) and Roman v3 (job 8457); the path-tracer lane projects every target edge within 0.0182 px of the pinhole model on JWST v2 against the 0.5 px bar and returns range at 0.0012 of the larger of 1 mm and 0.1 percent (reports/certificate.csv, lane pt_mdl)
+      note: the camera block is unchanged from the sheet v1 pins, so the fixture holds for both versions
+    sample_rate_hz:
+      value: 34.0
+      basis: datasheet
+      source: camera_datasheet (maximum frame rate at full resolution, Mono8)
+    exposure_s:
+      value: 0.005
+      basis: published
+      source: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml camera.resolved.exposure_s
+    noise_model:
+      form: signal electrons Poisson with mean QE times photon count, plus Gaussian temporal dark noise, clipped at saturation, quantised by the ADC
+      quantum_efficiency:
+        value: 0.64
+        units: fraction at 529 nm
+        basis: datasheet
+        source: camera_datasheet
+      temporal_dark_noise_e:
+        value: 2.1
+        units: electrons
+        basis: datasheet
+        source: camera_datasheet
+      saturation_capacity_e:
+        value: 10400
+        units: electrons
+        basis: datasheet
+        source: camera_datasheet
+      adc_bits:
+        value: 12
+        units: bits
+        basis: datasheet
+        source: camera_datasheet
+      spectral_response:
+        value: single-wavelength QE applied to all channels
+        basis: design_assumption
+        note: the datasheet gives a monochrome curve; a colour filter array response is not modelled
+    unmodeled:
+      - lens distortion and MTF
+      - hot pixels and fixed-pattern noise
+      - rolling artefacts (the sensor is global shutter)
+      - radiation and thermal effects on noise
+    validity_flag: temporal.channels.camera_rgb.availability
+    timestamp: camera_observation.capture_time at the exposure midpoint
+    register_fields:
+      - camera_observation.image_asset_ref
+      - camera_observation.capture_time
+      - temporal.channels.camera_rgb.availability
+  thermal_camera:
+    measurement: LWIR image at the thermal mount, as f/1-equivalent focal-plane band radiance and the apparent blackbody (brightness) temperature it inverts to
+    units: K for apparent temperature; W m^-2 sr^-1 for band radiance
+    reference_hardware:
+      value: Teledyne FLIR Boson 640, uncooled VOx microbolometer, with the 20640A032 lens
+      basis: datasheet
+      source: flir_boson_datasheet (p17 overview, p132 Table 11)
+    model: src/dtlib/lwir_sensor.py (NVIDIA Warp), checked by tools/lwir_sensor_fixture.py
+    scene_model: one LWIR model for the pack (D-apmc5-370); src/dtlib/lwir.py renders the scene band radiance with specular reflections traced in Warp, and lwir_sensor.camera_frame applies this camera to it at the frame range; tools/lwir_chain_comparison.py compares the chain with lwir.sensor_frame term by term
+    fixture:
+      experiment: research/studies/inspector_physics/experiments/lwir_sensor_fixture_v1.yaml
+      attempt: /data/groups/digital_twin/records/runs/inspector_physics/lwir_sensor_fixture_v1__20261004T155155Z__apmc5__286c16/attempt
+      job: 10303, COMPLETED on partition interactive with shard:user:1, full mode, code commit 8219bcfb
+      result: 20 of 20 gates pass (outputs/tables/gates.csv); band radiance within 1.4e-15 of both references; the defocus disc matches the formula blur at 5 m, 8 m, 25 m and infinity with a largest diameter error of 0.0022 px against a gate of 1/33 px (outputs/tables/defocus.csv); over 64 full frames the industrial noise splits into 0.043489 K temporal, 0.015236 K column and 0.015313 K row against the configured 0.043478 K, 0.015217 K and 0.015217 K, and the consumer grade shows no column or row term (outputs/tables/noise.csv)
+      spec_read: the fixture read this specification at sha256 08374705 (commit 8219bcfb); every parameter of sensors.thermal_camera and mounts.thermal_camera it exercised is unchanged in the frozen version, which differs from that digest only in evidence fields
+      note: sealed under records/runs/inspector_physics/; it supersedes lwir_sensor_fixture_v1__20261004T151822Z__apmc5__60e314 (job 10271, 14 gates, temporal noise only), lwir_sensor_fixture_v1__20261004T142548Z__apmc5__62f958 (job 10241, 9 gates, no defocus) and the test-mode attempt lwir_sensor_fixture_v1__20261004T142435Z__apmc5__9e3dc6 (job 10240), which failed writing its summary
+    chain_comparison:
+      experiment: research/studies/inspector_physics/experiments/lwir_chain_comparison_v1.yaml
+      attempt: /data/groups/digital_twin/records/runs/inspector_physics/lwir_chain_comparison_v1__20261004T160103Z__apmc5__1f7a42/attempt
+      job: 10310, COMPLETED on partition interactive with shard:user:1, full mode, code commit 9b039d91
+      result: 11 of 11 gates pass (outputs/tables/gates.csv); with the A032 lens and the industrial limits in both chains the noise split and the NEDT scaling agree, and the chains differ by the MTF form, the defocus, the lag and the border, each a row of outputs/tables/terms.csv
+      note: earlier attempts of the same experiment are superseded; job 10302 was cancelled after a liveness probe because its per-frame inversion table would have run past the partition limit, job 10306 failed on a non-contiguous slice and job 10307 reported a zero sensor_frame sigma read from its noise-free call
+    isaac_route:
+      experiment: research/studies/inspector_physics/experiments/isaac_emission_probe_v1.yaml
+      attempt: /data/groups/digital_twin/records/runs/inspector_physics/isaac_emission_probe_v1__20261004T143555Z__apmc5__d873c8/attempt
+      job: 10249, COMPLETED on partition interactive with shard:user:4, image sha256 e0d9b58c (isaac-sim-6.1.0.sqsh), Kit 110.3.0
+      superseded: job 10246 (attempt isaac_emission_probe_v1__20261004T142806Z__apmc5__19b3a8) read an all-zero AOV and an all-zero RGB control because the renderer was not woken, and closed the application before writing its runtime record
+      aov: PtSelfIllumination is a registered Replicator annotator (float16, 4 channels); on an emissive UsdPreviewSurface sphere under path tracing it reads the authored emissiveColor (1.0 at the emitter centre) with the RGB control non-zero; off the emitter it reads 7.9e-4, not zero
+      sensor_graph: no node or file named for a sensor processing graph; omni.rtx.spg 0.4.0 is present and enabled, but the probe did not establish what its nodes do; omni.sensors.nv.camera 1.0.0 ships visible-band camera task nodes (photon estimation, noise, ISP, encoders); no node names LWIR or infrared
+      use_in_this_spec: the Warp model consumes temperature and emissivity maps directly, so the AOV is a geometry and visibility route, not the radiometric one (gap G-LWIR-14)
+    band_um:
+      value: [8.0, 14.0]
+      units: um
+      basis: datasheet
+      source: flir_boson_datasheet
+      fact: band_um
+      note: nominal band (p17); the relative spectral response inside it is a gap (G-LWIR-13)
+    array_pixels:
+      value: [640.0, 512.0]
+      units: pixels, width by height
+      basis: datasheet
+      source: flir_boson_datasheet
+      fact: array
+      index: [2, 3]
+      note: the VGA format; the catalog fact also carries the 320 by 256 format
+    pixel_pitch_m:
+      value: 1.2e-05
+      units: m
+      basis: datasheet
+      source: flir_boson_datasheet
+      fact: pixel_um
+      index: 0
+      scale: 1.0e-06
+    sample_rate_hz:
+      value: 60.0
+      units: Hz
+      basis: datasheet
+      source: flir_boson_datasheet
+      fact: frame_rate_hz
+      index: 0
+    thermal_time_constant_s:
+      value: 0.008
+      units: s
+      basis: datasheet
+      source: flir_boson_datasheet
+      fact: time_constant_ms
+      index: 0
+      scale: 0.001
+      note: nominal bolometer time constant (p17); modelled as a first-order lag of the band radiance between frames
+    lens:
+      selected: 20640A032
+      selection_rule: the lens is refocused once on the ground to a fixed focus distance (D-apmc5-365); keep the catalogued VGA lenses for which some fixed focus distance holds the whole span from the minimum clearance to the survey clearance inside the circle of confusion, that is whose thin-lens focus window from the near range to the far range is nonempty, and whose window lower end is at or beyond the published near focus after refocus; of those, take the finest IFOV (longest focal length); break ties by the lowest lens-scaled NEDT factor (f/#)^2 over transmission
+      selection_range: {mission_contract: interface/v2/mission_contract_v1.yaml, near_quantity: minimum_clearance, far_quantity: survey_clearance}
+      focus_window_rule: a lens of focal length f and f-number N focused at s_f blurs a point at range s to a circle of diameter b = f^2 |s - s_f| / (N s (s_f - f)); b stays at or under the circle of confusion c from near to far when s_f lies between far (f^2 + c N f) / (f^2 + c N far) and near (f^2 - c N f) / (f^2 - c N near), the upper end infinite when f^2 is at or under c N near
+      outcome: with the refocus, AS50 (window from 3.07 m to infinity) and A032 (window from 6.17 m to 12.87 m) hold 5 m to 25 m inside two pixels; A024, A018 and A012 have empty windows; A032 has the finer IFOV of the two and also the lowest NEDT factor of all five, so the selection is unchanged
+      as_shipped_outcome: kept for reference; as shipped, with no refocus, AS50 (7.5 m) and A032 (20 m) keep the 25 m survey in focus while A024 (33 m), A018 (58 m) and A012 (130 m) do not, and no lens is in good focus at the 5 m minimum clearance; the as-shipped focus is replaced by the refocus below
+      survey_table: interface/v2/pixel_footprint_v1_1.sidecar.json#thermal_lens_survey (generated)
+      focus:
+        focus_distance_m:
+          value: 8.0
+          units: m
+          basis: design_assumption
+          source: D-apmc5-365
+          knob: DT_LWIR_FOCUS_M
+          derivation: the A032 focus window for minimum_clearance 5 m to survey_clearance 25 m at the circle of confusion below is 6.166331658291457 m to 12.872631578947365 m; 8 m sits inside it, just short of the 8.180666666666667 m hyperfocal distance; the value replaces the as-shipped focus and must lie inside the window, which src/dtlib/inspector_spec.py checks
+        circle_of_confusion_m:
+          value: 2.4e-05
+          units: m
+          basis: design_assumption
+          source: D-apmc5-365
+          derivation: two pixels of the 12 um detector pitch, the same two-pixel sampling limit as observability.resolvable_pixels; a tolerance, not a lens fact
+        hyperfocal_m:
+          value: 8.180666666666667
+          units: m
+          basis: derived
+          source: D-apmc5-365
+          derivation: f^2 / (N c) + f for the selected lens
+        focus_window_m:
+          value: [6.166331658291457, 12.872631578947365]
+          units: m
+          basis: derived
+          source: D-apmc5-365
+          derivation: focus_window_rule for the selected lens from minimum_clearance to survey_clearance
+        blur_at_infinity_m:
+          value: 2.4542950162784877e-05
+          units: m
+          basis: derived
+          source: D-apmc5-365
+          derivation: f^2 / (N (s_f - f)) at the configured focus; just over the circle of confusion (gap G-LWIR-15)
+      candidates:
+        20640AS50:
+          hfov_deg: {value: 49.9, units: deg, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_as50, index: 0}
+          f_number: {value: 1.01, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_as50, index: 3}
+          focal_length_m: {value: 0.0092, units: m, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_as50, index: 4, scale: 0.001}
+          near_focus_as_shipped_m: {value: 7.5, units: m, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_as50, index: 5}
+          near_focus_refocused_m: {value: 0.3, units: m, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_as50, index: 6}
+          transmission: {value: 0.9, units: fraction, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_as50, index: 7, scale: 0.01}
+          mtf_nyquist_on_axis: {value: 0.42, units: fraction, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_as50, index: 8, scale: 0.01}
+        20640A032:
+          hfov_deg: {value: 32.0, units: deg, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a032, index: 0}
+          vfov_deg: {value: 25.6, units: deg, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a032, index: 1}
+          f_number: {value: 1.0, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a032, index: 3}
+          focal_length_m: {value: 0.014, units: m, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a032, index: 4, scale: 0.001}
+          near_focus_as_shipped_m: {value: 20.0, units: m, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a032, index: 5}
+          near_focus_refocused_m: {value: 0.5, units: m, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a032, index: 6}
+          transmission: {value: 0.92, units: fraction, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a032, index: 7, scale: 0.01}
+          mtf_nyquist_on_axis: {value: 0.42, units: fraction, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a032, index: 8, scale: 0.01, note: nominal, at Nyquist, on axis, 20 C (Table 11 header); one point of the curve (gap G-LWIR-05)}
+        20640A024:
+          hfov_deg: {value: 24.3, units: deg, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a024, index: 0}
+          f_number: {value: 1.04, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a024, index: 3}
+          focal_length_m: {value: 0.018, units: m, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a024, index: 4, scale: 0.001}
+          near_focus_as_shipped_m: {value: 33.0, units: m, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a024, index: 5}
+          near_focus_refocused_m: {value: 1.0, units: m, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a024, index: 6}
+          transmission: {value: 0.9, units: fraction, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a024, index: 7, scale: 0.01}
+          mtf_nyquist_on_axis: {value: 0.43, units: fraction, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a024, index: 8, scale: 0.01}
+        20640A018:
+          hfov_deg: {value: 18.0, units: deg, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a018, index: 0}
+          f_number: {value: 1.0, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a018, index: 3}
+          focal_length_m: {value: 0.024, units: m, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a018, index: 4, scale: 0.001}
+          near_focus_as_shipped_m: {value: 58.0, units: m, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a018, index: 5}
+          near_focus_refocused_m: {value: 1.5, units: m, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a018, index: 6}
+          transmission: {value: 0.89, units: fraction, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a018, index: 7, scale: 0.01}
+          mtf_nyquist_on_axis: {value: 0.41, units: fraction, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a018, index: 8, scale: 0.01}
+        20640A012:
+          hfov_deg: {value: 12.2, units: deg, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a012, index: 0}
+          f_number: {value: 1.0, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a012, index: 3}
+          focal_length_m: {value: 0.036, units: m, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a012, index: 4, scale: 0.001}
+          near_focus_as_shipped_m: {value: 130.0, units: m, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a012, index: 5}
+          near_focus_refocused_m: {value: 4.0, units: m, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a012, index: 6}
+          transmission: {value: 0.9, units: fraction, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a012, index: 7, scale: 0.01}
+          mtf_nyquist_on_axis: {value: 0.4, units: fraction, basis: datasheet, source: flir_boson_datasheet, fact: lens_640_a012, index: 8, scale: 0.01}
+      not_catalogued: Table 11 (p132) also lists the 20640A095, AS95, AS32, AS24, A008 and A006 lenses; they are not in the catalog and are not candidates
+    noise_model:
+      form: three zero-mean Gaussian terms added to the f/1-equivalent focal-plane band radiance after the optics, the MTF blur, the defocus and the time-constant lag, one per pixel (temporal), one per column and one per row, each drawn afresh every frame as dtlib.lwir.sensor_frame draws them; each term's standard deviation is its f/1 datasheet limit times the band-radiance slope at the NEDT reference temperature, and referred back to the scene through the lens it is that limit scaled by (f/#)^2 over transmission (D-apmc5-370)
+      netd_grade:
+        selected: industrial
+        rule: the highest grade the datasheet offers, the screened part a space inspector would buy; the other grades are alternatives selectable by DT_LWIR_NETD_GRADE
+      netd_f1_k:
+        value: 0.04
+        units: K
+        basis: datasheet
+        source: flir_boson_datasheet
+        fact: netd_mk
+        index: 0
+        scale: 0.001
+        condition: lensless with an f/1.0 aperture installed (fact netd_basis, p134), high-gain state
+        note: an acceptance-test upper limit, modelled at the limit because no typical value is published (gap G-LWIR-02)
+      netd_f1_alternatives_k:
+        professional: {value: 0.05, units: K, basis: datasheet, source: flir_boson_datasheet, fact: netd_mk, index: 3, scale: 0.001}
+        consumer: {value: 0.06, units: K, basis: datasheet, source: flir_boson_datasheet, fact: netd_mk, index: 6, scale: 0.001}
+      lens_scaling:
+        value: (f/#)^2 / tau, tau the lens transmission
+        basis: datasheet
+        source: flir_boson_datasheet (p134, "test limits are scaled by (f/#)2 / tau"; the tau glyph is Symbol-font U+F074 in the PDF text layer)
+        catalog_status: not_catalogued
+        gap_id: G-LWIR-01
+      netd_lens_k:
+        value: 0.043478260869565216
+        units: K
+        basis: derived
+        source: netd_f1_k times the selected lens f_number squared over its transmission, 0.040 x 1.00^2 / 0.92
+      reference_temperature_k:
+        value: 303.15
+        units: K
+        basis: datasheet
+        source: flir_boson_datasheet (p134, NEDT requirements imaging a 30 C background, camera at 20 C, averager disabled)
+        catalog_status: not_catalogued
+        gap_id: G-LWIR-01
+      column_noise_k:
+        value: 0.014
+        units: K
+        basis: datasheet
+        source: flir_boson_datasheet
+        fact: netd_mk
+        index: 1
+        scale: 0.001
+        modelled: true
+        note: industrial column-noise limit (TH), the column term of the noise model; its frame-to-frame character is not published (gap G-LWIR-17)
+      row_noise_k:
+        value: 0.014
+        units: K
+        basis: datasheet
+        source: flir_boson_datasheet
+        fact: netd_mk
+        index: 2
+        scale: 0.001
+        modelled: true
+        note: industrial row-noise limit (TV), the row term of the noise model; its frame-to-frame character is not published (gap G-LWIR-17)
+      column_row_alternatives_k:
+        professional:
+          column: {value: 0.018, units: K, basis: datasheet, source: flir_boson_datasheet, fact: netd_mk, index: 4, scale: 0.001}
+          row: {value: 0.018, units: K, basis: datasheet, source: flir_boson_datasheet, fact: netd_mk, index: 5, scale: 0.001}
+        consumer: {}
+        note: the consumer row of Table 13 publishes the random limit only, so that grade runs without column and row terms (gap G-LWIR-16)
+    optics_model:
+      transmission: the selected lens transmission scales the scene band radiance before the detector
+      f_number: the selected lens f-number scales the f/1-equivalent signal by 1/(f/#)^2
+      mtf: a separable discrete Gaussian kernel per detector pixel whose response to a Nyquist column pattern equals the selected lens mtf_nyquist_on_axis (matched in the discrete domain, so the fixture measures it exactly); the curve shape beyond that one point is a gap (G-LWIR-05)
+      emissivity: grey within the band, from the per-pixel emissivity map of the thermal solver (gap G-LWIR-07)
+      reflected: an optional per-pixel reflected band radiance term, zero unless the renderer supplies it
+      defocus: a per-frame geometric blur at the target range, a uniform disc of diameter b = f^2 |s - s_f| / (N s (s_f - f)) over the detector pitch in pixels, rasterised by area fraction on a DT_LWIR_DEFOCUS_SUBSAMPLE supersample and applied after the MTF kernel, so the two combine by convolution; identity at the focus distance; diffraction and the through-focus MTF are not part of it (gap G-LWIR-04)
+    unmodeled:
+      - fixed-pattern noise held from frame to frame, beyond the per-frame column and row terms (gap G-LWIR-17)
+      - the low-gain state, high-gain dynamic range and saturation (gap G-LWIR-06)
+      - flat-field correction shutter events and their dropouts (gap G-LWIR-10)
+      - camera temperature dependence of NEDT, datasheet Figure 60 (gap G-LWIR-11)
+      - off-axis MTF, distortion, the through-focus MTF and diffraction beyond the single Nyquist MTF point (gaps G-LWIR-04, G-LWIR-05)
+      - per-pixel defocus from depth variation inside one frame; defocus uses one range per frame
+      - detector pixel aperture integration when the input maps are sampled at pixel centres
+      - radiation and vacuum behaviour of a commercial core (gap G-LWIR-10)
+    validity_flag: temporal.channels.camera_lwir.availability in available, missing, invalid, stale, not_emitted
+    timestamp: thermal_observation.capture_time at frame readout on the simulation clock; the 8 ms bolometer lag lives in the signal, not in the timestamp
+    register_fields: []
+    register_gap: the Group 2 measurement register v1 carries no LWIR field; thermal_observation.image_asset_ref, thermal_observation.capture_time and temporal.channels.camera_lwir.availability need a register revision before they can be consumed (gap G-LWIR-09)
+  range:
+    measurement: scalar range along the lidar-surrogate boresight to the first target surface
+    units: m
+    geometry:
+      value: the lidar housings on the published exterior, geometry only
+      basis: published
+      source: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml camera.other_visible_sensors
+    noise_model:
+      form: Gaussian with standard deviation the larger of an absolute floor and a fraction of range; dropout with a fixed probability on returns from the mirror classes
+      sigma_floor_m:
+        value: 0.01
+        units: m
+        basis: design_assumption
+        note: no certified range channel exists on the vehicle; the value makes the modelled channel coarser than the proposed 1 mm geometric depth fixture bar so the two are never confused
+      sigma_fraction_of_range:
+        value: 0.001
+        units: fraction
+        basis: design_assumption
+      dropout:
+        value: 0.2
+        units: probability per sample on specular classes
+        basis: design_assumption
+        note: stands for loss of return on the mirror; the affected classes are the target layer's glare numerator classes
+      maximum_range_m:
+        value: 100.0
+        units: m
+        basis: design_assumption
+    sample_rate_hz:
+      value: 10.0
+      basis: design_assumption
+    validity_flag: availability in available, missing, invalid, stale, not_emitted
+    timestamp: sample time on the simulation clock
+    register_fields: []
+    register_gap: the Group 2 measurement register v1 carries no range field; a range channel needs a register revision before it can be consumed
+  inertial:
+    measurement: body angular rate and specific force
+    units: rad/s and m/s^2
+    noise_model:
+      form: white noise plus a random-walk bias per axis
+      gyro_angle_random_walk:
+        value: 0.0015
+        units: rad/sqrt(h)
+        basis: design_assumption
+      gyro_bias_instability:
+        value: 1.0e-5
+        units: rad/s
+        basis: design_assumption
+      accel_velocity_random_walk:
+        value: 0.0012
+        units: m/s/sqrt(h)
+        basis: design_assumption
+      accel_bias_instability:
+        value: 1.0e-4
+        units: m/s^2
+        basis: design_assumption
+    sample_rate_hz:
+      value: 100.0
+      basis: design_assumption
+    validity_flag: availability in available, missing, invalid, stale, not_emitted
+    timestamp: sample time on the simulation clock
+    register_fields: []
+    register_gap: consumed through the Group 3 estimator; the register carries only its pose estimate outputs
+  attitude_estimate:
+    measurement: inertial attitude quaternion of the inspector body
+    units: unit quaternion, xyzw
+    noise_model:
+      form: small-angle Gaussian rotation per axis
+      sigma_cross_boresight_rad:
+        value: 2.5e-5
+        units: rad
+        basis: design_assumption
+      sigma_about_boresight_rad:
+        value: 1.5e-4
+        units: rad
+        basis: design_assumption
+    sample_rate_hz:
+      value: 5.0
+      basis: design_assumption
+    validity_flag: availability in available, missing, invalid, stale, not_emitted
+    timestamp: sample time on the simulation clock
+    register_fields: []
+    register_gap: inspector inertial attitude is not a register field; relative pose comes from pose_estimate
+    note: the v1 design assumption; the star tracker block below is its sourced realisation
+star_tracker:
+  status: merged
+  decision: D-apmc5-355
+  family: Ball CT-60x, boresight chosen by minimax in lane L3
+  merged_from:
+    file: config/experiments/star_tracker_spec_block_v1.yaml
+    branch: apmc5/fp2-temporal
+    commit: f42c11949112b9d684b299dc5382ae32a7262c68
+    sha256: b1ef859420b83e08fe3ead1211d5033146a4d47a9b320a4bb6b94e8d4860e20b
+    readable_copy: config/experiments/star_tracker_spec_block_v1.yaml
+    facts_table:
+      path: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/damage_sources_v1__20261004T024956Z__apmc5__b0d41c/attempt/outputs/tables/facts.csv
+      sha256: 3596080de3c860c109fc874f341867201d5f06ab10846eb3d3027e999088580f
+    note: the facts table is the sources_temporal_v1 catalog run the block names as sources_attempt, sealed under records/runs/semantics_zones_anomalies/
+  rule: block is the L3 file included verbatim; src/dtlib/inspector_spec.py checks it equals the file at its pinned sha256 when the copy is readable and that every value equals its catalog fact
+  block:
+    schema: jwst-star-tracker-spec-block-v1
+    purpose: Star tracker specification block for the inspector fault pack v2; every value is a catalog fact from sources_temporal_v1, and every value the catalog lacks is a named gap.
+    catalog: config/damage/sources_temporal_v1.yaml
+    sources_attempt: damage_sources_v1__20261004T024956Z__apmc5__b0d41c
+    sources:
+      ball_ct601_datasheet:
+        url: https://engineering.purdue.edu/~bethel/ct601.pdf
+        bytes: 94270
+        sha256: 7f639154eea68ddc1d08feade776505206b071c81b41f26be2d4525496463495
+      aqua_lightshade_2003:
+        url: https://ntrs.nasa.gov/api/citations/20030022762/downloads/20030022762.pdf
+        bytes: 7060672
+        sha256: 7924ddd0012a46a7e7e0ed3ab0ad163ef92c03b5d5a5da79e57561107457e672
+      lagadec_star_tracker:
+        url: https://airdrive.eventsair.com/eventsairwesteuprod/production-atpi-public/c93dd597ee11457ea03b79c1d95a1b89
+        bytes: 854138
+        sha256: 81a1ca47fd1628ef5036f39f09b55577653f3f309df9d0f37945cfad80d8cc92
+    values:
+      field_of_view_deg: {source_id: ball_ct601_datasheet, fact: fov_deg, page: 2, value: [8, 8]}
+      acquisition_s: {source_id: ball_ct601_datasheet, fact: acquisition_s, page: 2, value: [5, 0.4]}
+      tracking_rate_deg_s: {source_id: ball_ct601_datasheet, fact: tracking_rate_deg_s, page: 2, value: [0.3, 1.5]}
+      update_hz: {source_id: ball_ct601_datasheet, fact: update_hz, page: 2, value: 10}
+      angular_accuracy_arcsec: {source_id: ball_ct601_datasheet, fact: angular_accuracy_arcsec, page: 2, value: 3}
+      noise_equivalent_angle_arcsec: {source_id: ball_ct601_datasheet, fact: nea_arcsec, page: 2, value: 5}
+      sun_exclusion_spec_deg: {source_id: aqua_lightshade_2003, fact: sun_spec_deg, page: 3, value: 35, note: CT-602 value per tracker_model fact page 1}
+      moon_exclusion_spec_deg: {source_id: aqua_lightshade_2003, fact: moon_spec_deg, page: 3, value: 25}
+      moon_exclusion_flight_deg: {source_id: aqua_lightshade_2003, fact: moon_flight_deg, page: 12, value: 14}
+      sun_violation_angle_deg: {source_id: aqua_lightshade_2003, fact: violation_angle_deg, page: 11, value: 62}
+      sun_outage_s: {source_id: aqua_lightshade_2003, fact: outage_s, page: 11, value: 470}
+      moon_outage_s: {source_id: aqua_lightshade_2003, fact: moon_outage_s, page: 12, value: 585}
+      background_limit_counts: {source_id: aqua_lightshade_2003, fact: background_limit_counts, page: 3, value: 60}
+      raised_background_limit_counts: {source_id: aqua_lightshade_2003, fact: raised_limit_counts, page: 9, value: 120}
+      seu_share_pct: {source_id: lagadec_star_tracker, fact: seu_pct, page: 8, value: 21}
+      mission_impact_pct: {source_id: lagadec_star_tracker, fact: mission_impact_pct, page: 8, value: 3}
+      no_false_quaternions: {source_id: lagadec_star_tracker, fact: no_false_quaternions, page: 14}
+      no_rate_trend: {source_id: lagadec_star_tracker, fact: no_rate_trend, page: 8}
+    gaps:
+      mount: No catalog source gives the inspector star tracker boresight or mounting frame.
+      earth_exclusion: No catalog source gives an Earth limb exclusion angle for the CT-601 or CT-602.
+      target_exclusion: No catalog source gives an exclusion angle for a bright nearby target filling the field.
+      reset_time: No catalog source gives a reset or reboot duration after a single event upset.
+      anomaly_rate: Lagadec gives anomaly shares by cause but no per-unit rate per unit time.
+actuators:
+  source: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml actuators block
+  cold_gas_nominal_thrust_n:
+    value: 0.025
+    basis: published
+    source: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml actuators.cold_gas.nominal_thrust_n
+  cold_gas_minimum_impulse_ns:
+    value: 0.00025
+    basis: published
+    source: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml actuators.cold_gas.minimum_impulse_ns
+  cold_gas_command_delay_s:
+    value: 0.05
+    basis: published
+    source: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml actuators.cold_gas.command_delay_s
+  resource_accounting: battery state of charge only; propellant accounting is out of scope (D-360)
+observability:
+  footprint_table: interface/v2/pixel_footprint_v1_1.csv
+  footprint_rule: footprint equals range times pixel pitch over focal length at the image centre; a defect is resolvable when it spans at least the configured number of pixels; the thermal columns apply the same rule to the thermal pitch and the selected lens, add the horizontal swath from its HFOV and flag whether each range lies beyond the lens near-focus distance as shipped and after refocus; they also give the defocus blur diameter at each range for the configured focus distance, in metres and in thermal pixels, and flag whether it is within the circle of confusion
+  resolvable_pixels:
+    value: 2
+    basis: design_assumption
+    note: the sampling limit of two pixels per smallest resolvable feature; the thermal columns use the same value
+  ranges:
+    mission_contract: interface/v2/mission_contract_v1.yaml
+    mission_quantities: [minimum_clearance, survey_clearance, initial_clearance]
+    published_standoff: exclusions.safety.surface_standoff_m
+record_fields:
+  - {field: camera_observation.image_asset_ref, access: permitted_observation, source: camera}
+  - {field: camera_observation.capture_time, access: metadata_only, source: camera}
+  - {field: temporal.channels.camera_rgb.availability, access: permitted_observation, source: camera}
+  - {field: pose_estimate.position_m, access: model_output, source: perception}
+  - {field: pose_estimate.orientation_xyzw, access: model_output, source: perception}
+  - {field: simulator_truth.true_camera_pose, access: forbidden_at_sensor_conditioned_inference, source: simulator}
+  - {field: simulator_truth.perfect_depth, access: forbidden_at_sensor_conditioned_inference, source: simulator}
+  - {field: simulator_truth.damage_labels, access: forbidden_at_sensor_conditioned_inference, source: simulator}
+observable_allowlist:
+  - camera_observation.image_asset_ref
+  - temporal.channels.camera_rgb.availability
+  - range
+  - inertial
+  - attitude_estimate
+  - thermal_observation.image_asset_ref
+  - temporal.channels.camera_lwir.availability
+truth_only:
+  - simulator_truth.true_camera_pose
+  - simulator_truth.perfect_depth
+  - simulator_truth.damage_labels
+  - target_internal_telemetry
+  - simulator_truth.temperature_map
+  - simulator_truth.emissivity_map
+masked:
+  - field: target_internal_telemetry
+    reason: an external inspector cannot read the telescope's internal telemetry without a modelled cooperative link (mission contract observation_access)
+gaps:
+  - {id: G-LWIR-01, item: NEDT lens scaling and NEDT test condition, detail: the (f/#)^2 over tau scaling and the 30 C background, 20 C camera, high-gain, averager-off condition are read from p134 of the raw PDF but are not catalog facts; the model uses them, and the next catalog version needs patterns for both}
+  - {id: G-LWIR-02, item: typical NEDT, detail: the datasheet publishes acceptance-test upper limits only; noise is modelled at the limit, so modelled detectability is a lower bound}
+  - {id: G-LWIR-03, item: video latency, detail: no latency is catalogued; latency follows the v1 one-sample-period convention at 60 Hz}
+  - {id: G-LWIR-04, item: close-up focus, detail: the A032 lens is refocused to 8 m (D-apmc5-365); the two-pixel circle of confusion that makes 5 m to 25 m count as in focus is a design assumption, not a published depth of field; the datasheet gives only the near focus as shipped (20 m) and after refocus (0.5 m); defocus is modelled geometrically, but the Airy diameter at 10 um and f/1 is about 24 um, the size of the circle itself, and the through-focus MTF is not published, so the disc on top of the Gaussian MTF kernel is an approximation}
+  - {id: G-LWIR-15, item: far-range blur, detail: at the 8 m focus the geometric blur reaches 2.045 pixels at infinity and 1.773 pixels at the 60 m initial clearance; the far background is just over the two-pixel circle of confusion, and nothing beyond the survey clearance is held to it}
+  - {id: G-LWIR-16, item: consumer column and row noise, detail: Table 13 gives the consumer grade a random limit only (fact netd_mk index 6); that grade runs with the temporal term alone}
+  - {id: G-LWIR-17, item: column and row noise statistics, detail: Table 13 gives column (TH) and row (TV) limits but not whether they vary frame to frame or hold as fixed pattern between flat-field corrections; both terms are drawn afresh each frame, as dtlib.lwir.sensor_frame draws them, so a held pattern is not modelled}
+  - {id: G-LWIR-05, item: MTF curve, detail: one on-axis MTF point at Nyquist is sourced; the Gaussian form, off-axis MTF and the distortion column (under 3 percent, not catalogued) are not}
+  - {id: G-LWIR-06, item: dynamic range, detail: the high-gain scene temperature range, saturation and the low-gain state (NEDT 300 percent for VGA, p134) are not catalogued; hot targets may saturate and are not flagged}
+  - {id: G-LWIR-07, item: spectral emissivity, detail: emissivity is grey within 8 to 14 um and comes from the thermal solver maps; per-material LWIR spectral emissivity is not sourced in this lane}
+  - {id: G-LWIR-08, item: thermal housing fit, detail: the UpperMultispectral housing is geometry only; the Boson and A032 mechanical envelope is not catalogued, so the fit is not checked}
+  - {id: G-LWIR-09, item: register fields, detail: the Group 2 measurement register v1 has no LWIR field; the thermal observation needs a register revision}
+  - {id: G-LWIR-10, item: flight behaviour, detail: shutter flat-field correction events, radiation and vacuum behaviour of the commercial core are not sourced}
+  - {id: G-LWIR-11, item: NEDT temperature dependence, detail: datasheet Figure 60 is not catalogued; NEDT is held at its 20 C camera value}
+  - {id: G-LWIR-13, item: spectral response, detail: the relative spectral response of the Boson inside 8 to 14 um is not catalogued; the band is integrated flat}
+  - {id: G-LWIR-14, item: emission AOV precision, detail: PtSelfIllumination is float16; encoding absolute band radiance in it quantises at 0.03125 W m^-2 sr^-1 near the 57.6 W m^-2 sr^-1 of a 303.15 K blackbody, 36 mK at the fixture's band slope of 0.862 W m^-2 sr^-1 K^-1, comparable to the 43.5 mK NEDT; an emission route needs a scaled or offset encoding, and the off-emitter floor of 7.9e-4 needs a background term}
+  - {id: G-SPEC-01, item: v1 pin, detail: v1 pins inspector sheet e498af83 but the published version was amended in place on 2026-10-02 (D-apmc5-288) to efebf5ab; the camera block v1 restates is unchanged; v1.1 pins the current sheet}

@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "lod_anomaly_fidelity_v1_full_bdd496",
+ "description": "G1-17 LOD anomaly fidelity, full run of record: renders of job 21737 (attempt 3c05e9) evaluated in job 22006 (attempt bdd496)",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lod_anomaly_fidelity_v1__20261019T073707Z__apmc5__bdd496",
+ "created_utc": "2026-10-19T07:48:41Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "lod_anomaly_fidelity_v1": {
+    "ipynb": 18,
+    "html": 16,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "lod_anomaly_fidelity_v1_full_bdd496/lod_anomaly_fidelity_v1.ipynb",
+   "stage": "lod_anomaly_fidelity_v1",
+   "kind": "ipynb",
+   "sha256": "1cd1a165e5e94ff5ea49ce9822e29ede7918862e6db70b32b48c51da2f8ad1e3",
+   "bytes": 8710880,
+   "source_sha256": "c542a5d3c14cb612fa979c8c4259cfae1f886c3c41f13d1ed8a84b09be91e13a",
+   "run_id": "lod_anomaly_fidelity_v1__20261019T073707Z__apmc5__bdd496",
+   "slurm_job_id": "22006",
+   "run_mode": "full"
+  },
+  {
+   "path": "lod_anomaly_fidelity_v1_full_bdd496/lod_anomaly_fidelity_v1.html",
+   "stage": "lod_anomaly_fidelity_v1",
+   "kind": "html",
+   "sha256": "12cdc6c9d0664cf5988bb3c3d8bb16ee9ccf805772d41d2cd390b27118a12cbe",
+   "bytes": 9386054,
+   "source_sha256": "0050143e4d353da745ab6544dd97243f4c881528c90add5995ffed547bb45736",
+   "run_id": "lod_anomaly_fidelity_v1__20261019T073707Z__apmc5__bdd496",
+   "slurm_job_id": "22006",
+   "run_mode": "full"
+  },
+  {
+   "path": "lod_anomaly_fidelity_v1_full_bdd496/lod_anomaly_fidelity_v1.pdf",
+   "stage": "lod_anomaly_fidelity_v1",
+   "kind": "pdf",
+   "sha256": "fd699906239b38440ebbce11dff09ca1b20fef65087efbf0c776548de0d5dd72",
+   "bytes": 6451821,
+   "source_sha256": "45c400c0310b77f209d563675c2505fdc7e245a89b500c709c24e1043d1edc5c",
+   "run_id": "lod_anomaly_fidelity_v1__20261019T073707Z__apmc5__bdd496",
+   "slurm_job_id": "22006",
+   "run_mode": "full"
+  }
+ ]
+}

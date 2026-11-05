@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "g1_24_core_visual_v4_full_3a937f",
+ "description": "G1-24 core visual v4 full run, job 36648: seven cells of registry v3 with the jwst_anomaly_scenes v3 damage re-based onto jwst_inspect_scene v4, four matched purposes healthy and damaged, compared capture by capture with the scene v2 run of record",
+ "attempt_root": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_core_visual_v4__20261102T202048Z__apmc5__3a937f/attempt",
+ "created_utc": "2026-11-02T21:22:50Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "g1_24_core_visual_v4": {
+    "ipynb": 0,
+    "html": 0,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME}, ${DT_PRIVATE_SCRATCH} and ${DT_PRIVATE_SCRATCH2}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "g1_24_core_visual_v4_full_3a937f/g1_24_core_visual_v4.ipynb",
+   "stage": "g1_24_core_visual_v4",
+   "kind": "ipynb",
+   "sha256": "2bde00d1e8b9578195c824cad197153019983a43198e54c125f7f33d1140af22",
+   "bytes": 585750,
+   "source_sha256": "2bde00d1e8b9578195c824cad197153019983a43198e54c125f7f33d1140af22",
+   "run_id": "g1_24_core_visual_v4__20261102T202048Z__apmc5__3a937f",
+   "slurm_job_id": "36648",
+   "run_mode": "full"
+  },
+  {
+   "path": "g1_24_core_visual_v4_full_3a937f/g1_24_core_visual_v4.html",
+   "stage": "g1_24_core_visual_v4",
+   "kind": "html",
+   "sha256": "87ac5ca4d5faf5c40d7f4f4bd79fad2d9c0c78c03813663a6c213495e0d5c8c3",
+   "bytes": 1109344,
+   "source_sha256": "87ac5ca4d5faf5c40d7f4f4bd79fad2d9c0c78c03813663a6c213495e0d5c8c3",
+   "run_id": "g1_24_core_visual_v4__20261102T202048Z__apmc5__3a937f",
+   "slurm_job_id": "36648",
+   "run_mode": "full"
+  },
+  {
+   "path": "g1_24_core_visual_v4_full_3a937f/g1_24_core_visual_v4.pdf",
+   "stage": "g1_24_core_visual_v4",
+   "kind": "pdf",
+   "sha256": "5cdae1f5ec0955a7d8d5ae6b9dc4b7fc9dbc035b3de6d840671728d363208252",
+   "bytes": 377198,
+   "source_sha256": "e58cb53ec4a6b6c0326130e631fc091cc9a9f88d13628be47bc885661d50668e",
+   "run_id": "g1_24_core_visual_v4__20261102T202048Z__apmc5__3a937f",
+   "slurm_job_id": "36648",
+   "run_mode": "full"
+  }
+ ]
+}

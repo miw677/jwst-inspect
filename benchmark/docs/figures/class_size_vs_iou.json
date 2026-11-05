@@ -1,0 +1,89 @@
+{
+  "figure": "class_size_vs_iou.png",
+  "shows": "mean out-of-sample IoU vs mean ground-truth pixels per frame; 23 held-out evaluations covering all 20 frames",
+  "core_classes": [
+    "sunshield",
+    "optical_telescope",
+    "spacecraft_bus",
+    "radiators"
+  ],
+  "detection_threshold_px_per_frame": 200,
+  "zero_iou_classes": [
+    "cryogenic_system",
+    "deployment_structure",
+    "core_covers",
+    "propulsion",
+    "satellite_unspecified",
+    "communications",
+    "solar_array",
+    "guidance_sensors",
+    "mid_booms"
+  ],
+  "points": [
+    {
+      "class": "sunshield",
+      "mean_px": 6362.347826086957,
+      "mean_iou": 0.9043688974765179
+    },
+    {
+      "class": "optical_telescope",
+      "mean_px": 3983,
+      "mean_iou": 0.915805471178217
+    },
+    {
+      "class": "spacecraft_bus",
+      "mean_px": 522.6086956521739,
+      "mean_iou": 0.4570747910288718
+    },
+    {
+      "class": "radiators",
+      "mean_px": 390.0869565217391,
+      "mean_iou": 0.47085390267621285
+    },
+    {
+      "class": "mid_booms",
+      "mean_px": 141.56521739130434,
+      "mean_iou": 0.0
+    },
+    {
+      "class": "communications",
+      "mean_px": 46.526315789473685,
+      "mean_iou": 0.0
+    },
+    {
+      "class": "solar_array",
+      "mean_px": 48.07692307692308,
+      "mean_iou": 0.0
+    },
+    {
+      "class": "guidance_sensors",
+      "mean_px": 53.333333333333336,
+      "mean_iou": 0.0
+    },
+    {
+      "class": "propulsion",
+      "mean_px": 18.466666666666665,
+      "mean_iou": 0.0
+    },
+    {
+      "class": "core_covers",
+      "mean_px": 18.166666666666668,
+      "mean_iou": 0.0
+    },
+    {
+      "class": "deployment_structure",
+      "mean_px": 9.76923076923077,
+      "mean_iou": 0.0
+    },
+    {
+      "class": "cryogenic_system",
+      "mean_px": 4.833333333333333,
+      "mean_iou": 0.0
+    },
+    {
+      "class": "satellite_unspecified",
+      "mean_px": 25.75,
+      "mean_iou": 0.0
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "measured_optics_v2_full_574e4e",
+ "description": "G1-11S follow-up run of record with the accumulating anchor, job 13130 resuming job 13077 in attempt 574e4e",
+ "attempt_root": "/data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_v2__20261010T130300Z__apmc5__574e4e/attempt",
+ "created_utc": "2026-10-10T23:29:07Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "measured_optics_v2": {
+    "ipynb": 0,
+    "html": 0,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "measured_optics_v2_full_574e4e/measured_optics_v2.ipynb",
+   "stage": "measured_optics_v2",
+   "kind": "ipynb",
+   "sha256": "5248a0e59d8306b93f624379c03a29d29098b15a8955e0bcf6bf96563fb13587",
+   "bytes": 2374160,
+   "source_sha256": "5248a0e59d8306b93f624379c03a29d29098b15a8955e0bcf6bf96563fb13587",
+   "run_id": "20261010T205914Z_measured_optics_v2_full",
+   "slurm_job_id": "13130",
+   "run_mode": "full"
+  },
+  {
+   "path": "measured_optics_v2_full_574e4e/measured_optics_v2.html",
+   "stage": "measured_optics_v2",
+   "kind": "html",
+   "sha256": "0211d569cde5b1eb2fcc1c18b8ad89eb8f1529ec7f95a608cc775e940d29287b",
+   "bytes": 2940883,
+   "source_sha256": "0211d569cde5b1eb2fcc1c18b8ad89eb8f1529ec7f95a608cc775e940d29287b",
+   "run_id": "20261010T205914Z_measured_optics_v2_full",
+   "slurm_job_id": "13130",
+   "run_mode": "full"
+  },
+  {
+   "path": "measured_optics_v2_full_574e4e/measured_optics_v2.pdf",
+   "stage": "measured_optics_v2",
+   "kind": "pdf",
+   "sha256": "6e64f16a2567df78bdccedafc5686db0c54bf678f2518485479608d8e3c253dc",
+   "bytes": 1898489,
+   "source_sha256": "5976cad99728e9408a71b009e38222c8c00b19eeb202d195b08cf0c089e6c75c",
+   "run_id": "20261010T205914Z_measured_optics_v2_full",
+   "slurm_job_id": "13130",
+   "run_mode": "full"
+  }
+ ]
+}

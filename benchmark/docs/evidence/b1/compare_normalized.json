@@ -1,0 +1,14 @@
+{
+ "frames_compared": 1000,
+ "provenance_fields_dropped": [
+  "/dataset_contract/material_library",
+  "/dataset_contract/semantic_contract",
+  "/experiment/experiment_id",
+  "/experiment/run_id",
+  "/pathtraced/rgb",
+  "/realtime/rgb"
+ ],
+ "frame_json_identical": 1000,
+ "counterfactual_pair_identical": 1000,
+ "differ": []
+}

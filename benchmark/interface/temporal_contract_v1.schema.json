@@ -1,0 +1,74 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://jwst-inspect.local/schemas/temporal_contract_v1.schema.json",
+  "title": "G2-16 Temporal Contract v1",
+  "description": "Interface-approved timing envelope pending Group 3 receiver acceptance. The producer is fixture-only, operational status is not ready, and operating values come from scenario configuration.",
+  "type": "object",
+  "properties": {
+    "clock": {
+      "type": "object",
+      "properties": {
+        "domain": {"const": "simulation"},
+        "epoch": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "reset_id": {"type": "string", "minLength": 1, "pattern": "\\S"}
+      },
+      "required": ["domain", "epoch", "reset_id"],
+      "additionalProperties": false
+    },
+    "episode_id": {"type": "string", "minLength": 1, "pattern": "\\S"},
+    "scenario_family_id": {"type": "string", "minLength": 1, "pattern": "\\S"},
+    "step_index": {"description": "Contiguous policy-decision index within the validated sequence, not the image counter. Include a packet for decisions without a new image.", "type": "integer", "minimum": 0},
+    "decision_time": {"$ref": "#/definitions/timestamp"},
+    "fault_status": {"enum": ["not_emitted", "none_known", "events_known"]},
+    "fault_event_ids": {
+      "anyOf": [
+        {"type": "array", "items": {"type": "string", "minLength": 1, "pattern": "\\S"}, "uniqueItems": true},
+        {"type": "null"}
+      ]
+    },
+    "channels": {
+      "type": "object",
+      "properties": {
+        "camera_rgb": {"$ref": "#/definitions/channel_timing"}
+      },
+      "required": ["camera_rgb"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["clock", "episode_id", "scenario_family_id", "step_index", "decision_time", "fault_status", "fault_event_ids", "channels"],
+  "additionalProperties": false,
+  "definitions": {
+    "timestamp": {
+      "type": "object",
+      "properties": {
+        "sec": {"type": "integer", "minimum": 0},
+        "nanosec": {"type": "integer", "minimum": 0, "maximum": 999999999}
+      },
+      "required": ["sec", "nanosec"],
+      "additionalProperties": false
+    },
+    "nullable_timestamp": {
+      "anyOf": [
+        {"$ref": "#/definitions/timestamp"},
+        {"type": "null"}
+      ]
+    },
+    "channel_timing": {
+      "type": "object",
+      "properties": {
+        "availability": {"enum": ["available", "missing", "invalid", "stale", "not_emitted"]},
+        "valid": {"type": ["boolean", "null"]},
+        "reason": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "acquisition_time": {"description": "Exposure midpoint in the declared simulation clock, recorded by the image producer and preserved through inference and reuse.", "$ref": "#/definitions/nullable_timestamp"},
+        "arrival_time": {"description": "Image availability at the perception input boundary; preserve the event on reuse. Map host events to the declared simulation clock explicitly.", "$ref": "#/definitions/nullable_timestamp"},
+        "estimate_time": {"description": "Completion event of the named inference estimate; not its capture time and not refreshed when the same estimate is reused.", "$ref": "#/definitions/nullable_timestamp"},
+        "delivery_latency_ns": {"type": ["integer", "null"], "minimum": 0},
+        "inference_latency_ns": {"type": ["integer", "null"], "minimum": 0},
+        "max_age_ns": {"type": ["integer", "null"], "minimum": 0, "maximum": 60000000000,
+          "description": "Staleness budget. The provisional draft ceiling bounds packet claims, not physical latency or safe control. The receiver independently enforces G2_16_RECEIVER_MAX_AGE_NS; its operational value requires scenario evidence and Group 3 acceptance."}
+      },
+      "required": ["availability", "valid", "reason", "acquisition_time", "arrival_time", "estimate_time", "delivery_latency_ns", "inference_latency_ns", "max_age_ns"],
+      "additionalProperties": false
+    }
+  }
+}

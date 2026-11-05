@@ -1,0 +1,30 @@
+--- a/cmake/common/set/style_file_glob.cmake
++++ b/cmake/common/set/style_file_glob.cmake
+@@ -2,9 +2,9 @@
+ 
+ if (PKG_KOKKOS)
+   if (NOT PKG_FFT)
+-    list(FILTER style_files EXCLUDE REGEX ".*fft.*kokkos.*")
+-    list(FILTER style_files EXCLUDE REGEX ".*pack.*kokkos.*")
+-    list(FILTER style_files EXCLUDE REGEX ".*remap.*kokkos.*")
++    list(FILTER style_files EXCLUDE REGEX "/[^/]*fft[^/]*kokkos[^/]*$")
++    list(FILTER style_files EXCLUDE REGEX "/[^/]*pack[^/]*kokkos[^/]*$")
++    list(FILTER style_files EXCLUDE REGEX "/[^/]*remap[^/]*kokkos[^/]*$")
+     list(REMOVE_ITEM style_files kokkos_base_fft.h)
+   endif()
+ endif()
+--- a/src/KOKKOS/CMakeLists.txt
++++ b/src/KOKKOS/CMakeLists.txt
+@@ -73,9 +73,9 @@
+     CONFIGURE_DEPENDS *.cpp *.hpp *.h)
+ 
+   if (NOT PKG_FFT)
+-    list(FILTER SPARTA_PKG_KOKKOS_SRC_FILES EXCLUDE REGEX ".*fft.*kokkos.*")
+-    list(FILTER SPARTA_PKG_KOKKOS_SRC_FILES EXCLUDE REGEX ".*pack.*kokkos.*")
+-    list(FILTER SPARTA_PKG_KOKKOS_SRC_FILES EXCLUDE REGEX ".*remap.*kokkos.*")
++    list(FILTER SPARTA_PKG_KOKKOS_SRC_FILES EXCLUDE REGEX "/[^/]*fft[^/]*kokkos[^/]*$")
++    list(FILTER SPARTA_PKG_KOKKOS_SRC_FILES EXCLUDE REGEX "/[^/]*pack[^/]*kokkos[^/]*$")
++    list(FILTER SPARTA_PKG_KOKKOS_SRC_FILES EXCLUDE REGEX "/[^/]*remap[^/]*kokkos[^/]*$")
+     list(REMOVE_ITEM style_files kokkos_base_fft.h)
+   endif()
+ 

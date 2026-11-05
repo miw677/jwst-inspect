@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "sunshield_thermal_v1_full_3f9a3f",
+ "description": "sunshield thermal CP3 run the perforation scenes embed, job 10254",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/sunshield_thermal_v1__20261004T144719Z__apmc5__3f9a3f",
+ "created_utc": "2026-10-05T15:54:40Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "sunshield_thermal_v1": {
+    "ipynb": 11,
+    "html": 11,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "sunshield_thermal_v1_full_3f9a3f/sunshield_thermal_v1.ipynb",
+   "stage": "sunshield_thermal_v1",
+   "kind": "ipynb",
+   "sha256": "11dcd1ac8046fdb6d3095245e3ea89861bba78b13dd086093e3eefb646e71b0f",
+   "bytes": 2169553,
+   "source_sha256": "5da2ef222fda9ecb55adf979246df21c1738397b6e21a1c535de3ed798657e12",
+   "run_id": "sunshield_thermal_v1__20261004T144719Z__apmc5__3f9a3f",
+   "slurm_job_id": "10254",
+   "run_mode": "full"
+  },
+  {
+   "path": "sunshield_thermal_v1_full_3f9a3f/sunshield_thermal_v1.html",
+   "stage": "sunshield_thermal_v1",
+   "kind": "html",
+   "sha256": "56dc671deced874a1a0cdcda67d120e92af4d20753dc657e19bb753861e65b28",
+   "bytes": 2669551,
+   "source_sha256": "e33f258c42011841c3d482481e53e0331886e6bb8ae1a86dbff93466caa422b2",
+   "run_id": "sunshield_thermal_v1__20261004T144719Z__apmc5__3f9a3f",
+   "slurm_job_id": "10254",
+   "run_mode": "full"
+  },
+  {
+   "path": "sunshield_thermal_v1_full_3f9a3f/sunshield_thermal_v1.pdf",
+   "stage": "sunshield_thermal_v1",
+   "kind": "pdf",
+   "sha256": "d8ef5dde0506129892450867ab709a58a78c6033e39ff312cd7e93dff9ebc57d",
+   "bytes": 1435997,
+   "source_sha256": "210efe6b0a1b3d5d49a344b674c6a35cd5c45b38efd3d5036c891404c760ed6b",
+   "run_id": "sunshield_thermal_v1__20261004T144719Z__apmc5__3f9a3f",
+   "slurm_job_id": "10254",
+   "run_mode": "full"
+  }
+ ]
+}

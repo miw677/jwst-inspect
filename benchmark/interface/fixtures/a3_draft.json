@@ -1,0 +1,88 @@
+{
+  "observation": {
+    "schema_version": "observation_candidate_v0_draft",
+    "review_only": true,
+    "approval_status": "pending_owner_approval",
+    "routing": {
+      "sample_id": "authored-example-run/frame-0000",
+      "renderer": "rt"
+    },
+    "model_inputs": {
+      "rgb": {
+        "asset_ref": "rgb_rt_0000.png",
+        "encoding": "rgb8",
+        "height": 1024,
+        "width": 1024
+      }
+    }
+  },
+  "independent_views": {
+    "schema_version": "temporal_proposal_v0_draft",
+    "evidence_kind": "authored_fixture",
+    "approval_status": "pending_owner_approval",
+    "profile": "independent_views",
+    "clock": {
+      "domain": null,
+      "epoch": null,
+      "reset_id": null
+    },
+    "episode_id": null,
+    "scenario_family_id": null,
+    "step_index": null,
+    "decision_time": null,
+    "timestep_ns": null,
+    "fault_event_ids": null,
+    "fault_status": "not_emitted",
+    "channels": {
+      "rgb": {
+        "availability": "not_emitted",
+        "valid": null,
+        "reason": "Independent views have no measurement-time stream.",
+        "owner": "Chi Chun with Group 3",
+        "acquisition_time": null,
+        "arrival_time": null,
+        "latency_ns": null,
+        "max_age_ns": null
+      }
+    }
+  },
+  "temporal_sequence": {
+    "schema_version": "temporal_proposal_v0_draft",
+    "evidence_kind": "authored_fixture",
+    "approval_status": "pending_owner_approval",
+    "profile": "temporal_sequence_fixture",
+    "clock": {
+      "domain": "simulation",
+      "epoch": "authored-episode-start",
+      "reset_id": "authored-reset-1"
+    },
+    "episode_id": "authored-episode-1",
+    "scenario_family_id": null,
+    "step_index": 0,
+    "decision_time": {
+      "sec": 1,
+      "nanosec": 30000000
+    },
+    "timestep_ns": 100000000,
+    "fault_event_ids": null,
+    "fault_status": "not_emitted",
+    "channels": {
+      "rgb": {
+        "availability": "available",
+        "valid": true,
+        "reason": "Authored test data only, not generated sensor evidence.",
+        "owner": "test_fixture",
+        "acquisition_time": {
+          "sec": 1,
+          "nanosec": 0
+        },
+        "arrival_time": {
+          "sec": 1,
+          "nanosec": 20000000
+        },
+        "latency_ns": 20000000,
+        "max_age_ns": 50000000
+      }
+    }
+  }
+}

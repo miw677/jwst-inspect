@@ -1,0 +1,42 @@
+schema: jwst-star-tracker-spec-block-v1
+purpose: Star tracker specification block for the inspector fault pack v2; every value is a catalog fact from sources_temporal_v1, and every value the catalog lacks is a named gap.
+catalog: config/damage/sources_temporal_v1.yaml
+sources_attempt: damage_sources_v1__20261004T024956Z__apmc5__b0d41c
+sources:
+  ball_ct601_datasheet:
+    url: https://engineering.purdue.edu/~bethel/ct601.pdf
+    bytes: 94270
+    sha256: 7f639154eea68ddc1d08feade776505206b071c81b41f26be2d4525496463495
+  aqua_lightshade_2003:
+    url: https://ntrs.nasa.gov/api/citations/20030022762/downloads/20030022762.pdf
+    bytes: 7060672
+    sha256: 7924ddd0012a46a7e7e0ed3ab0ad163ef92c03b5d5a5da79e57561107457e672
+  lagadec_star_tracker:
+    url: https://airdrive.eventsair.com/eventsairwesteuprod/production-atpi-public/c93dd597ee11457ea03b79c1d95a1b89
+    bytes: 854138
+    sha256: 81a1ca47fd1628ef5036f39f09b55577653f3f309df9d0f37945cfad80d8cc92
+values:
+  field_of_view_deg: {source_id: ball_ct601_datasheet, fact: fov_deg, page: 2, value: [8, 8]}
+  acquisition_s: {source_id: ball_ct601_datasheet, fact: acquisition_s, page: 2, value: [5, 0.4]}
+  tracking_rate_deg_s: {source_id: ball_ct601_datasheet, fact: tracking_rate_deg_s, page: 2, value: [0.3, 1.5]}
+  update_hz: {source_id: ball_ct601_datasheet, fact: update_hz, page: 2, value: 10}
+  angular_accuracy_arcsec: {source_id: ball_ct601_datasheet, fact: angular_accuracy_arcsec, page: 2, value: 3}
+  noise_equivalent_angle_arcsec: {source_id: ball_ct601_datasheet, fact: nea_arcsec, page: 2, value: 5}
+  sun_exclusion_spec_deg: {source_id: aqua_lightshade_2003, fact: sun_spec_deg, page: 3, value: 35, note: CT-602 value per tracker_model fact page 1}
+  moon_exclusion_spec_deg: {source_id: aqua_lightshade_2003, fact: moon_spec_deg, page: 3, value: 25}
+  moon_exclusion_flight_deg: {source_id: aqua_lightshade_2003, fact: moon_flight_deg, page: 12, value: 14}
+  sun_violation_angle_deg: {source_id: aqua_lightshade_2003, fact: violation_angle_deg, page: 11, value: 62}
+  sun_outage_s: {source_id: aqua_lightshade_2003, fact: outage_s, page: 11, value: 470}
+  moon_outage_s: {source_id: aqua_lightshade_2003, fact: moon_outage_s, page: 12, value: 585}
+  background_limit_counts: {source_id: aqua_lightshade_2003, fact: background_limit_counts, page: 3, value: 60}
+  raised_background_limit_counts: {source_id: aqua_lightshade_2003, fact: raised_limit_counts, page: 9, value: 120}
+  seu_share_pct: {source_id: lagadec_star_tracker, fact: seu_pct, page: 8, value: 21}
+  mission_impact_pct: {source_id: lagadec_star_tracker, fact: mission_impact_pct, page: 8, value: 3}
+  no_false_quaternions: {source_id: lagadec_star_tracker, fact: no_false_quaternions, page: 14}
+  no_rate_trend: {source_id: lagadec_star_tracker, fact: no_rate_trend, page: 8}
+gaps:
+  mount: No catalog source gives the inspector star tracker boresight or mounting frame.
+  earth_exclusion: No catalog source gives an Earth limb exclusion angle for the CT-601 or CT-602.
+  target_exclusion: No catalog source gives an exclusion angle for a bright nearby target filling the field.
+  reset_time: No catalog source gives a reset or reboot duration after a single event upset.
+  anomaly_rate: Lagadec gives anomaly shares by cause but no per-unit rate per unit time.

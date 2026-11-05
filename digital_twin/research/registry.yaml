@@ -1,0 +1,531 @@
+schema: digital-twin-research-registry-v1
+status: published
+generated_from: /data/groups/digital_twin/plans/digital_twin_plan_original_main.md
+historical_root: /data/groups/digital_twin
+m2_closure: /data/groups/digital_twin/records/milestones/m2_weeks_01_06/closure_001
+studies:
+- id: scene_reconstruction
+  status: open
+- id: materials_radiometry
+  status: open
+- id: lighting_epochs
+  status: open
+- id: semantics_zones_anomalies
+  status: open
+- id: inspector_physics
+  status: open
+- id: render_fidelity_regression
+  status: open
+- id: reuse_reproduction
+  status: open
+weeks:
+- id: week_01
+  number: 1
+  title: Onboarding, Contract Before Scene, and First Data Contact
+  status: closed_historical
+  milestone: m2
+  studies:
+  - reuse_reproduction
+  - semantics_zones_anomalies
+- id: week_02
+  number: 2
+  title: Conversion Complete, Rebuild Begins, First Green Gate
+  status: closed_historical
+  milestone: m2
+  studies:
+  - scene_reconstruction
+  - reuse_reproduction
+- id: week_03
+  number: 3
+  title: LOD Sweep, Physical Lighting, Materials Start
+  status: closed_historical
+  milestone: m2
+  studies:
+  - scene_reconstruction
+  - lighting_epochs
+  - materials_radiometry
+- id: week_04
+  number: 4
+  title: Labels Land, Sunshield Layers, Render Validation Online
+  status: closed_historical
+  milestone: m2
+  studies:
+  - semantics_zones_anomalies
+  - materials_radiometry
+  - render_fidelity_regression
+- id: week_05
+  number: 5
+  title: Hierarchy and Lighting at the Bar, Working LOD Decided, v1.1 Assembly
+  status: closed_historical
+  milestone: m2
+  studies:
+  - scene_reconstruction
+  - lighting_epochs
+  - render_fidelity_regression
+- id: week_06
+  number: 6
+  title: Scene v1.1 Published Through the Gate
+  status: closed_historical
+  milestone: m2
+  studies:
+  - reuse_reproduction
+  - render_fidelity_regression
+- id: week_07
+  number: 7
+  title: V2 Assembly Starts, Epoch Module Groundwork, Regression Design
+  status: planned
+  milestone: m3
+  studies:
+  - scene_reconstruction
+  - lighting_epochs
+  - render_fidelity_regression
+- id: week_08
+  number: 8
+  title: V2 Candidate, Epoch Generator, Regression Suite Lands
+  status: planned
+  milestone: m3
+  studies:
+  - scene_reconstruction
+  - lighting_epochs
+  - render_fidelity_regression
+- id: week_09
+  number: 9
+  title: Inspector V2 Ships, Measured Optics Start, Taxonomy Session 2
+  status: planned
+  milestone: m3
+  studies:
+  - inspector_physics
+  - materials_radiometry
+  - semantics_zones_anomalies
+- id: week_10
+  number: 10
+  title: Anomaly Authoring Starts, V2 Freeze, Epoch Validation Closes
+  status: planned
+  milestone: m3
+  studies:
+  - semantics_zones_anomalies
+  - scene_reconstruction
+  - lighting_epochs
+- id: week_11
+  number: 11
+  title: Scene V2 and Epoch Module Published
+  status: planned
+  milestone: m3
+  studies:
+  - scene_reconstruction
+  - lighting_epochs
+  - reuse_reproduction
+- id: week_12
+  number: 12
+  title: Swap-In Support, Rebuild-From-Raw Drill, MLI Variant
+  status: planned
+  milestone: later
+  studies:
+  - reuse_reproduction
+  - materials_radiometry
+  - scene_reconstruction
+- id: week_13
+  number: 13
+  title: Measured Optics Ship, DP-3 Contribution, Final-Scene Backlog
+  status: planned
+  milestone: later
+  studies:
+  - materials_radiometry
+  - reuse_reproduction
+- id: week_14
+  number: 14
+  title: Final Scene Assembly, Substitute-Target Drill, Scale Launched
+  status: planned
+  milestone: later
+  studies:
+  - scene_reconstruction
+  - inspector_physics
+  - reuse_reproduction
+- id: week_15
+  number: 15
+  title: Anomaly Variants Ship, Final Hardening, Paper Outline
+  status: planned
+  milestone: later
+  studies:
+  - semantics_zones_anomalies
+  - reuse_reproduction
+- id: week_16
+  number: 16
+  title: Final Scene Published
+  status: planned
+  milestone: later
+  studies:
+  - reuse_reproduction
+  - scene_reconstruction
+- id: week_17
+  number: 17
+  title: Hero Renders Start, Documentation Sprint
+  status: planned
+  milestone: later
+  studies:
+  - render_fidelity_regression
+  - reuse_reproduction
+- id: week_18
+  number: 18
+  title: Thanksgiving, Unattended Checkpointed Runs
+  status: planned
+  milestone: later
+  studies:
+  - reuse_reproduction
+- id: week_19
+  number: 19
+  title: Hero Review, Demo Support, R2P Support
+  status: planned
+  milestone: later
+  studies:
+  - render_fidelity_regression
+  - reuse_reproduction
+- id: week_20
+  number: 20
+  title: Content Complete, Hero Delivery
+  status: planned
+  milestone: later
+  studies:
+  - render_fidelity_regression
+  - reuse_reproduction
+- id: week_21
+  number: 21
+  title: Reproducibility Audit and Final Release
+  status: planned
+  milestone: later
+  studies:
+  - reuse_reproduction
+milestones:
+- id: m2
+  title: First Handoffs
+  status: closed_historical
+  closure: records/milestones/m2_weeks_01_06/closure_001
+- id: m3
+  title: Fidelity Releases
+  status: open
+  synthesis: notebooks/syntheses/m3/pipeline_end_to_end.py
+  note: opens with the weeks 1 to 6 study migration; the stage chain and its experiments are registered above
+experiments:
+- id: inspector_v2_blocking
+  study: inspector_physics
+  protocol: inspector_v2_geometry_v1
+  status: defined_not_executed
+- id: physics_overlay_v1
+  study: inspector_physics
+  protocol: physics_overlay_v1
+  status: executed
+- id: calibrated_environment_v1
+  study: lighting_epochs
+  protocol: calibrated_environment_v1
+  status: executed
+- id: ephemeris_loader
+  study: lighting_epochs
+  protocol: ephemeris_loader_v1
+  status: defined_not_executed
+- id: measured_materials_v1
+  study: materials_radiometry
+  protocol: measured_materials_v1
+  status: executed
+- id: measured_optics_v2
+  study: materials_radiometry
+  protocol: measured_optics_v2
+  status: executed
+- id: measured_optics_jwst_v3_v1
+  study: materials_radiometry
+  protocol: measured_optics_jwst_v3_v1
+  status: executed
+- id: material_ranges_v1
+  study: materials_radiometry
+  protocol: material_ranges_v1
+  status: executed
+- id: appearance_audit_v1
+  study: materials_radiometry
+  protocol: appearance_audit_v1
+  status: executed
+- id: reconstruction_comparison_v1
+  study: reuse_reproduction
+  protocol: reconstruction_comparison_v1
+- id: lookdev_review_v1
+  study: materials_radiometry
+  protocol: lookdev_review_v1
+  status: registered
+- id: golden_set_design
+  study: render_fidelity_regression
+  protocol: golden_set_design_v1
+  status: executed
+- id: paired_render_v1
+  study: render_fidelity_regression
+  protocol: paired_render_v1
+  status: executed
+- id: render_throughput_v1
+  study: render_fidelity_regression
+  protocol: render_throughput_v1
+  status: executed
+- id: validation_renders_v1
+  study: render_fidelity_regression
+  protocol: validation_renders_v1
+  status: executed
+- id: release_gate_v1
+  study: reuse_reproduction
+  protocol: release_gate_v1
+  status: executed
+- id: target_swap_benchmark
+  study: reuse_reproduction
+  protocol: target_swap_benchmark
+  status: executed
+- id: telescope_package_handoff_v1
+  study: reuse_reproduction
+  protocol: telescope_package_handoff_v1
+  status: executed
+- id: inspector_change_notice_v1
+  study: reuse_reproduction
+  protocol: inspector_change_notice_v1
+  status: executed
+- id: target_build_v1
+  study: reuse_reproduction
+  protocol: target_build_v1
+  status: executed
+- id: closeout_evidence_v1
+  study: reuse_reproduction
+  protocol: closeout_evidence_v1
+  status: executed
+- id: geometry_rebuild_v1
+  study: scene_reconstruction
+  protocol: geometry_rebuild_v1
+  status: executed
+- id: v2_assembly_candidate
+  study: scene_reconstruction
+  protocol: v2_assembly_v1
+  status: defined_not_executed
+- id: labels_and_zones_v1
+  study: semantics_zones_anomalies
+  protocol: labels_and_zones_v1
+  status: executed
+- id: native_observatory_v1
+  study: reuse_reproduction
+  protocol: native_observatory_v1
+  status: executed
+- id: observatory_sun_earth_layers_v1
+  study: reuse_reproduction
+  protocol: native_observatory_v1
+  status: executed
+- id: veritas_local_encounter_v1
+  study: reuse_reproduction
+  protocol: native_observatory_v1
+  status: executed
+- id: veritas_connected_mission_v1
+  study: reuse_reproduction
+  protocol: native_observatory_v1
+  status: executed
+- id: roman_stationkeeping_v1
+  study: reuse_reproduction
+  protocol: native_observatory_v1
+  status: executed
+- id: observatory_startup_fit_v1
+  study: reuse_reproduction
+  protocol: native_observatory_v1
+  status: defined_not_executed
+- id: observatory_recorder_lifecycle_v1
+  study: reuse_reproduction
+  protocol: native_observatory_v1
+  status: defined_not_executed
+- id: observatory_acceptance_performance_v1
+  study: reuse_reproduction
+  protocol: native_observatory_v1
+  status: defined_not_executed
+- id: g1_12s_anomaly_variants_v2
+  study: semantics_zones_anomalies
+  protocol: g1_12s_anomaly_variants_v2
+  status: retracted
+- id: g1_24_fault_episodes_v1
+  study: semantics_zones_anomalies
+  protocol: g1_24_fault_episodes_v1
+  status: retracted
+- id: g1_24_fault_pack_v1
+  study: semantics_zones_anomalies
+  protocol: g1_24_fault_pack_v1
+  status: retracted
+- id: g1_24_fault_pack_v2
+  study: semantics_zones_anomalies
+  protocol: g1_24_fault_pack_v2
+  status: executed
+- id: damage_sources_v1
+  study: semantics_zones_anomalies
+  protocol: damage_sources_v1
+  status: executed
+- id: sph_materials_v1
+  study: semantics_zones_anomalies
+  protocol: sph_materials_v1
+  status: executed
+- id: sph_crater_cp1
+  study: semantics_zones_anomalies
+  protocol: sph_crater_cp1
+  status: executed
+- id: sph_crater_cp1b
+  study: semantics_zones_anomalies
+  protocol: sph_crater_cp1b
+  status: executed
+- id: sph_crater_ladder
+  study: semantics_zones_anomalies
+  protocol: sph_crater_ladder
+  status: executed
+- id: sph_perforation_v1
+  study: semantics_zones_anomalies
+  protocol: sph_perforation_v1
+  status: executed
+- id: sph_perforation_v2
+  study: semantics_zones_anomalies
+  protocol: sph_perforation_v2
+  status: defined_not_executed
+- id: sph_c3_perforation_v1
+  study: semantics_zones_anomalies
+  protocol: sph_c3_perforation_v1
+  status: defined_not_executed
+- id: pd_tear_v1
+  study: semantics_zones_anomalies
+  protocol: pd_tear_v1
+  status: executed
+- id: sunshield_thermal_v1
+  study: semantics_zones_anomalies
+  protocol: sunshield_thermal_v1
+  status: executed
+- id: surface_thermal_states_v1
+  study: semantics_zones_anomalies
+  protocol: surface_thermal_states_v1
+  status: executed
+- id: surface_thermal_states_v2
+  study: semantics_zones_anomalies
+  protocol: surface_thermal_states_v2
+  status: executed
+- id: impact_environment_v1
+  study: semantics_zones_anomalies
+  protocol: impact_environment_v1
+  status: executed
+- id: inspector_faults_v2
+  study: semantics_zones_anomalies
+  protocol: inspector_faults_v2
+  status: executed
+- id: leak_plume_v1
+  study: semantics_zones_anomalies
+  protocol: leak_plume_v1
+  status: defined_not_executed
+- id: leak_plume_v2
+  study: semantics_zones_anomalies
+  protocol: leak_plume_v1
+  status: executed
+- id: mli_damage_v1
+  study: semantics_zones_anomalies
+  protocol: mli_damage_v1
+  status: defined_not_executed
+- id: mli_damage_v2
+  study: semantics_zones_anomalies
+  protocol: mli_damage_v2
+  status: defined_not_executed
+- id: mli_damage_v3
+  study: semantics_zones_anomalies
+  protocol: mli_damage_v3
+  status: executed
+- id: fault_pack_v2_walkthrough
+  study: semantics_zones_anomalies
+  protocol: fault_pack_v2_walkthrough
+  status: executed
+- id: dynamics_reference_v1
+  study: inspector_physics
+  protocol: dynamics_reference_v1
+  status: defined_not_executed
+- id: lwir_sensor_fixture_v1
+  study: inspector_physics
+  protocol: lwir_sensor_fixture_v1
+  status: executed
+- id: lwir_chain_comparison_v1
+  study: inspector_physics
+  protocol: lwir_chain_comparison_v1
+  status: executed
+- id: isaac_emission_probe_v1
+  study: inspector_physics
+  protocol: isaac_emission_probe_v1
+  status: executed
+- id: anomaly_scene_composer_v1
+  study: semantics_zones_anomalies
+  protocol: anomaly_scene_composer_v1
+  status: defined_not_executed
+- id: anomaly_scene_composer_v2
+  study: semantics_zones_anomalies
+  protocol: anomaly_scene_composer_v2
+  status: executed
+- id: anomaly_scene_perforation_v1
+  study: semantics_zones_anomalies
+  protocol: anomaly_scene_perforation_v1
+  status: defined_not_executed
+- id: anomaly_scene_perforation_v2
+  study: semantics_zones_anomalies
+  protocol: anomaly_scene_perforation_v2
+  status: executed
+- id: c3_segment_figure_v1
+  study: semantics_zones_anomalies
+  protocol: c3_segment_figure_v1
+  status: executed
+- id: anomaly_scene_tear_v1
+  study: semantics_zones_anomalies
+  protocol: anomaly_scene_tear_v1
+  status: executed
+- id: anomaly_scene_combined_v1
+  study: semantics_zones_anomalies
+  protocol: anomaly_scene_combined_v1
+  status: executed
+- id: lwir_noise_audit_v1
+  study: semantics_zones_anomalies
+  protocol: lwir_noise_audit_v1
+  status: executed
+- id: roman_commissioning_model_v1
+  study: scene_reconstruction
+  protocol: roman_commissioning_model_v1
+  status: executed
+- id: sim_to_real_gap_analysis
+  study: lighting_epochs
+  protocol: sim_to_real_gap_analysis_v1
+  status: executed
+- id: lamp_photometry_v1
+  study: render_fidelity_regression
+  protocol: lamp_photometry_v1
+  status: executed
+- id: inspector_v2_baseline_v1
+  study: inspector_physics
+  protocol: inspector_v2_baseline_v1
+  status: executed
+- id: payload_trade_v1
+  study: inspector_physics
+  protocol: payload_trade_v1
+  status: executed
+- id: inspector_v3_build_v1
+  study: inspector_physics
+  protocol: inspector_v3_build_v1
+  status: executed
+- id: power_validation_v1
+  study: inspector_physics
+  protocol: power_validation_v1
+  status: executed
+- id: shadow_proof_v1
+  study: inspector_physics
+  protocol: shadow_proof_v1
+  status: executed
+- id: damage_detection_v1
+  study: inspector_physics
+  protocol: damage_detection_v1
+  status: executed
+- id: thermal_zoom_sweep_v1
+  study: inspector_physics
+  protocol: thermal_zoom_sweep_v1
+  status: executed
+- id: inspector_v3_build_v2
+  study: inspector_physics
+  protocol: inspector_v3_build_v2
+  status: executed
+- id: inspector_v4_build_v1
+  study: inspector_physics
+  protocol: inspector_v4_build_v1
+  status: executed
+- id: damage_detection_v2
+  study: inspector_physics
+  protocol: damage_detection_v2
+  status: executed

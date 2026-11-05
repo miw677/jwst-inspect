@@ -1,0 +1,1212 @@
+{
+ "schema": "dt-weekly-sources-v1",
+ "since": "2026-10-08",
+ "until": "2026-10-14",
+ "collected_utc": "2026-10-14T18:42:35Z",
+ "decisions_sha256": "1e7c4b561a042476c88c8362c66d8f1121d616e46edabadd14ee284545d6add7",
+ "git_ref": "refs/weekly/main",
+ "git_ref_commit": "148543a239674df8972e64f45f8d68b6efdb4745",
+ "redaction_pattern": "(?i)\\b(api[ -]?keys?|(?:access|repository|bearer|auth\\w*) tokens?|tokens? needs? rotation|passwords?)\\b",
+ "sentences_withheld": 0,
+ "private_folders_tokenized": 7,
+ "decisions": [
+  {
+   "date": "2026-10-08",
+   "id": "D-cshen-006",
+   "text": "Read the peer review and confirmed PR #153 merged on 2026-10-07. The published review-fix commits address legacy sidecar compatibility, real-sidecar fixtures, declared Sun preset matching, merge markers, and duplicate gallery fill. The remaining review item is a separately named mission-lighting acceptance check, explicitly left as an author/G1-06 owner gate-design choice; no source changes made pending that decision."
+  },
+  {
+   "date": "2026-10-08",
+   "id": "D-apmc5-532",
+   "text": "G1-26 publication step taken over from Michal Maciejewski by the delivery owner: his resolving-grid reproduction d9e2a6 (job 10905) sealed under administrator custody and recomputed from both sealed copies, trajectory tables and channels byte-identical to 7a6ab9 and every acceptance value identical; thermal_model v1 publishes from the run of record 7a6ab9; the plan's October 13 date and the risk that left thermal telemetry provisional close on publication"
+  },
+  {
+   "date": "2026-10-08",
+   "id": "D-apmc5-533",
+   "text": "Claims C-18 and C-19 repointed from the superseded 8cd611 to 7a6ab9 with d9e2a6 as a second sealed acceptance, C-19 restated as the measured limitation (fitted by construction, validated step 16 s, first miss 64 s), and H-06 set supported_with_limits; the deliverable name thermal_model is distinct from the schema id thermal_model_v1 that config/thermal/sunshield_thermal_v1.yaml uses for the fault-pack sunshield model"
+  },
+  {
+   "date": "2026-10-08",
+   "id": "D-apmc5-534",
+   "text": "OI-03 physics experiments indexed: the four September 13 runs (72e94e, 41ed19, e08afa, d086db) sealed from their cold-storage roots after tools/seal_attempts.py learned to map a symlinked source's given path to the record, and each written up as a finding against its own sealed outputs; thermal_optics_v1's 72.8 K cold side is recorded as 32.6 K above the documented cold-side target, so the five-layer stack is not a cold-side telemetry source"
+  },
+  {
+   "date": "2026-10-08",
+   "id": "D-apmc5-535",
+   "text": "G1-23 force and torque fixture bar now carries timestep convergence: force_attitude_dynamics_v1 adds a PhysX step ladder (60, 120, 240, 480 Hz) as criterion FD-07, run of record b617c6 job 12526 7 of 7, worst velocity-change error 1.49e-05 and angular-acceleration error 3.34e-03 against 0.01; free-spin momentum drift grows with step count to 1.79e-03 at 480 Hz, so consumers step PhysX at 60 Hz; AT_REQUIRED_MIB moves from the render stages' 11602 MiB to the measured 4622 MiB session peak, and the stage and scene knobs move from retired aliases to their pinned version paths"
+  },
+  {
+   "date": "2026-10-08",
+   "id": "D-apmc5-536",
+   "text": "G1-22 dynamics_reference v1, merged with request 147 but never published, is published from its sealed record f2328d through the new spec-driven tools/build_record_bundle.py and config/releases/dynamics_reference_v1.yaml, which copy tracked files from one commit and record subtrees verified against the seal manifest"
+  },
+  {
+   "date": "2026-10-08",
+   "id": "D-apmc5-537",
+   "text": "Mission contract v1.2 and inspector specification v1.1 frozen on 2026-10-08 by the delivery owner, taking the refreeze over from Michal Maciejewski so the release gate's named checks can judge the current releases by October 13: v1.2 names the pinned JWST v2, Roman v3 and inspector_microsat v2 paths and the frozen spec v1.1, corrects battery_capacity to its 1720 Wh source, instantiates the damaged target from jwst_anomaly_scenes v1 rather than the retracted fault pack v1 injector, cites the visible camera's G1-27 lane fixtures and the LWIR fixtures, and excludes VERITAS transfer navigation; the reviewer's approval is requested on the canonical request, never a completion condition (D-apmc5-133)"
+  },
+  {
+   "date": "2026-10-08",
+   "id": "D-apmc5-538",
+   "text": "G1-24 buffer snapshots are named <run>__buffers under snapshots_20261008; the 0-file record snapshots_20261008/anomaly_scene_composer_v2__20261004T200104Z__apmc5__7da1f7 sealed by a failed staging step is void and stays unedited; a staging copy hit a cross-device link and sealed an empty folder before it was stopped"
+  },
+  {
+   "date": "2026-10-08",
+   "id": "D-apmc5-539",
+   "text": "OI-16 closed by a gate check: the materials dimension now refuses any shader normal input, preview networks included, whose texture is unresolved or does not decode as a tangent-space map, judged by the appearance audit's own normal_map_check at AUDIT_GRAYSCALE_SPREAD_MAX and AUDIT_BELOW_SURFACE_MAX; on the published releases JWST v1.1 fails 39 of 39 preview normal inputs (grayscale bump maps) and stays retired, JWST v2 passes 37 of 37 and Roman v3 has none, so no preview detail normal is carried into mission_scene v2"
+  },
+  {
+   "date": "2026-10-08",
+   "id": "D-apmc5-540",
+   "text": "Cancelled the flagship combined anomaly rerun job 12552 (live: RUNNING 56 min, log written 10 s before, card at 100 percent) and the queued repeats 12561 and 12562 and low case 12563 before they started; the tear probe 56243d showed the tear and perforation cut layers carry vertex-blended normals and vertex-interpolated UVs, so every flagship built from the v1 tear and perforation records renders superseded layers; the layers are fixed first and the flagship and its repeats rerun on the rebuilt tear and perforation scenes; about 57 min of 5-slice GPU time lost"
+  },
+  {
+   "date": "2026-10-08",
+   "id": "D-apmc5-541",
+   "text": "Removed 14 bytecode caches (__pycache__/*.pyc) that mmaciejewski's Python run wrote on 2026-10-02 into the published solar_system_observatory v3 package; they are not in its PUBLICATION_MANIFEST.csv and made the version fail its own inventory verification on hydration; the version's published files are untouched and its folders stay group-writable, which the administrator should close"
+  },
+  {
+   "date": "2026-10-08",
+   "id": "D-apmc5-542",
+   "text": "Cancelled perforation_b rebuild job 12570 (live, about 50 min in) and superseded the sealed perforation_a rebuild 5dbd08: with the regenerated fault registry naming sealed record folders, both notebooks recorded the physics and thermal attempt ids as 'attempt' and found no hole sources beside the sealed CP2 run, so their truth records were wrong; the notebooks now read sealed and working attempts alike and refuse an empty hole-source list, and all five tear and perforation rebuilds rerun on commit b281f84d; about 130 min of 4-slice GPU time lost"
+  },
+  {
+   "date": "2026-10-08",
+   "id": "D-apmc5-543",
+   "text": "Mission consumer session roots restate the published root's metersPerUnit, upAxis and defaultPrim and the pilot adds MC-06 and a two-sided depth band; run 726b3d of job 12579 passed while Kit read the scene at 0.01 m per unit and every depth was 100 times small"
+  },
+  {
+   "date": "2026-10-08",
+   "id": "D-apmc5-544",
+   "text": "Four anomaly rebuild jobs (12593 to 12596) were refused by the attempt-binding guard because an untracked tool sat in the worktree, losing about 40 minutes of admin-card queue time before detection; tools now live outside a worktree that has pending jobs"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-545",
+   "text": "Roman GATE-09 validation renders rerun with DT_NSYS_STAGE empty (job 12640); job 12591's capture was MEASURED 12 of 12 but the in-container Nsight import of its qdstrm failed, blocking REN-04, and no REN criterion reads the profile"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-546",
+   "text": "Cut scenes leak light through the holed host faces in about one Kit launch in five (tear_c re-renders: 1 of 4 at warm-up 2, 2 of 10 at warm-up 32, same scene), so the anomaly release gates front-lit renders on beyond-patch change against identical-geometry repeats or an absolute cap for closed slits, and leaked states are re-rendered"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-547",
+   "text": "Cancelled live JWST GATE-09 chain 12590 after its validation capture log showed the same Nsight importer failure that blocked REN-04 on Roman 12591, so its stage could not turn green; it reruns with DT_NSYS_STAGE empty"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-548",
+   "text": "Approved Roman lookdev run 20261009T024054Z_lookdev_review_v1_full (attempt 4e69be) for the roman_inspect_scene_v3 release gate after reviewing its contact sheets and photo-beside-render figure: solar cells, silver MLI, carbon composite and amber Kapton read consistent with their reference crops in every preset; the run is green with 10 of 10 layers identical"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-549",
+   "text": "Added the missing raw-manifest row for /data/shared/raw/observatory_inputs/veritas/supplied/manifest.csv (1,447 bytes, sha256 12413449...) with the source and retrieval stamp of its package's other five rows; the observatory input-root test found the file on disk but unlisted since the Oct 2 supplied-package move"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-550",
+   "text": "Removed the empty directory seal records/runs/semantics_zones_anomalies/snapshots_20261008/anomaly_scene_composer_v2__20261004T200104Z__apmc5__7da1f7 (0 files, 0 bytes; seal.json and manifest.csv only, sealed 2026-10-09T01:01Z before the __buffers snapshot); it named the composer attempt as its source and displaced that attempt's record in observatory provenance relocation, and publication.record_substitutions now skips seals without a record folder"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-551",
+   "text": "Our interactive suite hold 12725 (2 admin slices) preempted the Roman GATE-09 release gate 12719 at 06:30 PT after 18 min 15 s, the interactive partition requeueing batch work on the admin card; 12719 requeued and restarts once the hold is released, so the gate's 18 min are lost"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-552",
+   "text": "Combined flagship r1 recapture 12721 rendered its backlit combined launch afresh and then failed rewriting hot_spot_A0508.csv, because shutil.copy2 had carried the sealed perforation record's read-only mode into the attempt on the first run; we restored the attempt files' write bit and resumed r1 as 12738 from its capture cache at b281f84d, and 189bc148 copies data only for later runs"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-553",
+   "text": "Cancelled the windowed observatory publishing session 6a5bb864 (job 12736, user card) after a liveness probe: runtime heartbeat stale 16 min since 14:05:10Z, Kit idle near 1 percent CPU with its main thread asleep, no log progress since the first Earth terrain tile at 14:09Z, observatory.state and observatory.quit timing out at 60 s, and no change after raising its window on the administrator's in-use desktop; we relaunch the same attempt as a headless streamed session so no desktop present path is involved"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-554",
+   "text": "Our interactive publishing session 12746 (96 GB) and suite hold 12747 (48 GB) preempted the JWST GATE-09 reproduction chain 12720 at 14:51Z after 1 h 39 min in validation_renders_v1, the node's memory being nearly all allocated; 12720 requeued and restarts from its capture caches, and further interactive jobs are taken only when free node memory covers them"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-555",
+   "text": "Survey materialization now rewrites the publication prefix in CSV files as well as JSON, and observatory v4 was restaged from the corrected attempt; the first v4 verification (job 12753) refused 14,368 coverage rows that still named the v3 attempt, and the restaged candidate verified green in job 12761"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-556",
+   "text": "The r2 combined buffer snapshot snapshots_20261009/anomaly_scene_combined_v1__20261009T131428Z__apmc5__28afb2__buffers holds only the 315 top-level damage masks and lacks the 945 sensor-exposure masks v1 keeps; it is superseded by a complete snapshot sealed after 00:00 UTC under the next date folder, which the fault pack lists first; records are never edited in place"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-557",
+   "text": "Incident: JWST GATE-09 job 12720 was preempted at 16:08:16 UTC, 36 minutes into validation_renders_v1, when a member's 32 GB interactive job (12773) arrived while my full_low submission (12772, 80 GB) had left 9 GB of node memory free; batch submissions now keep at least 64 GB of node memory free for member interactive jobs"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-558",
+   "text": "Requests 167 and 168 closed as superseded by #176: 167's head is on canonical main and 168 squashes the same named-check work main carries as granular commits with later fixes; both ran in the GATE-09 proof"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-559",
+   "text": "G1-11S runs on the pinned version folders of the releases it was designed on (JWST v1_1 for the re-certified glare record and the record stage, Roman v0_2 per D-apmc5-101) rather than JWST v2 and Roman v3: neither current release carries the MeasuredMaterials families the measured-optics overrides target, so the comparison against them needs a ported family map, reported as a named gap"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-560",
+   "text": "Incident: JWST GATE-09 job 12720 was preempted a third time at 16:18:19 UTC by a member's 32 GB interactive job (12775), the scheduler taking the most recently started batch job each time; full_low 12772 (alive, heartbeat elapsed 884.8 s) was cancelled so 12720 restarts with 56 GB of node memory free for member interactive work, and full_low is resubmitted after GATE-09; about 70 minutes of gate wall-clock lost across the three preemptions"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-561",
+   "text": "Combined anomaly scenes now remove declared hole faces from host topology (commit 33217cc5) instead of listing them as hole indices: across six combined launches only one rendered without a front-lit change beyond a patch, and leaked and clean renders of one view had identical instance segmentation and normals with only RGB differing, while the tear_c scene with its hole faces removed rendered without a leak in every re-render so far (scored by leak_metric.py); every combined run under the hole-list scheme (r1 3bc98c, r2 28afb2, r3 736418, full_low 7e9b64) is superseded and rerun on the fix, and full_low 12788 (alive, heartbeat shown) was cancelled for that reason"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-562",
+   "text": "Incident: JWST GATE-09 job 12720 failed at 19:08 UTC when validation_renders_v1's capture container step, still writing its log (11 of 12 view steps done, about 11 minutes each on a card shared with three combined runs), hit the fixed 7200 s timeout_s in dtlib/container.run_step, an absolute cap that fires while output flows, against the timeout discipline; validation and the release gate are resubmitted on the same attempt and commit with the caps raised by environment to 21600 s so the 1800 s stall window governs, and run_step is fixed in a follow-up commit; about 2.5 hours of gate wall-clock lost"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-563",
+   "text": "JWST GATE-09 job 12821 was cancelled after its validation capture's Kit process was killed by the kernel (exit 137) at a measured step MaxRSS of 66,372,680 KiB against the job's 64 GB, with the container step silent since; the gate resubmits at 128 GB, sized from that measurement, on the same attempt and approved lookdev run"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-564",
+   "text": "Incident: the fixed combined repeats r1 12799 and r2 12800 rendered all 346 views and failed at the notebook's final private-path check because the realized-hole record I added wrote the combined root's scratch path into isolation.json (fixed in 0e5092e3 with a test); r3 12812 (alive at 9,914 s) was cancelled as certain to fail the same check; the attempt binding refuses reusing those renders at the new commit, so all three rerun in fresh attempts, about 10.5 hours of card time lost; the three repeats run together with 49 GB of node memory free, under the 64 GB rule of D-apmc5-557, because preemption takes the youngest batch job and so falls on a repeat rather than the older GATE-09 job"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-sdaingade-002",
+   "text": "recognize native gltf/*.mdl Kit submodules in check_references and tag inspector meshes in assemble_scene_v2; closes G1-09 release gate failures"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-565",
+   "text": "Incident: the workstation rebooted at 15:59 PT (/data/scratch remounted as zfast-b/scratch); GATE-09 JWST job 12829 (about 3 hours into validation_renders_v1, capture complete) and combined repeats 12834-12836 (about 2.5 hours in) stopped writing at 15:51 PT and were left as stale RUNNING entries until cancelled at 16:43 PT; the node stayed drained (Duplicate jobid) and resumes by the administrator; the work restarts on the same attempts and commits"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-566",
+   "text": "G1-25 Roman commissioning sources enter the raw tree: RST_Model_V004.glb from the NASA commissioning page (29,655,668 B, Last-Modified 2025-12-19), roman-technical-information at commit 14a9b0c9 (CC0), SVS 14971 final-configuration spin including the 4.84 GB ProRes 4444 alpha, Horizons -211 tables from coverage start 2026-08-30 12:00 TDB, and snapshots of every cited NASA page; the 2015 model A every Roman version to v3 was rebuilt from is outdated, and the user directed the commissioning model as the benchmark target"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-567",
+   "text": "New deliverable roman_reference_model: the faithful omni.kit.asset_converter conversion of the commissioning GLB as a layered scene (geometry, technical metadata, flight state), separate from roman_inspect_scene, which keeps v3 current until v4 rebuilds through target_build_v1 with labels, zones and physics for the H-01 consumers"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-568",
+   "text": "Roman trajectory from JPL Horizons -211 (GSFC FDF post-launch solution of 2026-10-05, last tracking October 4, prediction thereafter) rather than the technical repository's four OEM files, which are planned orbits for hypothetical launch dates; samples after the last tracking date are flagged prediction and L2 insertion stays a projection"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-569",
+   "text": "Roman flight-state attitude is nominal: the technical repository's roll tables hold the Sun in the body X-Z plane (y2sun 90 deg in every row), so the layer puts the Sun at a declared pitch (default 0) from the sun-shield normal inside the measured field-of-regard band and leans the boresight toward ecliptic north; no attitude telemetry is public and none is claimed"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-570",
+   "text": "Roman mass: 8,056 kg is the completed unfuelled observatory (NASA Roman blog 2026-09-14, primary), not the launch mass; 9,173.5 kg fuelled at launch is a NASA spokesperson figure quoted by Ars Technica (secondary) and stays marked secondary; the first mid-course correction used 18 kg; mass_budget.yaml keeps 8,000 kg until the v4 retarget cites these"
+  },
+  {
+   "date": "2026-10-09",
+   "id": "D-apmc5-571",
+   "text": "Roman reference model scale is the median of the published-dimension implied scales (HGA 1.707 m, SASS panel 2.1 x 3.0 m, deployed length 12.7 m, primary mirror 2.4 m), not the mirror anchor; four of five references agree within 5 percent at the median while the model's mirror disk alone implies a scale 13 percent larger, so the mirror becomes a discrepancy card instead of setting the whole asset's size"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-572",
+   "text": "Roman V004 commissioning intake installed into /data/shared/raw (28 files, 32 manifest rows with the 4 provenance records) at the administrator's instruction, and the raw tree relocked on baseline_20261010T124130Z; the lock's coverage gate also needed a row for the pre-existing provenance/cosmos3_nano_record.json (placed 2026-10-03 without one), added with its own digest so the tree could lock"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-573",
+   "text": "Incident: GATE-09 JWST 12841 was preempted at 22:21 and 22:59 by member interactive jobs 12920 and 12935, its requeue reused step id 12841.1 and pyxis refused the stale /data/shared/enroot-data/apmc5/pyxis_12841.1, so REN-04 blocked at 00:36 and the admin card sat idle until 05:47 with p90 unsubmitted; wall-clock lost about 5 h 34 min of first-start work plus 5 h 11 min idle, unmonitored because no watch ran across the power work"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-574",
+   "text": "Long admin GPU runs (GATE-09 13003, combined p90 13004, and the runs after them) go to the admin partition under the admin QOS, whose PreemptMode is OFF, instead of batch where partition_prio lets interactive jobs requeue them; submit_combined.sh gained COMBINED_PARTITION"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-575",
+   "text": "Capture cache keys change every validation run because the generated scene_v1_1_validation.usda sublayers validation_sun_v1.usda by an absolute run-directory path, so the first start's 15,724 s profiled capture (cache 4a8422b721ee040f) could not be reused; recorded as an open defect for a reviewed fix, the rerun repeats the capture"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-576",
+   "text": "Roman V004 component mapping for roman_inspect_scene v4 approved by the owner as proposed (49 instances to 14 classes, 22 high or medium and 27 low confidence; the welded 221,725-triangle cage maps to support_truss, the instrument shells to instrument_module, wide_field_instrument and coronagraph by position); census evidence ${DT_PRIVATE_SCRATCH}/digital_twin/probes/roman_v004_census"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-577",
+   "text": "roman_inspect_scene v4 rebuilds the Roman benchmark target from NASA's RST_Model_V004 through roman_reference_model v1 and supersedes v3 as current once released; parametric_parts is retired because V004 carries the flight configuration it approximated on the 2015 model A, the V004 propulsion parts are not identifiable so the contract drops that component, and the mirror-to-structure glare ratio against v3 moves by design (every surface, bound material and the geometry change)"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-mmaciejewski-002",
+   "text": "G1-11S measured_optics_v2 MO-08 reads samples reached as min(accumulation limits, iterations x per-iteration spp) and test mode samples one whole 128-sample iteration; test job 13033 showed the sidecar effective_spp passed 16-sample arms that rendered 128 while the 64-sample anchor was capped at 64, so its noise anchor was noisier than its reference"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-578",
+   "text": "Incident: GATE-09 JWST 13003 rendered its validation set in 6,165 s and then ended BLOCKED at 08:23 because nsys could not import its trace (QuadD: Multiple different definitions of the same VmTidToPidInfo), and my watcher had exited with p90 at 07:26, so the admin card sat idle about 50 min unmonitored; the nsys import is now a named defect on the gate's critical path"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-579",
+   "text": "Root cause of the GATE-09 nsys import failures (12590, 12591, 13003): the workstation spawns about 143 to 190 PIDs a second (model-lab telemetry's nvidia-smi loop, the desktop start scripts), so kernel.pid_max 4,194,304 wraps every few hours and a validation-set trace that spans a wrap records one thread id under two processes, which nsys 2025.3.2 refuses on import (deterministic on re-import); the proof run is scheduled inside a wrap-free window measured from /proc/loadavg, and a trace robust to a wrap is an open defect"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-580",
+   "text": "G1-25 target adapter schema v1.2 frozen: the texture and material-role keys become target-specific materials keys in each target layer and RELEASE_EXTERNAL_ROOTS and RELEASE_CARRIED_LAYERS target-specific source keys, no required key moved; the measured_materials experiment layer overrode the target, so JWST's Maya iff roles could not coexist with Roman V004's embedded glTF maps"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-581",
+   "text": "roman_commissioning_model_v1 full run uses three capture owners on seven user-card slices, the ladder's best point (290, 435, 532, 425 frames per hour for 1 to 4 owners); three owners at their 5,940 MiB peak exceed the six-slice member ceiling, which the scheduler's administrator path does not apply"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-582",
+   "text": "Cancelled roman_commissioning_model_v1 job 13046 at 10 min 51 s during the SVS silhouette fit (kernel alive at 96 percent CPU, newest output 608 s old) because the fit wrote nothing until it finished and would have crossed the 2,700 s stall window; the rasteriser now batches independent views (829 against 101 views per second, masks and fits identical, probe job 13059), writes progress and per-frame results, and caches a finished fit; resubmitted as job 13060, about 17 min of wall-clock lost"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-583",
+   "text": "jwst_anomaly_scenes v2 carries an earlier label_id only onto a row describing the same damage (family, host, location, size and centroid, or the same not-drawn conflict), across key changes, and lists every id it does not keep in labels/retired_label_ids.csv; carrying by key alone had put v1 perforation ids on v2 craters in combined_p50 and combined_p90"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-584",
+   "text": "The v2 combined launches ran without the C3 segment figure as a source, so their truth carries no not-drawn row for it (v1 ids G0523, G0606, G0706 retired); the figure cannot be drawn in a combined scene and keeps its own scene and id, so the five launches are not rerun and the submit script now includes the figure source"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-585",
+   "text": "Correction to D-apmc5-579: the GATE-09 nsys import failures were JWST jobs 12590, 12829 and 13003 (capture logs of runs 20261009T050447Z, 20261009T204323Z and 20261010T124707Z on attempt 7feefc); Roman job 12591 failed for a different reason"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-586",
+   "text": "G1-19 drill of record is sbaral's full-mode rebuild at 1472c82f, the commit scene v2's REPRODUCE.json names, per his protocol; our held rebuild at main (13007) is cancelled because the GATE-09 JWST reconstruction 7feefc already rebuilds at main and serves as the card's current-release comparison"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-587",
+   "text": "roman_commissioning_model_v1 job 13060 (74 min) ended at the close-out because its late private-path guard found the cached conversion report naming the scratch folder of the attempt that first converted; the package report now names its own source copy with the conversion status and cache key, and the run is repeated; every other published file scanned clean"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-588",
+   "text": "The target_build_v1 raw alignment now gates on per-axis extents as well as the bounding radius, and a target may state the raw-to-reference rotation (RAW_ALIGN_ROTATE_X_DEG); the Roman v3 chain's raw import had passed GEO-03 with Y and Z swapped against its reference, and V004's reference keeps the glTF axes, so the Roman layer states 0"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-589",
+   "text": "Correction to D-apmc5-585, which was wrong about Roman: job 12591 did fail on the Nsight import (D-apmc5-545, D-apmc5-547); the GATE-09 Nsight import failures were Roman 12591 and JWST 12590, 12829 and 13003, and Roman's validation run of record (12640) ran without the profile under D-apmc5-545 while JWST 13041 kept it"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-590",
+   "text": "GATE-09 JWST job 13041's notebook export re-renders every validation capture the script run already rendered, because each run authors scene_v1_1_validation.usda with absolute sublayer paths into its own run directory and the capture cache key hashes those bytes, so no export can hit the script run's cache; 13041 is left to finish (the export is the executed proof) and the stage authoring moves to relative sibling paths on a follow-up G1-06 branch, measured by an export that reports CACHED captures"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-591",
+   "text": "The first-look, label-coverage and validation calibration views and their test view lists move from the experiment layers into each target layer (JWST unchanged at three_quarter_upper); Roman V004 meters on the whole-observatory approach view with a 32 s ladder ceiling, because a probe over all twelve rig views under the epoch sun found the close views' black MLI and glossy cells admissible only at 64 to 256 s while approach lands in band at 8 s with 21 percent clipped; Roman taxonomy v4 gives the wide-field instrument and coronagraph their own subtrees"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-592",
+   "text": "G1-11S measured-optics job 13077 ended at its 3 h interactive time limit during its 31st of 36 capture launches, before the notebook's analysis: the limit was set from the cache-free run of job 7245 (47 min) without the admin card's governor cap of 150 to 240 W, which made launches about three times slower; the absolute cap fired before the stall window, which the timeout discipline forbids. Wall-clock lost: the 31st launch and the re-render of the 12 v2 and sensitivity launches, whose per-run stages miss the attempt cache for the D-apmc5-590 reason; resumed in the same attempt as job 13130"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-593",
+   "text": "The release gate's glare tolerance stays 2.013e-3 stops after the G1-11S follow-up run (job 13130) re-derives 0.363 stops under the protocol rule: the re-derivation is set entirely by the first anchor that accumulates 512 samples, which sits 0.061 to 0.121 stops from the 128-sample reference while two 128-sample launches agree to about 1e-5, and the gate compares candidate and certified package at the same 128 samples, the case the repeat measures; the owner's October 23 decision chooses between this, the protocol's literal 0.363 stops, and a converged-sample gate"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-594",
+   "text": "GATE-09 JWST run of record (job 13041, attempt 7feefc at bf5a152a) passes GATE-01 to GATE-08 and 4 of 5 named checks; mission_frames fails because the rebuilt root names layers/component_subtrees.usdc where the published v2 root, built at 1472c82f before the crate overlay of a5755698, names component_subtrees.usda, so a rebuild at main is not v2's root byte for byte; published v2 judged directly by the same named checks passes 5 of 5. Register section 13 stays open for JWST and the root reproduction is routed to the G1-19 drill of record at 1472c82f (D-apmc5-586), whose staged package the named checks then judge; no further 8 h main rebuild is run"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-595",
+   "text": "The four Nsight Systems exports of GATE-09 JWST job 13041 (validation_set_profile.nsys-rep and .sqlite in validation runs 20261010T162755Z and 20261010T193924Z) are withheld from the sealed record and kept in private scratch, because each embeds the capturing process's full environment, home paths and session variables among it, which the seal refuses and which cannot be rewritten without forging the profile; the gate's NVTX and compute tables extracted from them are sealed"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-596",
+   "text": "Roman release arms meter their own exposure (RELEASE_EXPOSURE_MODE ladder, target-specific in adapter schema v1_2) and the V004 export's inherent non-manifold vertices join the Roman validator allowlist; the packaged v4 root saturated at the candidate's validation exposure (chain test 13157) while per-render glare ratios cancel exposure, and the repair report measures the 64 vertices as inherent (chain test 13173); JWST keeps the fixed calibrated exposure"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-597",
+   "text": "Digital Twin Demo launcher: the Roman option opens roman_reference_model v1 (commissioning model) until roman_inspect_scene v4 is published, and the Roman side by side adds it after the rebuilds; scenes the launcher composes without a fitting published calibration carry admin exposure records keyed on their exact version set (Roman 1/32 s, row 1/512 s, jobs 13200 and 13204) because v3's calibration left the row at median 0.0117"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-598",
+   "text": "The stage cache-key fix (branch apmc5/g1-06-stage-cache-key) covers the validation stage, proven by export-only job 13214 reporting 13 of 13 captures CACHED after script job 13188 rendered them; look-dev's export still re-renders because dtlib.candidate composes the release candidate root with absolute paths to its run's interface layers, and scene.compose_root also serves the release gate's packaging, which a test-mode chain cannot reach, so that part stays a named defect for a change proven by a full gate run. Proof job 13222 was cancelled by choice while live in its validation stage (31 min 51 s, look-dev export done) once its look-dev result showed the candidate root"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-599",
+   "text": "Revises D-apmc5-594: GATE-09 for JWST v2 is re-run from canonical main 4e3c3bc7 with DT_SUBTREE_OVERLAY_FILE=component_subtrees.usda, the overlay encoding v2 was built with at 1472c82f, so the reconstruction reproduces v2's root rather than a crate-overlay variant, and the gate's byte comparison is kept as it is; attempt b9880e, job 13249 through validation with the Nsight profile off (the JWST profile exists from job 13041, and an off profile avoids the PID-wrap and environment-capture defects), then the release gate once the new look-dev run is reviewed and approved"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-600",
+   "text": "The owner approved the roman_inspect_scene v4 look-dev run 20261011T031833Z_lookdev_review_v1_full (job 13257, attempt target_build_v1__20261011T012911Z__apmc5__9b9b89, all eight criteria green) for GATE-08, after LD-05 adopted a declared resolution rule: a crop naming its pattern's feature is judged only in views that sample it as finely as the check samples the photograph, because the photograph's own area mean (hue 8.2 deg) matched the rendered panel while its median sat on the resolved cells"
+  },
+  {
+   "date": "2026-10-10",
+   "id": "D-apmc5-601",
+   "text": "The roman_inspect_scene v4 release gate runs on the interactive tier (6 slices, 3 h limit, the pipeline's in-job sizing record and probe) at its documented one release owner, as the JWST gates did after batch preemption (D-apmc5-064, D-apmc5-066); no release-owner worker ladder exists for this workload, so the knob stays at its measured operating point rather than a borrowed count"
+  },
+  {
+   "date": "2026-10-11",
+   "id": "D-apmc5-602",
+   "text": "GATE-09 for JWST v2 closes on attempt b9880e at canonical main 4e3c3bc7 with the text subtree overlay (jobs 13249 and 13285): release gate GATE-01 to GATE-09 pass, named checks 5 of 5, the rebuilt root and overlay byte identical to published v2 (root sha256 e62838b7), on look-dev run 20261011T052355Z approved after review; register section 13 closes for JWST, superseding the open state of D-apmc5-594 and D-apmc5-599; the 13041 run stays the profiled run of record for timings"
+  },
+  {
+   "date": "2026-10-11",
+   "id": "D-apmc5-603",
+   "text": "The executed-notebook export still recomputes three JWST stages in full (job 13249 and 13285: labels_and_zones_v1 4,028 s against its 4,081 s script run, lookdev_review_v1 789 s against 780, release_gate_v1 1,813 s against 2,282), about 6,630 s of card time per chain, while validation_renders_v1 is served from the stage cache (250 s against 13,329); extends D-apmc5-598, and the stage cache for those three is the follow-up"
+  },
+  {
+   "date": "2026-10-11",
+   "id": "D-apmc5-604",
+   "text": "Mission contract v1.3 frozen by the delivery owner: the Roman release, coordinate frames and transfer input name roman_inspect_scene v4 at its custody path, v3 joins the excluded transfer targets, the Roman mission-frame calibration is re-derived from the staged v4 root, and the release gate judges a staged release through its staged copy while the named destination is empty; the owner chose this stage mapping so GATE-09 certifies v4 before publication instead of after"
+  },
+  {
+   "date": "2026-10-11",
+   "id": "D-sbaral-038",
+   "text": "G1-19 drill job 13389 failed at 07:14 on Oct 11 in look-dev (3 capture owners need 24,312 MiB against the 17,580 MiB of 6 slices) and went unnoticed until 09:46 because its watcher ended with the agent session; 2 h 32 min of wall-clock lost, and the stages resume in the same attempt with the owner counts the grant admits"
+  },
+  {
+   "date": "2026-10-11",
+   "id": "D-apmc5-605",
+   "text": "The 378 Git LFS objects absent from the canonical store since the September 5 forge cutover (history pushed without LFS payloads, D-132) are restored to canonical and all 17 member forks from verified copies: 368 from /data/shared/admin/gitlab_seed, 3 more from other local caches and raw copies, 7 from a member's earlier Benchmark clone, each matching its object id; a fresh clone of main now materializes all 421 LFS files and git lfs fsck passes; /data/shared/raw (8,684 files) and every published asset version (187,740 files) re-hash to their manifests, so no shared file was lost or altered"
+  },
+  {
+   "date": "2026-10-11",
+   "id": "D-apmc5-606",
+   "text": "Group 2 and Group 3 lose all write on /data/groups/digital_twin and /data/shared/assets: owning-group jwst write on the Digital Twin root and 3,657 records paths moved to the named jwst-digital_twin entry (Group 1 keeps all 184,924 writable paths), a stray jwst-benchmark rwx grant in the sealed M2 dependency snapshot dropped to r-x, and the published solar_system_observatory v3 package made root-owned read-only like every other version; kernel scans as csiu, gsarapata, aperotti, svc-ovbench, svc-ovauto, agraham, mabourizk and temu now find 0 writable paths in digital_twin, assets and raw (evidence ${DT_PRIVATE_SCRATCH}/access_audit_20261011)"
+  },
+  {
+   "date": "2026-10-11",
+   "id": "D-apmc5-607",
+   "text": "The GitTemu review service (temu-jensen) merges only requests authored by apmc5, temu-jensen, or a jwst-digital_twin member in no other team group, and the gateway gives any service administrator only the author's own lane for any other author (GITTEMU_MERGE_HUMAN_ADMINS=apmc5, GITTEMU_MERGE_SERVICE_GROUP=jwst-digital_twin), so no Group 2 or Group 3 request lands outside its lane without apmc5 pressing merge; before this the service would have merged any in-scope request touching digital_twin/, and the gateway evaluated requests #41 and #38 as mergeable by temu-jensen although both reach outside the benchmark lane"
+  },
+  {
+   "date": "2026-10-11",
+   "id": "D-apmc5-608",
+   "text": "No placeholders in the shared environment: the source publisher (/opt/jwst-gittemu/libexec/gitemu_publish_source.py) now fetches every LFS object of the published subtree and writes it in full, verified against its sha256, and refuses to publish when any object is unavailable or any pointer remains, and never reuses a generation that holds pointers; jwst-asset-publish refuses lfs_placeholder files at request and approval; this supersedes the pointer publication D-132 recorded and the publisher limitation behind D-198; the Group 1 root is republished at 2200989e with 209 LFS files in full and 0 placeholders, and the Benchmark and Autonomous entrances at the same commit"
+  },
+  {
+   "date": "2026-10-11",
+   "id": "D-apmc5-609",
+   "text": "solar_system_observatory v3 stays retired, not withdrawn: a corrected copy cannot pass the gate (16 LFS placeholder images plus 436 private paths, 657 retired asset paths and a structured current pointer), and a withdrawal set at 17:13 UTC was returned to retired because the current v4 declares v3's handoff manifest as a reproduction input and loads materials and VERITAS configs from v3; v4 uses none of the 16 placeholder images"
+  },
+  {
+   "date": "2026-10-11",
+   "id": "D-apmc5-610",
+   "text": "Every /data/shared tree except the runtime caches (hf-cache, ov-cache, isaac-cache, enroot-data, containers/enroot-cache and enroot-data, env/warp-kernel-cache, the Isaac Sim kit cache, data and logs inside IsaacLab) and agent_logs is now writable only by apmc5 or root: the shared conda install, IsaacLab, cosmos-framework, datasets, checkpoints, tools, backup, materials, meetings, mlflow/artifacts, ov-pool vendor, llm-workspace and the container image store (isaac-sim sqsh files could be renamed and replaced by any member) lost group and other write, member-owned entries moved to the tree owner, and every directory got a default ACL capping new entries at read because apmc5's 0002 umask kept reopening group write; before the lock the conda install (615,128 entries) verified clean against conda-meta and pip RECORD hashes, the 177 post-install edits were bytecode and pip RECORDs, and the seven Group 2 pip installs into shared envs match their PyPI wheels file for file (evidence ${DT_PRIVATE_SCRATCH}/access_audit_20261011)"
+  },
+  {
+   "date": "2026-10-11",
+   "id": "D-mmaciejewski-003",
+   "text": "G1-11S optics test job 13542 (01:11:11) failed MO-08 because config/experiments/measured_optics_v2.yaml set OPTICS_TOTAL_SPP_TEST 16 over the notebook default of 128 from 07dffb50; the file value is now 128 on michal/G1-11S-relative-sublayers and the test reruns all 42 launches"
+  },
+  {
+   "date": "2026-10-11",
+   "id": "D-apmc5-611",
+   "text": "G1-19 drill instrument tools/compare_rebuilt_package.py (request 183, merged e3e2332f) counts aligned text lines and treats a deterministic layer whose every differing line sets a declared provenance attribute (DT_REPLAY_PROVENANCE_KEYS, default physics:massBudgetPath and physics:sourceScene) as a reported provenance difference rather than a failure, and protocol jwst_replay_drill_v1 is revised to V1.1 before any run; the submitted tool failed the protocol's own pre-staging control and every rebuild's physics layer names its building attempt, so the GATE-09 JWST rebuild b9880e now reads as reproduced up to two provenance lines (snapshots_20261011/g1_19_comparison_controls_v2)"
+  },
+  {
+   "date": "2026-10-11",
+   "id": "D-apmc5-612",
+   "text": "G1-09 request 194 (merged c8c18064) closes Swapnil's resubmitted October 6 candidate into mission_scene v3: tools/assemble_scene_v2.py and its acceptance_report and contract_rules edits are dropped (two telescopes per scenario, no Roman target, a hard-coded composition count, a broken gate test and an unchecked gltf MDL rule, superseding D-sdaingade-002) and its materials test is kept; mission_scene v3 composes roman_inspect_scene v4 and jwst_anomaly_scenes v2 because mission contract v1.3 names Roman v4 while v2 composes v3 (run of record job 13570, 8 of 8 combinations, root sha256 10a7a8f8f993, docs/findings/mission_scene_v3_finding.md)"
+  },
+  {
+   "date": "2026-10-11",
+   "id": "D-apmc5-613",
+   "text": "G1-16 v2 guide made reader-ready in request 184 (merged b6950465, administrator merge over Crystal Huang's open review request, since the card's acceptance needs no second reader, D-111): verdicts cited to retained gate runs, pins moved to roman_inspect_scene v4, mission_scene v3, jwst_anomaly_scenes v2, fault_pack v3 and contract v1.3, raw sources, measured compute and storage and a mission scene guide with the end-to-end experiment added; walkthrough run of record job 13577, 22 of 22 blocks"
+  },
+  {
+   "date": "2026-10-11",
+   "id": "D-apmc5-614",
+   "text": "mission_scene_consumer_v1 takes each target layer's exposure bracket (MISSION_EXPOSURE_LADDER_<TARGET>, Roman V004 32 s) and places the operator camera 1.35 standoff radii behind the inspector instead of 0.15: at 0.15 the inspector's 1.689 m bound filled the 11.8 degree half-field on Roman v4 and its back is unlit there, so jobs 13572 and 13578 failed MC-02 at a 2 s and a 32 s ceiling alike; run of record job 13584 on published mission_scene v3 passes MC-01 to MC-06 on both targets"
+  },
+  {
+   "date": "2026-10-12",
+   "id": "D-sdaingade-003",
+   "text": "Dual untouched and limited-adaptation evaluation configurations for Roman Space Telescope transfer (G1-25); isolates zero-shot generalization from few-shot sensor/dynamics calibration"
+  },
+  {
+   "date": "2026-10-12",
+   "id": "D-mmaciejewski-004",
+   "text": "G1-11S optics test run submitted at two owners on six slices with a probe expected below the 80 SM floor; the member slice ceiling, not saturation, stops a third owner (13542 sm_median 42.5, 17580 MiB budget against 23100 MiB for three), and a grant request for the full run goes to apmc5"
+  },
+  {
+   "date": "2026-10-12",
+   "id": "D-mmaciejewski-005",
+   "text": "13701 refused at the host-load census because time-order step pairing needs one owner; container steps now carry the launch name and the tool pairs by name, proven by a fresh test run"
+  },
+  {
+   "date": "2026-10-13",
+   "id": "D-apmc5-615",
+   "text": "G1-25 Roman transfer configurations merged with request 199 are generated by tools/build_transfer_configs.py from mission contract v1.3, Roman v4, JWST v2 and the published label contracts, one environment for both modes and the limited-adaptation budget left null for G2-25 and G3-21 to ratify, run of record job 14013 sealed as roman_transfer_configs_v1__20261014T012631Z__apmc5__9852e8 (3 of 3); Roman's ratio-sized standoff and survey shells sit 4.68 m and 2.73 m above its bounding sphere against the contract's 5 m minimum clearance and stay an open label-zone contract item for the next Roman release rather than being reconciled in the configs"
+  },
+  {
+   "date": "2026-10-14",
+   "id": "D-sdaingade-004",
+   "text": "G1-19 ownership moves from Sarthak Baral to Swapnil Daingade; task reshuffle"
+  },
+  {
+   "date": "2026-10-14",
+   "id": "D-sbaral-039",
+   "text": "G1-14 mission_scene_validation_v1 test job 13773 (one worker, 3 slices, interactive) hit its own 1 h 30 min time limit in its 13th of 13 launches, before the notebook's analysis, and the end went unnoticed from 08:14 PDT Oct 13 until Oct 14 because the watcher ended with the agent session; the limit was typed without a measurement, and the run measured why it was short: each launch spends 266 s loading the mission root (NVTX stage_load) against 33 s Kit start and about 15 s per 128-sample view, so the next test sizes its limit from 13773's launches (6:26 to 7:49 each)"
+  },
+  {
+   "date": "2026-10-14",
+   "id": "D-sbaral-040",
+   "text": "Corrects D-sbaral-039: the 249 to 310 s each launch of test job 13773 spent was shader compilation in per-name cold Kit caches (NVTX shader_warmup, or stage_load where the compile fell there), not loading the mission root; mission_scene_validation_v1 now shares a warmed cache per lane and target (D-apmc5-077), and test job 14521 started all 13 launches in 3 to 12 s of warm-up"
+  },
+  {
+   "date": "2026-10-14",
+   "id": "D-sbaral-041",
+   "text": "G1-14 mission_scene_validation_v1 run of record runs two capture workers on six slices at 8,400 MiB each (16,800 of 17,580 MiB, 4.4 percent headroom against the preflight's 10 percent default) because the GPU plan gate requires a job expected past 30 minutes to run its best measured ladder point (two workers 66.0 against one 38.6 launches per hour, jobs 14521 and 14594); test job 14521 ran two workers at measured peaks of 8,303 MiB each"
+  }
+ ],
+ "agent_logs": [
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-08T053249-0700__sbaral__claude-code__g1-06-merge-main-into-167.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-06-merge-main-into-167",
+   "result": "The branch contains canonical main, including requests 152 and 153, and is 0 commits behind it with no conflict. The nine named test files pass (119 tests), including main's render-category tests and the published scene v2 control with the custody files set aside under main's new sidecar rule; the wider selection passes (207 tests). The notebook has 0 structure warnings. The forge still reports th"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-08T053944-0700__sbaral__claude-code__g1-06-request-167-description-refresh.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-06-request-167-description-refresh",
+   "result": "The description now says the branch contains main, that mission lighting came with request 153, that the proof run is blocked for the reasons in comment 1994, that the test command passes 119 tests at the merged head, and that the frozen-contracts test fails two tests in files this branch does not change, one of them for the same reason the telemetry-schema check reports. The request stays a draft"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-08T054419-0700__sbaral__claude-code__g1-06-split-request-167.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-06-split-request-167",
+   "result": "Request 168 is open as a draft at `3943977c` with the fixtures, the five programs and the runner; request 167 is the wiring-only draft and each names the other. The tests pass on the split branch (97), and the evidence was re-run at its head with the same results as before: scene v2 three of five named checks, Roman v3 two of four judged, the two earlier releases failing provenance on undeclared p"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-08T094046-0700__sbaral__claude-code__g1-06-gate-rerun-note.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-06-gate-rerun-note",
+   "result": "The request now records why its gate check is stuck on pending and asks for a re-run. Still a draft. Next: check the gate after a reply, then the member removes the WIP prefix."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-08T105410-0700__cshen__ssh__pr153-peer-review-followup.md",
+   "user": "cshen",
+   "tool": "ssh",
+   "slug": "pr153-peer-review-followup",
+   "result": "None"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-08T114116-0700__apmc5__cursor__g1-weekly-status-oct08.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-weekly-status-oct08",
+   "result": "The October 8 Group 1 report is built, checked and in request 169 with 5 report figures, 72 options and 12 videos centred on JWST anomaly scenes v1 and fault pack v2; open items, notebook index, issue register, plan and handoffs are updated, and Temu Notion carries the status of all 29 Group 1 cards, the Group 1 handoffs and an October 8 status section. Request 169 merged as d177daae and the group"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-08T132544-0700__apmc5__cursor__g1-weekly-report-executive-style.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-weekly-report-executive-style",
+   "result": "The October 8 report of record is revision 2, merged and published; it names tasks by what they deliver, carries no evidence-trail references and lists six open, re-assessed risks. From next week `init` and `check` hold every report to the same style, start next week empty and require each risk to be re-assessed or closed. Temu Notion carries the same wording."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-08T162612-0700__apmc5__cursor__g1-26-thermal-model-publication.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-26-thermal-model-publication",
+   "result": "thermal_model v1 is published and current; the G1-26 model finding, claims and evidence index name the sealed run of record and its reproduction. The thermal telemetry is no longer provisional in its model; its inclusion in the scientific content candidate stays the October 23 decision."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-08T163727-0700__apmc5__cursor__oi-03-physics-findings.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "oi-03-physics-findings",
+   "result": "All four physics experiments are findings on sealed records, linked from the study READMEs and the G1-28 index; the G1-23 force and torque bar now reports timestep convergence from a new sealed run of record; dynamics_reference v1 is published and current. One defect found and fixed in the process: the PhysX session budget knob was a render budget nearly three times the measured need."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-08T170829-0700__apmc5__cursor__g1-06-gate09-contract-refreeze.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-06-gate09-contract-refreeze",
+   "result": "G1-08 is accepted on all five items with sealed evidence; contract v1.2 and specification v1.1 are frozen and validate with 0 problems; the gate launcher blockers are fixed; the VERITAS disclosure is in the code and docs; G1-16 guide v2 runs end to end. The GATE-09 proof chains (jobs 12543 and 12544) were still running at close; their sealing, proof sets and request continue under a new log."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-08T181243-0700__apmc5__cursor__g1-24-fault-pack-v2-publish.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-24-fault-pack-v2-publish",
+   "result": "The pack reproduces e9d130 from sealed records: the same 1,884 masks, 376 pairs and gate verdicts. The branch is pushed for its request. Publishing `fault_pack` v2 from the sealed rerun follows the merge, because REPRODUCE.json must name a commit on canonical main; the publication is recorded in the closeout log."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-08T192641-0700__apmc5__cursor__mission-scene-v2-roman-pilot.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "mission-scene-v2-roman-pilot",
+   "result": "- The mission scene v2 root is built and checked as a sealed run of record and the OI-16 gate check exists with its fixture. Next: merge this request, publish `mission_scene` v2 from the sealed record, run `mission_scene_consumer_v1` on the published package, and publish the consumer pilot bundle under a second log."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-08T232747-0700__apmc5__cursor__g1-closeout-runs-and-records.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-closeout-runs-and-records",
+   "result": "Stopped at a milestone for two requests. True now: the mission scene consumer pilot and the G1-27 paired pilot are sealed with proof sets and findings on `apmc5/g1-09-consumer-records`; the observatory suite is green on one committed source on `apmc5/observatory-suite-green`, with the provenance relocation defect fixed in `publication.py`; tears, perforations and tear_c of record are rebuilt and s"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-09T021026-0700__apmc5__cursor__observatory-suite-green-repair.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "observatory-suite-green-repair",
+   "result": "None"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-09T044514-0700__skavatkar__claude-code__oi05-render-category-audit.md",
+   "user": "skavatkar",
+   "tool": "claude-code",
+   "slug": "oi05-render-category-audit",
+   "result": "Audit script written and run once (1953 images, 0 labelled); the work was then parked because week 7 status lists OI-05 done under G1-04 (request 153). The script was never committed: it is saved at ${DT_PRIVATE_SCRATCH}/oi05_audit/audit_render_category.py and its worktree was removed. Gate stage-light check, gallery override test, broken-fixture run and PR were not done."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-09T051549-0700__skavatkar__claude-code__g1-16-v2-guide.md",
+   "user": "skavatkar",
+   "tool": "claude-code",
+   "slug": "g1-16-v2-guide",
+   "result": "Two prose commits on the local branch, not pushed, no pull request. The v2 guide on main and its run of record (job 12553) are unchanged and still valid, since no code block changed. Unfinished: decisions.md line, push, pull request, and the deferred second PR (problems 3 to 5, which need a walkthrough re-run in a Slurm allocation). Next step: get the technical lead's answer on the two-PR split. C"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-09T065620-0700__apmc5__cursor__g1-closeout-gate09-anomaly-observatory.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-closeout-gate09-anomaly-observatory",
+   "result": "Stopped at a milestone for the disclosure request. Published: the consumer pilot bundle. Proven on screen: the VERITAS disclosure in three labels and the film chapters, on a headless session of the current main. Roman GATE-09 is green with a v3-identical root. Next: merge the README change, relaunch the publishing session from main, rerun the three suite lanes, stage and publish solar_system_obser"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-09T074938-0700__apmc5__cursor__g1-closeout-observatory-v4-anomaly.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-closeout-observatory-v4-anomaly",
+   "result": "solar_system_observatory v4 is published and current. It carries the VERITAS transfer disclosure in the README and on screen, the repaired publication gate and component suite, and a full verification proof against the exact candidate. The proof set is committed on apmc5/g1-observatory-v4-proof for its request. GATE-09 (JWST job 12720 in lookdev), the anomaly scene repeats (r1 job 12740 running, r"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-09T090327-0700__apmc5__cursor__g1-closeout-gate09-anomaly-oct16.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-closeout-gate09-anomaly-oct16",
+   "result": "Every plan item is delivered except where named. Published today: anomaly scenes v2, fault pack v3 and the October 10 handoff bundle; merged: requests 185, 186, 189 (G1-11S report), 190 (GATE-09 proof), 191 (G1-27 cost report) and 192 (records). GATE-09 holds for Roman in full and for JWST on the published release; the JWST rebuild's root differs in its subtree overlay's encoding, which the G1-19 "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-09T094022-0700__sbaral__claude-code__g1-06-merged-state-check.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-06-merged-state-check",
+   "result": "Requests 167 and 168 are closed: the administrator merged the work into main through request 176 (merge commit `1bd4d8d9`) on Oct 8, with the mission contract refrozen as v1.2, the measurement specification v1.1 frozen, a `contract_frozen` row added to mission frames, and the pipeline launcher fixed for the slice requirement, the browser path and the profiler. Request 167's head is an ancestor of "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-09T095921-0700__sbaral__claude-code__g1-27-stale-experiment-records.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-27-stale-experiment-records",
+   "result": "The two records now agree with their proof sets. The branch is pushed at the commit above and has no request. Five tests fail on this branch and identically on unmodified main (`test_evidence_index` digest for a G1-09 finding, `test_encounter_trajectory`, and three `test_notebook_shape` cases for notebooks added Oct 8 to 9); none reads the two files changed here."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-09T101524-0700__sbaral__claude-code__g1-27-throughput-evidence-map.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-27-throughput-evidence-map",
+   "result": "Request 181 now also corrects the evidence map for the throughput run of record, with the index rebuilt and its digest test passing. Forge gate wait ended by: resolved: ee48b603 success. The listing of `records/runs/semantics_zones_anomalies/snapshots_20261008` counts 2,609 files against 2,611 in the earlier index; reported in the request for its owner, not investigated."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-09T102317-0700__sbaral__claude-code__g1-18-regression-suite-status-report.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-18-regression-suite-status-report",
+   "result": "The report is committed and pushed. Its finding: the suite is delivered and published for JWST v1.1 under one preset, eight validation cases all as designed; no golden set exists for JWST v2 or Roman v3; the release gate does not call the check; the mission extension due October 9 is not started; the handoff recipe cites two legacy aliases; the published validation summary names a private scratch "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-09T103412-0700__sbaral__claude-code__g1-18-status-report-draft-request.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-18-status-report-draft-request",
+   "result": "Request 182 is open as a draft with the corrected report. Forge gate wait ended by: resolved: 928e76c2 success. Next: when job 12720 has finished, run the frozen check on JWST v2's shipped `mirror_specular` renders against the v1.1 golden set and add the result to the report."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-09T104633-0700__sbaral__claude-code__g1-19-jwst-replay-preparation.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-19-jwst-replay-preparation",
+   "result": "The drill is prepared and nothing has run. Controls on real data: scene v2 against itself is reproduced with 456 of 456 files identical; scene v2 against its sealed pre-staging copy is not, on exactly one deterministic file, `layers/physics_v1.usda`, one line, where staging rewrote a mass-budget path to a commit reference, plus the reproduction record that staging adds. So a rebuild compared befor"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-09T140421-0700__sdaingade__antigravity__g1-09-scene-v2-gate-closure.md",
+   "user": "sdaingade",
+   "tool": "antigravity",
+   "slug": "g1-09-scene-v2-gate-closure",
+   "result": "- Fully cleared all release gate failures on the G1-09 Scene Release v2 candidate stage. - Candidate jwst_inspect_scene_v2 is certified 8/8 green and ready for commit, topic-branch push, and PR review."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-09T220047-0700__apmc5__cursor__roman-commissioning-model.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "roman-commissioning-model",
+   "result": "Wave 1 is complete through its requests: run of record job 13103 green 7/7, sealed, proof set committed, branch pushed, publication requests filed for roman_reference_model v1 and roman_side_by_side v2 (approval is the administrator's, after the G1-25 pull request merges so the REPRODUCE commit is on canonical main). Wave 2 (roman_inspect_scene v4) continues in a new session log: the chain test pa"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-10T024614-0700__sbaral__claude-code__g1-18-frozen-check-on-v2.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-18-frozen-check-on-v2",
+   "result": "The handoff recipe works as written: the golden set as its own candidate passes 12 of 12 views, exit 0. JWST v2's shipped `mirror_specular` renders are verdict `regression` in 12 of 12 views, each breaching all four thresholds. The two sets share cameras, frame size, samples and renderer and differ in exposure time in 12 of 12 views, so the differences mix exposure and scene change. The report and"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-10T034316-0700__sbaral__claude-code__g1-19-drill-test-mode-pass.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-19-drill-test-mode-pass",
+   "result": "Seven of eight stages ran green in test mode from a clean worktree at the recorded commit, with the two additions named above; the eighth was cut off by the 3 h limit 380 s in, so the gate stage is unexercised at this commit. Validation renders passed all 6 rows here, unlike the Oct 7 test-mode run at main. The full-mode drill has not run. Found while closing: the administrator's open session log "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-10T084207-0700__mmaciejewski__claude-code__g1-11s-optics-rerun-report.md",
+   "user": "mmaciejewski",
+   "tool": "claude-code",
+   "slug": "g1-11s-optics-rerun-report",
+   "result": "Partial. Test job 13033 runs a configuration whose anchor is under-sampled relative to its reference and whose MO-08 would pass it; it will also reach its 2 h limit before its 42 launches finish. The notebook fix is committed (07dffb50). 13033 cancelled by the member. Next: read the two-owner ladder point from job 13045, complete plan.json, submit test mode on 07dffb50 into attempt 5af61f, then th"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-10T102348-0700__apmc5__cursor__g1-12s-anomaly-scenes-v2.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-12s-anomaly-scenes-v2",
+   "result": "The v2 release assembles cleanly from sealed records on the topic branch; it is not publishable until the commit is on canonical main. Next: merge, reassemble at the merge commit, request and approve publication, then run fault pack v3 on the published labels."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-10T105846-0700__apmc5__cursor__g1-24-fault-pack-v3.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-24-fault-pack-v3",
+   "result": "Fault pack v3 is built and sealed. Next: merge the request and publish `fault_pack` v3 from the sealed record."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-10T131236-0700__apmc5__cursor__roman-inspect-scene-v4.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "roman-inspect-scene-v4",
+   "result": "Stopped partway. The roman_inspect_scene v4 chain now runs green in test mode through every stage up to the release gate, and the release gate passes every criterion test mode can judge except the owner's look-dev approval. Not done: the full run, the release, and roman_side_by_side v3. Next steps, in order: a non-author approves and merges request 188; apmc5 approves the roman_reference_model v1 "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-10T163203-0700__apmc5__cursor__g1-11s-measured-optics-report.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-11s-measured-optics-report",
+   "result": "The comparison report, proof set and records are on the branch; acceptance of the run of record is 8 of 8. The inclusion decision and the tolerance choice stay with the delivery owner for October 23."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-10T165124-0700__apmc5__cursor__g1-06-gate09-proof-handoff.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-06-gate09-proof-handoff",
+   "result": "The GATE-09 proof is complete for Roman and stated for JWST with its one failing row explained and measured; register section 13 stays open for JWST. After the merge the handoff revision is built from the merged commit and requested for publication."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-10T165649-0700__apmc5__cursor__g1-27-render-cost-report.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-27-render-cost-report",
+   "result": "The render-cost report is on the branch: 255 sensor frames and 551 validation frames per GPU-hour at the governor's cap, against 472 and 946 in September on the other card without it; the production cost envelope follows October 23."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-10T170757-0700__apmc5__cursor__g1-oct10-status-records.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-oct10-status-records",
+   "result": "The plan, register and evidence index read as of October 10."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-10T172905-0700__apmc5__cursor__demo-launcher-roman-v1.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "demo-launcher-roman-v1",
+   "result": "Done. The installed Digital Twin Demo launcher now offers Roman commissioning model (v1), which opens roman_reference_model v1 under its published flight-state Sun at a measured 1/32 s, and Roman side by side (original, v2, v3, commissioning v1), which adds NASA's commissioning model at the end of the row at a measured 1/512 s. Both run on 2 slices from their own ladders. The reported crash was an"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-10T182450-0700__apmc5__cursor__roman-inspect-scene-v4-full.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "roman-inspect-scene-v4-full",
+   "result": "The roman_inspect_scene v4 chain is complete and green on the published roman_reference_model v1: look-dev 8 of 8 approved, validation green, release gate 9 of 9, the release staged and sealed with its proof sets, and mission contract v1.3 with a re-derived Roman calibration certifying it before publication. Next: open the G1-25 request, request roman_inspect_scene v4 (the owner approves after the"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-10T185606-0700__apmc5__cursor__g1-06-stage-cache-key-fix.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-06-stage-cache-key-fix",
+   "result": "The validation stage's export reuses its script run's captures, and sizing records name the grant a job holds; look-dev's candidate root remains."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-10T193808-0700__apmc5__cursor__g1-18-report-review.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-18-report-review",
+   "result": "Every claim checked holds, and the section 9 run reproduces to the reported figures. The report is accurate but is a read-through, not engineering: its headline result follows from comparing v1.1 reference images with v2 renders at twice the exposure, its own run evidence was left unsealed in a private folder, and the v2 re-lock measurements it cites are parked uncommitted. Its useful content is t"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-10T194612-0700__apmc5__cursor__g1-06-jwst-gate09-text-overlay.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-06-jwst-gate09-text-overlay",
+   "result": "JWST v2 passes GATE-09 on a full-mode rebuild from canonical main with its root reproduced byte for byte, so both published releases now meet the GATE-09 done-when and register section 13 is closed (requests 195 and 196 merged; `group1_handoff/versions/20261011` published and current). The stage cache-key fix is confirmed in a full chain (validation export 250 s after 13,329 s). Open, outside this"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-11T035854-0700__apmc5__cursor__g1-06-jwst-gate09-record.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-06-jwst-gate09-record",
+   "result": "Request 195 carries the JWST run of record into the finding, register (closure line naming request 195), plan and evidence index at 3b50b18c; it merges after preflight and CI."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-11T040453-0700__apmc5__cursor__g1-06-handoff-october-11.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-06-handoff-october-11",
+   "result": "Request 196 specifies the revision; after merge the bundle is rebuilt at the merge commit, scanned and published."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-11T060440-0700__sbaral__claude-code__g1-19-drill-full-mode-run.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-19-drill-full-mode-run",
+   "result": "The drill ran: a member account rebuilt JWST scene v2 in full mode at its recorded commit, and main's comparison tool judges the unstaged package reproduced, with 15 of 16 deterministic files byte-identical, `layers/physics_v1.usda` differing on its two provenance lines, 134 of 348 rendered buffers and 84 of 91 records differing and left to their owning analyses. The recorded command needed five a"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-11T072053-0700__apmc5__cursor__roman-side-by-side-v3.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "roman-side-by-side-v3",
+   "result": "Stopped partway, by dependency. The gallery experiment is written, test-green 4 of 4 on the staged v4 (job 13411), and sized (one owner, 3 slices, plan checked); branch apmc5/g1-roman-gallery at 650dc3e2 is pushed to the fork. Next, once request 197 is reviewed and merged and the v4 publication approved: allocate a full attempt, copy the ladder and plan into its sizing folder, submit `sbatch --gre"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-11T094429-0700__apmc5__cursor__roman-side-by-side-v3-full.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "roman-side-by-side-v3-full",
+   "result": "roman_side_by_side v3 is built, green 4 of 4 on the published v4, sealed, and requested; the G1-25 gallery request carries its proof set and the H-01 notice. Next: a non-author reviewer approves the gallery request, a maintainer merges it, and the owner runs `sudo jwst-asset-publish approve 20261011T173712Z-digital_twin-roman_side_by_side-v3-fe7cd033`; then the notice reaches Groups 2 and 3 with t"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-11T110439-0700__apmc5__cursor__demo-launcher-roman-v4.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "demo-launcher-roman-v4",
+   "result": "The desktop launcher's Roman option opens roman_inspect_scene v4 at its published exposure, and the side by side shows NASA's 2015 model, v2, v3, v4 and NASA's commissioning model at v4's exposure; both are installed with the launcher's integrity manifest and immutable attribute intact, and both are sized at 2 slices from repeated ladders."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-11T131003-0700__mmaciejewski__claude-code__optics-batch-plan-draft.md",
+   "user": "mmaciejewski",
+   "tool": "claude-code",
+   "slug": "optics-batch-plan-draft",
+   "result": "Draft batch script and test-resume plan ready; nothing submitted. Next: member submits `DT_ATTEMPT_ROOT=${DT_PRIVATE_SCRATCH}/digital_twin/executions/measured_optics_v2__20261010T163206Z__mmaciejewski__b2e2f6 DT_RUN_MODE=test sbatch --time=04:00:00 --comment=\"$(jwst-gpu-plan comment ${DT_PRIVATE_SCRATCH}/digital_twin/executions/measured_optics_v2__20261010T163206Z__mmaciejewski__b2e2f6/outputs/rep"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-11T143041-0700__mmaciejewski__claude-code__optics-test-resume-submit.md",
+   "user": "mmaciejewski",
+   "tool": "claude-code",
+   "slug": "optics-test-resume-submit",
+   "result": "Job 13542 FAILED after 01:11:11: all 42 launches rendered, then MO-08 refused 131 of 153 frames because test mode requested 16 samples (yaml override) while Kit renders a 128-sample iteration, and the anchors were capped at 64. Root cause fixed on michal/G1-11S-relative-sublayers (6d92f68d) beside the run-independent layer fix (2554396a) and the finding outline (35880fb7). The device probe read sm"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-11T160423-0700__apmc5__cursor__review-close-prs-183-184-194.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "review-close-prs-183-184-194",
+   "result": "All three requests are reviewed, corrected, commented on as `apmc5` and merged: 183 (e3e2332f), 194 (c8c18064), 184 (b6950465), and the group root is published at b6950465. `digital_twin/mission_scene` v3 is published and current. Open for others: - **G1-19 drill:** the drill of record stays Sarthak's full-mode rebuild at 1472c82f, October 12 to 16 (D-apmc5-586), judged by the merged protocol V1.1"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-12T035541-0700__sdaingade__antigravity__g1-25-roman-adapter.md",
+   "user": "sdaingade",
+   "tool": "antigravity",
+   "slug": "g1-25-roman-adapter",
+   "result": "Task G1-25 is completed and ready for review. Pull Request #199 is open on GitTemu against `canonical/main` and assigned to Seema Kavatkar (`skavatkar`). Next step: Review and merge of PR #199, followed by supporting Sarthak Baral on Task G1-19 (Reconstruction Drills, Drill 1 due Oct 16)."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-12T111458-0700__mmaciejewski__claude-code__optics-test-rerun-submit.md",
+   "user": "mmaciejewski",
+   "tool": "claude-code",
+   "slug": "optics-test-rerun-submit",
+   "result": "Test job 13708 COMPLETED with acceptance green (MO-01 to MO-08 PASS) in fresh attempt 6e1ec4 on 5ec34290; the named-step fix is proven by the host-load census pairing all 42 launches. No launch exceeded the 60 s shader warm-up rule. Draft request 202 updated. Next: full-mode ladder and run of record (bigslice request to apmc5 pending), sealing, finding. Oct 14: Sarthak's review showed G1-11S alrea"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-13T030336-0700__sdaingade__antigravity__roman-transfer-review-updates.md",
+   "user": "sdaingade",
+   "tool": "antigravity",
+   "slug": "roman-transfer-review-updates",
+   "result": "All 9 review points addressed. 58 of 58 unit and contract tests passed green. Branch sdaingade/g1-25-roman-adapter ready for commit, push, and PR description update."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-13T034241-0700__sdaingade__antigravity__roman-transfer-round2-fixes.md",
+   "user": "sdaingade",
+   "tool": "antigravity",
+   "slug": "roman-transfer-round2-fixes",
+   "result": "All round 2 review comments addressed. Unit tests assert dynamic radius from release layer and verify proposed adaptation budget with ratified: false. Branch ready for commit and push."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-13T063644-0700__sbaral__claude-code__g1-14-mission-scene-render-set.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-14-mission-scene-render-set",
+   "result": "The mission scene v3 now has a G1-14 validation set: 144 frames over 8 combinations at 12 declared views, 7 of 7, with sidecars, per-view metrics and dispositions, proof set and finding committed on `sbaral/g1-14-mission-scene-renders`. The set shows the inspector's floodlights change a median 17.7 percent of healthy JWST pixels against the release root, mechanism not established. Test suite: 2,04"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-13T143506-0700__sdaingade__antigravity__g1-19-jwst-reconstruction-drill.md",
+   "user": "sdaingade",
+   "tool": "antigravity",
+   "slug": "g1-19-jwst-reconstruction-drill",
+   "result": "Reconstruction drill completed successfully. All 4 automated test items passed under Slurm Job 13863. Published scene v2 root is byte-identical (e62838b7...); 15 of 16 deterministic files match byte-for-byte; 5 of 5 named contract checks pass. Finding report and H-01 notice ready for PR submission."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-13T180708-0700__apmc5__cursor__review-close-pr-199-roman-adapter.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "review-close-pr-199-roman-adapter",
+   "result": "Request 199 is corrected, commented, approved and merged (336b19c1) and published at the group root. G1-25 now hands Groups 2 and 3 untouched and limited-adaptation Roman configurations that share one verifiable environment. The run surfaced three items for owners: Roman's ratio-sized standoff and survey shells sit below the contract's 5 m minimum clearance; `star_tracker` is in different families"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-14T021654-0700__sdaingade__antigravity__g1-19-review-updates.md",
+   "user": "sdaingade",
+   "tool": "antigravity",
+   "slug": "g1-19-review-updates",
+   "result": "All reviewer feedback addressed and verified against sealed records. Receiving test suite executed cleanly on cpu partition (Job 14154). Finding and H-01 notice updated and aligned with artifact ground truth. Ready to update PR #208."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-14T025845-0700__sdaingade__antigravity__g1-19-review-round2-fixes.md",
+   "user": "sdaingade",
+   "tool": "antigravity",
+   "slug": "g1-19-review-round2-fixes",
+   "result": "All blocking and minor items from reviewer's second review round addressed: \u00a73 commands documented with exact entry points and plan comments; deterministic files corrected to 16 USD stages/layers including lod_r0100.usda; test assertions made strict with explicit fault truth coverage documentation; receiving test instructions enriched with branch and execution context; test suite confirmed passing"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-14T110916-0700__mmaciejewski__claude-code__preset-sun-geometry-check.md",
+   "user": "mmaciejewski",
+   "tool": "claude-code",
+   "slug": "preset-sun-geometry-check",
+   "result": "Measurement done. Against the contract's 45 deg shield-sun ceiling, one preset per target is flight-reachable: JWST sunshield_backlit and Roman grazing_relief. The same az/el values were authored for both targets, so each preset name means a different regime on each craft. Next: share with Michal, then Justin (DP-4) and Arthur; draft the evaluation-preset handoff."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-14T111619-0700__apmc5__cursor__g1-weekly-status-oct14.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-weekly-status-oct14",
+   "result": "None"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-14T112117-0700__sbaral__claude-code__g1-14-cost-configuration-update.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-14-cost-configuration-update",
+   "result": "The G1-14 render-cost and configuration update to Justin Wei is written and committed on `sbaral/g1-14-cost-config-update` (`804a79d2`), reviewed by the member, pushed and opened as a draft request. Next: the member takes WIP off; the mission scene figures it cites are sealed with request 210."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-14T114043-0700__sbaral__claude-code__g1-18-g1-27-pilot-pointer.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-18-g1-27-pilot-pointer",
+   "result": "Request 211's report now carries the October 16 G1-18 and G1-27 handoff to Justin Wei as a pointer to the paired pilot. Next: the member takes WIP off once request 210's attempt is sealed."
+  }
+ ],
+ "merged_requests": [
+  {
+   "request": 207,
+   "title": "Reusable observatory container",
+   "author": "apmc5",
+   "date": "2026-10-13",
+   "commit": "148543a239674df8972e64f45f8d68b6efdb4745"
+  },
+  {
+   "request": 199,
+   "title": "G1-25 Roman transfer evaluation configurations",
+   "author": "sdaingade",
+   "date": "2026-10-13",
+   "commit": "336b19c1db4fde290e00fde678b2e471a565cf65"
+  },
+  {
+   "request": 206,
+   "title": "Resumable observatory launch hashing",
+   "author": "apmc5",
+   "date": "2026-10-13",
+   "commit": "8a38765f00f09caf70b976eddaa98acafcedc274"
+  },
+  {
+   "request": 173,
+   "title": "D1 shortcut probes: shuffled-run default points at the record root",
+   "author": "cseo",
+   "date": "2026-10-13",
+   "commit": "c54a696a9b7147987e329984a01555e4781c8b3a"
+  },
+  {
+   "request": 143,
+   "title": "G2-16 G2-18 Native temporal and factorial acceptance",
+   "author": "csiu",
+   "date": "2026-10-12",
+   "commit": "93c0626f59ebf145da52b82d7fb56930b64a8798"
+  },
+  {
+   "request": 164,
+   "title": "C4.1: Roman common-class map, loader-enforced quarantine, zero-shot scorer and transfer result",
+   "author": "cseo",
+   "date": "2026-10-12",
+   "commit": "d793a503cf27c0e7a08401d100449d58b1d47c60"
+  },
+  {
+   "request": 184,
+   "title": "G1-16 Reader-ready v2 guide and G1-09 mission scene v3 consumer",
+   "author": "skavatkar",
+   "date": "2026-10-11",
+   "commit": "b695046586f6b9884a011f68eeec15e7f4dabd29"
+  },
+  {
+   "request": 194,
+   "title": "G1-09 Mission scene v3 and scene v2 candidate review",
+   "author": "sdaingade",
+   "date": "2026-10-11",
+   "commit": "c8c180646b9f3dca25dfe1d6ce8b5a0abfa6d28e"
+  },
+  {
+   "request": 183,
+   "title": "G1-19 JWST replay drill protocol and package comparison",
+   "author": "sbaral",
+   "date": "2026-10-11",
+   "commit": "e3e2332f9b7c96cebf493173fae224c408c001d8"
+  },
+  {
+   "request": 198,
+   "title": "G1-25 Roman release gallery",
+   "author": "apmc5",
+   "date": "2026-10-11",
+   "commit": "7e331cd3f27f1ee307f89e2688db25d3553ec883"
+  },
+  {
+   "request": 197,
+   "title": "G1-25 Roman inspect scene v4",
+   "author": "apmc5",
+   "date": "2026-10-11",
+   "commit": "2200989e78cfa641b39a586ecce932fc9aaeb37e"
+  },
+  {
+   "request": 196,
+   "title": "G1-06 Handoff October 11",
+   "author": "apmc5",
+   "date": "2026-10-11",
+   "commit": "2cf795d154576c7a56fb6b59172ac3a4dcbe4378"
+  },
+  {
+   "request": 195,
+   "title": "G1-06 GATE-09 JWST run of record",
+   "author": "apmc5",
+   "date": "2026-10-11",
+   "commit": "989be8d5246c231cdb6d58cb26d3f5aca73557b3"
+  },
+  {
+   "request": 193,
+   "title": "G1-06 Stage cache keys and sizing grant",
+   "author": "apmc5",
+   "date": "2026-10-10",
+   "commit": "4e3c3bc7bf4cd6d8ce9c596a72ed5dc4a6350b40"
+  },
+  {
+   "request": 188,
+   "title": "G1-25 Roman commissioning model",
+   "author": "apmc5",
+   "date": "2026-10-10",
+   "commit": "bd3706c2f7387235a67a62caf0fa10c1414bc5a0"
+  },
+  {
+   "request": 192,
+   "title": "G1-28 October 10 status and evidence index",
+   "author": "apmc5",
+   "date": "2026-10-10",
+   "commit": "58efa669185e48df93107c588c90f7efed353184"
+  },
+  {
+   "request": 191,
+   "title": "G1-27 Render cost report",
+   "author": "apmc5",
+   "date": "2026-10-10",
+   "commit": "b501b813de9ca8a14917f3df0553ef305629d85d"
+  },
+  {
+   "request": 190,
+   "title": "G1-06 GATE-09 proof and October 10 handoff",
+   "author": "apmc5",
+   "date": "2026-10-10",
+   "commit": "8d2c9b689e633c9739b36a88b8d8d438cf69f357"
+  },
+  {
+   "request": 189,
+   "title": "G1-11S Measured-optics comparison report",
+   "author": "apmc5",
+   "date": "2026-10-10",
+   "commit": "6d396ff02f91ecd683ebb983c041509e802e8488"
+  },
+  {
+   "request": 182,
+   "title": "G1-18 Render regression suite status report",
+   "author": "sbaral",
+   "date": "2026-10-10",
+   "commit": "92fe8f75e2800c28e92cd30acfb5c64615857986"
+  },
+  {
+   "request": 181,
+   "title": "G1-27 Experiment records for executed runs",
+   "author": "sbaral",
+   "date": "2026-10-10",
+   "commit": "e675ca483dd3dc63f458cbc56e998550afbdba1b"
+  },
+  {
+   "request": 186,
+   "title": "G1-24 Fault pack v3",
+   "author": "apmc5",
+   "date": "2026-10-10",
+   "commit": "7345ce6d6137e0ba3cef6693a381e855be7acc65"
+  },
+  {
+   "request": 185,
+   "title": "G1-12S JWST anomaly scenes v2",
+   "author": "apmc5",
+   "date": "2026-10-10",
+   "commit": "18100630cbcafc4e2ac9ba2fbb627e2ea38b6f73"
+  },
+  {
+   "request": 162,
+   "title": "Group 2 10K generation and recovery using Group 1 v2 scene (proposed B5-2)",
+   "author": "yliu",
+   "date": "2026-10-10",
+   "commit": "bdcb5f39f666bf4213186a414c82ea7e14633ca9"
+  },
+  {
+   "request": 180,
+   "title": "G1-29 Observatory v4 verification proof",
+   "author": "apmc5",
+   "date": "2026-10-09",
+   "commit": "08cfb90128af1fb7d1f39b37324c3586594a2c08"
+  },
+  {
+   "request": 179,
+   "title": "G1-29 VERITAS disclosure in the observatory package",
+   "author": "apmc5",
+   "date": "2026-10-09",
+   "commit": "ce3a83b798a92bc8b4c0c00fcf1975bc3ca55753"
+  },
+  {
+   "request": 178,
+   "title": "G1-29 Observatory suite repair",
+   "author": "apmc5",
+   "date": "2026-10-09",
+   "commit": "02a972d43a6e39562eca7fe258e28ae52490381e"
+  },
+  {
+   "request": 177,
+   "title": "G1-09 Consumer pilot and G1-27 paired pilot",
+   "author": "apmc5",
+   "date": "2026-10-09",
+   "commit": "441415fbb87373c555c0fba006fef8769c5921ae"
+  },
+  {
+   "request": 176,
+   "title": "G1-21 Contract refreeze, G1-08 acceptance, VERITAS disclosure, guide v2",
+   "author": "apmc5",
+   "date": "2026-10-08",
+   "commit": "1bd4d8d9f1ff292d22b4176b512efc047302ccd2"
+  },
+  {
+   "request": 175,
+   "title": "G1-09 Mission scene v2 and normal-map gate",
+   "author": "apmc5",
+   "date": "2026-10-08",
+   "commit": "f9d8272e44b12128330ee967b234a35830e41df0"
+  },
+  {
+   "request": 174,
+   "title": "G1-24 Fault pack v2 from sealed records",
+   "author": "apmc5",
+   "date": "2026-10-08",
+   "commit": "9facab8b551915d48cc29993e77c6faeda555e37"
+  },
+  {
+   "request": 172,
+   "title": "G1-22 G1-23 Physics findings and step ladder",
+   "author": "apmc5",
+   "date": "2026-10-08",
+   "commit": "52699e7428be94b9d34c87f23aa9e424108b90dd"
+  },
+  {
+   "request": 171,
+   "title": "G1-26 Thermal model v1",
+   "author": "apmc5",
+   "date": "2026-10-08",
+   "commit": "c2749db7e7a548dfcca941bc5795cf76e7ea2fe5"
+  },
+  {
+   "request": 170,
+   "title": "G1-16 Weekly status October 8 revision 2",
+   "author": "apmc5",
+   "date": "2026-10-08",
+   "commit": "633a8b0d7ca5ab49a2cc6a1aff380e4ad42a490c"
+  },
+  {
+   "request": 163,
+   "title": "D1: three-seed Tier 1 baseline, cross-version evaluation, shortcut probes, error analysis and Group 3 adapter",
+   "author": "cseo",
+   "date": "2026-10-08",
+   "commit": "c92ffaf725d6f99e0ba8beeab4b93fb89e6f4374"
+  },
+  {
+   "request": 169,
+   "title": "G1-16 Weekly status October 8",
+   "author": "apmc5",
+   "date": "2026-10-08",
+   "commit": "d177daaef4a2239f2e256478cb1bf4efeda3cbcd"
+  }
+ ],
+ "published_assets": [
+  "/data/shared/assets/digital_twin/dynamics_reference",
+  "/data/shared/assets/digital_twin/fault_pack",
+  "/data/shared/assets/digital_twin/group1_handoff",
+  "/data/shared/assets/digital_twin/jwst_anomaly_scenes",
+  "/data/shared/assets/digital_twin/mission_scene",
+  "/data/shared/assets/digital_twin/mission_scene_consumer_pilot",
+  "/data/shared/assets/digital_twin/roman_inspect_scene",
+  "/data/shared/assets/digital_twin/roman_reference_model",
+  "/data/shared/assets/digital_twin/roman_side_by_side",
+  "/data/shared/assets/digital_twin/solar_system_observatory",
+  "/data/shared/assets/digital_twin/thermal_model",
+  "/data/shared/assets/digital_twin/weekly_status"
+ ]
+}

@@ -1,0 +1,42 @@
+schema: digital-twin-experiment-v1
+id: g1_24_core_fault_episodes_v1
+study: semantics_zones_anomalies
+protocol: g1_24_core_fault_episodes_v1
+week_navigation: week_10
+inputs:
+  - role: jwst_fault_registry
+    path: config/targets/jwst/fault_registry.yaml, schema fault_registry_v2 with frozen core budget
+  - role: retained_jwst_encounter
+    path: /data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260924T223821Z__apmc5__ece217/attempt/outputs/encounters/d033d2371e154994b2aeeb8d617bc8cd/5352ff168e9f4ec5a7cbc4f2a1e4266a
+  - role: pinned_egm96_model
+    path: DT_FAULT_GRAVITY_SOURCE/egm96.json and egm96_coefficients.npy, staged locally and checked against checkpoint hashes
+  - role: inspector_measurement_specification
+    path: interface/v2/inspector_spec_v1.yaml
+  - role: episode_generator
+    path: notebooks/experiments/semantics_zones_anomalies/g1_24_fault_episodes_v1.py, rerun from this branch under this core-specific experiment; no retracted v1 outputs are inputs
+outputs:
+  - outputs/run_metadata.json
+  - outputs/inputs.json
+  - outputs/commands/jwst/<family>/<band>/e<episode>/fault_command.json
+  - outputs/episodes/jwst/truth/<unit>.{json,inertial.parquet,state.parquet}
+  - outputs/episodes_index.parquet
+  - outputs/channel_statistics.parquet
+  - outputs/detection_summary.csv
+  - outputs/manifest.csv
+source: notebooks/experiments/semantics_zones_anomalies/g1_24_fault_episodes_v1.py
+entrypoint: sbatch/run_g1_24_core_fault_episodes_v1.sbatch
+status: executed
+runs_of_record:
+  - attempt: g1_24_core_fault_episodes_v1__20261022T234747Z__cshen__d31689
+    slurm_job: 25334
+    commit: 2708fbf1
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_core_fault_episodes_v1__20261022T234747Z__cshen__d31689/attempt
+    proof_set: docs/notebooks/g1_24_temporal_core_full_20261022
+    note: "JWST temporal core at the frozen budget of registry v2, run by Chenchen Shen; sealed by the owner's custody under request 239"
+  - attempt: g1_24_core_fault_episodes_v1__20261031T162606Z__cshen__025beb
+    slurm_job: 30012
+    commit: 10f3e001
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_core_fault_episodes_v1__20261031T162606Z__cshen__025beb/attempt
+    note: "JWST temporal core under the registry at its scene v4 pin, run by Chenchen Shen (request 303), sealed by the owner's custody; its 900 commands and 1,000 truth records differ from d31689 only in the registry digest and wall time, and its streams are byte-identical; the temporal source of fault_pack_core v3"

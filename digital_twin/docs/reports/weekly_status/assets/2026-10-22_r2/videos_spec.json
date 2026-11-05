@@ -1,0 +1,160 @@
+{
+ "report": "2026-10-22_r2_group1_weekly_status",
+ "videos": [
+  {
+   "id": "ethics_evidence",
+   "title": "What our simulation shows, what it assumes and what is still open",
+   "cards": [
+    "G1-21",
+    "G1-18",
+    "G1-27"
+   ],
+   "hold_s": 4.5,
+   "fade_s": 0.6,
+   "caption": "Evidence for the ethics review in eight slides: the observatory's on-screen statement that its transfer is a replay, our render against a real clean-room photograph, flight lighting that leaves the optics black, the explained floodlight bias, the unexplained difference between Roman renders made in separate jobs, and the release check catching a 1-degree mirror tilt.",
+   "purpose": "Lets a reviewer see, without the report, where the simulation is grounded, where it differs from reality and what remains open.",
+   "slides": [
+    {
+     "caption": "On screen: the observatory's transfer is a replay of archived trajectories, not navigation",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20261009T035301Z__apmc5__fa756a/attempt/outputs/validation/disclosure_capture/e2493a7c/20261009T151119Z/cruise-a.png",
+       "crop": [
+        0.415,
+        0.03,
+        0.995,
+        0.2285
+       ],
+       "label": "observatory control panel, cruise leg to JWST"
+      }
+     ]
+    },
+    {
+     "caption": "The statement stays on screen in every segment, here the launch ascent",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20261009T035301Z__apmc5__fa756a/attempt/outputs/validation/disclosure_capture/e2493a7c/20261009T151119Z/ascent.png",
+       "crop": [
+        0.415,
+        0.03,
+        0.995,
+        0.2285
+       ],
+       "label": "observatory control panel, launch ascent"
+      }
+     ]
+    },
+    {
+     "caption": "Realism measured against a real NASA clean-room photograph: distance 0.220 under release lighting",
+     "panels": [
+      {
+       "path": "/data/shared/raw/telescope_photos/jwst_clean_room/JWST_Full_Mirror.jpg",
+       "label": "photograph"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/lighting_epochs/sim_to_real_gap_analysis__20261019T205834Z__mmaciejewski__0cdf07/attempt/outputs/runs/20261019T205909Z_sim_to_real_gap_analysis_full/renders/g00_w0/g00_release__rgb.png",
+       "label": "our render, release lighting"
+      }
+     ]
+    },
+    {
+     "caption": "Best lighting and tuned gold reach 0.155; 71 percent of the gap is not explained by lighting or gold",
+     "panels": [
+      {
+       "path": "/data/shared/raw/telescope_photos/jwst_clean_room/JWST_Full_Mirror.jpg",
+       "label": "photograph"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/lighting_epochs/sim_to_real_gap_analysis__20261019T213718Z__mmaciejewski__47c108/attempt/outputs/runs/20261019T214226Z_sim_to_real_gap_analysis_full/figures/material_best_render.png",
+       "label": "our render, tuned gold"
+      }
+     ]
+    },
+    {
+     "caption": "Physically correct flight lighting leaves JWST's optics black; the evaluation exposure is still open",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/sunshield_backlit/mirror_face_on__rgb.png",
+       "label": "flight lighting"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/grazing_relief/mirror_face_on__rgb.png",
+       "label": "Sun on the cold side, grazing"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/mirror_face_on__rgb.png",
+       "label": "Sun on the cold side, on the optics"
+      }
+     ]
+    },
+    {
+     "caption": "Explained: switching the floodlights on darkens pixels, a sampling bias of the default render, not physics",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular/mirror_specular__sunshield_closeup__rgb.png",
+       "label": "floodlights on"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular__no_inspector_lights/mirror_specular__sunshield_closeup__rgb.png",
+       "label": "floodlights off"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular/mirror_specular__sunshield_closeup__rgb.png",
+        "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular__no_inspector_lights/mirror_specular__sunshield_closeup__rgb.png"
+       ],
+       "gain": 4.0,
+       "label": "difference x4"
+      }
+     ]
+    },
+    {
+     "caption": "Not yet explained: the unchanged Roman scene renders slightly differently in a separate job",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T065721Z__apmc5__676f21/attempt/outputs/runs/20261020T082043Z_golden_set_design_full/renders/golden__mirror_specular/bus_detail__rgb.png",
+       "label": "Roman, one render"
+      },
+      {
+       "diff": [
+        "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T065721Z__apmc5__676f21/attempt/outputs/runs/20261020T082043Z_golden_set_design_full/renders/golden__mirror_specular/bus_detail__rgb.png",
+        "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T065721Z__apmc5__676f21/attempt/outputs/runs/20261020T082043Z_golden_set_design_full/renders/repeat__mirror_specular/bus_detail__rgb.png"
+       ],
+       "gain": 120.0,
+       "label": "repeat in the same job, x120"
+      },
+      {
+       "diff": [
+        "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T065721Z__apmc5__676f21/attempt/outputs/runs/20261020T082043Z_golden_set_design_full/renders/golden__mirror_specular/bus_detail__rgb.png",
+        "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/golden__mirror_specular/bus_detail__rgb.png"
+       ],
+       "gain": 120.0,
+       "label": "render from another job, x120"
+      }
+     ]
+    },
+    {
+     "caption": "The release check catches unintended change: one mirror segment tilted 1 degree is refused",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/golden/mirror_face_on__rgb.png",
+       "label": "locked reference"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/segment_tilt/mirror_face_on__rgb.png",
+       "label": "one mirror segment tilted 1 degree"
+      },
+      {
+       "diff": [
+        "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/golden/mirror_face_on__rgb.png",
+        "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/segment_tilt/mirror_face_on__rgb.png"
+       ],
+       "gain": 12.0,
+       "label": "difference x12"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

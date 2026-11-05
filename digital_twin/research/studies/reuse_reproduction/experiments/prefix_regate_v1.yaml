@@ -1,0 +1,71 @@
+schema: digital-twin-experiment-v1
+id: prefix_regate_v1
+study: reuse_reproduction
+protocol: prefix_regate_v1
+week_navigation: week_10
+inputs:
+  - role: shared_assets
+    path: /data/shared/assets/digital_twin
+  - role: sealed_gate_runs
+    path: /data/groups/digital_twin/records/runs/reuse_reproduction
+  - role: milestone_execution_record
+    path: /data/groups/digital_twin/records/milestones/m2_weeks_01_06/execution
+  - role: golden_set
+    path: /data/shared/assets/digital_twin/render_regression_golden/versions/v2
+outputs:
+  - reports/inventory.csv
+  - reports/fixity.csv
+  - reports/provenance.csv
+  - reports/composition.csv
+  - reports/frame_verdicts.csv
+  - reports/pipeline_drift.csv
+  - reports/g1_18_cross_check.csv
+  - reports/class_claims.csv
+  - reports/class_prediction.csv
+  - reports/knock_in.csv
+  - reports/knock_in_verdict.csv
+  - reports/nearest_render.csv
+  - reports/null_control.csv
+  - reports/drift_free_check.csv
+  - reports/root_opened.csv
+  - reports/switch_effect.csv
+  - reports/class_diff.csv
+  - reports/verdicts.csv
+  - reports/impact.csv
+  - reports/acceptance.json
+knobs:
+  DT_REGATE_ASSETS_ROOT: shared asset tree the packages are read from
+  DT_REGATE_RECORDS_ROOT: sealed gate runs searched for pre-fix certifications
+  DT_REGATE_FIX_COMMIT: commit that introduced the packaged-root render
+  DT_REGATE_RELOCATIONS: old=new path pairs for the relocated Phase 1 tree
+  DT_REGATE_DETECT_RATIO: multiple of the floor at which a class differs
+  DT_REGATE_MIN_CLASS_PIXELS: smallest class a verdict reads
+  DT_REGATE_REPEATS: independent repeat launches per root
+  DT_REGATE_CLAIM_MIN_FRAMES: fewest decidable frames before a class claim
+  DT_REGATE_PREDICTED_CLASSES: the protocol's class prediction
+  DT_REGATE_NEAREST_MIN_LEVELS: smallest composition difference at which a shipped frame is placed between the two renders
+  DT_REGATE_IMPACT_ROOTS: trees searched for citations
+serves:
+  - G1-06 automated acceptance script, OI-02 re-gate of pre-fix releases
+  - G1-14 validation renders, evidence of which shipped frames describe their package
+status: executed
+test_runs:
+  - "prefix_regate_v1__20261002T154434Z__sbaral__d2a973 (slurm 9405, interactive, test mode, cancelled at 00:12:57 with liveness printed: the exposure probe was inconclusive on the dark default calibration view, so the shipped probe view became the calibration view)"
+  - "prefix_regate_v1__20261002T155822Z__sbaral__affcd2 (slurm 9408, interactive, test mode on mirror_specular, COMPLETED: the first decision rule failed its natural control, protocol 5.1, D-sbaral-018)"
+  - "prefix_regate_v1__20261002T195837Z__sbaral__5f433b (slurm 9467, interactive, test mode, one worker) and prefix_regate_v1__20261002T202733Z__sbaral__250856 (slurm 9475, two workers): identical inputs, COMPLETED; a one-repeat floor moved verdicts between them, protocol 5.2, D-sbaral-019"
+  - "prefix_regate_v1__20261002T205222Z__sbaral__dfdbaf (slurm 9491, interactive, two workers, 11 full-view launches in 1126.8 s) and prefix_regate_v1__20261002T211317Z__sbaral__f50350 (slurm 9505, one worker, 11 in 1670.7 s): the first worker ladder, and the test-retest of the two-repeat floor"
+  - "slurm 9785 (batch, preempted after 9 s and cancelled while pending with no render, to take a launcher fix) and slurm 10888 (batch, test mode, cancelled at 00:01:07 with no launch, to take changed code)"
+  - "prefix_regate_v1__20261005T161659Z__sbaral__8b3ddb (slurm 10889, batch, test mode, COMPLETED, 21 of 21 arms, 10 of 10 criteria: the first end-to-end pass of the review's additions)"
+  - "prefix_regate_v1__20261006T121348Z__sbaral__45990e (slurm 11240, batch, test mode on the branch merged with main, COMPLETED green; admitted on a plan whose measurements dated from Oct 2, which the full run did not reuse)"
+  - "prefix_regate_v1__20261006T123641Z__sbaral__27e8e4 (slurm 11259, interactive, two workers, 13 full-view launches in 974.6 s) and prefix_regate_v1__20261006T125650Z__sbaral__34c80d (slurm 11278, one worker, 13 in 1273.1 s, device utilization probe median 100): the worker ladder the run of record was sized from"
+  - "prefix_regate_v1__20261006T151815Z__sbaral__51b344 (slurm 11400, interactive, denoiser off) and the attempt of slurm 11413 (denoiser on): the diagnostic of D-sbaral-028, six launches of sunshield_backlit each, the root switched at render time, the root with its preset authored, the knock-in copy and the root switched with 64 settle updates; outside the instrument"
+  - "slurm 11422 and slurm 11427 (batch, test mode, FAILED in 00:01:05 and 00:01:06 before any render, on a wrapper guard and a released stage in the new arm-building cell) and prefix_regate_v1__20261006T154329Z__sbaral__706a66 (slurm 11429, batch, test mode, COMPLETED, 24 of 24 arms, 11 of 11 criteria)"
+attempts:
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/prefix_regate_v1__20261006T160755Z__sbaral__2fbea1
+    note: "run of record: job 11451 at 7493d3f1, 6 slices, 2 workers, four repeats, root arms opened in their preset from a wrapper (protocol 5.5) with the root switched at render time as its own arm, one start, 72 of 72 arms rendered and none cached, 11 of 11 criteria; package verdicts unchanged from jobs 9809, 9833 and 11300; proof set docs/notebooks/prefix_regate_v1_full_2fbea1; not yet sealed under records"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/prefix_regate_v1__20261006T132157Z__sbaral__41aa32
+    note: "superseded by job 11451, which removed the render-time lighting switch from its root arms; run after the review of protocol 5.4: job 11300 at 20ae987e, 6 slices, 2 workers, four repeats, knock-in copies launched twice, one start, 63 of 63 arms rendered and none cached, 10 of 10 criteria; package verdicts unchanged from jobs 9809 and 9833; proof set docs/notebooks/prefix_regate_v1_full_41aa32; not yet sealed under records. Before it: job 10382 failed in 66 s on a knock-in guard, job 10383 rendered 57 arms and failed in the impact search (D-sbaral-026), job 10891 was requeued held and then failed when the container store was unmounted"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/prefix_regate_v1__20261003T182940Z__sbaral__4b5a81
+    note: "run of record for the class claims of protocol 5.3: job 9833 at 5f1a7c07, 6 slices, 2 workers, four repeats, one start, 51 of 51 arms rendered and none cached, 8 of 8 criteria; package verdicts unchanged from job 9809; proof set docs/notebooks/prefix_regate_v1_full_4b5a81; not yet sealed under records"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/prefix_regate_v1__20261003T171246Z__sbaral__4d57ce
+    note: "run of record: job 9809 at 39bc3c26, 6 slices, 2 workers, one start, 33 of 33 arms rendered and none cached, 7 of 7 criteria; proof set docs/notebooks/prefix_regate_v1_full_4d57ce; not yet sealed under records. Superseded before collection: job 9522 (attempt 7a1a0b, green, preempted six times and resumed 12 arms from cache, D-sbaral-020), job 9788 (attempt 527fcc, green, every arm rendered, cross-check ran on zero packages, D-sbaral-021)"

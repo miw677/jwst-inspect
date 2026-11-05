@@ -1,0 +1,60 @@
+schema: digital-twin-experiment-v1
+id: g1_24_core_visual_v4
+study: semantics_zones_anomalies
+protocol: g1_24_core_visual_v4
+task_cards: [G1-24]
+inputs:
+  - role: release
+    path: /data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v3 (labels, single-scene stages, views, lighting presets, truth)
+  - role: scene
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/jwst_inspect_scene_v4.usda, the pin of config/targets/jwst/anomaly_scenes.yaml, under which every release stage is re-based
+  - role: previous_run
+    path: the sealed g1_24_core_visual_v3 run of record on scene v2 (DT_CORE_PREVIOUS_VISUAL_ATTEMPT), the matched comparison
+  - role: family_status
+    path: /data/shared/assets/digital_twin/fault_pack/versions/v3/tables/fault_families.csv
+  - role: registry
+    path: config/targets/jwst/fault_registry_v3.yaml
+  - role: physics
+    path: each crater's sealed physics run (scenarios.csv), the sealed damage sources catalog (C3 energy), the sealed tear energy map
+  - role: measures
+    path: src/dtlib/defect_confirm.py and src/dtlib/sensor_model.py, on the GPU with CuPy
+outputs:
+  - outputs/tables/{captures,visibility_acceptance,occlusion_plans,gpu_cost,camera_model_draws,rebased_stages,change_from_scene_v2}.csv and captures.parquet
+  - outputs/stages/<scene>/<stage>.usda, the release stages re-based onto the pinned scene
+  - outputs/truth/<variant>/fault_truth.json, outputs/group2_handoff.json, outputs/visibility_acceptance.json
+  - outputs/renders with capture reports, logs and camera-model images
+  - outputs/figures/{view_geometry,capture_sheet,detection_by_range,change_from_scene_v2,compute_usage}.png with sidecars
+  - outputs/run_metadata.json, outputs/run_summary.json, outputs/compute.parquet
+knobs:
+  DT_SEED, DT_ATTEMPT_ROOT, DT_PACKAGE_ROOT: seed, attempt root and package
+  DT_DAMAGE_SOURCES_ATTEMPT, DT_TEAR_ENERGY_MAP_ATTEMPT: sealed records the crater and tear cells rest on
+  DT_CORE_PREVIOUS_VISUAL_ATTEMPT: the sealed scene v2 run of record each capture is compared with
+  DT_CORE_RELEASE_VERSION, DT_CORE_FAULT_PACK_VERSION, DT_CORE_REGISTRY, DT_CORE_SCENE_CONFIG: release, fault pack, registry and scene configuration, defaults v3, v3, fault_registry_v3.yaml and anomaly_scenes.yaml
+  DT_CORE_PERFORATION_DRAW_RANK: hole-size rank of a band's draw at one site, default 0, the release's median draw
+  DT_CORE_BELOW_RESOLUTION_PX: footprint of the below-resolution control, default 0.5 px
+  DT_CORE_OCCLUSION_DIRECTIONS, DT_CORE_OCCLUSION_MAX_RANGE_M, DT_CORE_OCCLUSION_STEP_M: occlusion search, defaults 2048 directions to 60 m in 0.5 m steps
+  DT_CORE_CLEARANCE_SAMPLE_M, DT_CORE_UP_GUARD_COS: surface sample spacing for clearance, default 0.25 m, and the cosine to the stage up axis a camera direction may not exceed, default 0.98
+  DT_CORE_OCCLUSION_MARGIN_PX, DT_CORE_OCCLUSION_RING_POINTS: pixels beyond the location tolerance the blocker must also cover, default 2, and the rays to that ring, default 16
+  DT_CORE_QUERY_WORKERS: threads of the clearance query, default the allocation's SLURM_CPUS_PER_TASK
+  DT_SCENES_OCCLUSION_TOLERANCE_M: hits this close to the site belong to it, default 0.01 m
+  DT_CORE_CAPTURE_WORKERS: capture launches at once, default 1
+  DT_CORE_TEST_VARIANTS: variants rendered in test mode, default 1
+  DT_CORE_SHEET_HALF_PX, DT_CORE_PROBE_S: capture sheet crop half-width, default 24 px, and device probe length, default 300 s
+serves:
+  - G1-24, the visual core on the current JWST scene v4 with the anomaly scenes v3 damage, under registry v3 regenerated on the v4 pin (request 303)
+status: executed
+runs_of_record:
+  - attempt: g1_24_core_visual_v4__20261102T202048Z__apmc5__3a937f
+    slurm_job: 36648
+    commit: c3bc4f60
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_core_visual_v4__20261102T202048Z__apmc5__3a937f/attempt
+    proof_set: docs/notebooks/g1_24_core_visual_v4_full_3a937f
+    note: "run of record, job 36648; seven cells at four matched purposes on scene v4, acceptance 7 of 7, one capture label of 28 changed from the scene v2 run"
+  - attempt: g1_24_core_visual_v4__20261102T193039Z__apmc5__f8521d
+    slurm_job: 36642
+    commit: 9006512b
+    mode: full
+    note: "lost one launch to the Kit home race fixed in dtlib.container (D-apmc5-864); unsealed, not a run of record"
+source: notebooks/experiments/semantics_zones_anomalies/g1_24_core_visual_v4.py
+entrypoint: sbatch/run_g1_24_core_visual_v4.sbatch

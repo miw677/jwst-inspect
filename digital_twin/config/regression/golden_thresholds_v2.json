@@ -1,0 +1,148 @@
+{
+  "run_id": "20260925T044220Z_golden_set_design_full",
+  "stage": "golden_set_design",
+  "config_hash": "ee857cc030f5aa62b732e24b1a6013c9e0af7f655f18830bee33572f037e2813",
+  "schema": "render_regression_thresholds_v1",
+  "basis": "repeat_vs_golden",
+  "detect_ratio": 3.0,
+  "views": 12,
+  "floors": {
+    "ssim": 2.6881694793701172e-05,
+    "mapd": 1.5647694453946315e-05,
+    "tile_mad": 0.0002790286671370268,
+    "embedding_rmse": 0.0003121908665452223
+  },
+  "worst_views": {
+    "ssim": "sunshield_closeup",
+    "mapd": "sunshield_closeup",
+    "tile_mad": "sunshield_backlit",
+    "embedding_rmse": "sunshield_closeup"
+  },
+  "ssim_floor": 0.9999193549156189,
+  "mapd_ceiling": 4.6943083361838944e-05,
+  "tile_mad_ceiling": 0.0008370860014110804,
+  "embedding_rmse_ceiling": 0.000936572599635667,
+  "attempt": "golden_set_design__20260925T044156Z__apmc5__3e2b03",
+  "floor_arm": "repeat",
+  "repeat_identical": false,
+  "spp": 128,
+  "anchor_spp": 512,
+  "anchor_spp_effective": 512,
+  "preset": "mirror_specular",
+  "tile_px": 16,
+  "embedding": {
+    "model": "resnet50",
+    "weights_sha256": "0676ba61b6795bbe1773cffd859882e5e297624d384b6993f7c9e683e722fb8a",
+    "short_side": 224
+  },
+  "per_view_floor": [
+    {
+      "arm": "repeat",
+      "view": "mirror_face_on",
+      "ssim": 0.999985933303833,
+      "mapd": 1.0782296158140525e-05,
+      "tile_mad": 0.00017298426246270537,
+      "embedding_rmse": 0.00016862918249465245,
+      "tie_pixels": 5078
+    },
+    {
+      "arm": "repeat",
+      "view": "mirror_oblique",
+      "ssim": 0.9999839067459106,
+      "mapd": 1.2590902770170942e-05,
+      "tile_mad": 0.00019938198965974152,
+      "embedding_rmse": 0.00013916222813982685,
+      "tie_pixels": 1631
+    },
+    {
+      "arm": "repeat",
+      "view": "mirror_closeup",
+      "ssim": 0.9999772906303406,
+      "mapd": 1.3382678844209295e-05,
+      "tile_mad": 0.00016751454677432775,
+      "embedding_rmse": 0.00014803100463936782,
+      "tie_pixels": 0
+    },
+    {
+      "arm": "repeat",
+      "view": "sunshield_top",
+      "ssim": 0.9999875426292419,
+      "mapd": 8.003509719856083e-06,
+      "tile_mad": 0.00010729138739407063,
+      "embedding_rmse": 0.00028451641985867497,
+      "tie_pixels": 21320
+    },
+    {
+      "arm": "repeat",
+      "view": "sunshield_backlit",
+      "ssim": 0.9999898076057434,
+      "mapd": 7.510540399380261e-06,
+      "tile_mad": 0.0002790286671370268,
+      "embedding_rmse": 0.00017611108628997523,
+      "tie_pixels": 171016
+    },
+    {
+      "arm": "repeat",
+      "view": "sunshield_closeup",
+      "ssim": 0.9999731183052063,
+      "mapd": 1.5647694453946315e-05,
+      "tile_mad": 0.00020415443577803671,
+      "embedding_rmse": 0.0003121908665452223,
+      "tie_pixels": 112
+    },
+    {
+      "arm": "repeat",
+      "view": "bus_detail",
+      "ssim": 0.9999995231628418,
+      "mapd": 2.7296158577883034e-07,
+      "tile_mad": 0.00026160216657444835,
+      "embedding_rmse": 0.00016641359069750655,
+      "tie_pixels": 479470
+    },
+    {
+      "arm": "repeat",
+      "view": "secondary_instrument_side",
+      "ssim": 0.9999800324440002,
+      "mapd": 1.3185365787649062e-05,
+      "tile_mad": 0.00020243634935468435,
+      "embedding_rmse": 0.00017033146811394644,
+      "tie_pixels": 203
+    },
+    {
+      "arm": "repeat",
+      "view": "three_quarter_upper",
+      "ssim": 0.999986469745636,
+      "mapd": 1.0196026778430678e-05,
+      "tile_mad": 0.0001674171071499586,
+      "embedding_rmse": 0.00013995697471898565,
+      "tie_pixels": 8150
+    },
+    {
+      "arm": "repeat",
+      "view": "three_quarter_lower",
+      "ssim": 0.9999983310699463,
+      "mapd": 1.3572430361818988e-06,
+      "tile_mad": 0.00016842514742165804,
+      "embedding_rmse": 0.00019633047879518117,
+      "tie_pixels": 243259
+    },
+    {
+      "arm": "repeat",
+      "view": "array_antenna_side",
+      "ssim": 0.9999977350234985,
+      "mapd": 1.958640950761037e-06,
+      "tile_mad": 0.00023866418632678688,
+      "embedding_rmse": 0.00014405194682817532,
+      "tie_pixels": 28607
+    },
+    {
+      "arm": "repeat",
+      "view": "approach",
+      "ssim": 0.9999935030937195,
+      "mapd": 5.896726179344114e-06,
+      "tile_mad": 0.00023313418205361813,
+      "embedding_rmse": 9.807551337732467e-05,
+      "tie_pixels": 40022
+    }
+  ]
+}

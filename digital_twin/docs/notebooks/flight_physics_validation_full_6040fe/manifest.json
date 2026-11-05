@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "flight_physics_validation_full_6040fe",
+ "description": "",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/flight_physics_validation__20260930T172324Z__apmc5__6040fe",
+ "created_utc": "2026-09-30T17:25:13Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "flight_physics_validation_full_6040fe/flight_physics_validation.ipynb",
+   "stage": "flight_physics_validation",
+   "kind": "ipynb",
+   "sha256": "4a80796b76f899d66334dbdb6149f9d2e285d855a61bee8262bf001d1082e877",
+   "bytes": 970048,
+   "run_id": "20260930T172429Z_flight_physics_validation_full",
+   "slurm_job_id": "8759",
+   "run_mode": "full",
+   "source_sha256": "b190f018d2df762fa5d182df90a5de3497a1b2d4c3b21a63d8d9707a22fc6615"
+  },
+  {
+   "path": "flight_physics_validation_full_6040fe/flight_physics_validation.html",
+   "stage": "flight_physics_validation",
+   "kind": "html",
+   "sha256": "a04dd892d47f15e4d3c42cc232f926205a6cf45f5e2c7139369ef7d555e92a0b",
+   "bytes": 1470009,
+   "run_id": "20260930T172429Z_flight_physics_validation_full",
+   "slurm_job_id": "8759",
+   "run_mode": "full",
+   "source_sha256": "f6b6fbdcba1b52ee2549649e3e06872f0d6a3afacb027867c6f888a5b1bc976b"
+  },
+  {
+   "path": "flight_physics_validation_full_6040fe/flight_physics_validation.pdf",
+   "stage": "flight_physics_validation",
+   "kind": "pdf",
+   "sha256": "18af114f5c69d30bb1efa2353fc62c2b36532033925afcef760a886148f822df",
+   "bytes": 745114,
+   "run_id": "20260930T172429Z_flight_physics_validation_full",
+   "slurm_job_id": "8759",
+   "run_mode": "full",
+   "source_sha256": "868b13e3624395a42d7d50cc6df9fffaea4eaef472ca31f86843e3be1094c8f7"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "flight_physics_validation": {
+    "ipynb": 381,
+    "html": 366,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

@@ -1,0 +1,67 @@
+{
+  "subject": "six steps of nvdiffrast drawing the focus view prim by prim, colour over triangle ids",
+  "figure": "buildup_steps.png",
+  "steps": [
+    {
+      "step": 1,
+      "triangles": 19004,
+      "prims": 7,
+      "last_prim": "/World/Sunshield/Layer_000/Geom",
+      "last_class": "sunshield_membrane",
+      "covered_fraction": 0.28187209367752075,
+      "casters": 19004,
+      "step_s": 0.3428850519703701
+    },
+    {
+      "step": 37,
+      "triangles": 164854,
+      "prims": 356,
+      "last_prim": "/World/MirrorBackplane/Support_010/Geom",
+      "last_class": "mirror_backplane_support",
+      "covered_fraction": 0.3267780542373657,
+      "casters": 164854,
+      "step_s": 0.2531029439996928
+    },
+    {
+      "step": 72,
+      "triangles": 243558,
+      "prims": 555,
+      "last_prim": "/World/SunshieldBoom/Segment_085/Geom",
+      "last_class": "sunshield_boom",
+      "covered_fraction": 0.39081066846847534,
+      "casters": 243558,
+      "step_s": 0.15398845390882343
+    },
+    {
+      "step": 108,
+      "triangles": 316952,
+      "prims": 726,
+      "last_prim": "/World/SunshieldBoom/Segment_256/Geom",
+      "last_class": "sunshield_boom",
+      "covered_fraction": 0.3909032642841339,
+      "casters": 316952,
+      "step_s": 0.22994949202984571
+    },
+    {
+      "step": 143,
+      "triangles": 419210,
+      "prims": 1131,
+      "last_prim": "/World/ThermalBlanket/Blanket_132/Geom",
+      "last_class": "thermal_blanket",
+      "covered_fraction": 0.40632522106170654,
+      "casters": 419210,
+      "step_s": 0.16602312598843127
+    },
+    {
+      "step": 179,
+      "triangles": 492930,
+      "prims": 1600,
+      "last_prim": "/World/PrimaryMirror/Segment_17/Geom",
+      "last_class": "primary_mirror_segment",
+      "covered_fraction": 0.4135624170303345,
+      "casters": 492930,
+      "step_s": 0.20788306999020278
+    }
+  ],
+  "film": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/outputs/runs/20260929T085618Z_lane_explainer_v1_full/film/buildup.mp4"
+}

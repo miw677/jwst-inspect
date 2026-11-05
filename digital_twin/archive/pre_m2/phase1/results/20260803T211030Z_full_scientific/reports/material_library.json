@@ -1,0 +1,483 @@
+{
+  "overlay_layer": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/materials/textures_model_a/model_a_materials.usda",
+  "flattened_stage": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/model_a_textured.usdc",
+  "sublayer": "/data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc",
+  "materials_total": 47,
+  "materials_bound": 42,
+  "materials_unbound": [
+    "Material",
+    "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_blkblack_",
+    "lambert1",
+    "James_Webb_Space_Telescope_corecov_smli1",
+    "James_Webb_Space_Telescope_whitepaint_lambert"
+  ],
+  "texture_shaders": 42,
+  "meshes_bound_to_textured_materials": 1516,
+  "meshes_total": 1601,
+  "overlay_layer_stack_unresolved": [
+    "/data/shared/raw/jwst_geometry/model_a/textures/color_0C0C0C.exr"
+  ],
+  "flattened_resolved_assets": [
+    "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/materials/textures_model_a/09_jwst_a_brushed02_1k.png",
+    "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/materials/textures_model_a/09_jwst_a_refl_beams01.exr",
+    "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/materials/textures_model_a/09_jwst_a_refl_black02.png",
+    "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/materials/textures_model_a/09_jwst_a_refl_gold01.png",
+    "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/materials/textures_model_a/09_jwst_a_refl_pink01.png",
+    "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/materials/textures_model_a/09_jwst_a_refl_silver01.png",
+    "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/materials/textures_model_a/09_jwst_a_sa_b3.png",
+    "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/materials/textures_model_a/09_jwst_a_sa_c3.png",
+    "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/materials/textures_model_a/09_jwst_a_shield_wrinkled_v4_2k.png",
+    "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/materials/textures_model_a/09_jwst_a_ssm.png",
+    "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/materials/textures_model_a/color_0C0C0C.exr"
+  ],
+  "flattened_unresolved_assets": [],
+  "flattened_unresolved_shader_inputs": [],
+  "dead_reference_resolutions": [
+    {
+      "unresolved_reference": "/data/shared/raw/jwst_geometry/model_a/textures/color_0C0C0C.exr",
+      "declared_srgb_hex": "0C0C0C",
+      "linear_rgb": [
+        0.003677,
+        0.003677,
+        0.003677
+      ],
+      "replacement": "color_0C0C0C.exr"
+    }
+  ],
+  "dead_reference_overrides": [
+    "/root/env_light.inputs:texture:file"
+  ],
+  "rules": [
+    {
+      "token": "gold01",
+      "material_regex": "(^|_)mirror_blinn$|omnimirror_blinn|sa_edge_gold",
+      "shader_input": "diffuseColor"
+    },
+    {
+      "token": "shield_wrinkled",
+      "material_regex": "shld_pink|shld_silv",
+      "shader_input": "diffuseColor"
+    },
+    {
+      "token": "silver01",
+      "material_regex": "silver_mli|silvermli",
+      "shader_input": "diffuseColor"
+    },
+    {
+      "token": "pink01",
+      "material_regex": "pinkmli|_pmli|iec_pnkmli",
+      "shader_input": "diffuseColor"
+    },
+    {
+      "token": "black02",
+      "material_regex": "blk_mli|blkmli|paintedblack|black0_lambert|blackpaint",
+      "shader_input": "diffuseColor"
+    },
+    {
+      "token": "ssm",
+      "material_regex": "sc_ring_ssm",
+      "shader_input": "diffuseColor"
+    },
+    {
+      "token": "brushed02",
+      "material_regex": "mboom_alu|prop_alum|prop_drkalum",
+      "shader_input": "diffuseColor"
+    },
+    {
+      "token": "beams01",
+      "material_regex": "carbonfiber|bafl_graphite",
+      "shader_input": "diffuseColor"
+    },
+    {
+      "token": "sa_b3",
+      "material_regex": "sacells_blinn",
+      "shader_input": "diffuseColor"
+    },
+    {
+      "token": "sa_c3",
+      "material_regex": "sc_panels_pmli|sc_rad_smli",
+      "shader_input": "diffuseColor"
+    }
+  ],
+  "bindings": [
+    {
+      "material": "Material",
+      "rule": "",
+      "map": "",
+      "shader_input": "",
+      "colorspace": "",
+      "bound": false
+    },
+    {
+      "material": "James_Webb_Space_Telescope_shld_pink1",
+      "rule": "shld_pink|shld_silv",
+      "map": "09_jwst_a_shield_wrinkled_v4_2k.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_shld_silv1",
+      "rule": "shld_pink|shld_silv",
+      "map": "09_jwst_a_shield_wrinkled_v4_2k.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_pinkmli",
+      "rule": "pinkmli|_pmli|iec_pnkmli",
+      "map": "09_jwst_a_refl_pink01.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_mboom_boom_pinkmli",
+      "rule": "pinkmli|_pmli|iec_pnkmli",
+      "map": "09_jwst_a_refl_pink01.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_silver_mli",
+      "rule": "silver_mli|silvermli",
+      "map": "09_jwst_a_refl_silver01.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_mboom_alu",
+      "rule": "mboom_alu|prop_alum|prop_drkalum",
+      "map": "09_jwst_a_brushed02_1k.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_blkblack_",
+      "rule": "",
+      "map": "",
+      "shader_input": "",
+      "colorspace": "",
+      "bound": false
+    },
+    {
+      "material": "James_Webb_Space_Telescope_blk_mli",
+      "rule": "blk_mli|blkmli|paintedblack|black0_lambert|blackpaint",
+      "map": "09_jwst_a_refl_black02.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "lambert1",
+      "rule": "",
+      "map": "",
+      "shader_input": "",
+      "colorspace": "",
+      "bound": false
+    },
+    {
+      "material": "James_Webb_Space_Telescope_mboom_sml_pinkmli",
+      "rule": "pinkmli|_pmli|iec_pnkmli",
+      "map": "09_jwst_a_refl_pink01.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_paintedblack",
+      "rule": "blk_mli|blkmli|paintedblack|black0_lambert|blackpaint",
+      "map": "09_jwst_a_refl_black02.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_carbonfiber",
+      "rule": "carbonfiber|bafl_graphite",
+      "map": "09_jwst_a_refl_beams01.exr",
+      "shader_input": "diffuseColor",
+      "colorspace": "raw",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_omnimirror_blinn",
+      "rule": "(^|_)mirror_blinn$|omnimirror_blinn|sa_edge_gold",
+      "map": "09_jwst_a_refl_gold01.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_twr_blkmli",
+      "rule": "blk_mli|blkmli|paintedblack|black0_lambert|blackpaint",
+      "map": "09_jwst_a_refl_black02.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_mirror_blinn",
+      "rule": "(^|_)mirror_blinn$|omnimirror_blinn|sa_edge_gold",
+      "map": "09_jwst_a_refl_gold01.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_iec_pnkmli_sml",
+      "rule": "pinkmli|_pmli|iec_pnkmli",
+      "map": "09_jwst_a_refl_pink01.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_bafl_graphite",
+      "rule": "carbonfiber|bafl_graphite",
+      "map": "09_jwst_a_refl_beams01.exr",
+      "shader_input": "diffuseColor",
+      "colorspace": "raw",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_bafl_black0_lambert",
+      "rule": "blk_mli|blkmli|paintedblack|black0_lambert|blackpaint",
+      "map": "09_jwst_a_refl_black02.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_straylgt_blkmli",
+      "rule": "blk_mli|blkmli|paintedblack|black0_lambert|blackpaint",
+      "map": "09_jwst_a_refl_black02.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_tower_blkmli_tubes",
+      "rule": "blk_mli|blkmli|paintedblack|black0_lambert|blackpaint",
+      "map": "09_jwst_a_refl_black02.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_bipod_post_pmli",
+      "rule": "pinkmli|_pmli|iec_pnkmli",
+      "map": "09_jwst_a_refl_pink01.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_corecov_smli1",
+      "rule": "",
+      "map": "",
+      "shader_input": "",
+      "colorspace": "",
+      "bound": false
+    },
+    {
+      "material": "James_Webb_Space_Telescope_sc_panels_pmli1",
+      "rule": "pinkmli|_pmli|iec_pnkmli",
+      "map": "09_jwst_a_refl_pink01.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_prop_alum",
+      "rule": "mboom_alu|prop_alum|prop_drkalum",
+      "map": "09_jwst_a_brushed02_1k.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_sa_edge_gold1",
+      "rule": "(^|_)mirror_blinn$|omnimirror_blinn|sa_edge_gold",
+      "map": "09_jwst_a_refl_gold01.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_sc_sml_pmli1",
+      "rule": "pinkmli|_pmli|iec_pnkmli",
+      "map": "09_jwst_a_refl_pink01.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_prop_drkalum_blin",
+      "rule": "mboom_alu|prop_alum|prop_drkalum",
+      "map": "09_jwst_a_brushed02_1k.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_sc_post_pmli1",
+      "rule": "pinkmli|_pmli|iec_pnkmli",
+      "map": "09_jwst_a_refl_pink01.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_sc_ring_ssm",
+      "rule": "sc_ring_ssm",
+      "map": "09_jwst_a_ssm.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_sc_rad_smli1",
+      "rule": "sc_panels_pmli|sc_rad_smli",
+      "map": "09_jwst_a_sa_c3.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_whitepaint_lambert",
+      "rule": "",
+      "map": "",
+      "shader_input": "",
+      "colorspace": "",
+      "bound": false
+    },
+    {
+      "material": "James_Webb_Space_Telescope_black0_lambert",
+      "rule": "blk_mli|blkmli|paintedblack|black0_lambert|blackpaint",
+      "map": "09_jwst_a_refl_black02.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_sc_post_pmli",
+      "rule": "pinkmli|_pmli|iec_pnkmli",
+      "map": "09_jwst_a_refl_pink01.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_sc_panels_pmli",
+      "rule": "pinkmli|_pmli|iec_pnkmli",
+      "map": "09_jwst_a_refl_pink01.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_sc_sml_pmli",
+      "rule": "pinkmli|_pmli|iec_pnkmli",
+      "map": "09_jwst_a_refl_pink01.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_sacells_blinn",
+      "rule": "sacells_blinn",
+      "map": "09_jwst_a_sa_b3.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_sc_rad_smli",
+      "rule": "sc_panels_pmli|sc_rad_smli",
+      "map": "09_jwst_a_sa_c3.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_sa_edge_gold",
+      "rule": "(^|_)mirror_blinn$|omnimirror_blinn|sa_edge_gold",
+      "map": "09_jwst_a_refl_gold01.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_blackpaint_lambert1",
+      "rule": "blk_mli|blkmli|paintedblack|black0_lambert|blackpaint",
+      "map": "09_jwst_a_refl_black02.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_mboom_sml_pinkmli1",
+      "rule": "pinkmli|_pmli|iec_pnkmli",
+      "map": "09_jwst_a_refl_pink01.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_mboom_boom_pinkmli1",
+      "rule": "pinkmli|_pmli|iec_pnkmli",
+      "map": "09_jwst_a_refl_pink01.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_mboom_alum",
+      "rule": "mboom_alu|prop_alum|prop_drkalum",
+      "map": "09_jwst_a_brushed02_1k.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_mboom_blkmli",
+      "rule": "blk_mli|blkmli|paintedblack|black0_lambert|blackpaint",
+      "map": "09_jwst_a_refl_black02.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_mboon_silvermli",
+      "rule": "silver_mli|silvermli",
+      "map": "09_jwst_a_refl_silver01.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_blk_mli1",
+      "rule": "blk_mli|blkmli|paintedblack|black0_lambert|blackpaint",
+      "map": "09_jwst_a_refl_black02.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    },
+    {
+      "material": "James_Webb_Space_Telescope_silver_mli1",
+      "rule": "silver_mli|silvermli",
+      "map": "09_jwst_a_refl_silver01.png",
+      "shader_input": "diffuseColor",
+      "colorspace": "sRGB",
+      "bound": true
+    }
+  ],
+  "diagnostics": [
+    "Warning: in _EnqueueDependency at line 104 of /opt/USD/pxr/usd/usdUtils/assetLocalization.cpp -- Failed to resolve reference @./textures/color_0C0C0C.exr@ with computed asset path @/data/shared/raw/jwst_geometry/model_a/textures/color_0C0C0C.exr@ found in layer @/data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc@."
+  ]
+}

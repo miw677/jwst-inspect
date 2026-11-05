@@ -1,0 +1,131 @@
+{
+ "schema": "brief-demo-clock-v1",
+ "recording": "jwst_demo_capture.mp4 of the sealed sponsor_brief_v3 attempt sponsor_brief_v3__20261029T035134Z__apmc5__b573f3",
+ "line_box_px": [
+  1508,
+  872,
+  280,
+  14
+ ],
+ "digit_cells_px": {
+  "H1": [
+   73,
+   80
+  ],
+  "H2": [
+   80,
+   87
+  ],
+  "M1": [
+   90,
+   97
+  ],
+  "M2": [
+   97,
+   104
+  ],
+  "S1": [
+   107,
+   114
+  ],
+  "S2": [
+   114,
+   121
+  ],
+  "m1": [
+   124,
+   131
+  ],
+  "m2": [
+   131,
+   138
+  ],
+  "m3": [
+   138,
+   145
+  ]
+ },
+ "note": "the Solar System Observatory panel's simulation clock line, UTC with milliseconds; its digits sit in fixed cells; the labelled samples are the clock as read by eye on the capture at the listed capture times, at the first capture frame after each change, and they seed the digit templates",
+ "labels": [
+  {
+   "capture_s": 60.0,
+   "utc": "12:37:20.000"
+  },
+  {
+   "capture_s": 60.1667,
+   "utc": "12:37:30.000"
+  },
+  {
+   "capture_s": 60.4333,
+   "utc": "12:37:33.530"
+  },
+  {
+   "capture_s": 60.6667,
+   "utc": "12:37:35.908"
+  },
+  {
+   "capture_s": 300.0,
+   "utc": "13:21:37.535"
+  },
+  {
+   "capture_s": 300.3,
+   "utc": "13:21:47.535"
+  },
+  {
+   "capture_s": 300.6333,
+   "utc": "13:21:57.535"
+  },
+  {
+   "capture_s": 301.0667,
+   "utc": "13:22:07.535"
+  },
+  {
+   "capture_s": 600.0,
+   "utc": "15:33:37.533"
+  },
+  {
+   "capture_s": 600.2,
+   "utc": "15:33:47.533"
+  },
+  {
+   "capture_s": 600.5,
+   "utc": "15:33:57.533"
+  },
+  {
+   "capture_s": 600.9333,
+   "utc": "15:34:07.533"
+  },
+  {
+   "capture_s": 1000.0,
+   "utc": "18:16:57.531"
+  },
+  {
+   "capture_s": 1000.3333,
+   "utc": "18:17:07.531"
+  },
+  {
+   "capture_s": 1000.7333,
+   "utc": "18:17:17.531"
+  },
+  {
+   "capture_s": 1001.1667,
+   "utc": "18:17:27.531"
+  },
+  {
+   "capture_s": 1250.0,
+   "utc": "19:56:37.530"
+  },
+  {
+   "capture_s": 1250.2667,
+   "utc": "19:56:47.530"
+  },
+  {
+   "capture_s": 1250.7,
+   "utc": "19:56:57.530"
+  },
+  {
+   "capture_s": 1251.0667,
+   "utc": "19:57:07.530"
+  }
+ ]
+}

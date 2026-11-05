@@ -1,0 +1,22 @@
+schema: digital-twin-experiment-v1
+id: release_gate_v1
+study: reuse_reproduction
+protocol: release_gate_v1
+week_navigation: week_07
+inputs:
+  - role: scene_contract
+    path: interface/v1/scene_contract_v1.yaml
+outputs:
+  - publish/<release_name>/
+  - reports/acceptance_report.json
+  - reports/acceptance.json
+knobs:
+  DT_TARGET: target config layer selection, default jwst
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: executed
+attempts:
+  - root: records/runs/reuse_reproduction/target_build_v1__20260924T031004Z__apmc5__959e27
+    note: JWST v1.2 release gate, job 6678, acceptance green 7/7 with every shipped frame rendered from the package and GATE-06 paired against the certified v1.1 package in the same job under the stratified estimator and the corrected measured tolerance (D-apmc5-016, D-apmc5-019); proof set docs/notebooks/jwst_full_959e27_r2. The job ran at 1.662e-3 stops; at the 2.013e-3 of D-apmc5-034 its verdicts are unchanged (candidate -7.76e-5, repeat -1.63e-4, sealed record -1.25e-2). The job 6661 gate that produced the published glare baseline keeps its own proof set, docs/notebooks/jwst_full_959e27 Re-gated September 25 at the package self-containment definition, job 7234 at e9cbeb6 with a clean worktree, one owner on the interactive tier (its plan declared four on 12 slices, but RELEASE_RENDER_WORKERS stayed at its default of 1, so its nine launches ran in series as steps 7234.0 to 7234.8; D-apmc5-064 and D-apmc5-066 as corrected by D-apmc5-098), green 7/7, GATE-01 with 0 package escapes, GATE-06 on the stratified estimator at -7.44e-5 stops against 2.013e-3 with the certified repeat at -5.42e-5 (D-apmc5-066); proof set docs/notebooks/jwst_full_959e27_r3.
+
+  - root: records/runs/reuse_reproduction/target_build_v1__20260924T234451Z__apmc5__211a9a
+    note: Roman v0.2 release gate, job 7068 at 35b919c with a clean worktree, acceptance green 7/7; GATE-01 with 0 package escapes and 2 relocated paths (D-apmc5-042, D-apmc5-057), GATE-06 on frame equivalence with 36 of 36 frames identical to certified v0.1 and a baseline repeat of 0 (D-apmc5-050); proof set docs/notebooks/roman_full_211a9a

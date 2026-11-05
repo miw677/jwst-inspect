@@ -1,0 +1,45 @@
+{
+  "retrieved_at": "2026-09-19T19:01:09.990657+00:00",
+  "method": "Read existing workstation artifacts over SSH; SHA-256 verified on received bytes. Dataset files hashed in place; no workstation files modified.",
+  "artifacts": [
+    {
+      "artifact": "launch_result.json",
+      "source_path": "/data/groups/benchmark/runs/experiments/g2_04_1_group1_nominal_30_da244e0d1b37/runs/run_20260919T171712Z_2ee8c0/launch_result.json",
+      "sha256": "8700df492ae8d04b5cc647aaf8a6e1a5a88851fd9d5fda7cfd72b8ab6072cf21"
+    },
+    {
+      "artifact": "ingestion_validation.json",
+      "source_path": "/data/groups/benchmark/runs/experiments/g2_04_1_group1_nominal_30_da244e0d1b37/runs/run_20260919T171712Z_2ee8c0/ingestion_validation.json",
+      "sha256": "63b6de65248401db1bb2831a3268f659722e3134f170246d44da1a2db2bfc9ec"
+    },
+    {
+      "artifact": "nominal_validation.json",
+      "source_path": "/data/groups/benchmark/runs/experiments/g2_04_1_group1_nominal_30_da244e0d1b37/runs/run_20260919T171712Z_2ee8c0/nominal_validation.json",
+      "sha256": "24fdae824924ef33ce0785c1feaa268ae40145ae092e9d0f2c464f7d63afd8df"
+    },
+    {
+      "artifact": "run_manifest.json",
+      "source_path": "/data/groups/benchmark/runs/experiments/g2_04_1_group1_nominal_30_da244e0d1b37/runs/run_20260919T171712Z_2ee8c0/run_manifest.json",
+      "sha256": "962d75b5aa42f241e3c994ccad7c40cae8e8f6274786e4e3963096045b3d76e4"
+    },
+    {
+      "artifact": "provenance.json",
+      "source_path": "/data/groups/benchmark/runs/integration/g2_04_1/a1_layout_smoke_01/provenance.json",
+      "sha256": "9046c79992e3879da601df9f1f7a55ec1b719331993d282d71a6ec4bc8c68200"
+    },
+    {
+      "artifact": "source_hashes.json",
+      "source_path": "/data/groups/benchmark/runs/integration/g2_04_1/a1_layout_smoke_01/source_hashes.json",
+      "sha256": "f5bd1a4b343df4172fd8f14988823c6ffeb2425c5cd2173e234ce3ea005f8a33"
+    },
+    {
+      "artifact": "group1_smoke.yaml",
+      "source_path": "/data/groups/benchmark/runs/integration/g2_04_1/a1_layout_smoke_01/group1_smoke.yaml",
+      "sha256": "585ee6b77ad79150980e2b9ce3ea7609663a795fc4e58a854b37e1cdebc1f0a5"
+    },
+    {
+      "artifact": "dataset_hashes.json",
+      "sha256": "cfd0dc8338da88cbd87ffc94340dd142344fd821c9a64441f986d001da6e28e6"
+    }
+  ]
+}

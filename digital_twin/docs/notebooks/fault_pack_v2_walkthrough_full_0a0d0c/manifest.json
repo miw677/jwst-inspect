@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "fault_pack_v2_walkthrough_full_0a0d0c",
+ "description": "fault pack v2 walkthrough run of record, job 10906 at 68bf4d61, full mode: 22 stages, 55 runs, 155 digests with 0 mismatches, 7 of 7 gates",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/fault_pack_v2_walkthrough__20261005T211616Z__apmc5__0a0d0c",
+ "created_utc": "2026-10-05T21:23:26Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "fault_pack_v2_walkthrough": {
+    "ipynb": 8,
+    "html": 8,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "fault_pack_v2_walkthrough_full_0a0d0c/fault_pack_v2_walkthrough.ipynb",
+   "stage": "fault_pack_v2_walkthrough",
+   "kind": "ipynb",
+   "sha256": "bf8b532c087638dde2b4643ac42c940df09f634a3c9683cfdcf763fa58f3e456",
+   "bytes": 5189200,
+   "source_sha256": "9cd35b3abc291bdc9aef5d97115e063b0cdf6ebc39917bf0d51fd244667ad994",
+   "run_id": "fault_pack_v2_walkthrough__20261005T211616Z__apmc5__0a0d0c",
+   "slurm_job_id": "10906",
+   "run_mode": "full"
+  },
+  {
+   "path": "fault_pack_v2_walkthrough_full_0a0d0c/fault_pack_v2_walkthrough.html",
+   "stage": "fault_pack_v2_walkthrough",
+   "kind": "html",
+   "sha256": "eb859ccfbac6a2b68cfc3eaac737786352b8961348aa2f55f4e4939f6b81ded6",
+   "bytes": 5471942,
+   "source_sha256": "36e5973f629d06e59d44794068ac5548d01e23f15d4fa32c15a6519d79fb0756",
+   "run_id": "fault_pack_v2_walkthrough__20261005T211616Z__apmc5__0a0d0c",
+   "slurm_job_id": "10906",
+   "run_mode": "full"
+  },
+  {
+   "path": "fault_pack_v2_walkthrough_full_0a0d0c/fault_pack_v2_walkthrough.pdf",
+   "stage": "fault_pack_v2_walkthrough",
+   "kind": "pdf",
+   "sha256": "fda644f9b5fc5597ab84454fb0a5eae10b693b3d463702993f8389d12e5b028d",
+   "bytes": 3526154,
+   "source_sha256": "0791eae12092d08cfd5e63289e06a0c846be361e966f62d164ddf7c582b34986",
+   "run_id": "fault_pack_v2_walkthrough__20261005T211616Z__apmc5__0a0d0c",
+   "slurm_job_id": "10906",
+   "run_mode": "full"
+  }
+ ]
+}

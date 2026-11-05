@@ -1,0 +1,37 @@
+{
+  "set": "proof",
+  "stem": "g2_03_sensor_validation",
+  "html": "/home/csiu/runs/g2_03_chrome_export_001/final_002/g2_03_sensor_validation.html",
+  "html_sha256": "ae0d3ce6c16dd52b018c0d1627d01cb69806df873337972ff173ac22c7b9054b",
+  "notebook_sha256": "43f2508cbf0830158fa0e294e450478adcd3cc43dd03bde71c725ad086314c8d",
+  "inline_figures": 1,
+  "html_export_config": {
+    "mathjax_url": "",
+    "reason": "No LaTeX content; omit unused external math loader"
+  },
+  "exporter": "152.0.7977.64",
+  "automation": "playwright==1.55.0",
+  "settings": {
+    "format": "A3",
+    "landscape": true,
+    "print_background": true,
+    "display_header_footer": true,
+    "header_template": "<span></span>",
+    "footer_template": "<div style=\"font-size:8px;width:100%;text-align:right\"><span class=\"pageNumber\"></span> / <span class=\"totalPages\"></span></div>",
+    "margin": {
+      "top": "0.4in",
+      "right": "0.4in",
+      "bottom": "0.4in",
+      "left": "0.4in"
+    }
+  },
+  "export_job_id": "7859",
+  "notebook_job_id": "7855",
+  "pilot_audit_job_id": "7851",
+  "elapsed_s": 2.4817259829724208,
+  "decoded_figures": 1,
+  "pdf_sha256": "b1bc1292d7320e5eb46711cc7dede6b03d08b2e0845cf6fc47761a5c373b648e",
+  "pdf_bytes": 176915,
+  "pdfinfo": "Title:           Notebook\nCreator:         Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/152.0.0.0 Safari/537.36\nProducer:        Skia/PDF m152\nCreationDate:    Sat Sep 26 17:19:11 2026 PDT\nModDate:         Sat Sep 26 17:19:11 2026 PDT\nCustom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           14\nEncrypted:       no\nPage size:       1191.12 x 842.88 pts (A3)\nPage rot:        0\nFile size:       176915 bytes\nOptimized:       no\nPDF version:     1.4\n",
+  "authorization": "Owner approved Chloe Chrome export method; standard Chrome landscape print settings preserve table columns without a stylesheet fork"
+}

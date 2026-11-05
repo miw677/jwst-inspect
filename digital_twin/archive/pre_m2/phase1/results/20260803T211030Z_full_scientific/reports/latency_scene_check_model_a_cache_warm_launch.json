@@ -1,0 +1,169 @@
+{
+  "stage": "scene_check_model_a",
+  "kind": "cache_warm_launch",
+  "pid": 3327036,
+  "milestones": {
+    "container_ready": 1785792035.911191,
+    "kit_initialized": 1785792062.390737,
+    "stage_opened": 1785792062.597281,
+    "lights_ready": 1785792062.598295,
+    "first_render_begins": 1785792074.739697,
+    "renderer_completes": 1785792076.814052,
+    "annotators_complete": 1785792076.814173,
+    "file_write_completes": 1785792076.884104
+  },
+  "frames": [
+    {
+      "frame": 0,
+      "az_deg": 42.5,
+      "step_s": 2.04944,
+      "annotator_s": 0.0009,
+      "frame_s": 2.05034,
+      "digest": "c3bef6cfc6197951",
+      "mean": 4.737184284979424
+    },
+    {
+      "frame": 1,
+      "az_deg": 44.0,
+      "step_s": 2.04811,
+      "annotator_s": 0.00082,
+      "frame_s": 2.04893,
+      "digest": "64b11668c759146d",
+      "mean": 4.740018807870371
+    },
+    {
+      "frame": 2,
+      "az_deg": 45.5,
+      "step_s": 2.0454,
+      "annotator_s": 0.00081,
+      "frame_s": 2.04621,
+      "digest": "71879fd95b33dd30",
+      "mean": 4.74071116255144
+    },
+    {
+      "frame": 3,
+      "az_deg": 47.0,
+      "step_s": 2.04088,
+      "annotator_s": 0.00085,
+      "frame_s": 2.04173,
+      "digest": "9604c6194a0b11c5",
+      "mean": 4.737414319701646
+    },
+    {
+      "frame": 4,
+      "az_deg": 48.5,
+      "step_s": 2.0396,
+      "annotator_s": 0.00091,
+      "frame_s": 2.04051,
+      "digest": "1acaf9d2a844fbc7",
+      "mean": 4.729078896604938
+    },
+    {
+      "frame": 5,
+      "az_deg": 50.0,
+      "step_s": 2.11189,
+      "annotator_s": 0.00086,
+      "frame_s": 2.11275,
+      "digest": "5d212899178caffc",
+      "mean": 4.716309960133745
+    },
+    {
+      "frame": 6,
+      "az_deg": 51.5,
+      "step_s": 2.04512,
+      "annotator_s": 0.00079,
+      "frame_s": 2.04591,
+      "digest": "4393863d968217e8",
+      "mean": 4.700475019290123
+    },
+    {
+      "frame": 7,
+      "az_deg": 53.0,
+      "step_s": 2.06436,
+      "annotator_s": 0.00097,
+      "frame_s": 2.06533,
+      "digest": "ade0da9d6cef1a8b",
+      "mean": 4.6826249035493825
+    },
+    {
+      "frame": 8,
+      "az_deg": 54.5,
+      "step_s": 2.04355,
+      "annotator_s": 0.0008,
+      "frame_s": 2.04434,
+      "digest": "40554aa4cfd6beee",
+      "mean": 4.6618912358539095
+    },
+    {
+      "frame": 9,
+      "az_deg": 56.0,
+      "step_s": 2.03946,
+      "annotator_s": 0.00084,
+      "frame_s": 2.0403,
+      "digest": "a8d6fd2ded896dde",
+      "mean": 4.634976208847736
+    },
+    {
+      "frame": 10,
+      "az_deg": 57.5,
+      "step_s": 2.03585,
+      "annotator_s": 0.00092,
+      "frame_s": 2.03677,
+      "digest": "a65d647b52fad358",
+      "mean": 4.601094071502057
+    },
+    {
+      "frame": 11,
+      "az_deg": 59.0,
+      "step_s": 2.03674,
+      "annotator_s": 0.00084,
+      "frame_s": 2.03758,
+      "digest": "9d7b2e9a2382c933",
+      "mean": 4.561970807613169
+    }
+  ],
+  "device": {
+    "uuid": "GPU-6fef62e5-5a2d-df2f-5d7c-322253bec328",
+    "name": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+    "memory.total": "97887 MiB",
+    "clocks.sm": "2827 MHz",
+    "power.draw": "470.82 W",
+    "temperature.gpu": "65"
+  },
+  "init_step_s": 4.389,
+  "ready_steps": 2,
+  "view_step_deg": 1.5,
+  "waterfall_frame_digest": "1c5fb3b1cf4a9a47",
+  "distinct_persistent_frames": 12,
+  "determinism_pair": {
+    "az_deg": 38.0,
+    "digests": [
+      "1c5fb3b1cf4a9a47",
+      "49c932e1e0b87237"
+    ],
+    "rms_levels": 0.02073
+  },
+  "max_asset_load_s": 900.0,
+  "asset_load_wait_truncated": false,
+  "renderer": {
+    "rendermode": "PathTracing",
+    "totalSpp": 128,
+    "requested_render_mode": "PathTracing",
+    "rt_subframes": 1,
+    "accumulation_reset": "orchestrator restarts subframe accumulation on every step; no light perturbation is applied",
+    "capture_on_play": false,
+    "delta_time": 0.0,
+    "wait_for_render": true,
+    "wait_until_complete_in_timed_region": true,
+    "warmup_frames_discarded": 2
+  },
+  "camera": {
+    "distance": 46.108582,
+    "radius": 17.084242,
+    "az_deg": 35.0,
+    "elev_deg": 20.0,
+    "frame_margin": 0.75,
+    "focal_mm": 35.0,
+    "h_aperture_mm": 36.0
+  }
+}

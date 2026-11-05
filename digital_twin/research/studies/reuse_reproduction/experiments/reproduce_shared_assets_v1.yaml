@@ -1,0 +1,28 @@
+schema: digital-twin-experiment-v1
+id: reproduce_shared_assets_v1
+study: reuse_reproduction
+protocol: reproduce_shared_assets_v1
+week_navigation: week_10
+inputs:
+  - role: shared_assets
+    path: /data/shared/assets/digital_twin
+  - role: member_clone
+    path: the drill account's own GitTemu clone
+outputs:
+  - drill/out/reproduce_digital_twin_<utc>.csv
+  - drill/out/reproduce_digital_twin_<utc>.sidecar.json
+  - drill/out/rebuild_<deliverable>_<version>.json
+knobs:
+  DT_ASSETS_ROOT: shared asset tree
+  DT_REPRODUCE_GROUP: group whose current versions are checked
+  DT_REPRODUCE_CANONICAL_REF: ref of the member's clone that judges commits
+  DT_REPRODUCE_NATIVE_MODULES: renderer-native material modules not counted as unresolved
+serves:
+  - G1-29 integrated handoff, runbook and release reproduction
+  - plan section 6 shared assets reproducible by any member
+status: executed
+attempts:
+  - root: records/runs/reuse_reproduction/reproduce_shared_assets_v1__20260930T160707Z__apmc5__0a75bd
+    note: "drill of record as dtdrill from its own clone at main 31126c07 and its own scratch, with the tool at afc7061f: job 8732 load pass, 22 current versions, 6 REPRODUCIBLE, 15 LOADS, 1 FAILS (roman_side_by_side v1 references geometry in an unsealed private attempt); job 8731 rebuilt rasterized_arm v1 from commit 2373794e, 15 of 16 files byte-identical and REPRODUCE.json differing only in its note; sealed under records/runs/reuse_reproduction"
+  - root: records/runs/reuse_reproduction/reproduce_shared_assets_v1__20260930T160434Z__apmc5__59b321
+    note: "superseded, an earlier tool that judged references by resolution alone:  as dtdrill from its own clone at main 31126c07 and its own scratch: job 8730 load pass, 22 current versions, 6 REPRODUCIBLE, 15 LOADS, 1 FAILS (roman_side_by_side v1 references geometry in an unsealed private attempt); job 8731 rebuilt rasterized_arm v1 from commit 2373794e, 15 of 16 files byte-identical and REPRODUCE.json differing only in its note; job 8729 was a first pass that still counted renderer-native MDL modules; sealed under records/runs/reuse_reproduction"

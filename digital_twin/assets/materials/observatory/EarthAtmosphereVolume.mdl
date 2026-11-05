@@ -1,0 +1,56 @@
+mdl 1.7;
+import ::anno::*;
+import ::df::*;
+import ::math::*;
+import ::state::*;
+import ::tex::*;
+
+// RTX routes a mesh flagged isVolume to its non-uniform volume path only for materials named like the shipped procedural noise volumes (librtx.hydra UpdateMaterial); this module carries the Earth medium under that name.
+
+float radial_altitude_m(float3 radii_m, float meters_per_unit)
+{
+    float3 p = state::transform_point(state::coordinate_internal, state::coordinate_object, state::position()) * meters_per_unit;
+    float scaled = math::length(p / radii_m);
+    return math::length(p) * (1.0 - 1.0 / math::max(scaled, 1.0e-6));
+}
+
+float3 profile_log_density(uniform texture_2d profile, float altitude_m, uniform float top_altitude_m, uniform float log_range)
+{
+    float width = float(tex::width(profile));
+    float u = (math::clamp(altitude_m / top_altitude_m, 0.0, 1.0) * (width - 1.0) + 0.5) / width;
+    return (tex::lookup_float3(profile, float2(u, 0.5), tex::wrap_clamp, tex::wrap_clamp) - float3(1.0)) * log_range;
+}
+
+export material OmniVolumePerlinNoise(
+    uniform texture_2d profile = texture_2d() [[anno::description("unsigned 16-bit texture: 1 + ln(relative density) / log_range for air, aerosol and ozone, texel centres from zero to the top altitude")]],
+    uniform bool use_profile = false,
+    uniform float log_range = 40.0,
+    uniform float3 radii_m = float3(6378137.0, 6378137.0, 6356752.0),
+    uniform float meters_per_unit = 1.0,
+    uniform float top_altitude_m = 100000.0,
+    uniform float coefficient_scale = 1.0,
+    uniform color rayleigh_scattering = color(0.0),
+    uniform float rayleigh_scale_height_m = 8000.0,
+    uniform color aerosol_scattering = color(0.0),
+    uniform color aerosol_absorption = color(0.0),
+    uniform float aerosol_scale_height_m = 1200.0,
+    uniform color ozone_absorption = color(0.0),
+    uniform float anisotropy = 0.0,
+    // the shipped noise volumes' density bound and blend colours, kept at their meaning: the largest extinction the field reaches
+    uniform float volume_density_scale = 1.0,
+    uniform color color1 = color(1.0),
+    uniform color color2 = color(1.0)
+) = let {
+    float altitude = math::max(radial_altitude_m(radii_m, meters_per_unit), 0.0);
+    float3 log_density = use_profile
+        ? profile_log_density(profile, altitude, top_altitude_m, log_range)
+        : float3(-altitude / rayleigh_scale_height_m, -altitude / aerosol_scale_height_m, -1.0e4);
+    float3 density = altitude <= top_altitude_m ? math::exp(log_density) : float3(0.0);
+    color scattering = coefficient_scale * (rayleigh_scattering * density.x + aerosol_scattering * density.y);
+    color absorption = coefficient_scale * (aerosol_absorption * density.y + ozone_absorption * density.z);
+    material_surface boundary(::df::specular_bsdf(color(1.0), ::df::scatter_transmit, ""), material_emission());
+} in material(
+    surface: boundary,
+    ior: color(1.0),
+    volume: material_volume(::df::anisotropic_vdf(anisotropy, ""), absorption, scattering)
+);

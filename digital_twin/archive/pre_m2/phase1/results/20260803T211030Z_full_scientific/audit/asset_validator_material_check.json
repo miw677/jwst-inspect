@@ -1,0 +1,43 @@
+{
+  "name": "material_check",
+  "path": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/material_check.usda",
+  "role": "authored check stage",
+  "elapsed_s": 0.046,
+  "issue_count": 5,
+  "by_severity": {
+    "FAILURE": 5
+  },
+  "by_rule": {
+    "OmniMaterialUsdPreviewSurfaceChecker": 2,
+    "SubdivisionSchemeChecker": 2,
+    "TypeChecker": 1
+  },
+  "failures": [
+    {
+      "rule": "OmniMaterialUsdPreviewSurfaceChecker",
+      "message": "/World/Materials/GoldPlateMat/tex.outputs:rgb: Expected type: 'float3' actual type: 'color3f'",
+      "at": "PrimId(stage_id=StageId(root_layer=LayerId(identifier='/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/material_check.usda')), path=/World/Materials/GoldPlateMat)"
+    },
+    {
+      "rule": "OmniMaterialUsdPreviewSurfaceChecker",
+      "message": "/World/Materials/ShieldPlateMat/tex.outputs:rgb: Expected type: 'float3' actual type: 'color3f'",
+      "at": "PrimId(stage_id=StageId(root_layer=LayerId(identifier='/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/material_check.usda')), path=/World/Materials/ShieldPlateMat)"
+    },
+    {
+      "rule": "SubdivisionSchemeChecker",
+      "message": "Subdivision scheme is not set. There are no normals on the mesh. Setting subdivision scheme to Catmull-Clark will render a smoothed surface.",
+      "at": "SchemaBaseId(prim_id=PrimId(stage_id=StageId(root_layer=LayerId(identifier='/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/material_check.usda')), path=Sdf.Path('/World/GoldPlate'), spec_ids=EditTargetIdList(_values=[EditTargetId(layer_id=LayerId(identifier='/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/material_check.usda'), path=Sdf.Path('/World/GoldPlate'), composed=PrimId(stage_id=StageId(root_layer=LayerId(identifier='/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/material_check.usda')), path=Sdf.Path('/World/GoldPlate'), spec_ids=EditTargetIdList(_values=[]), variant_selection_path=Sdf.Path.emptyPath))]), variant_selection_path=Sdf.Path('/World/GoldPlate')), schema_class=<class 'pxr.UsdGeom.Mesh'>, instance_name='')"
+    },
+    {
+      "rule": "SubdivisionSchemeChecker",
+      "message": "Subdivision scheme is not set. There are no normals on the mesh. Setting subdivision scheme to Catmull-Clark will render a smoothed surface.",
+      "at": "SchemaBaseId(prim_id=PrimId(stage_id=StageId(root_layer=LayerId(identifier='/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/material_check.usda')), path=Sdf.Path('/World/ShieldPlate'), spec_ids=EditTargetIdList(_values=[EditTargetId(layer_id=LayerId(identifier='/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/material_check.usda'), path=Sdf.Path('/World/ShieldPlate'), composed=PrimId(stage_id=StageId(root_layer=LayerId(identifier='/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/material_check.usda')), path=Sdf.Path('/World/ShieldPlate'), spec_ids=EditTargetIdList(_values=[]), variant_selection_path=Sdf.Path.emptyPath))]), variant_selection_path=Sdf.Path('/World/ShieldPlate')), schema_class=<class 'pxr.UsdGeom.Mesh'>, instance_name='')"
+    },
+    {
+      "rule": "TypeChecker",
+      "message": "Missing type for Prim </World/Materials>",
+      "at": "PrimId(stage_id=StageId(root_layer=LayerId(identifier='/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/material_check.usda')), path=/World/Materials)"
+    }
+  ],
+  "warning_examples": []
+}

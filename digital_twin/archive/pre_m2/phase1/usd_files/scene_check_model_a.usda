@@ -1,0 +1,42 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    subLayers = [
+        @semantics_model_a.usda@
+    ]
+    upAxis = "Z"
+)
+
+def Xform "World"
+{
+    def "Target" (
+        prepend references = @/data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc@</root>
+    )
+    {
+        over "Camera" (
+            active = false
+        )
+        {
+        }
+
+        over "Cube" (
+            active = false
+        )
+        {
+        }
+
+        over "Light" (
+            active = false
+        )
+        {
+        }
+
+        over "env_light" (
+            active = false
+        )
+        {
+        }
+    }
+}
+

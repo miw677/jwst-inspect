@@ -1,0 +1,14 @@
+schema: digital-twin-experiment-v1
+id: inspector_v2_blocking
+study: inspector_physics
+protocol: inspector_v2_geometry_v1
+week_navigation: week_07
+inputs:
+  - role: mass_budget
+    path: config/mass_budget.yaml
+outputs:
+  - inspector_v2_blocking.usda
+  - placement_report.csv
+knobs:
+  DT_MASS_MARGIN_FRACTION: documented at the call site
+status: defined_not_executed

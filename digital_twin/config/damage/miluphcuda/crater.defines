@@ -1,0 +1,20 @@
+# Compile-time overrides on the pinned upstream headers for the mirror crater runs: solid, von Mises plasticity,
+# tabulated EOS, no Weibull flaws (coating damage is read from the per-particle pressure extremes MORE_OUTPUT records).
+# Lines of two tokens patch parameter.h; lines of three name the header first.
+# The RK2 energy error is relative to the start energy plus one Euler increment, so a cold particle whose heating switches on
+# never meets it at any step; upstream recommends the density error, and energy conservation is gated from the run log instead.
+rk2adaptive.h RK2_USE_ENERGY_ERROR 0
+# The pairwise solid energy term adds the stress work with the momentum equation's sign; the conservative form subtracts it,
+# so compression cooled the material (planar Be test: negative internal energy, 33 percent energy loss).
+patch energy_sign.patch
+VON_MISES_PLASTICITY 1
+COLLINS_PLASTICITY_SIMPLE 0
+PALPHA_POROSITY 0
+STRESS_PALPHA_POROSITY 0
+MAX_NUM_INTERACTIONS 512
+VARIABLE_SML 0
+INTEGRATE_SML 0
+READ_INITIAL_SML_FROM_PARTICLE_FILE 0
+TOO_MANY_INTERACTIONS_KILL_PARTICLE 0
+MORE_OUTPUT 1
+FAST_INTEGRATION_SCHEME 0

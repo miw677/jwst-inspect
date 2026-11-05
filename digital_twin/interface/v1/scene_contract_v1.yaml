@@ -1,0 +1,80 @@
+schema_version: scene_contract_v1
+authored_by_run: 20260905T114635Z_week_01_full
+plan_revision: '9'
+stage:
+  up_axis: Z
+  meters_per_unit: 1.0
+  default_prim: World
+components:
+- name: primary_mirror_segments
+  pattern: /PrimaryMirror/Segment_
+  count: 18
+  compare: exactly
+  type: Xform
+- name: secondary_support
+  pattern: /SecondarySupport
+  count: 1
+  compare: at_least
+  type: ''
+- name: sunshield_layers
+  pattern: /Sunshield/Layer_
+  count: 5
+  compare: exactly
+  type: Xform
+- name: spacecraft_bus
+  pattern: /Bus
+  count: 1
+  compare: at_least
+  type: ''
+- name: isim
+  pattern: /ISIM
+  count: 1
+  compare: at_least
+  type: ''
+- name: solar_array
+  pattern: /SolarArray
+  count: 1
+  compare: at_least
+  type: ''
+- name: antenna
+  pattern: /Antenna
+  count: 1
+  compare: at_least
+  type: ''
+- name: star_trackers
+  pattern: /StarTracker
+  count: 1
+  compare: at_least
+  type: ''
+labels:
+  attribute: semantic:class
+  applies_to_types:
+  - Mesh
+  min_coverage: 1.0
+residual:
+  attribute: semantic:class
+  residual_class: unclassified_structure
+  max_fraction: 0.05
+zones:
+- name: approach_corridor
+  path: /World/Zones/ApproachCorridor
+  note: the volume the inspector may transit; dimensions are knobs with provenance,
+    authored in week 3
+- name: keep_out_shell
+  path: /World/Zones/KeepOutShell
+  note: the inner boundary the inspector may never cross, sized from the observatory
+    envelope
+- name: standoff_shell
+  path: /World/Zones/StandoffShell
+  note: the nominal inspection distance the policy holds
+- name: mirror_survey_zone
+  path: /World/Zones/MirrorSurvey
+  note: the region a mirror survey task must cover
+- name: sunshield_survey_zone
+  path: /World/Zones/SunshieldSurvey
+  note: the region a sunshield survey task must cover
+references:
+  max_unresolved: 0
+frozen_by_run: 20260905T115133Z_week_03_full
+change_control: a change after this freeze is a versioned interface change announced
+  at the all-hands

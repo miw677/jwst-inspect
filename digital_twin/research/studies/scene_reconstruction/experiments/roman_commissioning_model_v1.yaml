@@ -1,0 +1,36 @@
+schema: digital-twin-experiment-v1
+id: roman_commissioning_model_v1
+study: scene_reconstruction
+protocol: roman_commissioning_model_v1
+week_navigation: week_11
+inputs:
+  - role: geometry
+    path: /data/shared/raw/roman_geometry/RST_Model_V004.glb
+  - role: technical_information
+    path: /data/shared/raw/roman_technical_information/<commit>/roman-technical-information.tar.gz
+  - role: final_configuration
+    path: /data/shared/raw/telescope_photos/roman_svs_14971/
+  - role: trajectory
+    path: /data/shared/raw/roman_ephemeris/commissioning_<date>/
+  - role: mission_state
+    path: config/targets/roman/mission_state_2026.yaml
+  - role: earlier_versions
+    path: /data/shared/assets/digital_twin/roman_inspect_scene/versions/ and /data/shared/raw/roman_geometry/nasa-roman-model-a.usdc
+outputs:
+  - outputs/package/roman_reference_model_v1/ (root, layers, source, validation renders, reports, REPRODUCE.json)
+  - outputs/side_by_side/ (comparison renders and composites, SVS match sheet, orbit loops with sidecars)
+  - outputs/runs/<run_id>/ (run tree, figures, reports, compute samples)
+knobs:
+  DT_ROMAN_RAW_ROOT: raw source root, default /data/shared/raw
+  ROMAN_SCALE_RULE: median or anchor; the scale the package adopts
+  ROMAN_NOMINAL_PITCH_DEG: Sun pitch from the sun-shield normal toward the boresight in the nominal attitude
+  DT_ROMAN_EPOCH_UTC: default epoch of the Sun light; empty for the last tracking-based sample
+  COMPARE_WORKERS and ORBIT_WORKERS: capture owners, from the measured ladder
+serves:
+  - G1-25 Roman target, source and model discrepancy cards
+  - G1-28 provenance of the Roman commissioning sources
+  - H-01 scene and target adapter input for the roman_inspect_scene v4 rebuild
+status: executed
+attempts:
+  - root: records/runs/scene_reconstruction/roman_commissioning_model_v1__20261010T191126Z__apmc5__7fb416
+    note: "run of record: job 13103 at 82e12258, batch partition, 7 user-card slices, 3 capture owners under its measured plan, clean; 7 of 7 criteria PASS (RCM-01 to RCM-07); run 20261010T191147Z_roman_commissioning_model_v1_full; SVS spin-camera mean IoU 0.9285 over 24 frames; proof set docs/notebooks/roman_commissioning_model_v1_full_7fb416"

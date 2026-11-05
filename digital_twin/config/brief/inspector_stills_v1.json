@@ -1,0 +1,19 @@
+{
+  "schema": "brief-inspector-stills-v1",
+  "purposes": {
+    "JWST": {
+      "secondary_mirror": "optics: the deployed secondary mirror and its alignment",
+      "sunshield_membrane": "thermal: the five-layer sunshield the cold side depends on",
+      "solar_array_panel": "power: the array that powers the observatory",
+      "star_tracker": "navigation: the trackers that hold its attitude",
+      "thermal_blanket": "thermal: multilayer insulation on the warm side"
+    },
+    "Roman": {
+      "aperture_cover": "optics: the deployable aperture cover",
+      "solar_array_sunshield": "power and thermal: the combined array and sun shield",
+      "high_gain_antenna": "communications: the high-gain antenna",
+      "wide_field_instrument": "instruments: the wide field instrument housing",
+      "star_tracker": "navigation: the trackers that hold its attitude"
+    }
+  }
+}

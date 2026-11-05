@@ -1,0 +1,45 @@
+{
+  "subject": "one pixel window of the focus view: five renderings, the projected triangles over the pixel grid with the pixel centres, the true coverage and each lane's edge values against it",
+  "figure": "pixel_window.png",
+  "window": [
+    536,
+    466,
+    48,
+    48
+  ],
+  "ssaa": 33,
+  "rows": [
+    {
+      "window": 0,
+      "x0": 536,
+      "y0": 466,
+      "w": 48,
+      "h": 48,
+      "ssaa": 33,
+      "subject_instance": 326,
+      "subject_prim": "/World/SecondarySupport/Strut_026/Geom",
+      "subject_class": "secondary_support_strut",
+      "partial_pixels": 91,
+      "centre_prim_matches_full_frame": 0.994792,
+      "centre_triangle_matches_full_frame": 0.988281,
+      "triangles_touching": 21,
+      "pt_mdl__edge_abs_error_vs_coverage": 0.201203,
+      "pt_mdl__levels_in_out": "0.1823,0.0000",
+      "pt_preview_normals__edge_abs_error_vs_coverage": 0.182328,
+      "pt_preview_normals__levels_in_out": "0.1823,0.0000",
+      "rt2__edge_abs_error_vs_coverage": 0.351085,
+      "rt2__levels_in_out": "0.1546,0.0000",
+      "legacy__edge_abs_error_vs_coverage": 0.255973,
+      "legacy__levels_in_out": "0.1784,0.0000",
+      "minimal_m3__edge_abs_error_vs_coverage": 0.361136,
+      "minimal_m3__levels_in_out": "0.5585,0.0000",
+      "storm_preview_normals__edge_abs_error_vs_coverage": 0.263318,
+      "storm_preview_normals__levels_in_out": "0.1831,0.0000",
+      "nvdiffrast_preview_normals__edge_abs_error_vs_coverage": 0.536532,
+      "nvdiffrast_preview_normals__levels_in_out": "0.0361,0.0000",
+      "centre_raster__edge_abs_error_vs_coverage": 0.241667
+    }
+  ],
+  "focus_view": "mirror_specular__mirror_oblique",
+  "gain": 0.00012246006779140895
+}

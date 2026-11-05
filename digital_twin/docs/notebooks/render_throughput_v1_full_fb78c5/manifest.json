@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "render_throughput_v1_full_fb78c5",
+ "description": "Measured render throughput for the proposed configurations: retained evidence reduction plus the paired capture at 1920x1080 and 2464x2056, Slurm job 6334",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/render_throughput_v1__20260922T093423Z__sbaral__fb78c5",
+ "created_utc": "2026-09-22T09:55:56Z",
+ "collected_by": "sbaral",
+ "files": [
+  {
+   "path": "render_throughput_v1_full_fb78c5/render_throughput_v1.ipynb",
+   "stage": "render_throughput_v1",
+   "kind": "ipynb",
+   "sha256": "01943d94bc3f63520472115390d9504d0da82702044594d77f4d1a968ec0aa63",
+   "bytes": 613525,
+   "run_id": "20260922T095535Z_render_throughput_v1_full",
+   "slurm_job_id": "6334",
+   "run_mode": "full",
+   "source_sha256": "e3a477d85b976963ad7399193bfc3da645d7c6bed1586fff77dee0034e07ed21"
+  },
+  {
+   "path": "render_throughput_v1_full_fb78c5/render_throughput_v1.html",
+   "stage": "render_throughput_v1",
+   "kind": "html",
+   "sha256": "8dd9b25dadb0d59952cd6585725c3766690915230cfeda19927a9a52e5519fd1",
+   "bytes": 904195,
+   "run_id": "20260922T095535Z_render_throughput_v1_full",
+   "slurm_job_id": "6334",
+   "run_mode": "full",
+   "source_sha256": "25b64188fae7b1956fc66b7e6bce6bc4e75e0570b6041fcf2f7411d989fadab6"
+  },
+  {
+   "path": "render_throughput_v1_full_fb78c5/render_throughput_v1.pdf",
+   "stage": "render_throughput_v1",
+   "kind": "pdf",
+   "sha256": "11e0a008ee151ec40d4e431ce03987ac3914a69492a11cb443ac291253d76ae9",
+   "bytes": 491823,
+   "run_id": "20260922T095535Z_render_throughput_v1_full",
+   "slurm_job_id": "6334",
+   "run_mode": "full",
+   "source_sha256": "203faa6171fdf90ea72c16b7a0c2b4f2b835d6835f3a2862ff1901562e6d1431"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "render_throughput_v1": {
+    "ipynb": 31,
+    "html": 29,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

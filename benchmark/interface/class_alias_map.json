@@ -1,0 +1,192 @@
+{
+  "version": "0.1-provisional",
+  "owner": "Chloe Seo (G2-06 perception baselines)",
+  "status": "PROVISIONAL native table, reconciled to semantic_labels_v1 on 2026-09-19. Native remains the training vocabulary; v1 is the published interface.",
+  "why": [
+    "The generators in this project emit multi-label semantics comma-joined ('jwst,sunshield_layer')",
+    "and two of them render different scenes with different vocabularies, so an exact lookup against",
+    "semantic_labels_v0.json silently resolved every object class to background via the old",
+    "NAME2ID.get(cls, 0) fallback. Measured on the 20-frame factory run (3,744,756 object px): 38.1%",
+    "of labelled spacecraft pixels collapsed to background, including the largest object class.",
+    "That is wrong supervision, not merely lost data.",
+    "",
+    "CORRECTION (2026-08-20): an earlier version of this file claimed the contract asks for",
+    "granularity the asset cannot express. That was wrong. Group 1's jwst_inspect_scene_v1.usd has 13",
+    "of the 14 contract classes authored, including all five optical sub-classes; only 'inspector' is",
+    "missing. The coarse names below (optical_telescope, radiators, mid_booms, core_covers,",
+    "cryogenic_system) are CAD group names from the raw NASA model that the factory renders instead.",
+    "This map therefore exists to consume the data we can currently train on - Group 1's scene renders",
+    "with all-zero RGB - and should be RETIRED once generation points at that scene."
+  ],
+  "taxonomy": [
+    {
+      "id": 0,
+      "name": "background"
+    },
+    {
+      "id": 1,
+      "name": "sunshield"
+    },
+    {
+      "id": 2,
+      "name": "optical_telescope"
+    },
+    {
+      "id": 3,
+      "name": "spacecraft_bus"
+    },
+    {
+      "id": 4,
+      "name": "radiators"
+    },
+    {
+      "id": 5,
+      "name": "mid_booms"
+    },
+    {
+      "id": 6,
+      "name": "communications"
+    },
+    {
+      "id": 7,
+      "name": "solar_array"
+    },
+    {
+      "id": 8,
+      "name": "guidance_sensors"
+    },
+    {
+      "id": 9,
+      "name": "propulsion"
+    },
+    {
+      "id": 10,
+      "name": "core_covers"
+    },
+    {
+      "id": 11,
+      "name": "deployment_structure"
+    },
+    {
+      "id": 12,
+      "name": "cryogenic_system"
+    },
+    {
+      "id": 13,
+      "name": "satellite_unspecified"
+    },
+    {
+      "id": 14,
+      "name": "inspector"
+    }
+  ],
+  "background_labels": [
+    "background",
+    "BACKGROUND",
+    "UNLABELLED",
+    "unlabelled"
+  ],
+  "aliases": {
+    "sunshield": "sunshield",
+    "sunshield_layer": "sunshield",
+    "optical_telescope": "optical_telescope",
+    "telescope": "optical_telescope",
+    "primary_mirror_segment": "optical_telescope",
+    "secondary_mirror": "optical_telescope",
+    "secondary_support_strut": "optical_telescope",
+    "aft_optics": "optical_telescope",
+    "backplane": "optical_telescope",
+    "instrument_housing": "optical_telescope",
+    "spacecraft_bus": "spacecraft_bus",
+    "radiators": "radiators",
+    "mid_booms": "mid_booms",
+    "communications": "communications",
+    "high_gain_antenna": "communications",
+    "solar_array": "solar_array",
+    "guidance_sensors": "guidance_sensors",
+    "star_tracker": "guidance_sensors",
+    "propulsion": "propulsion",
+    "core_covers": "core_covers",
+    "deployment_structure": "deployment_structure",
+    "truss": "deployment_structure",
+    "cryogenic_system": "cryogenic_system",
+    "satellite": "satellite_unspecified",
+    "inspector": "inspector"
+  },
+  "contract_reconciliation": {
+    "background": "background",
+    "sunshield": "sunshield_membrane",
+    "optical_telescope": "primary_mirror_segment",
+    "spacecraft_bus": "spacecraft_bus",
+    "radiators": null,
+    "mid_booms": "sunshield_boom",
+    "communications": "antenna_dish",
+    "solar_array": "solar_array_panel",
+    "guidance_sensors": "star_tracker",
+    "propulsion": "propulsion_component",
+    "core_covers": null,
+    "deployment_structure": "deployment_tower",
+    "cryogenic_system": null,
+    "satellite_unspecified": "unclassified_structure",
+    "inspector": "inspector_body"
+  },
+  "core_classes": [
+    "sunshield",
+    "optical_telescope",
+    "spacecraft_bus",
+    "radiators"
+  ],
+  "core_classes_rationale": [
+    "The G2-06 acceptance bar (mIoU >= 0.60) is reported over these four object classes.",
+    "Chosen from measured pixel support on the 20-frame factory run, not preference: these are",
+    "the classes with enough test-split coverage for IoU to mean anything. Measured on frozen",
+    "splits (DATASET_SEED=20260627), 3 seeds: sunshield 0.921, optical_telescope 0.914,",
+    "spacecraft_bus 0.801, radiators 0.607 -> core-4 mean 0.8109. The all-class mean over the",
+    "same runs is 0.3624, dragged down by six classes with little or no test-split support;",
+    "core_covers and cryogenic_system have zero test pixels and cannot be scored at all.",
+    "background is excluded from every headline mean and reported separately: it is ~85% of",
+    "pixels and scores 0.994, so including it measures the trivial case.",
+    "PROVISIONAL pending sign-off from Yaimara Gonzalez Pineiro (G2-10 anomaly classes) and",
+    "revisit once the dataset reaches ~200 frames, when the tail classes may become scorable."
+  ],
+  "requests": [
+    "Arturo: point the factory at jwst_inspect_scene_v1.usd rather than the raw NASA model. This alone",
+    "  makes the emitted vocabulary contract-conformant and retires this file.",
+    "Crystal / Chi Chun: the black render on Group 1's scene is the critical path - it blocks the only",
+    "  contract-conformant labels we have.",
+    "Arturo: viewpoint coverage. On Group 1's scene only 2 of 13 authored classes ever reach a pixel",
+    "  (sunshield_layer in 60/60 frames, primary_mirror_segment in 3), so the camera campaign, not the",
+    "  taxonomy, is what limits per-class coverage.",
+    "Arturo: the factory emits a malformed comma-joined label 'solar_array,satellite'.",
+    "Chenchen: confirm the stub scene is the intended generation source, and whether 'inspector' is coming."
+  ],
+  "generic_classes": [
+    "satellite_unspecified"
+  ],
+  "generic_classes_rationale": [
+    "Whole-vehicle or parent labels that must LOSE to any specific component when a prim",
+    "carries both. The generator emits multi-label semantics comma-joined, and the token",
+    "order is not stable across dataset versions: the August factory run wrote",
+    "'solar_array,satellite' and jwst_synth_v0.1 writes 'satellite,solar_array' for the same",
+    "pixels. A first-token-wins rule therefore silently reassigns those pixels between",
+    "versions. Listing the parent here makes resolution independent of the order the",
+    "generator happens to emit."
+  ],
+  "contract_reconciliation_note": "Target is semantic_labels_v1 (frozen 2026-09-05, run 20260905T120722Z_week_04_full), adopted 2026-09-19. v1 resolves five of the eight names v0 could not express (optical_telescope, mid_booms, propulsion, deployment_structure, satellite_unspecified). Three remain unmapped and need Yaimara under G2-19: radiators, core_covers and cryogenic_system have no v1 counterpart. optical_telescope maps to the v1 mirror mask family (primary_mirror_segment + secondary_mirror), not to a single v1 class; deployment_structure likewise coarsens the v1 structure mask. Do not treat this as a bijection.",
+  "group2_core_classes": [
+    "sunshield",
+    "mirror",
+    "bus"
+  ],
+  "group2_core_classes_rationale": [
+    "PROPOSED 2026-09-26 by Chloe Seo for G2-06 on Group 1 contract data; review: Yi-wei Liu.",
+    "TAXONOMY=group2 trains on the v1 contract's group2_mask families, read from the contract, so",
+    "no hand-copied table can drift. The native core names do not survive the switch: under",
+    "TAXONOMY=contract only spacecraft_bus matches by name, so the core mean would silently cover",
+    "one class. The families carry the native core forward: sunshield (sunshield_membrane,",
+    "sunshield_boom), mirror (primary_mirror_segment, secondary_mirror) and bus (spacecraft_bus,",
+    "isim_enclosure, propulsion_component). radiators has no v1 counterpart and is dropped, so",
+    "the G2-06 floor is reported over three classes until reviewed. Pixel support per family on",
+    "split-safe data must be measured before this is accepted."
+  ]
+}

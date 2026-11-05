@@ -1,0 +1,42 @@
+schema: digital-twin-experiment-v1
+id: flight_epoch_replay
+study: lighting_epochs
+protocol: flight_epoch_replay_v1
+week_navigation: week_07
+inputs:
+  - role: horizons_csv_tree
+    path: /data/shared/raw/jwst_ephemeris
+  - role: jwst_scene_package
+    path: /data/shared/assets/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda
+  - role: roman_scene_package
+    path: /data/shared/assets/digital_twin/roman_inspect_scene_v0_2/roman_inspect_scene_v0_2.usda
+outputs:
+  - ephemeris_states.parquet
+  - raw/manifest.csv
+  - interface/flight_stage_jwst.usda
+  - interface/flight_stage_roman.usda
+  - interface/flight_state_jwst.json
+  - interface/flight_state_roman.json
+  - reports/acceptance.json
+knobs:
+  DT_FLIGHT_EPOCH_TDB: displayed epoch, default documented at the call site
+  DT_REPLAY_START_TDB: replay window start, default documented at the call site
+  DT_REPLAY_STOP_TDB: replay window stop, default documented at the call site
+  DT_FETCH_ENABLED: Horizons fetch gate, default documented at the call site
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: executed
+attempts:
+  - root: records/runs/lighting_epochs/flight_epoch_replay__20261026T201809Z__apmc5__8e3259
+    note: "run of record for flight_stages v6: export run 20261026T202235Z_flight_epoch_replay_full, job 26649 at 3075df1 with a clean worktree on 16 admin-card slices, 24 CPUs and 72 GiB, acceptance green 8/8; the stages compose jwst_inspect_scene v3 and roman_inspect_scene v5 under the mission_frames_v1 calibrations of run 89b6be, the Roman arc runs to the 2026-12-31 replay stop, and the four owners rendered side by side (152.7 to 161.2 s); the JWST GeometryAlignment equals v5's in every value but its calibration run, the Roman one moves from v5's roman_inspect_scene v3 alignment to the v5 root's (D-apmc5-738); job 26647 on 4 slices refused its renders (FLT-07 blocked, 46,408 MiB required against 11,720 granted) and is not kept; proof set docs/notebooks/flight_epoch_replay_full_8e3259"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/flight_epoch_replay__20260925T224214Z__apmc5__bcc677
+    note: "run of record, full run 20260925T224220Z_flight_epoch_replay_full, job 7526 at 388b127 with a clean worktree on 16 slices, 24 CPUs and 72 GiB, acceptance green 8/8: the four launches rendered with --accumulate-total and the capture cache refreshed, every frame reading back effective_spp 256, at four owners side by side (steps 7526.0 to 7526.3, 92 to 96 s each, host peaks 5.11 to 5.30 GB; D-apmc5-107); its four stage files and ephemeris are byte-identical to the published flight_stages_v4; against 6e57ff's 128-sample frames the sunward mean luminance moves by +0.16 and -0.07 percent and the anti-sun means by +5.0 and -47 percent, the dark side being sampling noise, so FLT-07 reads 28,948 and 23,569 against 1.2 (outputs/frame_comparison_vs_6e57ff.json); the four-owner default rests on four independent launches fitting the grant, not a matched ladder, since job 7086's launches ran from a different cache state; proof set docs/notebooks/flight_epoch_replay_full_bcc677"
+  - root: records/runs/lighting_epochs/flight_epoch_replay__20260926T004602Z__apmc5__dab8a4
+    note: "refusal proof, not a run of record and no proof set (review 122 on request 76): job 7619 ran the stage from a scratch checkout of 908df98 with --accumulate-total dropped from the flight requests (code_commit=908df985fe1e worktree=dirty), at the bcc677 operating point of four owners on 16 slices; the four requests keyed to 6e57ff's cache entries (720385809ac78fcb, e06cd22cc9316c45, 503db1dbb7ccd319 and cc48b59062d98142, written by job 7457), and the FLIGHT RENDERS read-back refused them with effective_spp_min=128 against FLT_RENDER_SPP 256; the job FAILED 1:0 after 1 min 01 s with no render step, and its step log is logs/dt_flight_epoch_replay_7619.log"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/flight_epoch_replay__20260925T205221Z__apmc5__6e57ff
+    note: "superseded by bcc677 and kept as its snapshot: it requested 256 samples and every frame read back effective_spp 128, since its launches lacked --accumulate-total (D-apmc5-107); full run 20260925T205257Z_flight_epoch_replay_full, job 7457 at cfbaff7 with a clean worktree on 16 slices, 24 CPUs and 72 GiB, acceptance green 8/8: the script run rendered all four launches with the capture cache refreshed, at four owners side by side (steps 7457.0 to 7457.3, 84 to 89 s each, all four done in 88.8 s; D-apmc5-100), after the notebook asserted 66,560 MiB of host memory against 73,728 granted; its four stage files and ephemeris are byte-identical to the published flight_stages_v4, whose flight states and acceptance record differ only in run id, config hash and evidence paths; its frames differ from 45df58's in at most 0.17 percent of pixels (outputs/frame_comparison_vs_45df58.json); proof set docs/notebooks/flight_epoch_replay_full_6e57ff"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/flight_epoch_replay__20260925T030753Z__apmc5__45df58
+    note: "superseded by 6e57ff; the run whose stages published as flight_stages_v4, composing roman_inspect_scene_v0_2. Its frames came from two jobs: job 7073 at four owners on 8 CPUs and 32 GiB lost steps 7073.0 and 7073.3 to OUT_OF_MEMORY and failed after 10 min 11 s (run 20260925T030755Z, no run summary), and its completed steps 7073.1 and 7073.2 rendered the Roman and JWST sunward frames; job 7086 on 24 CPUs and 128 GiB rendered only the two antisun frames, side by side (steps 7086.0 and 7086.1, 3 min 0 s and 3 min 48 s), and its runs 20260925T031843Z and 20260925T032247Z (at 0d3f631, clean, green 8/8) took all four from the cache; proof set docs/notebooks/flight_epoch_replay_full_45df58"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/flight_epoch_replay__20260916T143620Z__apmc5__254abc
+    note: "superseded by 45df58: full run 20260916T144526Z_flight_epoch_replay_full, job 5037 at ececb6f with a dirty worktree, which produced flight_stages_v3 against Roman v0.1; proof set docs/notebooks/flight_epoch_replay_full_254abc"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/flight_epoch_replay__20260913T014202Z__apmc5__c183da
+    note: "superseded: full run 20260913T052947Z_flight_epoch_replay_full, job 4829 at 638db1e with a dirty worktree; proof set docs/notebooks/flight_epoch_replay_full_c183da"

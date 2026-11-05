@@ -1,0 +1,42 @@
+schema: digital-twin-experiment-v1
+id: sponsor_brief_v2
+study: reuse_reproduction
+protocol: sponsor_brief_v1
+week_navigation: week_14
+inputs:
+  - role: scenes
+    path: the pinned JWST and Roman scene versions named in config/brief/explode_v2.json
+  - role: photographs
+    path: /data/shared/raw/telescope_photos/<target> with the pins in config/brief/triptych_v2.json
+  - role: observatory
+    path: the native observatory session recorded from the merged runtime, its encounter receipts, heartbeat and render settings
+  - role: program results
+    path: the sealed perception, dataset and autonomy records the executive brief cites
+outputs:
+  - outputs/exploded/<target>/<target>_exploded_labelled.png
+  - outputs/exploded/<target>/<target>_explode_assemble.mp4
+  - outputs/orbits/<target>/<target>_orbit.mp4
+  - outputs/triptychs/<photo>/<photo>_triptych.png
+  - outputs/figures/version_strip_<subject>.png
+  - outputs/<target>/renders/<area>__<sensor>/ and outputs/figures/stills_<target>.png
+  - outputs/videos/<target>_{demo,exploded,orbit}.mp4
+  - outputs/figures/<figure>.png with its sidecar
+  - outputs/pdf/executive_brief_v2.pdf
+knobs:
+  BRIEF_STILL_WIDTH: still and frame width in pixels
+  BRIEF_EXPLODE_TOTAL_SPP: path-traced samples per pixel for exploded frames
+  BRIEF_EXPLODE_FILL: fraction of the frame the exploded bounds fill
+  BRIEF_EXPLODE_LABEL_FRAC: label height as a fraction of the frame height
+  BRIEF_ORBIT_TOTAL_SPP: path-traced samples per pixel for orbit frames
+  BRIEF_TRIPTYCH_MIN_IOU: visible silhouette IoU floor for a photo comparison unless the photo names its own
+  BRIEF_DEMO_TRACK_ERROR_PX: boresight error the demo driver waits for before a capture
+  SMOOTH_FPS: frame rate of the smoothed demo videos
+  SMOOTH_FLOW_SCALE: fraction of the frame size the optical flow runs at
+serves:
+  - G1-15S hero renders and cinematics
+  - G1-16 documentation and reuse guide
+  - G1-29 demo support
+status: executed
+attempts:
+  - root: records/runs/reuse_reproduction/sponsor_brief_v2__20261028T185659Z__apmc5__eee99a
+    note: "run of record: the executive brief v2 (23 pages) and the six standalone films, from the live observatory session f931c2a7 of the merged runtime 92ab4f54 (job 28133, sealed in snapshots_20261029/observatory_v7r1_release_evidence_f931c2a7 and observatory_v7r1_encounters_f931c2a7), renders, the first stills and the thermal snapshots inside that session, exploded views and orbits in admin-card job 28096, the visibility-probed stills in 28281 (28260 stopped on the probe saturation gate it no longer applies), triptych recomposition in 28284 and the export in 28287; the JWST film has no single-frame flip in 3,210 viewport frames and the Roman film starts after the one residual flash (D-apmc5-817); the stills visibility probe finds 3 of 10 tracked areas hidden from every tracked pose (D-apmc5-821); figure inputs from working folders are copied under inputs/ with INPUTS_MANIFEST.csv (D-apmc5-819)"

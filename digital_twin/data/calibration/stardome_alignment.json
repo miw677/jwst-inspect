@@ -1,0 +1,109 @@
+{
+  "run_id": "20260910T213921Z_stardome_alignment_v1_full",
+  "stage": "stardome_alignment_v1",
+  "config_hash": "bd80654854805474c338bdb23dcc2cc0e4223e3314142c5dae9c6ea069b1075c",
+  "schema": "digital-twin-stardome-alignment-v2",
+  "starmap": "starmap_2020_16k",
+  "environment_layer": "/data/shared/assets/jwst_inspect_scene_v1_1/layers/environment_epoch.usda",
+  "measured_offset_deg": 179.9999150020772,
+  "pole_tilt_deg": 0.0009772311206226508,
+  "winner_parity": "normal",
+  "fit": {
+    "normal": {
+      "consensus": true,
+      "matches": 29,
+      "observed_count": 30,
+      "matched_fraction": 0.9666666666666667,
+      "median_matched_deg": 0.0016044789841906026,
+      "max_matched_deg": 0.008130285971587438,
+      "rotation_rows": [
+        [
+          -0.9999999999796482,
+          -1.4835429003871578e-06,
+          6.205040089185195e-06
+        ],
+        [
+          1.4834443200900037e-06,
+          -0.9999999998726994,
+          -1.588713119904481e-05
+        ],
+        [
+          6.205063657620522e-06,
+          -1.588712199371061e-05,
+          0.9999999998545481
+        ]
+      ],
+      "quat_wxyz": [
+        7.417468051464665e-07,
+        3.1025259368151e-06,
+        -7.943563298479893e-06,
+        0.999999999963362
+      ],
+      "equivalent_pole_spin_deg": 179.9999150020772,
+      "pole_tilt_deg": 0.0009772311206226508,
+      "seed_triangle": [
+        0,
+        5,
+        15
+      ],
+      "triangles_tried": 1201
+    },
+    "mirrored": {
+      "consensus": true,
+      "matches": 4,
+      "observed_count": 30,
+      "matched_fraction": 0.13333333333333333,
+      "median_matched_deg": 0.03920277365166002,
+      "max_matched_deg": 0.06803957959164117,
+      "rotation_rows": [
+        [
+          0.551529116754732,
+          0.13720183655668078,
+          -0.8227948039561374
+        ],
+        [
+          0.44935178664017184,
+          0.7821615900446999,
+          0.43163204109754394
+        ],
+        [
+          0.7027792008981418,
+          -0.607781953585511,
+          0.3697330005297729
+        ]
+      ],
+      "quat_wxyz": [
+        0.822104571713539,
+        -0.3160832667906746,
+        -0.4639233430105116,
+        0.09492404033007229
+      ],
+      "equivalent_pole_spin_deg": 13.1729432796654,
+      "pole_tilt_deg": 68.30084831925649,
+      "seed_triangle": [
+        19,
+        28,
+        29
+      ],
+      "triangles_tried": 1201
+    }
+  },
+  "fields": {
+    "field1": {
+      "ra_deg": 90.0,
+      "dec_deg": 0.0
+    },
+    "field2": {
+      "ra_deg": 200.0,
+      "dec_deg": -30.0
+    }
+  },
+  "gaia_epoch_note": "Gaia DR3 astrometry at epoch J2016.0; bright-star proper motion to J2000 is far below the residual tolerance",
+  "produced_by": {
+    "experiment": "stardome_alignment_v1",
+    "attempt": "stardome_alignment_v1__20260910T211805Z__apmc5__c14379",
+    "run_id": "20260910T213921Z_stardome_alignment_v1_full",
+    "code_commit": "224b5dc30569e74268f16591ae0bc40d2a6cd258",
+    "config_hash": "bd80654854805474c338bdb23dcc2cc0e4223e3314142c5dae9c6ea069b1075c"
+  }
+}

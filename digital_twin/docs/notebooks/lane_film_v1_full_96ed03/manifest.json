@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "lane_film_v1_full_96ed03",
+ "description": "",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_film_v1__20260930T150744Z__apmc5__96ed03",
+ "created_utc": "2026-09-30T17:11:40Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "lane_film_v1_full_96ed03/lane_film_v1.ipynb",
+   "stage": "lane_film_v1",
+   "kind": "ipynb",
+   "sha256": "2e7fd990ad09176548c8509adfde29bd0c4ef3fa759bb1089990c03f14e12072",
+   "bytes": 915986,
+   "run_id": "20260930T150750Z_lane_film_v1_full",
+   "slurm_job_id": "8717",
+   "run_mode": "full",
+   "source_sha256": "24ad516a980e8c976781df0990fc678ba9dfef657514a3bcb72ec58bb60b9dac"
+  },
+  {
+   "path": "lane_film_v1_full_96ed03/lane_film_v1.html",
+   "stage": "lane_film_v1",
+   "kind": "html",
+   "sha256": "2b3c031c75ac09771ec40e17242a339e2f2a9d4b8b275df8e245443cef2ab850",
+   "bytes": 1364691,
+   "run_id": "20260930T150750Z_lane_film_v1_full",
+   "slurm_job_id": "8717",
+   "run_mode": "full",
+   "source_sha256": "8b14f3ab94a14f1fed2d831fc8adc5c52de8f503c65772aff610344e8c008af0"
+  },
+  {
+   "path": "lane_film_v1_full_96ed03/lane_film_v1.pdf",
+   "stage": "lane_film_v1",
+   "kind": "pdf",
+   "sha256": "58fba852c467e3efe2bf1ec9a58d233217f3b5d923831acab2305b5779763864",
+   "bytes": 786077,
+   "run_id": "20260930T150750Z_lane_film_v1_full",
+   "slurm_job_id": "8717",
+   "run_mode": "full",
+   "source_sha256": "12caa861f320486c8bc60f73ea93a0207e2a157951ff0345a4ad62b65352b19a"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "lane_film_v1": {
+    "ipynb": 74,
+    "html": 69,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

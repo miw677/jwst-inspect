@@ -1,0 +1,41 @@
+schema: digital-twin-experiment-v1
+id: scene_derived_release_v1
+study: reuse_reproduction
+protocol: scene_derived_release_v1
+week_navigation: week_16
+inputs:
+  - role: source_release
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2
+  - role: source_release
+    path: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v4
+outputs:
+  - outputs/derive.json
+  - outputs/package/<release>/
+  - outputs/published_replay/
+  - outputs/render.json
+  - outputs/reports/compare.csv
+  - outputs/reports/summary.json
+knobs:
+  SDR_SOURCE: the published version the release derives from
+  SDR_SOURCE_NAME: the source release's root layer name
+  SDR_RELEASE_NAME: the derived release's name
+  SDR_TARGET: the target whose config layer the validation renders resolve
+  SDR_PRESETS: lighting presets to replay
+  SDR_CHANGED_LEVEL: eight-bit difference at which a pixel counts as changed
+serves:
+  - G1-05 the MDL material library's detail normal maps are read as data in the JWST and Roman releases (Group 3 item 7, D-apmc5-699)
+  - G1-14 each derived release carries validation renders of its own bytes
+  - G1-25 the Roman release carries the same correction as JWST
+  - G1-27 the rasterized arm is certified on releases the path tracer reads correctly
+status: executed
+attempts:
+  - root: records/runs/reuse_reproduction/scene_derived_release_v1__20261029T025218Z__apmc5__f35915
+    note: "run of record, JWST v4 from v3 at b8041088 (job 28353, six concurrent launches on the administrative card, ECC clean at start and end): the rebind correction config/targets/jwst/derived_frill_black_v1.yaml retargets the silver MLI bindings of the four primary-mirror frill pieces and the centre wrap to black Kapton MLI, 5 bindings in layers/scene_compose_v1.usda, 7,168 prims and 0 composition errors; the replay sits 0.023 levels from the published v3 frames, the correction moves the frames 0.38 levels on average and at most 10.6 percent of one view's pixels, and every distance buffer is identical; outputs/frill_check re-renders the brief's Chamber A view with v4 at the published camera, light and exposure, and the wing frill turns from pale silver to black on 1.3 percent of the frame; job 28352 in this attempt refused before rendering because v3's derived sidecars carry the preset in their wrapper stage rather than the view"
+  - root: records/runs/reuse_reproduction/scene_derived_release_v1__20261026T030128Z__apmc5__e921e9
+    note: "run of record, JWST v3 from v2 at 2f237afa (job 26377, six concurrent launches, ECC clean): 5 inputs tagged in 2 layers, 7168 prims and 0 composition errors; across 36 views the tags move the path-traced frames 6.34 levels on average, the replay sits 0.041 levels from the published frames, and every distance buffer is identical (outputs/reports/compare.csv)"
+  - root: records/runs/reuse_reproduction/scene_derived_release_v1__20261026T030128Z__apmc5__3574ad
+    note: "run of record, Roman v5 from v4 at 2f237afa (job 26378, six concurrent launches, ECC clean): 1 input tagged, 385 prims and 0 composition errors; the tags move the frames 7.00 levels on average, the replay sits 0.011 levels from the published frames, and every distance buffer is identical (outputs/reports/compare.csv)"
+  - root: records/runs/reuse_reproduction/scene_derived_release_v1__20261026T022834Z__apmc5__342235
+    note: "failed: job 26364 at 2a63d741 replayed the views without each preset's calibration view, so the exposure probe read the backlit preset's black approach view and refused; four launches had rendered at 354 to 381 s each"
+  - root: records/runs/reuse_reproduction/scene_derived_release_v1__20261026T022834Z__apmc5__bede40
+    note: "failed: job 26365 at 2a63d741, the same missing calibration view on Roman's grazing preset"

@@ -1,0 +1,101 @@
+{
+  "out_dir": "/data/groups/digital_twin/phase_1_week_1_2/assets/deck/paired_render_20260812T162233Z_lit2/out",
+  "defaults": {
+    "min_lit_fraction": 0.002,
+    "updates_between": 30,
+    "warmup_updates": 120,
+    "focal_mm": 35.0,
+    "h_aperture_mm": 36.0,
+    "warm_subframes": 4,
+    "prime_max_steps": 8,
+    "sun_intensity": 227058.40815315768,
+    "sun_angle_deg": 0.5198378835290943,
+    "sun_dir": [
+      0.5785,
+      0.4051,
+      0.708
+    ],
+    "dome_texture": "/data/shared/raw/env_lighting/starmaps/starmap_2020_8k.exr",
+    "dome_intensity": 0.49359782900811283,
+    "earthshine_intensity": 0.2595985089251242,
+    "earthshine_angle_deg": 0.44300159991685145,
+    "earth_dir": [
+      -0.06046217940357905,
+      0.41585586809849184,
+      -0.9074184381143128
+    ],
+    "phase_angle_deg": 30.0,
+    "exposure_scale": 0.004992867963673431,
+    "tonemap_white_scale": 4.0,
+    "display_transfer": "srgb",
+    "lit_radiance_floor": 4.005713779237472,
+    "sun_irradiance_w_m2": 629.2160490617924,
+    "sky_irradiance_w_m2": 6.292160490617924e-06,
+    "earthshine_irradiance_w_m2": 0.000719389999501886,
+    "fill_angle_deg": 5.0,
+    "default_elev_deg": 20.0,
+    "default_az_deg": 35.0,
+    "frame_margin": 1.05,
+    "frame_retries": 1,
+    "seed": 50,
+    "resume": false,
+    "pt_mode": "PathTracing",
+    "rt_mode": "RealTimePathTracing",
+    "max_asset_load_s": 900.0,
+    "rt_subframes": 1,
+    "rt_antialiasing": "FXAA",
+    "autofit_iters": 4,
+    "autofit_min_scale": 0.3,
+    "angle_search_az_step_deg": 45.0,
+    "angle_search_elevs_deg": "-75,-45,-15,15,45,75",
+    "timings_name": "paired_timings.json"
+  },
+  "jobs": [
+    {
+      "name": "material_pair_untextured",
+      "view": "material_layer_ablation_untextured",
+      "stage": "/data/groups/digital_twin/phase_1_week_1_2/assets/deck/paired_render_20260812T162233Z_lit2/paired_untextured.usda",
+      "mode": "pt",
+      "width": 1920,
+      "height": 1080,
+      "spp": 128,
+      "frames": 1,
+      "camera": {
+        "orbit_start_deg": 35.0,
+        "orbit_span_deg": 0,
+        "elev_deg": 20.0
+      },
+      "frame_margin": 1.26,
+      "annotators": [
+        "rgb",
+        "instance_id_segmentation"
+      ],
+      "apply_semantics": false,
+      "phase_angle_deg": null,
+      "autofit_target_frac": 0.0
+    },
+    {
+      "name": "material_pair_textured",
+      "view": "material_layer_ablation_textured",
+      "stage": "/data/groups/digital_twin/phase_1_week_1_2/assets/deck/paired_render_20260812T162233Z_lit2/paired_textured.usda",
+      "mode": "pt",
+      "width": 1920,
+      "height": 1080,
+      "spp": 128,
+      "frames": 1,
+      "camera": {
+        "orbit_start_deg": 35.0,
+        "orbit_span_deg": 0,
+        "elev_deg": 20.0
+      },
+      "frame_margin": 1.26,
+      "annotators": [
+        "rgb",
+        "instance_id_segmentation"
+      ],
+      "apply_semantics": false,
+      "phase_angle_deg": null,
+      "autofit_target_frac": 0.0
+    }
+  ]
+}

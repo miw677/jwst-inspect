@@ -1,0 +1,90 @@
+# Experiment layer for material_ranges_v1 (G1-05); overridable with DT_<NAME>. The ranges themselves live in the
+# per-target material_ranges_v1.yaml files; this layer holds the sweep that measures them.
+layer: experiment
+experiment: material_ranges_v1
+knobs:
+  RANGES_JWST_SPEC:
+    value: config/targets/jwst/material_ranges_v1.yaml
+    note: JWST range specification; a relative value resolves against the package root
+  RANGES_ROMAN_SPEC:
+    value: config/targets/roman/material_ranges_v1.yaml
+  RANGES_JWST_VIEWS_DIR:
+    value: /data/shared/assets/jwst_inspect_scene_v1_1/validation_renders
+    note: published release capture reports; each preset's report carries the poses and the calibrated exposure every arm re-renders
+  RANGES_ROMAN_VIEWS_DIR:
+    value: /data/shared/assets/digital_twin/roman_inspect_scene_v0_2/validation_renders
+    note: the relocatable Roman release; v0.1 is superseded (D-apmc5-042)
+  RANGES_CERTIFIED_TOLERANCE:
+    value: /data/groups/digital_twin/records/runs/materials_radiometry/derivations/glare_gate_tolerance_v3.json
+    note: the release gate's certified glare tolerance, reported beside the run's own repeat floor
+  RANGES_VARIANT_PRIM:
+    value: /World/Environment
+  RANGES_VARIANT_SET:
+    value: lighting
+  RANGES_VIEW_NAMES:
+    value: ''
+    note: empty renders every published view
+  RANGES_VIEW_NAMES_TEST:
+    value: mirror_face_on,three_quarter_upper,sunshield_top
+  RANGES_PRESETS:
+    value: ''
+    note: empty renders every published preset
+  RANGES_PRESETS_TEST:
+    value: mirror_specular
+  RANGES_PARAMETERS:
+    value: ''
+    note: empty sweeps every declared parameter of both targets, named target.family.parameter
+  RANGES_PARAMETERS_TEST:
+    value: jwst.gold_mirror.roughness,jwst.bus_surface.table,roman.silver_mirror.roughness
+    note: the test pass exercises a log-uniform range, a table range and the second target over one preset
+  RANGES_TOTAL_SPP:
+    value: 128
+    units: samples
+    note: the published validation sample count
+  RANGES_TOTAL_SPP_TEST:
+    value: 16
+    units: samples
+  RANGES_ANCHOR_SPP:
+    value: 512
+    units: samples
+    note: the anchor arm renders four times RANGES_TOTAL_SPP, as in measured_optics_v2, and, unlike measured_optics_v2 (D-apmc5-101), accumulates it through --accumulate-total, so its difference from the nominal includes how far a 128-sample render sits from the same scene at 512 samples, which a same-configuration repeat cannot see (review 118 on request 81); MR-09 reads the count back
+  RANGES_ANCHOR_SPP_TEST:
+    value: 64
+    units: samples
+  RANGES_LIVE_MIN_LIT_VIEWS:
+    value: 1
+    units: views
+    note: a launch rendered with the exposure probe off passes only with a lit subject on at least this many views besides its calibration view
+  RANGES_CAPTURE_WORKERS:
+    value: 4
+    units: workers
+    note: the best measured point of the capture owner ladder (attempt measured_optics_v2__20260924T191359Z__apmc5__1826ca, 35.1, 48.5 and 63.3 launches per hour at one, two and four owners); the sizing record carries the source
+  RANGES_CAPTURE_WORKERS_TEST:
+    value: 1
+    units: workers
+    note: the probe pass measures one worker's device use and memory
+  RANGES_REQUIRED_MIB:
+    value: 7700
+    units: MiB
+    note: per-launch admission, the 7606.8 MiB owner peak of attempt 1826ca with headroom, as G1-11S admits
+  RANGES_CAPTURE_TIMEOUT_S:
+    value: 7200.0
+    units: s
+    note: the outer client deadline a capture step carries; the batch watcher's stall window fires first on a stopped launch
+  RANGES_DETECT_RATIO:
+    value: 3.0
+    units: ratio
+    note: the detection multiple over the repeat floor, the value G1-11S uses (OPTICS_DETECT_RATIO)
+  RANGES_MIDPOINT_RUNG:
+    value: true
+  RANGES_MAX_WARMUP_S:
+    value: 60.0
+    units: s
+    note: the D-apmc5-041 ceiling on shader warm-up and stage load for a normal start
+  RANGES_DEGRADED_RELAUNCHES:
+    value: 1
+    units: relaunches
+  RANGES_SAMPLE_EPISODES:
+    value: 64
+    units: episodes
+    note: seeded draws checked for reproduction and containment

@@ -1,0 +1,22 @@
+schema: digital-twin-experiment-v1
+id: geometry_rebuild_v1
+study: scene_reconstruction
+protocol: geometry_rebuild_v1
+week_navigation: week_07
+inputs:
+  - role: raw_glb
+    path: /data/shared/raw/jwst_geometry/model_a/James_Webb_Space_Telescope_A.glb
+  - role: reference_stage
+    path: /data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc
+  - role: shading_network
+    path: /data/shared/raw/jwst_geometry/model_a/shading_network_model_a.json
+outputs:
+  - interface/raw_import/raw_aligned.usda
+  - interface/camera_rig_v1.json
+  - interface/primary_mirror_segments.usda
+  - interface/component_subtrees.usda
+  - reports/acceptance.json
+knobs:
+  DT_TARGET: target config layer selection, default jwst
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: defined_not_executed

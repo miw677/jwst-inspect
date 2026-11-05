@@ -1,0 +1,158 @@
+{
+ "schema": "dt-weekly-status-figures-v1",
+ "report": "2026-09-30_r2_group1_weekly_status",
+ "built_utc": "2026-09-30T17:28:32Z",
+ "max_width_px": 1600,
+ "figures": [
+  {
+   "file": "f01_roman_arc_ladder.png",
+   "caption": "Roman interpolant error against Horizons as the grid step halves, clear of and inside the six impulsive events (job 8720).",
+   "role": "report",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1025,
+    607
+   ],
+   "bytes": 47644,
+   "sha256": "87c8975c3c8cd60afbfb7b37622f0d30638b1e071ad07a980d05562371fd7bbe",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/lighting_epochs/frame_reference_v1__20260930T152847Z__apmc5__efca6d/attempt/outputs/runs/20260930T152848Z_frame_reference_v1_full/figures/roman_arc_ladder.png",
+     "sha256": "5b9630de3ca40253c35b09bdb6af93c887dcb44ccc24ed9e6d91c5adb18b5db8",
+     "bytes": 54359,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "job": 8720,
+    "record": "/data/groups/digital_twin/records/runs/lighting_epochs/frame_reference_v1__20260930T152847Z__apmc5__efca6d",
+    "criterion": "FR-06",
+    "stage_grid_early_max_m": 369.67,
+    "adopted_step_min": 90,
+    "events": 6,
+    "tolerance_m": 100,
+    "card": "G1-22"
+   }
+  },
+  {
+   "file": "f02_epoch_fixtures.png",
+   "caption": "Sun direction at 46 epoch fixtures against an independent Horizons query: 2.155e-4 degrees worst against the 0.01 degree bar (job 8720).",
+   "role": "report",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    503
+   ],
+   "bytes": 133877,
+   "sha256": "fbc0e593e229a280bd9ce94e714f3f6bd633c69bc1074dbb1e7819a53b2237ac",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/lighting_epochs/frame_reference_v1__20260930T152847Z__apmc5__efca6d/attempt/outputs/runs/20260930T152848Z_frame_reference_v1_full/figures/epoch_fixtures.png",
+     "sha256": "06856640895f1e5a8d9ef089b4ceeed9ac2ff0527caf88f0b3404c0e4f4b0181",
+     "bytes": 58423,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "job": 8720,
+    "record": "/data/groups/digital_twin/records/runs/lighting_epochs/frame_reference_v1__20260930T152847Z__apmc5__efca6d",
+    "criterion": "FR-04",
+    "fixtures": 46,
+    "max_deg": 0.0002155,
+    "bar_deg": 0.01,
+    "card": "G1-22"
+   }
+  },
+  {
+   "file": "f03_gravity_residual.png",
+   "caption": "Flight stages v5: what point-mass gravity leaves of the JWST and Roman accelerations, the sunshield's radiation pressure with station-keeping spikes (job 8759).",
+   "role": "report",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1525,
+    898
+   ],
+   "bytes": 137936,
+   "sha256": "26e99f0cb6512b8c40094fe0a1c82f351e83641d55b7c90de541a13524fc95b5",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/lighting_epochs/flight_physics_validation__20260930T172324Z__apmc5__6040fe/attempt/outputs/runs/20260930T172326Z_flight_physics_validation_full/figures/gravity_residual.png",
+     "sha256": "f713aff7e05e8c85885cc03ca7eb24c645b3b6fde41f237f8b79a820b5886392",
+     "bytes": 150214,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "job": 8759,
+    "record": "/data/groups/digital_twin/records/runs/lighting_epochs/flight_physics_validation__20260930T172324Z__apmc5__6040fe",
+    "criterion": "PV-01",
+    "jwst_fraction": 3.68e-05,
+    "roman_fraction": 7.89e-06,
+    "jwst_residual_over_srp": 0.77,
+    "events": 33,
+    "card": "G1-22"
+   }
+  },
+  {
+   "file": "f04_target_swap_reproduced.png",
+   "caption": "Target-swap benchmark re-run from sealed records: every cell of its six report tables equals the September 9 publication (job 8727).",
+   "role": "report",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    1537
+   ],
+   "bytes": 1037536,
+   "sha256": "d712afedadc732a45b3428d64a6be7dd63420bb7e501bea250b523953dc92844",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_swap_benchmark__20260930T155650Z__apmc5__cbb4ce/attempt/outputs/runs/20260930T155657Z_target_swap_benchmark_full/figures/visual_pairs.png",
+     "sha256": "c7ae6c27070a949f4a9f60b6a92225e94ce6111c7c8f5844c7fe71b3603e9f0e",
+     "bytes": 1142901,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "job": 8727,
+    "record": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_swap_benchmark__20260930T155650Z__apmc5__cbb4ce",
+    "acceptance": "5 of 5",
+    "tables_equal": 6,
+    "card": "G1-29"
+   }
+  },
+  {
+   "file": "f05_jwst_real_pointing.png",
+   "caption": "542 real JWST science pointings from MAST lie inside the constructed elongation window, a median 74.2 degrees from the constructed boresight (job 8720).",
+   "role": "report",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1476,
+    565
+   ],
+   "bytes": 40032,
+   "sha256": "f8fb32d505309ed5d329ddfa1ee8121bcc9531c43687a04b3aff1e1a3aeaa1c9",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/lighting_epochs/frame_reference_v1__20260930T152847Z__apmc5__efca6d/attempt/outputs/runs/20260930T152848Z_frame_reference_v1_full/figures/jwst_real_pointing.png",
+     "sha256": "fb03f87e777361421a4dffbc139f9975d3b2b5a7c288cf7105fb1d59a1a92f0f",
+     "bytes": 45626,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "job": 8720,
+    "record": "/data/groups/digital_twin/records/runs/lighting_epochs/frame_reference_v1__20260930T152847Z__apmc5__efca6d",
+    "criterion": "FR-07",
+    "pointings": 542,
+    "in_window": 1.0,
+    "offset_median_deg": 74.2,
+    "card": "G1-22"
+   }
+  }
+ ]
+}

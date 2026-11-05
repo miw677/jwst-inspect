@@ -1,0 +1,52 @@
+schema: digital-twin-experiment-v1
+id: g1_24_fault_episodes_v1
+study: semantics_zones_anomalies
+protocol: g1_24_fault_episodes_v1
+week_navigation: week_10
+inputs:
+  - role: target_fault_registry
+    path: config/targets/<target>/fault_registry.yaml, for jwst and roman
+  - role: inspector_measurement_specification
+    path: interface/v2/inspector_spec_v1.yaml
+  - role: jwst_retained_encounter
+    path: /data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260924T223821Z__apmc5__ece217/attempt/outputs/encounters/d033d2371e154994b2aeeb8d617bc8cd/5352ff168e9f4ec5a7cbc4f2a1e4266a
+  - role: roman_retained_encounter
+    path: a Roman v3 encounter copied into the attempt inputs with every file hashed, so it is sealed with this attempt
+  - role: encounter_reference_physics
+    path: src/observatory/encounter.py and src/observatory/encounter_kernel.py with the inactive-by-default fault hook
+outputs:
+  - outputs/guard/<target>_guard.json
+  - outputs/starts/<target>_starts.json
+  - outputs/commands/<target>/<family>/<band>/e<episode>/fault_command.json
+  - outputs/plan/units.jsonl
+  - outputs/episodes/<target>/truth/<unit>.{json,inertial.parquet,state.parquet}
+  - outputs/episodes/heartbeats/worker_<n>.jsonl
+  - outputs/episodes_index.parquet
+  - outputs/channel_statistics.parquet
+  - outputs/detection_summary.csv
+  - outputs/figures/<figure>.png and <figure>.sidecar.json
+  - outputs/manifest.csv
+knobs:
+  DT_FAULT_TARGETS: targets replayed, default "jwst roman"
+  DT_SEED: project seed, default 50
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+  DT_FAULT_ENCOUNTER_JWST: retained JWST encounter directory, default the sealed reuse_reproduction encounter
+  DT_FAULT_ENCOUNTER_ROMAN: Roman encounter directory copied into the attempt
+  DT_INSPECTOR_SPEC: G1-23 measurement specification, default interface/v2/inspector_spec_v1.yaml
+  DT_FAULT_WORKERS: concurrent replay workers, default from the measured ladder
+  DT_FAULT_STALL_S: seconds without a worker heartbeat before the run is probed and refused, default 900
+  DT_FAULT_POLL_S: worker progress poll cadence, default 15
+  DT_FAULT_GUARD_INTERVALS: retained intervals the healthy-replay guard reproduces, default 24
+  DT_FAULT_NULL_QUANTILE: null-statistic quantile a faulted statistic must exceed to count as detected, default 0.99
+  DT_FAULT_SCORE_WORKERS: processes scoring episodes, default DT_FAULT_WORKERS
+  DT_FAULT_PARQUET_LEVEL: zstd level of the truth tables, default 19
+  DT_FAULT_PARQUET_SPLIT: byte-stream split float encoding, default 1
+  DT_FAULT_TEST_EPISODES: episodes per cell in test mode, default 2
+  DT_FAULT_TEST_HORIZON_S: horizon in test mode, default 300
+  G1_24_EXPECTED_GPUS: CUDA devices the allocation must expose, default 1
+status: retracted
+retracted_by: [D-apmc5-300, D-apmc5-522]
+retraction: "fault pack v1 findings withdrawn by the owner because the damage was not physical; the v1 runs stay unsealed in scratch and no v1 proof set is published as evidence"
+superseded_by: g1_24_fault_pack_v2
+source: notebooks/experiments/semantics_zones_anomalies/g1_24_fault_episodes_v1.py
+entrypoint: sbatch/run_g1_24_fault_episodes_v1.sbatch

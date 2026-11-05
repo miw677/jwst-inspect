@@ -1,0 +1,104 @@
+--previous=/data/shared/assets/digital_twin/group1_handoff/versions/20260925_r10
+--asset=group1_handoff_20261010
+--readme=digital_twin/docs/handoffs/group1_handoff_20261010.md
+--status=October 10 freeze after GATE-09 (G1-06, G1-21, G1-23, G1-08, G1-29): mission contract v1.2, measurement specification v1.1, target adapter schema v1.1, the G1-08 inspector acceptance and the GATE-09 proof records of JWST v2 and Roman v3, and the jwst_anomaly_scenes v2 and fault_pack v3 companions with label map v1.1; sources refreshed to canonical main, three files naming private folders not carried
+--repo=digital_twin/config/targets/jwst/fault_registry.yaml=faults/fault_registry.yaml
+--repo=digital_twin/docs/findings/jwst_source_discrepancy_card.md=findings/jwst_source_discrepancy_card.md
+--repo=digital_twin/docs/findings/roman_source_discrepancy_card.md=findings/roman_source_discrepancy_card.md
+--repo=digital_twin/interface/v2/README.md=interface_v2/README.md
+--repo=digital_twin/interface/v2/inspector_microsat_v2.json=interface_v2/inspector_microsat_v2.json
+--repo=digital_twin/docs/handoffs/notices/h03_inspector_v6_notice.md=notices/h03_inspector_v6_notice.md
+--repo=digital_twin/src/programs/fault_inject.py=programs/fault_inject.py
+--repo=digital_twin/src/dtlib/regression.py=regression_suite/regression.py
+--repo=digital_twin/src/programs/regression_check.py=regression_suite/regression_check.py
+--repo=digital_twin/docs/methods/render_regression_design_v1.md=regression_suite/render_regression_design_v1.md
+--repo=digital_twin/src/dtlib/fault_registry.py=validators/fault_registry.py
+--repo=digital_twin/src/dtlib/inspector_spec.py=validators/inspector_spec.py
+--repo=digital_twin/interface/v2/mission_contract_v1_2.yaml=interface_v2/mission_contract_v1_2.yaml
+--repo=digital_twin/interface/v2/inspector_spec_v1_1.yaml=interface_v2/inspector_spec_v1_1.yaml
+--repo=digital_twin/interface/v2/target_adapter_schema_v1_1.yaml=interface_v2/target_adapter_schema_v1_1.yaml
+--repo=digital_twin/interface/v2/pixel_footprint_v1_1.csv=interface_v2/pixel_footprint_v1_1.csv
+--repo=digital_twin/interface/v2/pixel_footprint_v1_1.sidecar.json=interface_v2/pixel_footprint_v1_1.sidecar.json
+--repo=digital_twin/interface/v2/capture_sidecar_v2.schema.json=interface_v2/capture_sidecar_v2.schema.json
+--repo=digital_twin/docs/findings/inspector_microsat_v2_v6_acceptance.md=findings/inspector_microsat_v2_v6_acceptance.md
+--repo=digital_twin/docs/handoffs/notices/h03_contract_spec_refreeze_notice.md=notices/h03_contract_spec_refreeze_notice.md
+--repo=digital_twin/docs/handoffs/inspector_spec_v1_1/notice_group2.md=notices/inspector_spec_v1_1_notice_group2.md
+--repo=digital_twin/docs/handoffs/inspector_spec_v1_1/notice_group3.md=notices/inspector_spec_v1_1_notice_group3.md
+--repo=digital_twin/docs/handoffs/notices/g1_12s_anomaly_scenes_v2_notice.md=notices/g1_12s_anomaly_scenes_v2_notice.md
+--repo=digital_twin/interface/v2/damage_label_map_v1_1.yaml=interface_v2/damage_label_map_v1_1.yaml
+--repo=digital_twin/docs/findings/jwst_anomaly_scenes_v2_finding.md=findings/jwst_anomaly_scenes_v2_finding.md
+--repo=digital_twin/docs/findings/fault_pack_v3_finding.md=findings/fault_pack_v3_finding.md
+--repo=digital_twin/docs/findings/gate09_proof_finding.md=findings/gate09_proof_finding.md
+--repo=digital_twin/docs/handoffs/group1_handoff_20261010.args=group1_handoff_20261010.args
+--run=/data/shared/assets/digital_twin/group1_handoff/versions/20260925_r10/README.md=README_r10.md
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261009T005714Z__apmc5__4e69be/attempt/outputs/runs/20261009T140959Z_release_gate_v1_full/reports/named_checks.json=evidence/gate09/roman/named_checks.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261009T005714Z__apmc5__4e69be/attempt/outputs/runs/20261009T140959Z_release_gate_v1_full/reports/acceptance.json=evidence/gate09/roman/acceptance.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261009T005714Z__apmc5__4e69be/attempt/outputs/runs/20261009T140959Z_release_gate_v1_full/reports/contract_verdict.json=evidence/gate09/roman/contract_verdict.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261009T005714Z__apmc5__4e69be/attempt/outputs/runs/20261009T140959Z_release_gate_v1_full/reports/run_summary.json=evidence/gate09/roman/run_summary.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261009T005714Z__apmc5__7feefc/attempt/outputs/runs/20261010T230146Z_release_gate_v1_full/reports/named_checks.json=evidence/gate09/jwst/named_checks.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261009T005714Z__apmc5__7feefc/attempt/outputs/runs/20261010T230146Z_release_gate_v1_full/reports/acceptance.json=evidence/gate09/jwst/acceptance.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261009T005714Z__apmc5__7feefc/attempt/outputs/runs/20261010T230146Z_release_gate_v1_full/reports/contract_verdict.json=evidence/gate09/jwst/contract_verdict.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261009T005714Z__apmc5__7feefc/attempt/outputs/runs/20261010T230146Z_release_gate_v1_full/reports/run_summary.json=evidence/gate09/jwst/run_summary.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/snapshots_20261010/gate09_evidence/directory/gate09_reproduction/jwst_v2/summary.json=evidence/gate09/jwst/reproduction/summary.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/snapshots_20261010/gate09_evidence/directory/gate09_reproduction/jwst_v2/comparison.csv=evidence/gate09/jwst/reproduction/comparison.csv
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/snapshots_20261010/gate09_evidence/directory/gate09_reproduction/jwst_v2_sbaral_tool/comparison.json=evidence/gate09/jwst/reproduction/g1_19_comparison.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/snapshots_20261010/gate09_evidence/directory/gate09_reproduction/jwst_v2_sbaral_tool/comparison.csv=evidence/gate09/jwst/reproduction/g1_19_comparison.csv
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/snapshots_20261010/gate09_evidence/directory/gate09_published_named_checks/jwst_v2.json=evidence/gate09/jwst/published_named_checks.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/snapshots_20261010/gate09_evidence/directory/gate09_reproduction/roman_v3/summary.json=evidence/gate09/roman/reproduction/summary.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/snapshots_20261010/gate09_evidence/directory/gate09_reproduction/roman_v3/comparison.csv=evidence/gate09/roman/reproduction/comparison.csv
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/snapshots_20261010/gate09_evidence/directory/gate09_reproduction/roman_v3_sbaral_tool/comparison.json=evidence/gate09/roman/reproduction/g1_19_comparison.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/snapshots_20261010/gate09_evidence/directory/gate09_reproduction/roman_v3_sbaral_tool/comparison.csv=evidence/gate09/roman/reproduction/g1_19_comparison.csv
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/snapshots_20261010/gate09_evidence/directory/gate09_published_named_checks/roman_v3.json=evidence/gate09/roman/published_named_checks.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/snapshots_20261010/gate09_evidence/directory/power_during_gate09/admin_card_allocations.csv=evidence/gate09/jwst/power_admin_card_allocations.csv
+--run-note=GATE-09 release gate runs of record: Roman job 12719 (sealed target_build_v1__20261009T005714Z__apmc5__4e69be), JWST job 13041 (sealed target_build_v1__20261009T005714Z__apmc5__7feefc); comparisons and direct named checks sealed as reuse_reproduction/snapshots_20261010/gate09_evidence
+--retire-companion=render_regression_golden_v2
+--retire-companion=render_regression_suite_validation_v2
+--retire-companion=resnet50_imagenet1k_v1_weights
+--retire-companion=roman_inspect_scene_v0_2
+--retire-companion=flight_stages_v4
+--retire-companion=label_zone_contract_v1_r4
+--companion=jwst_inspect_scene/versions/v2
+--companion=roman_inspect_scene/versions/v3
+--companion=inspector_microsat/versions/v2
+--companion=mission_scene/versions/v2
+--companion=thermal_model/versions/v1
+--companion=fault_pack/versions/v3
+--companion=solar_system_observatory/versions/v4
+--companion=dynamics_reference/versions/v1
+--companion=frame_reference/versions/v1
+--companion=flight_stages/versions/v5
+--companion=label_zone_contract/versions/v1_r4
+--companion=render_regression_golden/versions/v2
+--companion=render_regression_suite_validation/versions/v2
+--companion=jwst_anomaly_scenes/versions/v2
+--companion=resnet50_imagenet1k_weights/versions/v2
+--drop=faults/fault_surface_survey_v1.csv=names the retired jwst_inspect_scene_v1_1 alias; the current fault source is the companion fault_pack/versions/v3, and the survey stays readable in group1_handoff/versions/20260925_r10
+--drop=faults/fault_surface_survey_v1.sidecar.json=names the retired jwst_inspect_scene_v1_1 alias; the current fault source is the companion fault_pack/versions/v3, and the survey stays readable in group1_handoff/versions/20260925_r10
+--drop=interface_v2/inspector_spec_v1.yaml=superseded frozen file that names retired asset aliases; its successor is carried and it stays readable in group1_handoff/versions/20260925_r10
+--drop=interface_v2/label_zone_contract_v1.yaml=names retired asset aliases in its revision history; the current contract is read from the companion label_zone_contract/versions/v1_r4 and from group1_handoff/versions/20260925_r10
+--drop=interface_v2/mission_contract_v1.yaml=superseded frozen file that names retired asset aliases; its successor is carried and it stays readable in group1_handoff/versions/20260925_r10
+--drop=interface_v2/mission_contract_v1_1.yaml=superseded frozen file that names retired asset aliases; its successor is carried and it stays readable in group1_handoff/versions/20260925_r10
+--drop=interface_v2/pixel_footprint_v1.csv=superseded frozen file that names retired asset aliases; its successor is carried and it stays readable in group1_handoff/versions/20260925_r10
+--drop=interface_v2/pixel_footprint_v1.sidecar.json=superseded frozen file that names retired asset aliases; its successor is carried and it stays readable in group1_handoff/versions/20260925_r10
+--drop=interface_v2/target_adapter_schema_v1.yaml=superseded frozen file that names retired asset aliases; its successor is carried and it stays readable in group1_handoff/versions/20260925_r10
+--drop=materials/adopted_ranges_jwst.json=the G1-05 material ranges name retired asset aliases and private folders; read them from group1_handoff/versions/20260925_r10
+--drop=materials/adopted_ranges_roman.json=the G1-05 material ranges name retired asset aliases and private folders; read them from group1_handoff/versions/20260925_r10
+--drop=materials/anchor_accumulation.csv=the G1-05 material ranges name retired asset aliases and private folders; read them from group1_handoff/versions/20260925_r10
+--drop=materials/endpoint_effects.png=the G1-05 material ranges name retired asset aliases and private folders; read them from group1_handoff/versions/20260925_r10
+--drop=materials/endpoint_effects.png.sidecar.json=the G1-05 material ranges name retired asset aliases and private folders; read them from group1_handoff/versions/20260925_r10
+--drop=materials/endpoint_verdicts.csv=the G1-05 material ranges name retired asset aliases and private folders; read them from group1_handoff/versions/20260925_r10
+--drop=materials/jwst/material_ranges_v1.yaml=the G1-05 material ranges name retired asset aliases and private folders; read them from group1_handoff/versions/20260925_r10
+--drop=materials/jwst/measured_materials.yaml=the G1-05 material ranges name retired asset aliases and private folders; read them from group1_handoff/versions/20260925_r10
+--drop=materials/noise_floor.json=the G1-05 material ranges name retired asset aliases and private folders; read them from group1_handoff/versions/20260925_r10
+--drop=materials/probe_off_launches.csv=the G1-05 material ranges name retired asset aliases and private folders; read them from group1_handoff/versions/20260925_r10
+--drop=materials/roman/material_ranges_v1.yaml=the G1-05 material ranges name retired asset aliases and private folders; read them from group1_handoff/versions/20260925_r10
+--drop=materials/roman/measured_materials.yaml=the G1-05 material ranges name retired asset aliases and private folders; read them from group1_handoff/versions/20260925_r10
+--drop=materials/sample_draws.csv=the G1-05 material ranges name retired asset aliases and private folders; read them from group1_handoff/versions/20260925_r10
+--drop=telescope_packages/README.md=the telescope-package receipts name retired asset aliases; read them from group1_handoff/versions/20260925_r10
+--drop=telescope_packages/receipts/g1-07_receipt.json=the telescope-package receipts name retired asset aliases; read them from group1_handoff/versions/20260925_r10
+--drop=telescope_packages/receipts/g1-25_receipt.json=the telescope-package receipts name retired asset aliases; read them from group1_handoff/versions/20260925_r10
+--drop=evidence/inspector_diff.json=names a private folder and retired asset aliases as its sources; readable in group1_handoff/versions/20260925_r10
+--drop=evidence/inspector_diff.csv=the table of evidence/inspector_diff.json, which is not carried; both stay readable in group1_handoff/versions/20260925_r10
+--reproduce-entry=git-temu clone && cd jwst_inspect && git checkout <commit above> && python digital_twin/tools/build_handoff_bundle.py @digital_twin/docs/handoffs/group1_handoff_20261010.args --out <empty directory>
+--environment=kernel jwst-dt from the shared Miniforge with the pins in environment/jwst-dt.requirements.lock at the commit; cpu partition
+--run-record=git

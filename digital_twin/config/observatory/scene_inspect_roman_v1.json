@@ -1,0 +1,108 @@
+{
+  "schema": "observatory-film-v1",
+  "years": [
+    2026
+  ],
+  "title": "Inspect Roman: VERITAS H hands over at the Roman station and flies the survey ring",
+  "purpose": "Director scene: seek to the Roman dwell of the recorded mission, hand VERITAS H to the proximity controller and follow it around Roman on the chase camera until the survey and retreat complete.",
+  "transport": {
+    "require_playing": true,
+    "require_encounter_complete": true
+  },
+  "playback": {
+    "rate_s_per_s": 60.0,
+    "label": "Realtime x60"
+  },
+  "chapters": [
+    {
+      "id": "handover",
+      "title": "Roman dwell: handover to the proximity controller and approach to the survey ring, chase camera",
+      "sky": "planet",
+      "actions": [
+        [
+          "rate",
+          {
+            "value": 60.0
+          }
+        ],
+        [
+          "mission",
+          {
+            "running": true
+          }
+        ],
+        [
+          "seek",
+          {
+            "utc": "2026-10-06T12:10:50"
+          }
+        ],
+        [
+          "reseed",
+          {}
+        ],
+        [
+          "encounter",
+          {
+            "running": true,
+            "config": "encounter_roman.json"
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "daylight"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": false
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "preset": "inspector_chase",
+            "transition_s": 4.0
+          }
+        ],
+        [
+          "play",
+          {}
+        ]
+      ],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "none"
+        }
+      },
+      "until": {
+        "kind": "encounter_packet",
+        "key": "phase",
+        "equals": "survey"
+      }
+    },
+    {
+      "id": "survey",
+      "title": "Survey passes around Roman and the retreat, chase camera",
+      "sky": "planet",
+      "actions": [],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 0.0,
+          "pitch_deg_per_s": 0.0
+        }
+      },
+      "until": {
+        "kind": "encounter_packet",
+        "key": "status",
+        "equals": "complete"
+      }
+    }
+  ]
+}

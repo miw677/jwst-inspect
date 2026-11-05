@@ -1,0 +1,61 @@
+schema: digital-twin-experiment-v1
+id: g1_24_fault_pack_v1
+study: semantics_zones_anomalies
+protocol: g1_24_fault_pack_v1
+week_navigation: week_10
+inputs:
+  - role: target_fault_registries
+    path: config/targets/jwst/fault_registry.yaml and config/targets/roman/fault_registry.yaml
+  - role: shared_truth_schema
+    path: config/common/anomaly_truth_v2.schema.json
+  - role: inspector_measurement_specification
+    path: interface/v2/inspector_spec_v1.yaml
+  - role: visual_variant_runs
+    path: six g1_12s_anomaly_variants_v2 attempts, one per target and band, read from their sealed records when sealed
+  - role: paired_episode_run
+    path: one g1_24_fault_episodes_v1 attempt, read from its sealed record when sealed
+outputs:
+  - outputs/fault_pack/visual/<target>/<band>/{usd,truth,renders,figures,group2_handoff.json,visibility_acceptance.json,geometry_validation.json}
+  - outputs/fault_pack/temporal/{commands,episodes,guard,starts,figures,episodes_index.parquet,channel_statistics.parquet,detection_summary.csv,inputs.json}
+  - outputs/fault_pack/event_truth.parquet
+  - outputs/fault_pack/spatial_masks.parquet
+  - outputs/fault_pack/channel_observability.parquet
+  - outputs/fault_pack/pairs.parquet
+  - outputs/fault_pack/plausibility_report.json
+  - outputs/fault_pack/sample_budget.json
+  - outputs/fault_pack/benchmark_visual.csv and benchmark_temporal.csv
+  - outputs/fault_pack/sampling_example.py
+  - outputs/fault_pack/media/{severity_strip_<target>.png,closeup_flip_<target>.mp4,paired_episodes_<target>.mp4,closeup_contact_sheet.png,benchmark_temporal.png} with a sidecar each
+  - outputs/fault_pack/README.md
+  - outputs/fault_pack/PACK_MANIFEST.csv
+  - outputs/fault_pack/REPRODUCE.json
+  - outputs/figures/<figure>.png and <figure>.sidecar.json
+knobs:
+  DT_SEED: project seed, default 50
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+  DT_FAULT_VARIANT_ATTEMPTS: file listing <target> <band> <attempt root> per variant run
+  DT_FAULT_EPISODE_ATTEMPT: the paired-episode attempt root
+  DT_RECORDS_ROOT: sealed records root, default /data/groups/digital_twin/records
+  DT_INSPECTOR_SPEC: G1-23 measurement specification, default interface/v2/inspector_spec_v1.yaml
+  DT_FAULT_PACK_DELIVERABLE: shared deliverable name, default fault_pack
+  DT_FAULT_PACK_VERSION: version id, default v1
+  G1_24_RANGE_MIN_PIXELS: mask pixels whose range change must exceed the range sigma for a range-observable pair, default 1
+  DT_PUBLISHED_INPUT_ROOTS: roots a published input may sit under
+  DT_CANONICAL_REPOSITORY: repository named in REPRODUCE.json, default jwst-inspect/jwst_inspect
+  DT_FAULT_POLL_S: compute sampling cadence, default 15
+  G1_24_EXPECTED_GPUS: CUDA devices the allocation must expose, default 1
+  G1_24_MEDIA_CODEC: ffmpeg video encoder, default h264_nvenc on the job's GPU
+  G1_24_MEDIA_FPS: video frame rate, default 12
+  G1_24_MEDIA_EPISODE_FRAME_S: episode seconds per video frame, default 10
+  G1_24_MEDIA_HOLD_S: seconds each flip-video state is held, default 1.0
+  G1_24_MEDIA_MIN_CROP_PX: smallest half-width of a close-up crop, default 64 px
+  G1_24_MEDIA_CROP_FOOTPRINTS: crop half-width in damage footprints, default 4
+  G1_24_MEDIA_NOISE_QUANTILE: healthy attitude-error quantile drawn as the noise band, default 0.99
+  G1_24_MEDIA_BITRATE: video bitrate, default 8M
+status: retracted
+retracted_by: [D-apmc5-300, D-apmc5-522]
+retraction: "fault pack v1 findings withdrawn by the owner because the damage was not physical; the v1 runs stay unsealed in scratch and no v1 proof set is published as evidence"
+superseded_by: g1_24_fault_pack_v2
+source: notebooks/experiments/semantics_zones_anomalies/g1_24_fault_pack_v1.py
+entrypoint: sbatch/run_g1_24_fault_pack_v1.sbatch
+supersedes: g1_24_fault_taxonomy_pilot_v1 (PR 141, never executed as a run of record)

@@ -10,7 +10,7 @@ probability P/2, 1-3 soft glow spots; stand-ins for flood shadows and bloom the 
 Selection: best DEV median pixel error among visible heads with confidence >= 0.3.
 
 Usage: /root/isaacpy.sh tools/train_detector.py <out_dir> <shard_dir>... --init data/detector.ts
-          [--minutes 90] [--batch 8] [--lr 1e-3] [--workers 10]
+          [--minutes 90 | --steps N] [--batch 8] [--lr 1e-3] [--workers 10]
 """
 import argparse
 import json
@@ -103,6 +103,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out"); ap.add_argument("shards", nargs="+")
     ap.add_argument("--init", default="data/detector.ts"); ap.add_argument("--minutes", type=float, default=90)
+    ap.add_argument("--steps", type=int, default=0, help="budget and LR schedule by update count instead of time "
+                    "(R2P matched pairs, 31 Oct: equal updates in both domains)")
     ap.add_argument("--batch", type=int, default=8); ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--workers", type=int, default=10); ap.add_argument("--seed", type=int, default=20261029)
     ap.add_argument("--landmarks", type=int, default=98, help="train the first N landmark heads (98 = landmarks-v4)")
@@ -117,6 +119,7 @@ def main():
     for sd in a.shards:
         for line in open(Path(sd) / "labels.jsonl"):
             r = json.loads(line); r["path"] = str(Path(sd) / r["image"]); rows.append(r)
+    rows.sort(key=lambda r: r["path"])   # same frame order for matched FAST/PT datasets (same seed -> same order)
     train = [r for r in rows if r["split"] == "TRAIN"]; dev = [r for r in rows if r["split"] == "DEV"]
     random.Random(0).shuffle(dev); dev = dev[:400]      # mixed across shards (plain and randomized)
     L = a.landmarks if a.landmarks else len(rows[0]["visible"])
@@ -141,10 +144,11 @@ def main():
     dl_dev = torch.utils.data.DataLoader(Frames(dev, False), batch_size=4, num_workers=4)
     t0 = time.time(); step = 0; best = float("inf"); hist = []
     epoch = 0
-    while time.time() - t0 < total_s:
+    done = lambda: step >= a.steps if a.steps else time.time() - t0 >= total_s  # noqa: E731
+    while not done():
         epoch += 1; model.train(); losses = []
         for x, uv, vis in dl:
-            frac = (time.time() - t0) / total_s
+            frac = step / a.steps if a.steps else (time.time() - t0) / total_s
             if frac >= 1:
                 break
             for g in opt.param_groups:

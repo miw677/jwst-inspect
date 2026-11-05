@@ -1,0 +1,98 @@
+# Experiment layer for thermal_zoom_sweep_v1 (G1-23, G1-24, G1-27); overridable with DT_<NAME>.
+# Pre-registered lens and range sweep of a thermal zoom through the fault pack's own LWIR chain: every flagship site at fixed ranges, every Boson VGA lens from the 14 mm v3 carries to 72.8 mm.
+layer: experiment
+experiment: thermal_zoom_sweep_v1
+knobs:
+  TZ_FAULT_SCENE:
+    value: /data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v3/combined/combined_full
+    note: the current fault pack's flagship scene folder, the scene damage_detection_v1 scored; pinned version path
+  TZ_DAMAGE_LABELS:
+    value: /data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v3/labels/damage_labels.csv
+  TZ_PACK_REPRODUCE:
+    value: /data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v3/REPRODUCE.json
+    note: carries the LWIR record (CP3 sealed record, rule of record, boundary case) the LWIR scene is rebuilt from
+  TZ_PACK_COMBINED_CONFIG:
+    value: config/targets/jwst/anomaly_scene_combined_v1.yaml
+  TZ_THERMAL_CONFIG:
+    value: config/thermal/sunshield_thermal_v1.yaml
+  TZ_CONTRACT:
+    value: interface/v2/label_zone_contract_v1.yaml
+    note: the keep-out shell and centre every fixed-range pose must stay outside
+  TZ_V3_SHEET:
+    value: /data/groups/digital_twin/records/runs/inspector_physics/inspector_v3_build_v1__20261025T004218Z__apmc5__f3834d/attempt/outputs/runs/20261025T004223Z_inspector_v3_build_v1_full/package/inspector_spec_v1_2.yaml
+    note: the v3 package sheet whose Boson 640 core (format, pitch, band, NEDT grade, line noise, time constant, circle of confusion) every rung keeps; only the lens and the focus change
+  TZ_LENS_FACTS:
+    value: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/damage_sources_v1__20261025T141654Z__apmc5__c586d3/attempt/outputs/tables/facts.csv
+    note: the sealed catalog facts table carrying the Boson datasheet Table 11 rows of every VGA lens
+  TZ_LENSES:
+    value: 20640A032,20640A024,20640A018,20640A012,20640A008,20640A006
+    note: Boson datasheet Table 11 VGA lenses from the 14 mm v3 carries to the 72.8 mm; the shutterless AS variants share their optics and are not repeated
+  TZ_V1_POSES:
+    value: /data/groups/digital_twin/records/runs/inspector_physics/damage_detection_v1__20261025T053114Z__apmc5__af65b7/attempt/outputs/runs/20261025T053120Z_damage_detection_v1_full/stages/poses.csv
+    note: damage_detection_v1's sealed poses (job 25912); the refactored sphere rule must reproduce them (TZ-01)
+  TZ_SURVEY_POSES:
+    value: /data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/inspector_v3_poses/directory/poses_jwst_sunshield_backlit.csv
+    note: the recorded JWST survey poses whose mean range about their manifest's target centre is the survey ring of damage_detection_v1
+  TZ_CONTROL_SIZE_M:
+    value: 1.0e-5
+    units: m
+    note: sites smaller than this are negative controls (the pack's two 2.3 micrometre craters)
+  TZ_AZIMUTH_STEP_DEG:
+    value: 15.0
+    units: deg
+    note: damage_detection_v1's value
+  TZ_MIN_OFF_SPECULAR_DEG:
+    value: 6.0
+    units: deg
+    note: damage_detection_v1's value
+  TZ_LOS_TOLERANCE_M:
+    value: 0.05
+    units: m
+    note: damage_detection_v1's value
+  TZ_LOS_IGNORE:
+    value: approach_corridor,keep_out_shell,standoff_shell,mirror_survey_zone,sunshield_survey_zone,inspector_body
+    note: damage_detection_v1's value; zone volumes and the inspector never block a line of sight
+  TZ_POSE_REPRODUCE_TOL_M:
+    value: 1.0e-6
+    units: m
+    note: TZ-01 tolerance on every reproduced damage_detection_v1 pose position
+  TZ_FEASIBILITY_START_M:
+    value: 15.0
+    units: m
+  TZ_FEASIBILITY_STOP_M:
+    value: 45.0
+    units: m
+  TZ_FEASIBILITY_STEP_M:
+    value: 0.5
+    units: m
+    note: the ladder each site's minimum feasible range is read on
+  TZ_RANGES_M:
+    value: 18,19,20,21,22,23,24,25,26,27,28,30,33,36
+    units: m
+    note: candidate common site ranges; a rung is admissible only at or beyond every site's minimum feasible range and the lens's refocused near focus
+  TZ_TEST_SITES:
+    value: A0509,A0517
+    note: test mode sites, one perforation and one tear
+  TZ_TEST_LENSES:
+    value: 20640A032,20640A006
+  TZ_TEST_RANGES_M:
+    value: 24,28
+    units: m
+  TZ_WINDOW_MARGIN_PX:
+    value: 6
+    units: px
+    note: pixels kept around each site's verdict window in the stored apparent-temperature windows
+  TZ_WINDOW_HALF_WIDTH_M:
+    value: 0.1
+    units: m
+    note: the stored windows also cover at least this half-width about each site, so the wide lens and the zoom show the same physical area
+  TZ_WINDOW_SITES:
+    value: A0509,A0513,A0514,A0515,A0512,A0516,A0519
+    note: the thermal window figures show the six perforations v3 missed in damage_detection_v1 and one tear
+  TZ_WINDOW_ROWS:
+    value: 4
+    units: rows
+    note: sites per thermal window figure
+  TZ_FIGURE_DPI:
+    value: 150
+    units: dpi

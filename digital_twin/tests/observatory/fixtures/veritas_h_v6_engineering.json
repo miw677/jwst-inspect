@@ -1,0 +1,4901 @@
+{
+  "body_bounds_m": [
+    [
+      -0.9719999930858612,
+      -0.3230000138282776,
+      -1.277500033378601
+    ],
+    [
+      0.9719999930858612,
+      0.421999990940094,
+      1.277500033378601
+    ]
+  ],
+  "camera": {
+    "aperture_m": [
+      0.0085008,
+      0.0070932
+    ],
+    "entrance_pupil_clearance_m": {
+      "basis": "virtual entrance pupil just beyond source baffle front; inferred extrinsic, not metrology",
+      "value": 0.001
+    },
+    "exposure_s": {
+      "basis": "initial physical exposure assumption; mission glare/blur acceptance required",
+      "value": 0.005
+    },
+    "f_number": {
+      "basis": "design-selected within documented lens range",
+      "value": 8.0
+    },
+    "far_clip_m": {
+      "basis": "render distance for proximity observations; no effect on dynamics",
+      "value": 1000000.0
+    },
+    "focal_length_m": 0.016,
+    "focus_distance_m": {
+      "basis": "initial design focus within proposed survey standoff; encounter service must set focus from estimated range",
+      "value": 20.0
+    },
+    "horizontal_fov_rad": 0.5193059632018294,
+    "intrinsics_pixels": [
+      [
+        4637.68115942029,
+        0,
+        1232.0
+      ],
+      [
+        0,
+        4637.68115942029,
+        1028.0
+      ],
+      [
+        0,
+        0,
+        1
+      ]
+    ],
+    "iso": {
+      "basis": "renderer calibration convention, not a manufacturer ISO rating",
+      "value": 100.0
+    },
+    "maximum_rate_hz": 34.0,
+    "mounts": [
+      {
+        "camera_to_body_rotation": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            -1
+          ],
+          [
+            0,
+            1,
+            0
+          ]
+        ],
+        "name": "PortNavigation",
+        "optical_axis_body": [
+          0,
+          1,
+          0
+        ],
+        "position_body_m": [
+          -0.31199999153614044,
+          0.274499995470047,
+          0.02499999984866008
+        ],
+        "source_prim": "/World/VeritasH/CenterBusPivot/Bus/Sensors/PortNavigation",
+        "up_body": [
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "camera_to_body_rotation": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            -1
+          ],
+          [
+            0,
+            1,
+            0
+          ]
+        ],
+        "name": "StarboardNavigation",
+        "optical_axis_body": [
+          0,
+          1,
+          0
+        ],
+        "position_body_m": [
+          0.3139999955892563,
+          0.274499995470047,
+          0.02499999984866008
+        ],
+        "source_prim": "/World/VeritasH/CenterBusPivot/Bus/Sensors/StarboardNavigation",
+        "up_body": [
+          0,
+          0,
+          1
+        ]
+      }
+    ],
+    "near_clip_m": {
+      "basis": "render clipping below the declared inspection clearance",
+      "value": 0.01
+    },
+    "other_visible_sensors": "multispectral and lidar housings are geometry only; no certified measurement channel is invented",
+    "pixel_pitch_m": 3.45e-06,
+    "reference_hardware": "Allied Vision Alvium 1800 U-507 global shutter and Edmund Optics 16 mm C Series C-mount reference lens",
+    "resolution_pixels": [
+      2464,
+      2056
+    ],
+    "resolved": {
+      "entrance_pupil_clearance_m": 0.001,
+      "exposure_s": 0.005,
+      "f_number": 8.0,
+      "far_clip_m": 1000000.0,
+      "focus_distance_m": 20.0,
+      "iso": 100.0,
+      "near_clip_m": 0.01
+    },
+    "source_exposure_range_s": [
+      2.8e-05,
+      10.0
+    ],
+    "source_f_number_range": [
+      1.6,
+      16.0
+    ],
+    "unmodeled": [
+      "measured distortion and MTF",
+      "spectral response outside sourced summary",
+      "shot/read noise and hot pixels",
+      "radiation and thermal qualification",
+      "time-integrated motion blur"
+    ],
+    "vertical_fov_rad": 0.4362710006852191
+  },
+  "dry": {
+    "center_of_mass_body_m": [
+      9.360795175117214e-19,
+      -0.017354942506081012,
+      -1.3105113245164099e-18
+    ],
+    "components": [
+      {
+        "basis": "assumed hollow-box envelope; source geometry bounds, assumed density/thickness",
+        "center_m": [
+          0.0,
+          0.0011200010776519775,
+          0.0
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.6141520322039185,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.1066590346557064,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.9969120300453547
+          ]
+        ],
+        "mass_kg": 9.967116211574137,
+        "name": "CenterBusPivot/Bus/Structure"
+      },
+      {
+        "basis": "assumed hollow-box envelope; source geometry bounds, assumed density/thickness",
+        "center_m": [
+          -0.696,
+          0.0,
+          0.0
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.4874027923601503,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.454751934896443,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.1338996830628596
+          ]
+        ],
+        "mass_kg": 8.65751799200848,
+        "name": "LeftArmPivot/Arm/Structure"
+      },
+      {
+        "basis": "assumed hollow-box envelope; source geometry bounds, assumed density/thickness",
+        "center_m": [
+          0.696,
+          0.0,
+          0.0
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.4874027923601503,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.454751934896443,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.1338996830628596
+          ]
+        ],
+        "mass_kg": 8.65751799200848,
+        "name": "RightArmPivot/Arm/Structure"
+      },
+      {
+        "basis": "assumed distributed electronics, power conditioning, battery and harness budget",
+        "center_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions_m": [
+          0.5,
+          0.25,
+          0.3
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.10166666666666664,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.22666666666666666,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.20833333333333334
+          ]
+        ],
+        "mass_kg": 8.0,
+        "name": "avionics_power_battery"
+      },
+      {
+        "basis": "assumed lenses, baffles, payload electronics and two camera heads; each sourced reference head is 0.060 kg",
+        "center_m": [
+          0.0,
+          0.2,
+          0.0
+        ],
+        "dimensions_m": [
+          0.6,
+          0.12,
+          0.3
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.01740000000000001,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.075,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.06240000000000001
+          ]
+        ],
+        "mass_kg": 2.0,
+        "name": "optical_payload_and_mounts"
+      },
+      {
+        "basis": "assumed dry nitrogen storage and distribution budget; pressure vessel not qualified",
+        "center_m": [
+          0.0,
+          -0.08,
+          0.0
+        ],
+        "dimensions_m": [
+          0.3,
+          0.2,
+          0.3
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.0325,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.045000000000000005,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0325
+          ]
+        ],
+        "mass_kg": 3.0,
+        "name": "tank_regulator_and_lines"
+      },
+      {
+        "basis": "assumed array, radiator, wiring and joint budget",
+        "center_m": [
+          -0.7,
+          0.0,
+          0.0
+        ],
+        "dimensions_m": [
+          0.3,
+          0.04,
+          1.6
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.21346666666666672,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.2208333333333334,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0076333333333333435
+          ]
+        ],
+        "mass_kg": 1.0,
+        "name": "array_and_thermal_left"
+      },
+      {
+        "basis": "assumed array, radiator, wiring and joint budget",
+        "center_m": [
+          0.7,
+          0.0,
+          0.0
+        ],
+        "dimensions_m": [
+          0.3,
+          0.04,
+          1.6
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.21346666666666672,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.2208333333333334,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0076333333333333435
+          ]
+        ],
+        "mass_kg": 1.0,
+        "name": "array_and_thermal_right"
+      },
+      {
+        "basis": "five GomSpace NanoPower BPX 100 Wh packs (datasheet DS-1076870: 500 g, 93 x 86 x 41 mm each, stacked), sized in encounter_jwst.json parameter_basis_v6 for the floodlights' load; the assumed avionics budget keeps its own cells",
+        "center_m": [
+          0.0,
+          0.05,
+          0.0
+        ],
+        "dimensions_m": [
+          0.093,
+          0.086,
+          0.205
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.010296041666666665,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.010557083333333333,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0033427083333333342
+          ]
+        ],
+        "mass_kg": 2.5,
+        "name": "battery"
+      },
+      {
+        "basis": "trapezoid array of 0.230 m2 at the declared areal density (assumed rigid honeycomb array panel with cells, typical for small-satellite body-mounted arrays; no measured mass exists); standoffs and harness folded into the panel mass",
+        "center_m": [
+          0.0,
+          -0.3125000033378602,
+          0.42
+        ],
+        "dimensions_m": [
+          0.76,
+          0.018,
+          0.36
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.007982530560000003,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.04345036800000001,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.035507650560000006
+          ]
+        ],
+        "mass_kg": 0.73728,
+        "name": "rear_array_upper"
+      },
+      {
+        "basis": "trapezoid array of 0.230 m2 at the declared areal density (assumed rigid honeycomb array panel with cells, typical for small-satellite body-mounted arrays; no measured mass exists); standoffs and harness folded into the panel mass",
+        "center_m": [
+          0.0,
+          -0.3125000033378602,
+          -0.42
+        ],
+        "dimensions_m": [
+          0.76,
+          0.018,
+          0.36
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.007982530560000003,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.04345036800000001,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.035507650560000006
+          ]
+        ],
+        "mass_kg": 0.73728,
+        "name": "rear_array_lower"
+      },
+      {
+        "basis": "derived from the lamp geometry (the vehicle mass model's method: hollow aluminium shells at the declared wall for the housing, bezel, rear cap, reflector, drum and turntable, solid parts for the ribs, fork cheeks, hubs, crossbar, base plate and LED board, the solid cover glass, the LED packages and the declared driver and drive budgets (floodlight_mass)): housing_bezel_and_cap_shells 1.037 kg, ribs 0.328 kg, reflector_shell 0.187 kg, cover_glass 0.214 kg, led_board 0.008 kg, led_packages 0.035 kg, fork 0.706 kg, base 0.577 kg, driver_and_harness 0.350 kg, drives 0.600 kg",
+        "center_m": [
+          -0.696,
+          0.0,
+          1.097500009536743
+        ],
+        "dimensions_m": [
+          0.34,
+          0.34,
+          0.34
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.07788777461289949,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.07788777461289949,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.07788777461289949
+          ]
+        ],
+        "mass_kg": 4.042618059493053,
+        "name": "floodlight_lefttop"
+      },
+      {
+        "basis": "derived from the lamp geometry (the vehicle mass model's method: hollow aluminium shells at the declared wall for the housing, bezel, rear cap, reflector, drum and turntable, solid parts for the ribs, fork cheeks, hubs, crossbar, base plate and LED board, the solid cover glass, the LED packages and the declared driver and drive budgets (floodlight_mass)): housing_bezel_and_cap_shells 1.037 kg, ribs 0.328 kg, reflector_shell 0.187 kg, cover_glass 0.214 kg, led_board 0.008 kg, led_packages 0.035 kg, fork 0.706 kg, base 0.577 kg, driver_and_harness 0.350 kg, drives 0.600 kg",
+        "center_m": [
+          -0.696,
+          0.0,
+          -1.097500009536743
+        ],
+        "dimensions_m": [
+          0.34,
+          0.34,
+          0.34
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.07788777461289949,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.07788777461289949,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.07788777461289949
+          ]
+        ],
+        "mass_kg": 4.042618059493053,
+        "name": "floodlight_leftbottom"
+      },
+      {
+        "basis": "derived from the lamp geometry (the vehicle mass model's method: hollow aluminium shells at the declared wall for the housing, bezel, rear cap, reflector, drum and turntable, solid parts for the ribs, fork cheeks, hubs, crossbar, base plate and LED board, the solid cover glass, the LED packages and the declared driver and drive budgets (floodlight_mass)): housing_bezel_and_cap_shells 1.037 kg, ribs 0.328 kg, reflector_shell 0.187 kg, cover_glass 0.214 kg, led_board 0.008 kg, led_packages 0.035 kg, fork 0.706 kg, base 0.577 kg, driver_and_harness 0.350 kg, drives 0.600 kg",
+        "center_m": [
+          0.696,
+          0.0,
+          1.097500009536743
+        ],
+        "dimensions_m": [
+          0.34,
+          0.34,
+          0.34
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.07788777461289949,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.07788777461289949,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.07788777461289949
+          ]
+        ],
+        "mass_kg": 4.042618059493053,
+        "name": "floodlight_righttop"
+      },
+      {
+        "basis": "derived from the lamp geometry (the vehicle mass model's method: hollow aluminium shells at the declared wall for the housing, bezel, rear cap, reflector, drum and turntable, solid parts for the ribs, fork cheeks, hubs, crossbar, base plate and LED board, the solid cover glass, the LED packages and the declared driver and drive budgets (floodlight_mass)): housing_bezel_and_cap_shells 1.037 kg, ribs 0.328 kg, reflector_shell 0.187 kg, cover_glass 0.214 kg, led_board 0.008 kg, led_packages 0.035 kg, fork 0.706 kg, base 0.577 kg, driver_and_harness 0.350 kg, drives 0.600 kg",
+        "center_m": [
+          0.696,
+          0.0,
+          -1.097500009536743
+        ],
+        "dimensions_m": [
+          0.34,
+          0.34,
+          0.34
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.07788777461289949,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.07788777461289949,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.07788777461289949
+          ]
+        ],
+        "mass_kg": 4.042618059493053,
+        "name": "floodlight_rightbottom"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.6510000000745058,
+          -0.12850000336766243,
+          0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.128333262403822e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.09066637849809e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283334014813166e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Top/Nozzle0/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.7409999999254941,
+          -0.12850000336766243,
+          0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.1283332624038223e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.09066637849809e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283334014813173e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Top/Nozzle1/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.8194999969601631,
+          0.04499999992549421,
+          0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.09066637849809e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.128332979281759e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283331183592536e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Top/Nozzle2/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.8194999969601631,
+          -0.04499999992549418,
+          0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.09066637849809e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.128332979281759e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283331183592536e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Top/Nozzle3/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.6559999981001019,
+          0.13349999859929085,
+          0.7839999794960022
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.1283332624038223e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.0906665871143495e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.128333610097577e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Top/AftNozzle0/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.6559999981001019,
+          0.13349999859929085,
+          0.8479999899864197
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.1283332624038223e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.0906665871143495e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.128333610097577e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Top/AftNozzle1/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.8690066910386085,
+          2.0816681711721685e-17,
+          0.8647237420082092
+        ],
+        "inertia_com_kg_m2": [
+          [
+            4.33082363186991e-06,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            5.229985319713895e-06,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            4.125828319542594e-06
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Top/AxialPort"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.6510000000745058,
+          -0.12850000336766243,
+          -0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.128333262403822e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.09066637849809e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283334014813166e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Bottom/Nozzle0/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.7409999999254941,
+          -0.12850000336766243,
+          -0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.1283332624038223e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.09066637849809e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283334014813173e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Bottom/Nozzle1/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.8194999969601631,
+          0.04499999992549421,
+          -0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.09066637849809e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.128332979281759e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283331183592536e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Bottom/Nozzle2/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.8194999969601631,
+          -0.04499999992549418,
+          -0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.09066637849809e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.128332979281759e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283331183592536e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Bottom/Nozzle3/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.6559999981001019,
+          0.13349999859929085,
+          -0.8479999899864197
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.1283332624038223e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.0906665871143495e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.128333610097577e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Bottom/AftNozzle0/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.6559999981001019,
+          0.13349999859929085,
+          -0.7839999794960022
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.1283332624038223e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.0906665871143495e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.128333610097577e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Bottom/AftNozzle1/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.8690066910386085,
+          2.0816681711721685e-17,
+          -0.8647237420082092
+        ],
+        "inertia_com_kg_m2": [
+          [
+            4.33082363186991e-06,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            5.229985319713895e-06,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            4.125828319542594e-06
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Bottom/AxialPort"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.6510000000745058,
+          0.12850000336766243,
+          0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.128333262403822e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.09066637849809e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283334014813166e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Top/Nozzle0/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.7409999999254941,
+          0.12850000336766243,
+          0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.128333262403822e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.09066637849809e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283334014813166e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Top/Nozzle1/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.8194999969601631,
+          -0.044999999925494194,
+          0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.09066637849809e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.128332979281759e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283331183592536e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Top/Nozzle2/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.8194999969601631,
+          0.044999999925494194,
+          0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.09066637849809e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.128332979281759e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283331183592536e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Top/Nozzle3/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.6559999981001019,
+          -0.13349999859929085,
+          0.7839999794960022
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.128333262403822e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.0906665871143495e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283336100975762e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Top/AftNozzle0/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.6559999981001019,
+          -0.13349999859929085,
+          0.8479999899864197
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.128333262403822e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.0906665871143495e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283336100975762e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Top/AftNozzle1/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.8690066910386085,
+          0.0,
+          0.8647237420082092
+        ],
+        "inertia_com_kg_m2": [
+          [
+            4.33082363186991e-06,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            5.229985319713896e-06,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            4.125828319542594e-06
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Top/AxialPort"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.6510000000745058,
+          0.12850000336766243,
+          -0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.128333262403822e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.09066637849809e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283334014813166e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Bottom/Nozzle0/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.7409999999254941,
+          0.12850000336766243,
+          -0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.128333262403822e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.09066637849809e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283334014813166e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Bottom/Nozzle1/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.8194999969601631,
+          -0.044999999925494194,
+          -0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.09066637849809e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.128332979281759e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283331183592536e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Bottom/Nozzle2/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.8194999969601631,
+          0.044999999925494194,
+          -0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.09066637849809e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.128332979281759e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283331183592536e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Bottom/Nozzle3/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.6559999981001019,
+          -0.13349999859929085,
+          -0.8479999899864197
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.128333262403822e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.0906665871143495e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283336100975762e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Bottom/AftNozzle0/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.6559999981001019,
+          -0.13349999859929085,
+          -0.7839999794960022
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.128333262403822e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.0906665871143495e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283336100975762e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Bottom/AftNozzle1/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.8690066910386085,
+          0.0,
+          -0.8647237420082092
+        ],
+        "inertia_com_kg_m2": [
+          [
+            4.33082363186991e-06,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            5.229985319713896e-06,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            4.125828319542594e-06
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Bottom/AxialPort"
+      },
+      {
+        "basis": "datasheet engine mass over the engine length and exit diameter envelope on the aft bus face",
+        "center_m": [
+          0.0,
+          -0.26798999989032746,
+          0.0
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.0005609433333333334,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.5833333333333787e-06,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0005609433333333334
+          ]
+        ],
+        "mass_kg": 0.38,
+        "name": "transfer_engine"
+      },
+      {
+        "basis": "assumed hydrazine tank, diaphragm, pressurant and feed budget at fifteen percent of the declared load; no qualified vessel",
+        "center_m": [
+          0.0,
+          -0.1,
+          0.0
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.272,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.272,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.272
+          ]
+        ],
+        "mass_kg": 10.2,
+        "name": "transfer_tank"
+      }
+    ],
+    "inertia_com_body_kg_m2": [
+      [
+        27.643154394065345,
+        -0.0005952011252462838,
+        1.297893891231092e-35
+      ],
+      [
+        -0.0005952011252462838,
+        45.81278688002516,
+        3.692673541776212e-20
+      ],
+      [
+        1.297893891231092e-35,
+        3.692673541776212e-20,
+        20.440288603707938
+      ]
+    ],
+    "mass_kg": 74.12718443356327,
+    "principal_inertia_kg_m2": [
+      20.440288603707938,
+      27.643154374567736,
+      45.81278689952276
+    ]
+  },
+  "frame": {
+    "meters_per_unit": 1.0,
+    "optical_front": "+Y",
+    "origin": "unaltered supplied model origin",
+    "right": "+X",
+    "source": "root.usda customLayerData.axisConvention",
+    "up_axis": "Z"
+  },
+  "geometry_provenance": {
+    "added_lumps": [
+      "rear_array_upper",
+      "rear_array_lower",
+      "floodlight_lefttop",
+      "floodlight_leftbottom",
+      "floodlight_righttop",
+      "floodlight_rightbottom"
+    ],
+    "articulation": {
+      "clearance": {
+        "device": "cuda:NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition",
+        "lamp_cylinders": {
+          "LeftBottom": {
+            "axis_xy_m": [
+              -0.696,
+              0.0
+            ],
+            "radius_m": 0.15420767731775706,
+            "z_m": [
+              -1.2517076868545,
+              -0.9122923612594604
+            ]
+          },
+          "LeftTop": {
+            "axis_xy_m": [
+              -0.696,
+              0.0
+            ],
+            "radius_m": 0.15420767731775706,
+            "z_m": [
+              0.9122923612594604,
+              1.2517076868545
+            ]
+          },
+          "RightBottom": {
+            "axis_xy_m": [
+              0.696,
+              0.0
+            ],
+            "radius_m": 0.15420767731775706,
+            "z_m": [
+              -1.2517076868545,
+              -0.9122923612594604
+            ]
+          },
+          "RightTop": {
+            "axis_xy_m": [
+              0.696,
+              0.0
+            ],
+            "radius_m": 0.15420767731775706,
+            "z_m": [
+              0.9122923612594604,
+              1.2517076868545
+            ]
+          }
+        },
+        "lamps": {
+          "LeftBottom": {
+            "cap_clearance_m": -1.1920928910669204e-08,
+            "cheek_clearance_m": 0.005999997913837443,
+            "crossbar_clearance_m": 0.004999974891852804,
+            "design_pan_radius_m": 0.15420765220960989,
+            "failures": [],
+            "head_sweep_radius_m": 0.15420767731775706,
+            "keep_radius_m": 0.18000000000000002,
+            "pan_radius_m": 0.15420767731775706,
+            "support_margin_m": 0.00250000298023223,
+            "swept_clearance_m": 0.03279232978820801,
+            "swept_z_m": [
+              -1.2517076868545,
+              -0.9122923612594604
+            ]
+          },
+          "LeftTop": {
+            "cap_clearance_m": -1.1920928910669204e-08,
+            "cheek_clearance_m": 0.005999997913837443,
+            "crossbar_clearance_m": 0.004999974891852804,
+            "design_pan_radius_m": 0.15420765220960989,
+            "failures": [],
+            "head_sweep_radius_m": 0.15420767731775706,
+            "keep_radius_m": 0.18000000000000002,
+            "pan_radius_m": 0.15420767731775706,
+            "support_margin_m": 0.00250000298023223,
+            "swept_clearance_m": 0.03279232978820801,
+            "swept_z_m": [
+              0.9122923612594604,
+              1.2517076868545
+            ]
+          },
+          "RightBottom": {
+            "cap_clearance_m": -1.1920928910669204e-08,
+            "cheek_clearance_m": 0.005999997913837443,
+            "crossbar_clearance_m": 0.004999974891852804,
+            "design_pan_radius_m": 0.15420765220960989,
+            "failures": [],
+            "head_sweep_radius_m": 0.15420767731775706,
+            "keep_radius_m": 0.18000000000000002,
+            "pan_radius_m": 0.15420767731775706,
+            "support_margin_m": 0.00250000298023223,
+            "swept_clearance_m": 0.03279232978820801,
+            "swept_z_m": [
+              -1.2517076868545,
+              -0.9122923612594604
+            ]
+          },
+          "RightTop": {
+            "cap_clearance_m": -1.1920928910669204e-08,
+            "cheek_clearance_m": 0.005999997913837443,
+            "crossbar_clearance_m": 0.004999974891852804,
+            "design_pan_radius_m": 0.15420765220960989,
+            "failures": [],
+            "head_sweep_radius_m": 0.15420767731775706,
+            "keep_radius_m": 0.18000000000000002,
+            "pan_radius_m": 0.15420767731775706,
+            "support_margin_m": 0.00250000298023223,
+            "swept_clearance_m": 0.03279232978820801,
+            "swept_z_m": [
+              0.9122923612594604,
+              1.2517076868545
+            ]
+          }
+        },
+        "margin_m": 0.001,
+        "passed": true,
+        "step_rad": 0.017453292519943295,
+        "wings": {
+          "Left": {
+            "angles": 172,
+            "fixed_polygons": 56494,
+            "hits": [],
+            "parts": 8,
+            "range_deg": [
+              -80.0,
+              90.0
+            ],
+            "stow_deg": 90.0
+          },
+          "Right": {
+            "angles": 172,
+            "fixed_polygons": 56442,
+            "hits": [],
+            "parts": 8,
+            "range_deg": [
+              -90.0,
+              80.0
+            ],
+            "stow_deg": -90.0
+          }
+        }
+      },
+      "drives": [
+        {
+          "articulation": "drive",
+          "axis_body": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "limits_rad": [
+            -1.3962634015954636,
+            1.5707963267948966
+          ],
+          "op": "xformOp:rotateZ:drive",
+          "pivot_body_m": [
+            -0.8210000011920928,
+            0.06,
+            0.0
+          ],
+          "prim": "LeftArmPivot/Arm/SolarWing",
+          "rest_rad": 0.0,
+          "sign_in_parent": 1.0,
+          "stowRad": 1.5707963267948966,
+          "trackLimitRad": 1.3962634015954636
+        },
+        {
+          "articulation": "drive",
+          "axis_body": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "limits_rad": [
+            -1.5707963267948966,
+            1.3962634015954636
+          ],
+          "op": "xformOp:rotateZ:drive",
+          "pivot_body_m": [
+            0.8210000011920928,
+            0.06,
+            0.0
+          ],
+          "prim": "RightArmPivot/Arm/SolarWing",
+          "rest_rad": 0.0,
+          "sign_in_parent": 1.0,
+          "stowRad": -1.5707963267948966,
+          "trackLimitRad": 1.3962634015954636
+        },
+        {
+          "articulation": "pan",
+          "axis_body": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "limits_rad": [
+            -2.9670597283903604,
+            2.9670597283903604
+          ],
+          "op": "xformOp:rotateZ:pan",
+          "pivot_body_m": [
+            -0.696,
+            0.0,
+            1.097500009536743
+          ],
+          "prim": "LeftArmPivot/Arm/Floodlights/Top/Pan",
+          "rest_rad": 0.0,
+          "sign_in_parent": 1.0
+        },
+        {
+          "articulation": "tilt",
+          "axis_body": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "limits_rad": [
+            -1.5707963267948966,
+            1.5707963267948966
+          ],
+          "op": "xformOp:rotateX:tilt",
+          "pivot_body_m": [
+            -0.696,
+            0.0,
+            1.097500009536743
+          ],
+          "prim": "LeftArmPivot/Arm/Floodlights/Top/Pan/Tilt",
+          "rest_rad": 0.0,
+          "sign_in_parent": -1.0
+        },
+        {
+          "articulation": "pan",
+          "axis_body": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "limits_rad": [
+            -2.9670597283903604,
+            2.9670597283903604
+          ],
+          "op": "xformOp:rotateZ:pan",
+          "pivot_body_m": [
+            -0.696,
+            0.0,
+            -1.097500009536743
+          ],
+          "prim": "LeftArmPivot/Arm/Floodlights/Bottom/Pan",
+          "rest_rad": 0.0,
+          "sign_in_parent": 1.0
+        },
+        {
+          "articulation": "tilt",
+          "axis_body": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "limits_rad": [
+            -1.5707963267948966,
+            1.5707963267948966
+          ],
+          "op": "xformOp:rotateX:tilt",
+          "pivot_body_m": [
+            -0.696,
+            0.0,
+            -1.097500009536743
+          ],
+          "prim": "LeftArmPivot/Arm/Floodlights/Bottom/Pan/Tilt",
+          "rest_rad": 0.0,
+          "sign_in_parent": -1.0
+        },
+        {
+          "articulation": "pan",
+          "axis_body": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "limits_rad": [
+            -2.9670597283903604,
+            2.9670597283903604
+          ],
+          "op": "xformOp:rotateZ:pan",
+          "pivot_body_m": [
+            0.696,
+            0.0,
+            1.097500009536743
+          ],
+          "prim": "RightArmPivot/Arm/Floodlights/Top/Pan",
+          "rest_rad": 0.0,
+          "sign_in_parent": 1.0
+        },
+        {
+          "articulation": "tilt",
+          "axis_body": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "limits_rad": [
+            -1.5707963267948966,
+            1.5707963267948966
+          ],
+          "op": "xformOp:rotateX:tilt",
+          "pivot_body_m": [
+            0.696,
+            0.0,
+            1.097500009536743
+          ],
+          "prim": "RightArmPivot/Arm/Floodlights/Top/Pan/Tilt",
+          "rest_rad": 0.0,
+          "sign_in_parent": 1.0
+        },
+        {
+          "articulation": "pan",
+          "axis_body": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "limits_rad": [
+            -2.9670597283903604,
+            2.9670597283903604
+          ],
+          "op": "xformOp:rotateZ:pan",
+          "pivot_body_m": [
+            0.696,
+            0.0,
+            -1.097500009536743
+          ],
+          "prim": "RightArmPivot/Arm/Floodlights/Bottom/Pan",
+          "rest_rad": 0.0,
+          "sign_in_parent": 1.0
+        },
+        {
+          "articulation": "tilt",
+          "axis_body": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "limits_rad": [
+            -1.5707963267948966,
+            1.5707963267948966
+          ],
+          "op": "xformOp:rotateX:tilt",
+          "pivot_body_m": [
+            0.696,
+            0.0,
+            -1.097500009536743
+          ],
+          "prim": "RightArmPivot/Arm/Floodlights/Bottom/Pan/Tilt",
+          "rest_rad": 0.0,
+          "sign_in_parent": 1.0
+        }
+      ],
+      "wings": {
+        "Left": {
+          "axis_body": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "barrel_radius_m": 0.010999999999999996,
+          "bracket_bands_m": [
+            [
+              -0.5620000063578289,
+              -0.5480000063578289
+            ],
+            [
+              -0.28450000317891444,
+              -0.2705000031789144
+            ],
+            [
+              -0.007000000000000032,
+              0.006999999999999968
+            ],
+            [
+              0.2705000031789143,
+              0.28450000317891433
+            ],
+            [
+              0.5480000063578286,
+              0.5620000063578287
+            ]
+          ],
+          "half_length_m": 0.7849999876022339,
+          "hinge_body_m": [
+            -0.8210000011920928,
+            0.06,
+            0.0
+          ],
+          "limit_rad": 1.3962634015954636,
+          "limits_rad": [
+            -1.3962634015954636,
+            1.5707963267948966
+          ],
+          "op": "xformOp:rotateZ:drive",
+          "prim": "LeftArmPivot/Arm/SolarWing",
+          "rest_normal_body": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "stow_rad": 1.5707963267948966
+        },
+        "Right": {
+          "axis_body": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "barrel_radius_m": 0.010999999999999996,
+          "bracket_bands_m": [
+            [
+              -0.5620000063578289,
+              -0.5480000063578289
+            ],
+            [
+              -0.28450000317891444,
+              -0.2705000031789144
+            ],
+            [
+              -0.007000000000000032,
+              0.006999999999999968
+            ],
+            [
+              0.2705000031789143,
+              0.28450000317891433
+            ],
+            [
+              0.5480000063578286,
+              0.5620000063578287
+            ]
+          ],
+          "half_length_m": 0.7849999876022339,
+          "hinge_body_m": [
+            0.8210000011920928,
+            0.06,
+            0.0
+          ],
+          "limit_rad": 1.3962634015954636,
+          "limits_rad": [
+            -1.5707963267948966,
+            1.3962634015954636
+          ],
+          "op": "xformOp:rotateZ:drive",
+          "prim": "RightArmPivot/Arm/SolarWing",
+          "rest_normal_body": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "stow_rad": -1.5707963267948966
+        }
+      }
+    },
+    "axial_exhausts": {
+      "LeftArmPivot/Bottom": {
+        "cant_rad": 0.5235987755982988,
+        "corner": [
+          -0.8562076522096098,
+          0.0,
+          -0.8440551458080722
+        ],
+        "direction": [
+          -0.49999999999999994,
+          0.0,
+          -0.8660254037844387
+        ],
+        "elbow": [
+          -0.8622076522096098,
+          0.0,
+          -0.8544474506534855
+        ],
+        "entry": [
+          -0.726,
+          0.0,
+          -0.8440551458080722
+        ],
+        "exit": [
+          -0.8732076522096098,
+          0.0,
+          -0.8735000095367431
+        ],
+        "face_x": -0.7885000011920928,
+        "outboard": -1.0,
+        "sign": -1.0
+      },
+      "LeftArmPivot/Top": {
+        "cant_rad": 0.5235987755982988,
+        "corner": [
+          -0.8562076522096098,
+          0.0,
+          0.8440551458080722
+        ],
+        "direction": [
+          -0.49999999999999994,
+          0.0,
+          0.8660254037844387
+        ],
+        "elbow": [
+          -0.8622076522096098,
+          0.0,
+          0.8544474506534855
+        ],
+        "entry": [
+          -0.726,
+          0.0,
+          0.8440551458080722
+        ],
+        "exit": [
+          -0.8732076522096098,
+          0.0,
+          0.8735000095367431
+        ],
+        "face_x": -0.7885000011920928,
+        "outboard": -1.0,
+        "sign": 1.0
+      },
+      "RightArmPivot/Bottom": {
+        "cant_rad": 0.5235987755982988,
+        "corner": [
+          0.8562076522096098,
+          0.0,
+          -0.8440551458080722
+        ],
+        "direction": [
+          0.49999999999999994,
+          0.0,
+          -0.8660254037844387
+        ],
+        "elbow": [
+          0.8622076522096098,
+          0.0,
+          -0.8544474506534855
+        ],
+        "entry": [
+          0.726,
+          0.0,
+          -0.8440551458080722
+        ],
+        "exit": [
+          0.8732076522096098,
+          0.0,
+          -0.8735000095367431
+        ],
+        "face_x": 0.7885000011920928,
+        "outboard": 1.0,
+        "sign": -1.0
+      },
+      "RightArmPivot/Top": {
+        "cant_rad": 0.5235987755982988,
+        "corner": [
+          0.8562076522096098,
+          0.0,
+          0.8440551458080722
+        ],
+        "direction": [
+          0.49999999999999994,
+          0.0,
+          0.8660254037844387
+        ],
+        "elbow": [
+          0.8622076522096098,
+          0.0,
+          0.8544474506534855
+        ],
+        "entry": [
+          0.726,
+          0.0,
+          0.8440551458080722
+        ],
+        "exit": [
+          0.8732076522096098,
+          0.0,
+          0.8735000095367431
+        ],
+        "face_x": 0.7885000011920928,
+        "outboard": 1.0,
+        "sign": 1.0
+      }
+    },
+    "baseline_engineering_sha256": "bc8c7e673a4ba9217b490f96ceb5acb0fa813464d391fb2175a5f7626295436a",
+    "derivation": "v6",
+    "design": "inspector_design_v2.json",
+    "design_sha256": "ab2638c91aaafe49b6df71045eaea4b669f841671530ca4b9113fd17f6f71be8",
+    "envelope": {
+      "basis": "the engineering body bounds are the declared envelope; the rest pose and every articulated pose lie inside it",
+      "declared_m": [
+        [
+          -0.9719999930858612,
+          -0.3230000138282776,
+          -1.277500033378601
+        ],
+        [
+          0.9719999930858612,
+          0.421999990940094,
+          1.277500033378601
+        ]
+      ],
+      "rest_pose_m": [
+        [
+          -0.9719999930858612,
+          -0.3230000138282776,
+          -1.212499976158142
+        ],
+        [
+          0.9719999930858612,
+          0.421999990940094,
+          1.212499976158142
+        ]
+      ],
+      "swept_arm_end_m": 1.2517076868545
+    },
+    "floodlights": {
+      "centres": {
+        "LeftBottom": {
+          "beam_axis_body": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "cap_plane_z_m": -0.8775000095367431,
+          "end": "Bottom",
+          "gimbal_centre_body_m": [
+            -0.696,
+            0.0,
+            -1.097500009536743
+          ],
+          "group": "LeftArmPivot/Arm/Floodlights/Bottom",
+          "housing_centre_body_m": [
+            -0.696,
+            0.0,
+            -1.097500009536743
+          ],
+          "lens_centre_body_m": [
+            -0.696,
+            0.105,
+            -1.097500009536743
+          ],
+          "pan_prim": "LeftArmPivot/Arm/Floodlights/Bottom/Pan",
+          "side": "Left",
+          "sign": -1.0,
+          "support_xy_m": [
+            [
+              -0.7785000011920928,
+              -0.09200000607967376
+            ],
+            [
+              -0.6134999988079071,
+              0.09200000607967376
+            ]
+          ],
+          "sweep_radius_m": 0.15420765220960989,
+          "tilt_prim": "LeftArmPivot/Arm/Floodlights/Bottom/Pan/Tilt"
+        },
+        "LeftTop": {
+          "beam_axis_body": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "cap_plane_z_m": 0.8775000095367431,
+          "end": "Top",
+          "gimbal_centre_body_m": [
+            -0.696,
+            0.0,
+            1.097500009536743
+          ],
+          "group": "LeftArmPivot/Arm/Floodlights/Top",
+          "housing_centre_body_m": [
+            -0.696,
+            0.0,
+            1.097500009536743
+          ],
+          "lens_centre_body_m": [
+            -0.696,
+            0.105,
+            1.097500009536743
+          ],
+          "pan_prim": "LeftArmPivot/Arm/Floodlights/Top/Pan",
+          "side": "Left",
+          "sign": 1.0,
+          "support_xy_m": [
+            [
+              -0.7785000011920928,
+              -0.09200000607967376
+            ],
+            [
+              -0.6134999988079071,
+              0.09200000607967376
+            ]
+          ],
+          "sweep_radius_m": 0.15420765220960989,
+          "tilt_prim": "LeftArmPivot/Arm/Floodlights/Top/Pan/Tilt"
+        },
+        "RightBottom": {
+          "beam_axis_body": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "cap_plane_z_m": -0.8775000095367431,
+          "end": "Bottom",
+          "gimbal_centre_body_m": [
+            0.696,
+            0.0,
+            -1.097500009536743
+          ],
+          "group": "RightArmPivot/Arm/Floodlights/Bottom",
+          "housing_centre_body_m": [
+            0.696,
+            0.0,
+            -1.097500009536743
+          ],
+          "lens_centre_body_m": [
+            0.696,
+            0.105,
+            -1.097500009536743
+          ],
+          "pan_prim": "RightArmPivot/Arm/Floodlights/Bottom/Pan",
+          "side": "Right",
+          "sign": -1.0,
+          "support_xy_m": [
+            [
+              0.6134999988079071,
+              -0.09200000607967376
+            ],
+            [
+              0.7785000011920928,
+              0.09200000607967376
+            ]
+          ],
+          "sweep_radius_m": 0.15420765220960989,
+          "tilt_prim": "RightArmPivot/Arm/Floodlights/Bottom/Pan/Tilt"
+        },
+        "RightTop": {
+          "beam_axis_body": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "cap_plane_z_m": 0.8775000095367431,
+          "end": "Top",
+          "gimbal_centre_body_m": [
+            0.696,
+            0.0,
+            1.097500009536743
+          ],
+          "group": "RightArmPivot/Arm/Floodlights/Top",
+          "housing_centre_body_m": [
+            0.696,
+            0.0,
+            1.097500009536743
+          ],
+          "lens_centre_body_m": [
+            0.696,
+            0.105,
+            1.097500009536743
+          ],
+          "pan_prim": "RightArmPivot/Arm/Floodlights/Top/Pan",
+          "side": "Right",
+          "sign": 1.0,
+          "support_xy_m": [
+            [
+              0.6134999988079071,
+              -0.09200000607967376
+            ],
+            [
+              0.7785000011920928,
+              0.09200000607967376
+            ]
+          ],
+          "sweep_radius_m": 0.15420765220960989,
+          "tilt_prim": "RightArmPivot/Arm/Floodlights/Top/Pan/Tilt"
+        }
+      },
+      "emitters": {
+        "basis": "the LEDs' datasheet flux over the Lambertian hemispherical dome surfaces of the cluster",
+        "domes": 7,
+        "emitting_area_m2": 0.00034482120965801565,
+        "luminance_cd_m2": 8917298.050154729,
+        "luminous_flux_lm": 9660.0
+      },
+      "lights": [
+        "/World/VeritasH/LeftArmPivot/Arm/Floodlights/Top/Pan/Tilt/Light",
+        "/World/VeritasH/LeftArmPivot/Arm/Floodlights/Bottom/Pan/Tilt/Light",
+        "/World/VeritasH/RightArmPivot/Arm/Floodlights/Top/Pan/Tilt/Light",
+        "/World/VeritasH/RightArmPivot/Arm/Floodlights/Bottom/Pan/Tilt/Light"
+      ],
+      "mass": {
+        "basis": "the vehicle mass model's method: hollow aluminium shells at the declared wall for the housing, bezel, rear cap, reflector, drum and turntable, solid parts for the ribs, fork cheeks, hubs, crossbar, base plate and LED board, the solid cover glass, the LED packages and the declared driver and drive budgets (floodlight_mass)",
+        "mass_kg": 4.042618059493053,
+        "parts_kg": {
+          "base": 0.5769184853484224,
+          "cover_glass": 0.21418805685675193,
+          "driver_and_harness": 0.35,
+          "drives": 0.6,
+          "fork": 0.7057348087977093,
+          "housing_bezel_and_cap_shells": 1.0369666010924778,
+          "led_board": 0.008210866559422283,
+          "led_packages": 0.035,
+          "reflector_shell": 0.18733422446467193,
+          "ribs": 0.3282650163735974
+        }
+      },
+      "photometry": {
+        "basis": "LED count times the datasheet flux at the binning point, through the cover glass's two Fresnel faces and the reflector; input power is the LEDs' forward power over the driver efficiency",
+        "beam_flux_lm": 8100.785865496986,
+        "cover_glass_transmission": 0.9317674103401181,
+        "electrical_power_w": 91.46666666666665,
+        "led_flux_lm": 9660.0,
+        "led_power_w": 82.32,
+        "leds": 7,
+        "reflector_efficiency": 0.9,
+        "wall_plug_efficacy_lm_w": 88.5654431359
+      },
+      "thermal": {
+        "dissipation_w": 91.46666666666665,
+        "housing_temperature_k": 343.15,
+        "margin": 1.854748765780932,
+        "passed": true,
+        "radiating_area_m2": 0.30649792198036024,
+        "rejection_capability_w": 169.6476871100959
+      }
+    },
+    "plume_clearance": {
+      "findings": [
+        "LeftArmPivot/Arm/Thrusters/Top/Nozzle0/Bell: rest_hits ['LeftArmPivot/Arm/Thrusters/Top/Navigation/BlackBaffle', 'LeftArmPivot/Arm/Thrusters/Top/Navigation/Lens']",
+        "LeftArmPivot/Arm/Thrusters/Top/Nozzle2/Bell: wing_hits [{'side': 'Left', 'angle_deg': -19.999999999999915}]",
+        "LeftArmPivot/Arm/Thrusters/Top/Nozzle3/Bell: wing_hits [{'side': 'Left', 'angle_deg': 15.000000000000135}]",
+        "LeftArmPivot/Arm/Thrusters/Bottom/Nozzle0/Bell: rest_hits ['LeftArmPivot/Arm/Thrusters/Bottom/Navigation/BlackBaffle', 'LeftArmPivot/Arm/Thrusters/Bottom/Navigation/Lens']",
+        "LeftArmPivot/Arm/Thrusters/Bottom/Nozzle2/Bell: wing_hits [{'side': 'Left', 'angle_deg': -19.999999999999915}]",
+        "LeftArmPivot/Arm/Thrusters/Bottom/Nozzle3/Bell: wing_hits [{'side': 'Left', 'angle_deg': 15.000000000000135}]",
+        "RightArmPivot/Arm/Thrusters/Top/Nozzle0/Bell: rest_hits ['RightArmPivot/Arm/Thrusters/Top/Navigation/BlackBaffle', 'RightArmPivot/Arm/Thrusters/Top/Navigation/Lens']",
+        "RightArmPivot/Arm/Thrusters/Top/Nozzle2/Bell: wing_hits [{'side': 'Right', 'angle_deg': -56.99999999999995}]",
+        "RightArmPivot/Arm/Thrusters/Top/Nozzle3/Bell: wing_hits [{'side': 'Right', 'angle_deg': -29.999999999999915}]",
+        "RightArmPivot/Arm/Thrusters/Bottom/Nozzle0/Bell: rest_hits ['RightArmPivot/Arm/Thrusters/Bottom/Navigation/BlackBaffle', 'RightArmPivot/Arm/Thrusters/Bottom/Navigation/Lens']",
+        "RightArmPivot/Arm/Thrusters/Bottom/Nozzle2/Bell: wing_hits [{'side': 'Right', 'angle_deg': -56.99999999999995}]",
+        "RightArmPivot/Arm/Thrusters/Bottom/Nozzle3/Bell: wing_hits [{'side': 'Right', 'angle_deg': -29.999999999999915}]"
+      ],
+      "half_angle_deg": 29.999999999999996,
+      "lamps": {
+        "LeftBottom": {
+          "minimum_angular_margin_deg": 3.48182677471797,
+          "nearest_thruster": "LeftArmPivot/Arm/Thrusters/Bottom/AxialPort",
+          "samples": 54317
+        },
+        "LeftTop": {
+          "minimum_angular_margin_deg": 3.48182677471797,
+          "nearest_thruster": "LeftArmPivot/Arm/Thrusters/Top/AxialPort",
+          "samples": 54317
+        },
+        "RightBottom": {
+          "minimum_angular_margin_deg": 3.4800472144534362,
+          "nearest_thruster": "RightArmPivot/Arm/Thrusters/Bottom/AxialPort",
+          "samples": 54317
+        },
+        "RightTop": {
+          "minimum_angular_margin_deg": 3.4800472144534362,
+          "nearest_thruster": "RightArmPivot/Arm/Thrusters/Top/AxialPort",
+          "samples": 54317
+        }
+      },
+      "passed": true,
+      "problems": [],
+      "rest_vertices": 509860,
+      "sample_spacing_m": 0.003,
+      "strict": [
+        "LeftArmPivot/Arm/Thrusters/Bottom/AxialPort",
+        "LeftArmPivot/Arm/Thrusters/Top/AxialPort",
+        "RightArmPivot/Arm/Thrusters/Bottom/AxialPort",
+        "RightArmPivot/Arm/Thrusters/Top/AxialPort"
+      ],
+      "thrusters": {
+        "LeftArmPivot/Arm/Thrusters/Bottom/AftNozzle0/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": []
+        },
+        "LeftArmPivot/Arm/Thrusters/Bottom/AftNozzle1/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": []
+        },
+        "LeftArmPivot/Arm/Thrusters/Bottom/AxialPort": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": []
+        },
+        "LeftArmPivot/Arm/Thrusters/Bottom/Nozzle0/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [
+            "LeftArmPivot/Arm/Thrusters/Bottom/Navigation/BlackBaffle",
+            "LeftArmPivot/Arm/Thrusters/Bottom/Navigation/Lens"
+          ],
+          "wing_hits": []
+        },
+        "LeftArmPivot/Arm/Thrusters/Bottom/Nozzle1/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": []
+        },
+        "LeftArmPivot/Arm/Thrusters/Bottom/Nozzle2/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": [
+            {
+              "angle_deg": -19.999999999999915,
+              "side": "Left"
+            }
+          ]
+        },
+        "LeftArmPivot/Arm/Thrusters/Bottom/Nozzle3/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": [
+            {
+              "angle_deg": 15.000000000000135,
+              "side": "Left"
+            }
+          ]
+        },
+        "LeftArmPivot/Arm/Thrusters/Top/AftNozzle0/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": []
+        },
+        "LeftArmPivot/Arm/Thrusters/Top/AftNozzle1/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": []
+        },
+        "LeftArmPivot/Arm/Thrusters/Top/AxialPort": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": []
+        },
+        "LeftArmPivot/Arm/Thrusters/Top/Nozzle0/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [
+            "LeftArmPivot/Arm/Thrusters/Top/Navigation/BlackBaffle",
+            "LeftArmPivot/Arm/Thrusters/Top/Navigation/Lens"
+          ],
+          "wing_hits": []
+        },
+        "LeftArmPivot/Arm/Thrusters/Top/Nozzle1/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": []
+        },
+        "LeftArmPivot/Arm/Thrusters/Top/Nozzle2/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": [
+            {
+              "angle_deg": -19.999999999999915,
+              "side": "Left"
+            }
+          ]
+        },
+        "LeftArmPivot/Arm/Thrusters/Top/Nozzle3/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": [
+            {
+              "angle_deg": 15.000000000000135,
+              "side": "Left"
+            }
+          ]
+        },
+        "RightArmPivot/Arm/Thrusters/Bottom/AftNozzle0/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": []
+        },
+        "RightArmPivot/Arm/Thrusters/Bottom/AftNozzle1/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": []
+        },
+        "RightArmPivot/Arm/Thrusters/Bottom/AxialPort": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": []
+        },
+        "RightArmPivot/Arm/Thrusters/Bottom/Nozzle0/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [
+            "RightArmPivot/Arm/Thrusters/Bottom/Navigation/BlackBaffle",
+            "RightArmPivot/Arm/Thrusters/Bottom/Navigation/Lens"
+          ],
+          "wing_hits": []
+        },
+        "RightArmPivot/Arm/Thrusters/Bottom/Nozzle1/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": []
+        },
+        "RightArmPivot/Arm/Thrusters/Bottom/Nozzle2/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": [
+            {
+              "angle_deg": -56.99999999999995,
+              "side": "Right"
+            }
+          ]
+        },
+        "RightArmPivot/Arm/Thrusters/Bottom/Nozzle3/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": [
+            {
+              "angle_deg": -29.999999999999915,
+              "side": "Right"
+            }
+          ]
+        },
+        "RightArmPivot/Arm/Thrusters/Top/AftNozzle0/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": []
+        },
+        "RightArmPivot/Arm/Thrusters/Top/AftNozzle1/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": []
+        },
+        "RightArmPivot/Arm/Thrusters/Top/AxialPort": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": []
+        },
+        "RightArmPivot/Arm/Thrusters/Top/Nozzle0/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [
+            "RightArmPivot/Arm/Thrusters/Top/Navigation/BlackBaffle",
+            "RightArmPivot/Arm/Thrusters/Top/Navigation/Lens"
+          ],
+          "wing_hits": []
+        },
+        "RightArmPivot/Arm/Thrusters/Top/Nozzle1/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": []
+        },
+        "RightArmPivot/Arm/Thrusters/Top/Nozzle2/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": [
+            {
+              "angle_deg": -56.99999999999995,
+              "side": "Right"
+            }
+          ]
+        },
+        "RightArmPivot/Arm/Thrusters/Top/Nozzle3/Bell": {
+          "lamp_hits": [],
+          "rest_hits": [],
+          "wing_hits": [
+            {
+              "angle_deg": -29.999999999999915,
+              "side": "Right"
+            }
+          ]
+        }
+      }
+    },
+    "power": {
+      "floodlights": {
+        "count": 4,
+        "electrical_power_each_w": 91.46666666666665
+      },
+      "rear_arrays": {
+        "area_each_m2": 0.2304,
+        "count": 2,
+        "normal_body": [
+          0.0,
+          -1.0,
+          0.0
+        ]
+      },
+      "wing_drive": {
+        "axis_body": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "both_faces_active": true,
+        "closed": "only the outboard face of a closed wing is exposed",
+        "limit_rad": 1.3962634015954636,
+        "rest_normal_body": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "stow_angle_rad": 1.5707963267948966
+      }
+    },
+    "skeleton_prims": 69
+  },
+  "initial_wet": {
+    "center_of_mass_body_m": [
+      4.814424101308781e-19,
+      -0.05721663859869156,
+      -6.740193741832293e-19
+    ],
+    "components": [
+      {
+        "basis": "assumed hollow-box envelope; source geometry bounds, assumed density/thickness",
+        "center_m": [
+          0.0,
+          0.0011200010776519775,
+          0.0
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.6141520322039185,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.1066590346557064,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.9969120300453547
+          ]
+        ],
+        "mass_kg": 9.967116211574137,
+        "name": "CenterBusPivot/Bus/Structure"
+      },
+      {
+        "basis": "assumed hollow-box envelope; source geometry bounds, assumed density/thickness",
+        "center_m": [
+          -0.696,
+          0.0,
+          0.0
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.4874027923601503,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.454751934896443,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.1338996830628596
+          ]
+        ],
+        "mass_kg": 8.65751799200848,
+        "name": "LeftArmPivot/Arm/Structure"
+      },
+      {
+        "basis": "assumed hollow-box envelope; source geometry bounds, assumed density/thickness",
+        "center_m": [
+          0.696,
+          0.0,
+          0.0
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.4874027923601503,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.454751934896443,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.1338996830628596
+          ]
+        ],
+        "mass_kg": 8.65751799200848,
+        "name": "RightArmPivot/Arm/Structure"
+      },
+      {
+        "basis": "assumed distributed electronics, power conditioning, battery and harness budget",
+        "center_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions_m": [
+          0.5,
+          0.25,
+          0.3
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.10166666666666664,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.22666666666666666,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.20833333333333334
+          ]
+        ],
+        "mass_kg": 8.0,
+        "name": "avionics_power_battery"
+      },
+      {
+        "basis": "assumed lenses, baffles, payload electronics and two camera heads; each sourced reference head is 0.060 kg",
+        "center_m": [
+          0.0,
+          0.2,
+          0.0
+        ],
+        "dimensions_m": [
+          0.6,
+          0.12,
+          0.3
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.01740000000000001,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.075,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.06240000000000001
+          ]
+        ],
+        "mass_kg": 2.0,
+        "name": "optical_payload_and_mounts"
+      },
+      {
+        "basis": "assumed dry nitrogen storage and distribution budget; pressure vessel not qualified",
+        "center_m": [
+          0.0,
+          -0.08,
+          0.0
+        ],
+        "dimensions_m": [
+          0.3,
+          0.2,
+          0.3
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.0325,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.045000000000000005,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0325
+          ]
+        ],
+        "mass_kg": 3.0,
+        "name": "tank_regulator_and_lines"
+      },
+      {
+        "basis": "assumed array, radiator, wiring and joint budget",
+        "center_m": [
+          -0.7,
+          0.0,
+          0.0
+        ],
+        "dimensions_m": [
+          0.3,
+          0.04,
+          1.6
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.21346666666666672,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.2208333333333334,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0076333333333333435
+          ]
+        ],
+        "mass_kg": 1.0,
+        "name": "array_and_thermal_left"
+      },
+      {
+        "basis": "assumed array, radiator, wiring and joint budget",
+        "center_m": [
+          0.7,
+          0.0,
+          0.0
+        ],
+        "dimensions_m": [
+          0.3,
+          0.04,
+          1.6
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.21346666666666672,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.2208333333333334,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0076333333333333435
+          ]
+        ],
+        "mass_kg": 1.0,
+        "name": "array_and_thermal_right"
+      },
+      {
+        "basis": "five GomSpace NanoPower BPX 100 Wh packs (datasheet DS-1076870: 500 g, 93 x 86 x 41 mm each, stacked), sized in encounter_jwst.json parameter_basis_v6 for the floodlights' load; the assumed avionics budget keeps its own cells",
+        "center_m": [
+          0.0,
+          0.05,
+          0.0
+        ],
+        "dimensions_m": [
+          0.093,
+          0.086,
+          0.205
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.010296041666666665,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.010557083333333333,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0033427083333333342
+          ]
+        ],
+        "mass_kg": 2.5,
+        "name": "battery"
+      },
+      {
+        "basis": "trapezoid array of 0.230 m2 at the declared areal density (assumed rigid honeycomb array panel with cells, typical for small-satellite body-mounted arrays; no measured mass exists); standoffs and harness folded into the panel mass",
+        "center_m": [
+          0.0,
+          -0.3125000033378602,
+          0.42
+        ],
+        "dimensions_m": [
+          0.76,
+          0.018,
+          0.36
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.007982530560000003,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.04345036800000001,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.035507650560000006
+          ]
+        ],
+        "mass_kg": 0.73728,
+        "name": "rear_array_upper"
+      },
+      {
+        "basis": "trapezoid array of 0.230 m2 at the declared areal density (assumed rigid honeycomb array panel with cells, typical for small-satellite body-mounted arrays; no measured mass exists); standoffs and harness folded into the panel mass",
+        "center_m": [
+          0.0,
+          -0.3125000033378602,
+          -0.42
+        ],
+        "dimensions_m": [
+          0.76,
+          0.018,
+          0.36
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.007982530560000003,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.04345036800000001,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.035507650560000006
+          ]
+        ],
+        "mass_kg": 0.73728,
+        "name": "rear_array_lower"
+      },
+      {
+        "basis": "derived from the lamp geometry (the vehicle mass model's method: hollow aluminium shells at the declared wall for the housing, bezel, rear cap, reflector, drum and turntable, solid parts for the ribs, fork cheeks, hubs, crossbar, base plate and LED board, the solid cover glass, the LED packages and the declared driver and drive budgets (floodlight_mass)): housing_bezel_and_cap_shells 1.037 kg, ribs 0.328 kg, reflector_shell 0.187 kg, cover_glass 0.214 kg, led_board 0.008 kg, led_packages 0.035 kg, fork 0.706 kg, base 0.577 kg, driver_and_harness 0.350 kg, drives 0.600 kg",
+        "center_m": [
+          -0.696,
+          0.0,
+          1.097500009536743
+        ],
+        "dimensions_m": [
+          0.34,
+          0.34,
+          0.34
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.07788777461289949,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.07788777461289949,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.07788777461289949
+          ]
+        ],
+        "mass_kg": 4.042618059493053,
+        "name": "floodlight_lefttop"
+      },
+      {
+        "basis": "derived from the lamp geometry (the vehicle mass model's method: hollow aluminium shells at the declared wall for the housing, bezel, rear cap, reflector, drum and turntable, solid parts for the ribs, fork cheeks, hubs, crossbar, base plate and LED board, the solid cover glass, the LED packages and the declared driver and drive budgets (floodlight_mass)): housing_bezel_and_cap_shells 1.037 kg, ribs 0.328 kg, reflector_shell 0.187 kg, cover_glass 0.214 kg, led_board 0.008 kg, led_packages 0.035 kg, fork 0.706 kg, base 0.577 kg, driver_and_harness 0.350 kg, drives 0.600 kg",
+        "center_m": [
+          -0.696,
+          0.0,
+          -1.097500009536743
+        ],
+        "dimensions_m": [
+          0.34,
+          0.34,
+          0.34
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.07788777461289949,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.07788777461289949,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.07788777461289949
+          ]
+        ],
+        "mass_kg": 4.042618059493053,
+        "name": "floodlight_leftbottom"
+      },
+      {
+        "basis": "derived from the lamp geometry (the vehicle mass model's method: hollow aluminium shells at the declared wall for the housing, bezel, rear cap, reflector, drum and turntable, solid parts for the ribs, fork cheeks, hubs, crossbar, base plate and LED board, the solid cover glass, the LED packages and the declared driver and drive budgets (floodlight_mass)): housing_bezel_and_cap_shells 1.037 kg, ribs 0.328 kg, reflector_shell 0.187 kg, cover_glass 0.214 kg, led_board 0.008 kg, led_packages 0.035 kg, fork 0.706 kg, base 0.577 kg, driver_and_harness 0.350 kg, drives 0.600 kg",
+        "center_m": [
+          0.696,
+          0.0,
+          1.097500009536743
+        ],
+        "dimensions_m": [
+          0.34,
+          0.34,
+          0.34
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.07788777461289949,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.07788777461289949,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.07788777461289949
+          ]
+        ],
+        "mass_kg": 4.042618059493053,
+        "name": "floodlight_righttop"
+      },
+      {
+        "basis": "derived from the lamp geometry (the vehicle mass model's method: hollow aluminium shells at the declared wall for the housing, bezel, rear cap, reflector, drum and turntable, solid parts for the ribs, fork cheeks, hubs, crossbar, base plate and LED board, the solid cover glass, the LED packages and the declared driver and drive budgets (floodlight_mass)): housing_bezel_and_cap_shells 1.037 kg, ribs 0.328 kg, reflector_shell 0.187 kg, cover_glass 0.214 kg, led_board 0.008 kg, led_packages 0.035 kg, fork 0.706 kg, base 0.577 kg, driver_and_harness 0.350 kg, drives 0.600 kg",
+        "center_m": [
+          0.696,
+          0.0,
+          -1.097500009536743
+        ],
+        "dimensions_m": [
+          0.34,
+          0.34,
+          0.34
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.07788777461289949,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.07788777461289949,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.07788777461289949
+          ]
+        ],
+        "mass_kg": 4.042618059493053,
+        "name": "floodlight_rightbottom"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.6510000000745058,
+          -0.12850000336766243,
+          0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.128333262403822e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.09066637849809e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283334014813166e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Top/Nozzle0/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.7409999999254941,
+          -0.12850000336766243,
+          0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.1283332624038223e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.09066637849809e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283334014813173e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Top/Nozzle1/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.8194999969601631,
+          0.04499999992549421,
+          0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.09066637849809e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.128332979281759e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283331183592536e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Top/Nozzle2/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.8194999969601631,
+          -0.04499999992549418,
+          0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.09066637849809e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.128332979281759e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283331183592536e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Top/Nozzle3/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.6559999981001019,
+          0.13349999859929085,
+          0.7839999794960022
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.1283332624038223e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.0906665871143495e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.128333610097577e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Top/AftNozzle0/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.6559999981001019,
+          0.13349999859929085,
+          0.8479999899864197
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.1283332624038223e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.0906665871143495e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.128333610097577e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Top/AftNozzle1/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.8690066910386085,
+          2.0816681711721685e-17,
+          0.8647237420082092
+        ],
+        "inertia_com_kg_m2": [
+          [
+            4.33082363186991e-06,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            5.229985319713895e-06,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            4.125828319542594e-06
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Top/AxialPort"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.6510000000745058,
+          -0.12850000336766243,
+          -0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.128333262403822e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.09066637849809e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283334014813166e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Bottom/Nozzle0/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.7409999999254941,
+          -0.12850000336766243,
+          -0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.1283332624038223e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.09066637849809e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283334014813173e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Bottom/Nozzle1/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.8194999969601631,
+          0.04499999992549421,
+          -0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.09066637849809e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.128332979281759e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283331183592536e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Bottom/Nozzle2/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.8194999969601631,
+          -0.04499999992549418,
+          -0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.09066637849809e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.128332979281759e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283331183592536e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Bottom/Nozzle3/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.6559999981001019,
+          0.13349999859929085,
+          -0.8479999899864197
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.1283332624038223e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.0906665871143495e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.128333610097577e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Bottom/AftNozzle0/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.6559999981001019,
+          0.13349999859929085,
+          -0.7839999794960022
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.1283332624038223e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.0906665871143495e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.128333610097577e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Bottom/AftNozzle1/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          -0.8690066910386085,
+          2.0816681711721685e-17,
+          -0.8647237420082092
+        ],
+        "inertia_com_kg_m2": [
+          [
+            4.33082363186991e-06,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            5.229985319713895e-06,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            4.125828319542594e-06
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Bottom/AxialPort"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.6510000000745058,
+          0.12850000336766243,
+          0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.128333262403822e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.09066637849809e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283334014813166e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Top/Nozzle0/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.7409999999254941,
+          0.12850000336766243,
+          0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.128333262403822e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.09066637849809e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283334014813166e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Top/Nozzle1/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.8194999969601631,
+          -0.044999999925494194,
+          0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.09066637849809e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.128332979281759e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283331183592536e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Top/Nozzle2/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.8194999969601631,
+          0.044999999925494194,
+          0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.09066637849809e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.128332979281759e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283331183592536e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Top/Nozzle3/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.6559999981001019,
+          -0.13349999859929085,
+          0.7839999794960022
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.128333262403822e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.0906665871143495e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283336100975762e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Top/AftNozzle0/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.6559999981001019,
+          -0.13349999859929085,
+          0.8479999899864197
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.128333262403822e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.0906665871143495e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283336100975762e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Top/AftNozzle1/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.8690066910386085,
+          0.0,
+          0.8647237420082092
+        ],
+        "inertia_com_kg_m2": [
+          [
+            4.33082363186991e-06,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            5.229985319713896e-06,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            4.125828319542594e-06
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Top/AxialPort"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.6510000000745058,
+          0.12850000336766243,
+          -0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.128333262403822e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.09066637849809e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283334014813166e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Bottom/Nozzle0/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.7409999999254941,
+          0.12850000336766243,
+          -0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.128333262403822e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.09066637849809e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283334014813166e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Bottom/Nozzle1/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.8194999969601631,
+          -0.044999999925494194,
+          -0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.09066637849809e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.128332979281759e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283331183592536e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Bottom/Nozzle2/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.8194999969601631,
+          0.044999999925494194,
+          -0.8159999847412109
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.09066637849809e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.128332979281759e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283331183592536e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Bottom/Nozzle3/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.6559999981001019,
+          -0.13349999859929085,
+          -0.8479999899864197
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.128333262403822e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.0906665871143495e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283336100975762e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Bottom/AftNozzle0/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.6559999981001019,
+          -0.13349999859929085,
+          -0.7839999794960022
+        ],
+        "inertia_com_kg_m2": [
+          [
+            2.128333262403822e-05,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.0906665871143495e-05,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            2.1283336100975762e-05
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Bottom/AftNozzle1/Bell"
+      },
+      {
+        "basis": "NASA reference head mass distributed over authored nozzle envelope",
+        "center_m": [
+          0.8690066910386085,
+          0.0,
+          -0.8647237420082092
+        ],
+        "inertia_com_kg_m2": [
+          [
+            4.33082363186991e-06,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            5.229985319713896e-06,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            4.125828319542594e-06
+          ]
+        ],
+        "mass_kg": 0.04,
+        "name": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Bottom/AxialPort"
+      },
+      {
+        "basis": "datasheet engine mass over the engine length and exit diameter envelope on the aft bus face",
+        "center_m": [
+          0.0,
+          -0.26798999989032746,
+          0.0
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.0005609433333333334,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.5833333333333787e-06,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0005609433333333334
+          ]
+        ],
+        "mass_kg": 0.38,
+        "name": "transfer_engine"
+      },
+      {
+        "basis": "assumed hydrazine tank, diaphragm, pressurant and feed budget at fifteen percent of the declared load; no qualified vessel",
+        "center_m": [
+          0.0,
+          -0.1,
+          0.0
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.272,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.272,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.272
+          ]
+        ],
+        "mass_kg": 10.2,
+        "name": "transfer_tank"
+      },
+      {
+        "basis": "assumed uniform tank contents; depletion requires recomputing COM and inertia",
+        "center_m": [
+          0.0,
+          -0.08,
+          0.0
+        ],
+        "inertia_com_kg_m2": [
+          [
+            0.021666666666666667,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.03,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.021666666666666667
+          ]
+        ],
+        "mass_kg": 2.0,
+        "name": "nitrogen_kg"
+      },
+      {
+        "basis": "assumed uniform tank contents; depletion requires recomputing COM and inertia",
+        "center_m": [
+          0.0,
+          -0.1,
+          0.0
+        ],
+        "inertia_com_kg_m2": [
+          [
+            1.8133333333333337,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.8133333333333337,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.8133333333333337
+          ]
+        ],
+        "mass_kg": 68.0,
+        "name": "hydrazine_kg"
+      }
+    ],
+    "inertia_com_body_kg_m2": [
+      [
+        29.721445592705134,
+        -0.0005952011252462803,
+        2.614833183548378e-35
+      ],
+      [
+        -0.0005952011252462803,
+        47.65612021335849,
+        -3.731795594770066e-18
+      ],
+      [
+        2.614833183548378e-35,
+        -3.731795594770066e-18,
+        22.518579802347734
+      ]
+    ],
+    "mass_kg": 144.1271844335633,
+    "principal_inertia_kg_m2": [
+      22.518579802347734,
+      29.72144557295209,
+      47.65612023311154
+    ]
+  },
+  "propulsion": {
+    "actuation": "independent nonnegative on/off valves; allocate force and torque from actual lever arms; track mass flow and minimum impulse; no instantaneous velocity or attitude assignment",
+    "axes_basis": "bell center minus throat center estimates exhaust axis; a source axial port exhausts along the arm axis by its top or bottom placement, and a rebuilt embedded axial thruster carries its canted nozzle exit and exhaust axis as inspector:exitPositionBodyM and inspector:exhaustDirectionBody; thrust opposes exhaust",
+    "axial_selector": "*/Thrusters/*/AxialPort",
+    "bell_selector": "*/Thrusters/*/*/Bell",
+    "command_delay_s": 0.05,
+    "head_dry_mass_kg": {
+      "basis": "NASA Table 4-5 reference head mass",
+      "value": 0.04
+    },
+    "initial_propellant_kg": 2.0,
+    "minimum_impulse_ns": 0.00025,
+    "minimum_on_time_s": 0.01,
+    "nominal_thrust_n": 0.025,
+    "plume_half_angle_deg": {
+      "basis": "conservative exclusion-cone design assumption; no plume CFD or contamination validation",
+      "value": 30.0
+    },
+    "propellant_center_m": [
+      0.0,
+      -0.08,
+      0.0
+    ],
+    "propellant_dimensions_m": [
+      0.3,
+      0.2,
+      0.3
+    ],
+    "qualification": "rank establishes linear span only; nonnegative allocation, plume safety and encounter feasibility need separate checks",
+    "rank": 6,
+    "reference_hardware": "Moog 058E143-146 cold-gas thruster envelope, NASA Table 4-5",
+    "scope": "proximity encounter only (cold gas); the transfer legs and the Earth capture burn use transfer_propulsion on the same vehicle",
+    "specific_impulse_s": 60.0,
+    "thrusters": [
+      {
+        "exhaust_direction_body": [
+          -0.0,
+          -1.0,
+          -0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "LeftArmPivot/Arm/Thrusters/Top/Nozzle0/Bell",
+        "position_body_m": [
+          -0.6510000000745058,
+          -0.15700000524520874,
+          0.8159999847412109
+        ],
+        "source_prim": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Top/Nozzle0/Bell",
+        "thrust_direction_body": [
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          -0.0,
+          -1.0,
+          -0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "LeftArmPivot/Arm/Thrusters/Top/Nozzle1/Bell",
+        "position_body_m": [
+          -0.7409999999254941,
+          -0.15700000524520874,
+          0.8159999847412109
+        ],
+        "source_prim": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Top/Nozzle1/Bell",
+        "thrust_direction_body": [
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          -1.0,
+          -0.0,
+          -0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "LeftArmPivot/Arm/Thrusters/Top/Nozzle2/Bell",
+        "position_body_m": [
+          -0.8479999951124191,
+          0.04499999992549421,
+          0.8159999847412109
+        ],
+        "source_prim": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Top/Nozzle2/Bell",
+        "thrust_direction_body": [
+          1.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          -1.0,
+          -0.0,
+          -0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "LeftArmPivot/Arm/Thrusters/Top/Nozzle3/Bell",
+        "position_body_m": [
+          -0.8479999951124191,
+          -0.04499999992549418,
+          0.8159999847412109
+        ],
+        "source_prim": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Top/Nozzle3/Bell",
+        "thrust_direction_body": [
+          1.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "LeftArmPivot/Arm/Thrusters/Top/AftNozzle0/Bell",
+        "position_body_m": [
+          -0.6559999981001019,
+          0.16200000047683716,
+          0.7839999794960022
+        ],
+        "source_prim": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Top/AftNozzle0/Bell",
+        "thrust_direction_body": [
+          -0.0,
+          -1.0,
+          -0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "LeftArmPivot/Arm/Thrusters/Top/AftNozzle1/Bell",
+        "position_body_m": [
+          -0.6559999981001019,
+          0.16200000047683716,
+          0.8479999899864197
+        ],
+        "source_prim": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Top/AftNozzle1/Bell",
+        "thrust_direction_body": [
+          -0.0,
+          -1.0,
+          -0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          -0.49999999999999994,
+          0.0,
+          0.8660254037844387
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "LeftArmPivot/Arm/Thrusters/Top/AxialPort",
+        "position_body_m": [
+          -0.8732076522096098,
+          0.0,
+          0.8735000095367431
+        ],
+        "source_prim": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Top/AxialPort",
+        "thrust_direction_body": [
+          0.49999999999999994,
+          -0.0,
+          -0.8660254037844387
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          -0.0,
+          -1.0,
+          -0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "LeftArmPivot/Arm/Thrusters/Bottom/Nozzle0/Bell",
+        "position_body_m": [
+          -0.6510000000745058,
+          -0.15700000524520874,
+          -0.8159999847412109
+        ],
+        "source_prim": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Bottom/Nozzle0/Bell",
+        "thrust_direction_body": [
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          -0.0,
+          -1.0,
+          -0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "LeftArmPivot/Arm/Thrusters/Bottom/Nozzle1/Bell",
+        "position_body_m": [
+          -0.7409999999254941,
+          -0.15700000524520874,
+          -0.8159999847412109
+        ],
+        "source_prim": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Bottom/Nozzle1/Bell",
+        "thrust_direction_body": [
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          -1.0,
+          -0.0,
+          -0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "LeftArmPivot/Arm/Thrusters/Bottom/Nozzle2/Bell",
+        "position_body_m": [
+          -0.8479999951124191,
+          0.04499999992549421,
+          -0.8159999847412109
+        ],
+        "source_prim": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Bottom/Nozzle2/Bell",
+        "thrust_direction_body": [
+          1.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          -1.0,
+          -0.0,
+          -0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "LeftArmPivot/Arm/Thrusters/Bottom/Nozzle3/Bell",
+        "position_body_m": [
+          -0.8479999951124191,
+          -0.04499999992549418,
+          -0.8159999847412109
+        ],
+        "source_prim": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Bottom/Nozzle3/Bell",
+        "thrust_direction_body": [
+          1.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "LeftArmPivot/Arm/Thrusters/Bottom/AftNozzle0/Bell",
+        "position_body_m": [
+          -0.6559999981001019,
+          0.16200000047683716,
+          -0.8479999899864197
+        ],
+        "source_prim": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Bottom/AftNozzle0/Bell",
+        "thrust_direction_body": [
+          -0.0,
+          -1.0,
+          -0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "LeftArmPivot/Arm/Thrusters/Bottom/AftNozzle1/Bell",
+        "position_body_m": [
+          -0.6559999981001019,
+          0.16200000047683716,
+          -0.7839999794960022
+        ],
+        "source_prim": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Bottom/AftNozzle1/Bell",
+        "thrust_direction_body": [
+          -0.0,
+          -1.0,
+          -0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          -0.49999999999999994,
+          0.0,
+          -0.8660254037844387
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "LeftArmPivot/Arm/Thrusters/Bottom/AxialPort",
+        "position_body_m": [
+          -0.8732076522096098,
+          0.0,
+          -0.8735000095367431
+        ],
+        "source_prim": "/World/VeritasH/LeftArmPivot/Arm/Thrusters/Bottom/AxialPort",
+        "thrust_direction_body": [
+          0.49999999999999994,
+          -0.0,
+          0.8660254037844387
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "RightArmPivot/Arm/Thrusters/Top/Nozzle0/Bell",
+        "position_body_m": [
+          0.6510000000745058,
+          0.15700000524520874,
+          0.8159999847412109
+        ],
+        "source_prim": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Top/Nozzle0/Bell",
+        "thrust_direction_body": [
+          -0.0,
+          -1.0,
+          -0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "RightArmPivot/Arm/Thrusters/Top/Nozzle1/Bell",
+        "position_body_m": [
+          0.7409999999254941,
+          0.15700000524520874,
+          0.8159999847412109
+        ],
+        "source_prim": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Top/Nozzle1/Bell",
+        "thrust_direction_body": [
+          -0.0,
+          -1.0,
+          -0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "RightArmPivot/Arm/Thrusters/Top/Nozzle2/Bell",
+        "position_body_m": [
+          0.8479999951124191,
+          -0.044999999925494194,
+          0.8159999847412109
+        ],
+        "source_prim": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Top/Nozzle2/Bell",
+        "thrust_direction_body": [
+          -1.0,
+          -0.0,
+          -0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "RightArmPivot/Arm/Thrusters/Top/Nozzle3/Bell",
+        "position_body_m": [
+          0.8479999951124191,
+          0.044999999925494194,
+          0.8159999847412109
+        ],
+        "source_prim": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Top/Nozzle3/Bell",
+        "thrust_direction_body": [
+          -1.0,
+          -0.0,
+          -0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          -0.0,
+          -1.0,
+          -0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "RightArmPivot/Arm/Thrusters/Top/AftNozzle0/Bell",
+        "position_body_m": [
+          0.6559999981001019,
+          -0.16200000047683716,
+          0.7839999794960022
+        ],
+        "source_prim": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Top/AftNozzle0/Bell",
+        "thrust_direction_body": [
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          -0.0,
+          -1.0,
+          -0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "RightArmPivot/Arm/Thrusters/Top/AftNozzle1/Bell",
+        "position_body_m": [
+          0.6559999981001019,
+          -0.16200000047683716,
+          0.8479999899864197
+        ],
+        "source_prim": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Top/AftNozzle1/Bell",
+        "thrust_direction_body": [
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          0.49999999999999994,
+          0.0,
+          0.8660254037844387
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "RightArmPivot/Arm/Thrusters/Top/AxialPort",
+        "position_body_m": [
+          0.8732076522096098,
+          0.0,
+          0.8735000095367431
+        ],
+        "source_prim": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Top/AxialPort",
+        "thrust_direction_body": [
+          -0.49999999999999994,
+          -0.0,
+          -0.8660254037844387
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "RightArmPivot/Arm/Thrusters/Bottom/Nozzle0/Bell",
+        "position_body_m": [
+          0.6510000000745058,
+          0.15700000524520874,
+          -0.8159999847412109
+        ],
+        "source_prim": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Bottom/Nozzle0/Bell",
+        "thrust_direction_body": [
+          -0.0,
+          -1.0,
+          -0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "RightArmPivot/Arm/Thrusters/Bottom/Nozzle1/Bell",
+        "position_body_m": [
+          0.7409999999254941,
+          0.15700000524520874,
+          -0.8159999847412109
+        ],
+        "source_prim": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Bottom/Nozzle1/Bell",
+        "thrust_direction_body": [
+          -0.0,
+          -1.0,
+          -0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "RightArmPivot/Arm/Thrusters/Bottom/Nozzle2/Bell",
+        "position_body_m": [
+          0.8479999951124191,
+          -0.044999999925494194,
+          -0.8159999847412109
+        ],
+        "source_prim": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Bottom/Nozzle2/Bell",
+        "thrust_direction_body": [
+          -1.0,
+          -0.0,
+          -0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "RightArmPivot/Arm/Thrusters/Bottom/Nozzle3/Bell",
+        "position_body_m": [
+          0.8479999951124191,
+          0.044999999925494194,
+          -0.8159999847412109
+        ],
+        "source_prim": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Bottom/Nozzle3/Bell",
+        "thrust_direction_body": [
+          -1.0,
+          -0.0,
+          -0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          -0.0,
+          -1.0,
+          -0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "RightArmPivot/Arm/Thrusters/Bottom/AftNozzle0/Bell",
+        "position_body_m": [
+          0.6559999981001019,
+          -0.16200000047683716,
+          -0.8479999899864197
+        ],
+        "source_prim": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Bottom/AftNozzle0/Bell",
+        "thrust_direction_body": [
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          -0.0,
+          -1.0,
+          -0.0
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "RightArmPivot/Arm/Thrusters/Bottom/AftNozzle1/Bell",
+        "position_body_m": [
+          0.6559999981001019,
+          -0.16200000047683716,
+          -0.7839999794960022
+        ],
+        "source_prim": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Bottom/AftNozzle1/Bell",
+        "thrust_direction_body": [
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "exhaust_direction_body": [
+          0.49999999999999994,
+          0.0,
+          -0.8660254037844387
+        ],
+        "maximum_thrust_n": 0.025,
+        "name": "RightArmPivot/Arm/Thrusters/Bottom/AxialPort",
+        "position_body_m": [
+          0.8732076522096098,
+          0.0,
+          -0.8735000095367431
+        ],
+        "source_prim": "/World/VeritasH/RightArmPivot/Arm/Thrusters/Bottom/AxialPort",
+        "thrust_direction_body": [
+          -0.49999999999999994,
+          -0.0,
+          0.8660254037844387
+        ]
+      }
+    ],
+    "wrench_matrix_about_initial_com": [
+      [
+        0.0,
+        0.0,
+        1.0,
+        1.0,
+        -0.0,
+        -0.0,
+        0.49999999999999994,
+        0.0,
+        0.0,
+        1.0,
+        1.0,
+        -0.0,
+        -0.0,
+        0.49999999999999994,
+        -0.0,
+        -0.0,
+        -1.0,
+        -1.0,
+        0.0,
+        0.0,
+        -0.49999999999999994,
+        -0.0,
+        -0.0,
+        -1.0,
+        -1.0,
+        0.0,
+        0.0,
+        -0.49999999999999994
+      ],
+      [
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        -1.0,
+        -1.0,
+        -0.0,
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        -1.0,
+        -1.0,
+        -0.0,
+        -1.0,
+        -1.0,
+        -0.0,
+        -0.0,
+        1.0,
+        1.0,
+        -0.0,
+        -1.0,
+        -1.0,
+        -0.0,
+        -0.0,
+        1.0,
+        1.0,
+        -0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        -0.0,
+        -0.0,
+        -0.8660254037844387,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        -0.0,
+        -0.0,
+        0.8660254037844387,
+        -0.0,
+        -0.0,
+        -0.0,
+        -0.0,
+        0.0,
+        0.0,
+        -0.8660254037844387,
+        -0.0,
+        -0.0,
+        -0.0,
+        -0.0,
+        0.0,
+        0.0,
+        0.8660254037844387
+      ],
+      [
+        -0.8159999847412109,
+        -0.8159999847412109,
+        0.0,
+        0.0,
+        0.7839999794960022,
+        0.8479999899864197,
+        -0.04955106254562016,
+        0.8159999847412109,
+        0.8159999847412109,
+        0.0,
+        0.0,
+        -0.8479999899864197,
+        -0.7839999794960022,
+        0.04955106254562016,
+        0.8159999847412109,
+        0.8159999847412109,
+        0.0,
+        0.0,
+        -0.7839999794960022,
+        -0.8479999899864197,
+        -0.04955106254562016,
+        -0.8159999847412109,
+        -0.8159999847412109,
+        -0.0,
+        -0.0,
+        0.8479999899864197,
+        0.7839999794960022,
+        0.04955106254562016
+      ],
+      [
+        0.0,
+        0.0,
+        0.8159999847412109,
+        0.8159999847412109,
+        -0.0,
+        -0.0,
+        -0.3194700048241175,
+        0.0,
+        0.0,
+        -0.8159999847412109,
+        -0.8159999847412109,
+        0.0,
+        0.0,
+        0.3194700048241175,
+        0.0,
+        0.0,
+        -0.8159999847412109,
+        -0.8159999847412109,
+        0.0,
+        0.0,
+        0.3194700048241175,
+        0.0,
+        0.0,
+        0.8159999847412109,
+        0.8159999847412109,
+        -0.0,
+        -0.0,
+        -0.3194700048241175
+      ],
+      [
+        -0.6510000000745058,
+        -0.7409999999254941,
+        -0.10221663852418578,
+        -0.012216638673197382,
+        0.6559999981001019,
+        0.6559999981001019,
+        -0.028608319299345777,
+        -0.6510000000745058,
+        -0.7409999999254941,
+        -0.10221663852418578,
+        -0.012216638673197382,
+        0.6559999981001019,
+        0.6559999981001019,
+        -0.028608319299345777,
+        -0.6510000000745058,
+        -0.7409999999254941,
+        0.012216638673197368,
+        0.10221663852418575,
+        0.6559999981001019,
+        0.6559999981001019,
+        0.028608319299345777,
+        -0.6510000000745058,
+        -0.7409999999254941,
+        0.012216638673197368,
+        0.10221663852418575,
+        0.6559999981001019,
+        0.6559999981001019,
+        0.028608319299345777
+      ]
+    ]
+  },
+  "qualification": "simulation engineering reference; inferred exterior scale and assumed internal design; one vehicle for transfer and proximity phases; not flight certification",
+  "radiation_pressure": {
+    "area_basis": "mean projected area of the measured body bounds, the bounding box surface area over four (Cauchy's mean projected area of a convex body); the area is derived from the asset, never typed",
+    "basis": "assumed perfectly absorbing cannonball for the transfer legs; no measured optical property of the vehicle exists, so the coefficient is a documented assumption, not a sourced value, and every leg receipt carries it",
+    "reflectivity_coefficient": 1.0,
+    "shadows": "Earth and Moon cylindrical shadows through the world's shadow_fraction model"
+  },
+  "resolved_mass_parameters": {
+    "density_kg_m3": 2700.0,
+    "shell_thickness_m": 0.002
+  },
+  "safety": {
+    "abort_policy": "finite-thrust safe retreat; infeasible braking or depleted propellant is a terminal failure, never teleportation",
+    "additional_margins": "add estimator covariance, command delay, finite thrust stopping distance, swept inspector geometry and target motion; sphere-only distance is insufficient for final acceptance",
+    "minimum_surface_clearance_m": 5.0,
+    "ownership": "external encounter solver owns all six rigid-body degrees of freedom; source joints remain disabled; PhysX may own separately declared contacts only",
+    "plume_policy": "reject commands whose exhaust cones intersect target geometry or protected optical/thermal regions",
+    "relative_speed_limit_m_s": 0.1,
+    "source": "mission reference, proposed benchmark engineering envelope",
+    "surface_standoff_m": [
+      10.0,
+      30.0
+    ]
+  },
+  "schema": "observatory-veritas-derived-v2",
+  "stores": {
+    "hydrazine_kg": {
+      "center_m": [
+        0.0,
+        -0.1,
+        0.0
+      ],
+      "initial_kg": 68.0
+    },
+    "nitrogen_kg": {
+      "center_m": [
+        0.0,
+        -0.08,
+        0.0
+      ],
+      "initial_kg": 2.0
+    }
+  },
+  "transfer_propulsion": {
+    "capture_orbit": {
+      "apogee_altitude_m": {
+        "basis": "assumed lunar-distance apogee so the single perigee capture burn of the 1 N thruster converges (about 127 m/s finite against a 90 m/s impulse); the orbit is not long-term stable: the sequencer's coast showed its first apogee pass 70,653 km from the Moon and the perturbed perigee under the surface ten days after capture, a 200,000 km apogee costs a 155 m/s impulse whose 9750 s finite burn at 1 N diverged in the solver, so the recorded mission ends on the declared outbound coast (OBS_MISSION_CAPTURE_COAST_S) and the follow-on perigee-lowering burns are outside this demo",
+        "value": 400000000.0
+      },
+      "basis": "declared high Earth orbit the earth_capture burn enters at perigee; the plane and argument of perigee follow the arriving trajectory rather than a declared orientation, so the capture burn pays no plane change",
+      "perigee_altitude_m": {
+        "basis": "assumed capture perigee above the dense low-orbit debris band; the film returns the inspector to a high Earth orbit, not to a landing",
+        "value": 1000000.0
+      }
+    },
+    "decision": "D-245: one chemical plus cold-gas vehicle; the electric candidate in veritas_transfer_candidate.json is a rejected alternative",
+    "delta_v_allocation_m_s": {
+      "basis": "design allocation for the connected mission; each leg solver measures its own finite-burn cost against this line and the sequencer refuses a mission that exceeds the capability",
+      "earth_capture": 150.0,
+      "leg_a_midcourse": 40.0,
+      "leg_b_hop": 120.0,
+      "leg_c_departure": 30.0
+    },
+    "delta_v_allocation_total_m_s": 340.0,
+    "delta_v_capability_m_s": 1424.03480098549,
+    "delta_v_margin_fraction": 3.1883376499573233,
+    "engine": {
+      "center_body_m": [
+        0.0,
+        -0.26798999989032746,
+        0.0
+      ],
+      "exhaust_direction_body": [
+        0.0,
+        -1.0,
+        0.0
+      ],
+      "mass_flow_kg_s": 0.000448226906803485,
+      "maximum_thrust_n": 1.0,
+      "minimum_impulse_bit_ns": 0.0026,
+      "name": "MONARC-1",
+      "position_body_m": [
+        0.0,
+        -0.33448999989032746,
+        0.0
+      ],
+      "specific_impulse_s": 227.5,
+      "thrust_direction_body": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "valve_power_w": 18.0
+    },
+    "initial_acceleration_m_s2": 0.006938316348370483,
+    "initial_propellant_kg": 68.0,
+    "mount": {
+      "basis": "single engine on the aft bus face centered on the face, nozzle exit one engine length aft; a bolt-on mount inferred from the exterior bounds, not a supplied interface",
+      "exhaust_direction_body": [
+        0.0,
+        -1.0,
+        0.0
+      ],
+      "face": "-Y",
+      "structure": "CenterBusPivot/Bus/Structure",
+      "thrust_direction_body": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "power": {
+      "basis": "datasheet valve power while firing; drawn from the vehicle battery during burns",
+      "valve_power_w": 18.0
+    },
+    "propellant": "hydrazine",
+    "scope": "Earth to JWST, JWST to Roman and Roman to Earth legs and the Earth capture burn as finite burns from the leg solvers; never proximity control",
+    "source": {
+      "column": "MONARC-1",
+      "license": "manufacturer copyright with an ITAR export notice on the sheet; values are quoted, the document is retained privately and not redistributed",
+      "recipe": "python -m observatory.data fetch veritas_propulsion --attempt <attempt>",
+      "sha256": "1e39584090a4aa8effc97d823f3dd1edef3b5831c2795dd8373d009d233706fa",
+      "title": "Moog Monopropellant Thrusters datasheet, Form 500-934 0418",
+      "url": "https://www.moog.com/content/dam/moog/literature/sdg/space/propulsion/moog-monopropellant-thrusters-datasheet.pdf"
+    },
+    "tank": {
+      "basis": "assumed lumped budget holding the declared load at hydrazine density inside the bus envelope; lumped budgets overlap by construction and are not exclusive volumes",
+      "center_m": [
+        0.0,
+        -0.1,
+        0.0
+      ],
+      "dimensions_m": [
+        0.4,
+        0.4,
+        0.4
+      ],
+      "dry_mass_kg": 10.2
+    },
+    "thruster": {
+      "basis": "datasheet MONARC-1 column at the rated feed pressure; blowdown, thermal and end-of-life derating are not modeled",
+      "engine_length_m": 0.133,
+      "exit_diameter_m": 0.005,
+      "feed_pressure_bar": [
+        4.8,
+        27.6
+      ],
+      "mass_kg": 0.38,
+      "minimum_impulse_bit_ns": 0.0026,
+      "name": "MONARC-1",
+      "pulses": 375000.0,
+      "rated_feed_pressure_psia": 275.0,
+      "specific_impulse_s": 227.5,
+      "steady_state_thrust_n": 1.0,
+      "total_impulse_ns": 111250.0,
+      "valve_power_w": 18.0
+    }
+  }
+}

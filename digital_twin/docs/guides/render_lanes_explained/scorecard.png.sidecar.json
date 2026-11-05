@@ -1,0 +1,99 @@
+{
+  "subject": "each lane's fixture edge error, its distance from the reference with the material and renderer parts beside it, dark-region agreement and renderer time",
+  "figure": "scorecard.png",
+  "rows": [
+    {
+      "lane": "pt_mdl",
+      "backend": "rtx",
+      "visibility": "traces",
+      "fixture_worst_edge_px": 0.018156,
+      "fixture_verdict": "PASS",
+      "mapd_levels_vs_reference": 0.0,
+      "material_part_levels": 0.0,
+      "renderer_part_levels": 0.0,
+      "dark_agreement": 1.0,
+      "label_agreement": 1.0,
+      "renderer_s_median": 14.077279
+    },
+    {
+      "lane": "pt_preview_normals",
+      "backend": "rtx",
+      "visibility": "traces",
+      "fixture_worst_edge_px": NaN,
+      "fixture_verdict": "not in fixture run",
+      "mapd_levels_vs_reference": 4.449301,
+      "material_part_levels": 4.449301,
+      "renderer_part_levels": 0.0,
+      "dark_agreement": 0.776402,
+      "label_agreement": 1.0,
+      "renderer_s_median": 7.309789
+    },
+    {
+      "lane": "rt2",
+      "backend": "rtx",
+      "visibility": "traces",
+      "fixture_worst_edge_px": 0.929869,
+      "fixture_verdict": "UNMEASURABLE",
+      "mapd_levels_vs_reference": 1.678553,
+      "material_part_levels": 0.0,
+      "renderer_part_levels": 1.678553,
+      "dark_agreement": 0.95704,
+      "label_agreement": 1.0,
+      "renderer_s_median": 0.286545
+    },
+    {
+      "lane": "legacy",
+      "backend": "rtx",
+      "visibility": "traces",
+      "fixture_worst_edge_px": 0.971069,
+      "fixture_verdict": "UNMEASURABLE",
+      "mapd_levels_vs_reference": 1.734598,
+      "material_part_levels": 0.0,
+      "renderer_part_levels": 1.734598,
+      "dark_agreement": 0.909468,
+      "label_agreement": 1.0,
+      "renderer_s_median": 0.434155
+    },
+    {
+      "lane": "minimal_m3",
+      "backend": "rtx",
+      "visibility": "traces",
+      "fixture_worst_edge_px": 0.444444,
+      "fixture_verdict": "PASS",
+      "mapd_levels_vs_reference": 14.717664,
+      "material_part_levels": 0.0,
+      "renderer_part_levels": 14.717664,
+      "dark_agreement": 0.797634,
+      "label_agreement": 1.0,
+      "renderer_s_median": 0.216399
+    },
+    {
+      "lane": "storm_preview_normals",
+      "backend": "storm",
+      "visibility": "rasterizes",
+      "fixture_worst_edge_px": 0.111111,
+      "fixture_verdict": "PASS",
+      "mapd_levels_vs_reference": 6.919637,
+      "material_part_levels": 4.449301,
+      "renderer_part_levels": 3.875564,
+      "dark_agreement": 0.445274,
+      "label_agreement": 0.989945,
+      "renderer_s_median": 0.00289
+    },
+    {
+      "lane": "nvdiffrast_preview_normals",
+      "backend": "nvdiffrast",
+      "visibility": "rasterizes",
+      "fixture_worst_edge_px": 0.222222,
+      "fixture_verdict": "PASS",
+      "mapd_levels_vs_reference": 4.143088,
+      "material_part_levels": 4.449301,
+      "renderer_part_levels": 2.821528,
+      "dark_agreement": 0.959051,
+      "label_agreement": 0.999719,
+      "renderer_s_median": 0.03112
+    }
+  ],
+  "fixture_certificate": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_fixtures_v1__20260929T032911Z__apmc5__e42b5e/outputs/runs/20260929T033517Z_lane_fixtures_v1_full/reports/fixture_certificate.json",
+  "dark_fraction": 0.1
+}

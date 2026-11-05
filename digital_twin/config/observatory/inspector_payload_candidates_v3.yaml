@@ -1,0 +1,101 @@
+# Inspector v3 payload candidates (G1-23): every value is a datasheet reading, pinned to the staged document listed in
+# config/observatory/inspector_refs_v3.csv. A text value carries the exact phrase the extracted document must contain
+# (whitespace collapsed); a value read from a plot names the page and the reading, and the trade notebook re-checks both.
+schema: dt-inspector-payload-candidates-v1
+documents:
+  alvium_1800_u507:
+    values:
+      mass_kg: {value: 0.060, quote: "Mass 60 g"}
+      power_w: {value: 2.2, quote: "Ext. power: 2.2 W (typical)"}
+      resolution_px: {value: [2464, 2056], quote: "Resolution 2464 (H) × 2056 (V)"}
+      pixel_pitch_m: {value: 3.45e-6, quote: "Pixel size 3.45 µm × 3.45 µm"}
+      quantum_efficiency: {value: 0.64, quote: "Quantum efficiency at 529 nm 64 %"}
+      dark_noise_e: {value: 2.1, quote: "Temporal dark noise 2.1 eˉ"}
+      full_well_e: {value: 10400, quote: "Saturation capacity 10400 eˉ"}
+      adc_bits: {value: 12, quote: "ADC 12 Bit"}
+      max_frame_rate_hz: {value: 34.0, quote: "Max. frame rate at full resolution 34 fps"}
+  va_lcm_150mm_f4:
+    values:
+      focal_length_m: {value: 0.150, quote: "Focal length (mm) 150"}
+      f_number_min: {value: 4.0, quote: "Aperture (min) F4.0"}
+      mass_kg: {value: 0.290, quote: "Weight (g) 290"}
+      image_format: {value: "2/3 inch", quote: "Image format / circle 2/3\""}
+  kowa_lm100jc1ms:
+    values:
+      focal_length_m: {value: 0.100, quote: "Focal Length 100"}
+      f_number_min: {value: 2.8, quote: "F2.8〜F32"}
+      mass_kg: {value: 0.145, quote: "Weight (g) 145"}
+      image_size_mm: {value: [8.8, 6.6], quote: "Image Size (mm) 8.8×6.6(Φ11)"}
+  aac_im200:
+    values:
+      mass_kg: {value: 0.059, quote: "Mass (using 50mm F2.0 lens) (g) 59"}
+      resolution_px: {value: [2048, 1944], quote: "Full frame size (pixels) 2048x1944"}
+      focal_length_m: {value: 0.050, quote: "16 mm F1.2 or 25, 35, 50 mm F2.0 lens"}
+      power_w: {value: 0.7, quote: "Low power: (nominal) < 700 mW"}
+  flir_boson_640:
+    values:
+      resolution_px: {value: [640, 512], quote: "Resolution 320 × 256 or 640 × 512"}
+      pixel_pitch_m: {value: 12.0e-6, quote: "Pixel Pitch 12 μm"}
+      band_um: {value: [8.0, 14.0], quote: "Longwave infrared; 8 µm – 14 µm"}
+      netd_k: {value: 0.040, quote: "<40 mK (Industrial)"}
+      frame_rate_hz: {value: 60.0, quote: "60 Hz baseline"}
+  flir_boson_engineering:
+    values:
+      power_w_max: {value: 1.55, quote: "Between 500 mW and 1550 mW"}
+      lens_32deg_focal_m: {value: 0.014, source: flir_boson_640, quote: "32°; 14 mm"}
+      lens_32deg_mass_kg: {value: 0.039, quote: "20640 A032 M24x0.5 26.0 35 39"}
+      lens_12deg_focal_m: {value: 0.036, source: flir_boson_640, quote: "12°; 36 mm"}
+      lens_12deg_mass_kg: {value: 0.132, quote: "20640 A012 M34x0.5 51.0 64 132"}
+      lens_8deg_focal_m: {value: 0.055, source: flir_boson_640, quote: "8°; 55 mm"}
+      lens_8deg_mass_kg: {value: 0.193, quote: "20640 A008 M34x0.5 68.4 75 193"}
+      lens_6deg_focal_m: {value: 0.0728, quote: "20640 A006 6.0x4.8 7.7 1.05 72.8 550 / 17 89% 38%"}
+      lens_6deg_f_number: {value: 1.05, quote: "20640 A006 6.0x4.8 7.7 1.05 72.8 550 / 17 89% 38%"}
+      lens_6deg_near_focus_refocused_m: {value: 17.0, quote: "20640 A006 6.0x4.8 7.7 1.05 72.8 550 / 17 89% 38%"}
+      lens_6deg_mass_kg: {value: 0.398, quote: "20640 A006 M34x0.5 82.0 100 398"}
+      lens_6deg_diameter_m: {value: 0.082, quote: "20640 A006 M34x0.5 82.0 100 398"}
+      lens_6deg_camera_length_m: {value: 0.100, quote: "20640 A006 M34x0.5 82.0 100 398"}
+  jena_rvs3000:
+    values:
+      mass_kg: {value: 12.4, quote: "Mass 12.4 kg"}
+      power_w_nominal: {value: 63.0, quote: "Nominal (approximately) 63 W"}
+      power_w_max: {value: 85.0, quote: "Maximun (approximately) 85 W"}
+      range_noncooperative_m: {value: 100.0, quote: "Range max. > 100 m"}
+      field_of_view_deg: {value: 40.0, quote: "Field of View 40° x 40° ... 1° x 1°"}
+  arcsec_sagitta:
+    values:
+      mass_kg: {value: 0.270, quote: "Mass: 270 g"}
+      power_w: {value: 1.5, quote: "Nominal: 1500 mW"}
+      accuracy_cross_arcsec: {value: 2.0, quote: "Cross-boresight accuracy: 2\" (1σ)"}
+      sun_exclusion_deg: {value: 40.0, quote: "Baffle sun rejection angle: 40°"}
+  aitech_s_a2300:
+    values:
+      mass_kg_max: {value: 5.0, quote: "Weight < 5 kg"}
+      power_w_default: {value: 35.0, quote: "15-60W (default mode is 35W, mode ID 2)"}
+      power_w_max: {value: 60.0, quote: "15-60W"}
+      ai_tops: {value: 248, quote: "AI performance: 248 TOPS"}
+      tid_krad: {value: 20, quote: "Total Ionizing Dose 20 krad (Si)"}
+  cree_xhp70_3:
+    values:
+      max_current_12v_a: {value: 3.6, quote: "3600 mA (12 V)"}
+      binning_voltage_12v_v: {value: 11.2, quote: "Forward voltage (12 V, @ 1050 mA, 85 °C) V 11.2 12.2"}
+      thermal_resistance_c_w: {value: 0.2, quote: "Low thermal resistance: 0.2 °C/W"}
+      relative_flux_at_max_current:
+        value: 2.63
+        plot: {page: 22, title: "RELATIVE FLUX VS. CURRENT (TJ = 85 °C)", reading: "263 % at 14,400 mA on the 3 V curve, the 3600 mA 12 V maximum; 100 % at 4,200 mA, the 1050 mA 12 V binning point", uncertainty: 0.05}
+      forward_voltage_12v_at_max_v:
+        value: 12.45
+        plot: {page: 22, title: "ELECTRICAL CHARACTERISTICS (TJ = 85 °C) - CONTINUED", reading: "12 V curve reaches 3,600 mA near 12.45 V", uncertainty: 0.05}
+  gomspace_bpx:
+    values:
+      energy_wh_nominal: {value: 100.0, quote: "Nominal capacity of 100 Wh (86 Wh in recommended operating range)"}
+      energy_wh_usable: {value: 86.0, quote: "86 Wh in recommended operating range"}
+      mass_kg: {value: 0.500, quote: "Weight: 500 g"}
+  azur_3g30_advanced:
+    values:
+      cell_area_m2: {value: 30.18e-4, quote: "Cell Area (cm2) 30.18"}
+      efficiency_bol_1367: {value: 0.295, quote: "ŋ (1367 W/m2) [%] 29.5"}
+      cic_mass_kg: {value: 0.0036, quote: "≤ 118 mg/cm2 / 3.6 grams"}
+  ti_tmp117:
+    values:
+      accuracy_c: {value: 0.1, quote: "±0.1 °C (maximum) from –20 °C to 50 °C"}
+      supply_current_a: {value: 3.5e-6, quote: "3.5-μA, 1-Hz conversion cycle"}

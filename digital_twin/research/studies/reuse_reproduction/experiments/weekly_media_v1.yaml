@@ -1,0 +1,45 @@
+schema: digital-twin-experiment-v1
+id: weekly_media_v1
+study: reuse_reproduction
+protocol: weekly_media_v1
+week_navigation: week_10
+inputs:
+  - role: video_spec
+    path: docs/reports/weekly_status/assets/<week>/videos_spec.json
+  - role: sources
+    path: published versions under /data/shared/assets and sealed records under /data/groups/digital_twin/records/runs named by the spec
+outputs:
+  - outputs/videos/<id>/<id>.mp4
+  - outputs/videos/<id>/<id>_poster.png
+  - outputs/videos/<id>/<id>.sidecar.json
+  - outputs/videos/videos_manifest.json
+knobs:
+  DT_VIDEO_FPS: frame rate
+  DT_VIDEO_HOLD_S: seconds each slide holds
+  DT_VIDEO_FADE_S: seconds of crossfade between slides
+  DT_VIDEO_WIDTH: frame width in pixels
+  DT_VIDEO_HEIGHT: frame height in pixels
+  DT_VIDEO_DEVICE: cuda or cpu for the crossfade blend
+  DT_VIDEO_CODEC: ffmpeg encoder
+  DT_VIDEO_QUALITY: encoder constant quality
+serves:
+  - G1-16 weekly status package videos
+  - G1-27, G1-25, G1-08 and G1-29 result communication
+status: executed
+attempts:
+  - root: records/runs/reuse_reproduction/weekly_media_v1__20260930T175823Z__apmc5__479c05
+    note: "run of record: seven videos for the September 30 revision 3 package, 340.5 s over 8,172 frames, blended on the granted GPU and encoded with NVENC in a one-slice grant (job 8773) at 29d19878; sealed under records/runs/reuse_reproduction"
+  - root: records/runs/reuse_reproduction/weekly_media_v1__20260930T185112Z__apmc5__9566fa
+    note: "revision 4: the Roman whole-view comparison and the sun-shield slot video from record d2f610, 768 frames and 32.0 s (job 8794); sealed under records/runs/reuse_reproduction"
+  - root: records/runs/reuse_reproduction/weekly_media_v1__20260930T202157Z__apmc5__49a78f
+    note: "revision 5: JWST and Roman front-on comparisons from records 2b6392 and 87c871, 840 frames and 35.0 s (job 8820); sealed"
+  - root: records/runs/reuse_reproduction/weekly_media_v1__20261008T185618Z__apmc5__e27d3a
+    note: "October 8: four anomaly-scene videos (atlas, the 19 sites, LWIR, fault pack v2 physics) from jwst_anomaly_scenes v1 and sealed fault pack records, 5,388 frames and 224.5 s (job 12457); sealed"
+  - root: records/runs/reuse_reproduction/weekly_media_v1__20261014T183444Z__apmc5__65bdce
+    note: "October 14: five videos (Roman rebuild tour, NASA silhouette match, mission scene arcs, anomaly tear fix, measured optics v2) from this week's sealed and published frames, 3,533 frames and 147.2 s; sealed"
+  - root: records/runs/reuse_reproduction/weekly_media_v1__20261022T201054Z__apmc5__ba6254
+    note: "October 22: seven videos (rebuild drills, regression check, sim-to-real photograph, flight lighting, floodlights, detail study, damaged scenes v3) from this week's sealed and published frames, difference panels on the GPU, 3,812 frames and 158.8 s (job 25255); sealed"
+  - root: records/runs/reuse_reproduction/weekly_media_v1__20261022T210717Z__apmc5__7fbfcd
+    note: "October 22 revision 2: the ethics evidence video (observatory replay statement, clean-room photograph comparison, flight lighting, floodlight bias, Roman separate-job difference, regression catch) from sealed and published frames, 962 frames and 40.1 s (job 25284); sealed"
+  - root: records/runs/reuse_reproduction/weekly_media_v1__20261029T222949Z__apmc5__3d236c
+    note: "October 29: three videos (inspector redesign, the 14 crater and perforation sites through both inspectors, core fault pack pairs) from the sealed inspector build, the sealed damage-study twins and the published core pack, nearest-neighbour panels for the camera comparison, 1,759 frames and 73.3 s (job 29079); sealed"

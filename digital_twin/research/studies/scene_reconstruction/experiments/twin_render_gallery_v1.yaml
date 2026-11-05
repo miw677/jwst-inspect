@@ -1,0 +1,36 @@
+schema: digital-twin-experiment-v1
+id: twin_render_gallery_v1
+study: scene_reconstruction
+protocol: twin_render_gallery_v1
+week_navigation: week_10
+inputs:
+  - role: gallery_spec
+    path: config/presentation/twin_render_gallery_v<N>.json or config/presentation/side_by_side_renders_v<N>.json
+  - role: scenes
+    path: published stages under /data/shared/assets/digital_twin/<deliverable>/versions named by the spec
+outputs:
+  - outputs/<subject>/<view>__rgb.png and the distance-to-camera buffer with each view's sidecar
+  - outputs/<subject>/gallery_stage.usda with the declared fill
+  - outputs/<subject>/render_sidecar.json
+knobs:
+  DT_GALLERY_WIDTH: frame width in pixels
+  DT_GALLERY_HEIGHT: frame height in pixels
+  DT_GALLERY_SPP: path-traced samples per pixel
+  DT_GALLERY_FOCAL_MM: camera focal length
+  DT_GALLERY_APERTURE_MM: horizontal aperture
+  DT_GALLERY_FIT_MARGIN: margin on the whole-fit camera distance
+  DT_GALLERY_STEP_TIMEOUT_S: capture step limit
+  DT_GALLERY_FILL_PRIM: path of the presentation dome fill
+  DT_GALLERY_FILL_INTENSITY: overrides the fill intensity the spec declares
+  DT_SBS_WIDTH: side-by-side frame width
+  DT_SBS_HEIGHT: side-by-side frame height
+  DT_SBS_SPP: side-by-side samples per pixel
+  DT_SBS_STEP_TIMEOUT_S: side-by-side capture step limit
+  DT_SBS_REACH_FACTOR: side-by-side camera reach as a multiple of the stage diagonal
+serves:
+  - G1-04 presentation renders kept apart from mission lighting (OI-05)
+  - G1-14 validation render gallery
+status: executed
+attempts:
+  - root: records/runs/scene_reconstruction/twin_render_gallery_v1__20261003T151352Z__apmc5__fb21f8
+    note: "readiness check at f6a38298 on 3 user slices, 1920x1080 at 1024 spp: twin_render_gallery_v2.json JWST v2 6 of 6 views (job 9768, 1971.6 s); the job reached its 1 h limit at 5 of 6 Roman views (D-apmc5-322), and Roman v3 re-ran alone, 6 of 6 (job 9799, 1961.7 s); render_side_by_side.py on the JWST stage of side_by_side_renders_v1.json, 2 of 2 views (job 9803, 386.0 s); peak capture process 5577 MiB; sealed under records/runs/scene_reconstruction (123 files, manifest ad34bc68a41d4ae5)"

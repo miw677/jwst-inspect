@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "floodlight_attribution_v1_full_6f3fb6",
+ "description": "G1-27 jwst rerun on the merged head 965b40ed under the lit-pixel encoding guard, interactive job 25941, three arms at 128 samples, acceptance green",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/floodlight_attribution_v1__20261025T081904Z__apmc5__6f3fb6",
+ "created_utc": "2026-10-25T14:07:18Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "floodlight_attribution_v1": {
+    "ipynb": 113,
+    "html": 112,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "floodlight_attribution_v1_full_6f3fb6/floodlight_attribution_v1.ipynb",
+   "stage": "floodlight_attribution_v1",
+   "kind": "ipynb",
+   "sha256": "e7c9e5571690e88c6495f224ef552f8712bf677b8a77b43f12be74e7cab0a976",
+   "bytes": 452315,
+   "source_sha256": "545f9b0648d82653664764a6f9f87d583aa5b3ca5b5dc877796f34117ebc501b",
+   "run_id": "20261025T081909Z_floodlight_attribution_v1_full",
+   "slurm_job_id": "25941",
+   "run_mode": "full"
+  },
+  {
+   "path": "floodlight_attribution_v1_full_6f3fb6/floodlight_attribution_v1.html",
+   "stage": "floodlight_attribution_v1",
+   "kind": "html",
+   "sha256": "12d52e93131cd1e6d0e9c416303d84ff85b88b7302aef7e50e2655efbef3c957",
+   "bytes": 872669,
+   "source_sha256": "0da3e05b333a5262f92402045a275f73a0c980780b87c940cd9f690da38ba244",
+   "run_id": "20261025T081909Z_floodlight_attribution_v1_full",
+   "slurm_job_id": "25941",
+   "run_mode": "full"
+  },
+  {
+   "path": "floodlight_attribution_v1_full_6f3fb6/floodlight_attribution_v1.pdf",
+   "stage": "floodlight_attribution_v1",
+   "kind": "pdf",
+   "sha256": "2bea4cf4c30a676e54587dc7a6260fae6e334fef1995acd0e71e7b2287adb249",
+   "bytes": 456981,
+   "source_sha256": "6a0034a3d89ce0c32145109cdc27416189c7d19b12667658f7630f3a66d4055a",
+   "run_id": "20261025T081909Z_floodlight_attribution_v1_full",
+   "slurm_job_id": "25941",
+   "run_mode": "full"
+  }
+ ]
+}

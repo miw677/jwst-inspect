@@ -1,0 +1,93 @@
+schema: fault-pack-v2-stage-card-v1
+stage: c3_figure
+task_card: G1-24
+owner: fp2-c3-figure
+checkpoint:
+  id: cp4
+  decisions:
+  - D-apmc5-439
+  - D-apmc5-440
+  - D-apmc5-441
+  - D-apmc5-442
+  - D-apmc5-443
+  - D-apmc5-450
+  - D-apmc5-451
+  - D-apmc5-452
+  - D-apmc5-453
+  - D-apmc5-454
+  - D-apmc5-455
+  - D-apmc5-456
+  - D-apmc5-461
+  - D-apmc5-462
+  - D-apmc5-490
+notebook: notebooks/experiments/semantics_zones_anomalies/c3_segment_figure_v1.py
+entry_point: sbatch/run_c3_segment_figure_v1.sbatch
+target_knob: DT_TARGET
+cost:
+  # one row per view repeats its launch's wall time, so sum launch_elapsed_s once per launch
+  columns: [launch_elapsed_s]
+  per: [state]
+lane:
+  branch: apmc5/fp2-c3-figure
+  commit: 063974bc
+approval:
+  state: pending
+  detail: run_of_record_named
+  decisions: [D-apmc5-462]
+  note: D-apmc5-462 names 15cc0f the run of record; no CP4 approval decision is recorded for the figure change
+runs:
+  jwst:
+  - attempt: c3_segment_figure_v1__20261004T231617Z__apmc5__15cc0f
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/c3_segment_figure_v1__20261004T231617Z__apmc5__15cc0f/attempt
+    role: run_of_record
+    primary: true
+    note: job 10521, commit 063974bc, full mode, three presets of scene v2 at 2464x2056 and 128 spp (D-apmc5-462)
+    digests:
+      outputs/run_summary.json: be51d84cb39a7cf04fbdc9286e0481436beb3210e766669ba19eb5b9c6d0dc41
+      outputs/figures/healthy_figure_difference.png: f0e0ec9a1763cd13a1c51713a13ccb771835b4f3b7967728603f960e6d243df1
+      exports/c3_segment_figure_v1/c3_segment_figure_v1.ipynb: 1f080856bd8c0b6488a32b1228cbac05298dad03beae99ce7acecf37be46a5b7
+  - attempt: c3_segment_figure_v1__20261004T224138Z__apmc5__350a52
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/c3_segment_figure_v1__20261004T224138Z__apmc5__350a52/attempt
+    role: superseded
+    note: job 10515, test mode; provenance defective, recorded b391ed25 but ran 04bfabd3 (D-apmc5-456, D-apmc5-461)
+    digests:
+      outputs/run_summary.json: 8aea04af23fa48f334a75e7e0a86155b242f5840753914cd5ff9d446ac4b8f44
+      exports/c3_segment_figure_v1/c3_segment_figure_v1.ipynb: f2fa2dbc44db9a76c9c1acc39ec69e363dfec8c17974ad9f946360bce254ff5f
+  - attempt: sph_c3_perforation_v1__20261005T013419Z__apmc5__1fa6f8
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_c3_perforation_v1__20261005T013419Z__apmc5__1fa6f8/attempt
+    role: stopped
+    note: C3 facesheet perforation bracket, job 10555 from sbatch/run_sph_c3_perforation_v1.sbatch on apmc5/fp2-c3-perforation, cancelled under D-apmc5-487 after a liveness probe; no perforation at 190.9 ns (D-apmc5-490); logs and run dumps only
+    digests: {}
+gates: null
+summary: outputs/run_summary.json
+figure: outputs/figures/healthy_figure_difference.png
+gaps: null
+headline:
+- label: run mode
+  file: outputs/run_summary.json
+  key: mode
+- label: surface rms (nm)
+  file: outputs/run_summary.json
+  key: map.surface_rms_nm
+- label: surface peak to valley (nm)
+  file: outputs/run_summary.json
+  key: map.surface_pv_nm
+- label: peak slope (urad)
+  file: outputs/run_summary.json
+  key: map.slope_max_urad
+- label: observable in RGB
+  file: outputs/run_summary.json
+  key: rgb_observable_any
+- label: observable in camera model
+  file: outputs/run_summary.json
+  key: camera_observable_any
+- label: observable in range
+  file: outputs/run_summary.json
+  key: range_observable_any
+named_gaps:
+- The strut shadow fill disagrees with a second method by up to 44 nm WFE (D-apmc5-450).
+- The WSS OPD sign is carried as a residual gap with the opposite sign as the alternative; the verdict does not depend on it (D-apmc5-451).
+- The exact glint geometry is blocked at 5 m and 25 m, so views 18 and 28 degrees off specular replace it (D-apmc5-454).
+- Facesheet penetration is unmodelled: the bracket was stopped under D-apmc5-487 (D-apmc5-490).
+- The run writes no gates table or gaps table.
+note: The figure change is imposed as the measured flight map, not a structural response (D-apmc5-440), and is not observable to the inspector at 5 m and 25 m (D-apmc5-455, D-apmc5-462).

@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "closeout_evidence_v1_full_ef2a5a",
+ "description": "G1-28 close-out evidence figures run of record, batch job 7310 at 9926ea2 under a measured GPU plan (2 slices, 4,054 MiB pid-attributed): 7 of 7 criteria; every input digested, frame sets by listing and packages by manifest; the glare validity rule re-applied by the derivation tool; the swept clearance recomputed in the physical and the gate's per-axis terms with the gate's reach; JWST frame equivalence per render recorded",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/closeout_evidence_v1__20260925T135114Z__apmc5__ef2a5a",
+ "created_utc": "2026-09-25T13:55:17Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "closeout_evidence_v1_full_ef2a5a/closeout_evidence_v1.ipynb",
+   "stage": "closeout_evidence_v1",
+   "kind": "ipynb",
+   "sha256": "968270c1279d6ee23107cda5fd80852081ce784fe3efd9fc0da86fa192f098d3",
+   "bytes": 1855234,
+   "run_id": "20260925T135134Z_closeout_evidence_v1_full",
+   "slurm_job_id": "7310",
+   "run_mode": "full",
+   "source_sha256": "44e02c9419a07071c1ac4409e41fc84e1f6f514eeb3629ea9dc0e7989aa23bcc"
+  },
+  {
+   "path": "closeout_evidence_v1_full_ef2a5a/closeout_evidence_v1.html",
+   "stage": "closeout_evidence_v1",
+   "kind": "html",
+   "sha256": "5aff8a131ec18e06623ca8f51a750d149d39653735a48234f69a36d3eff9e4aa",
+   "bytes": 2322130,
+   "run_id": "20260925T135134Z_closeout_evidence_v1_full",
+   "slurm_job_id": "7310",
+   "run_mode": "full",
+   "source_sha256": "ff4b4e637647468e88df3b17b992e04191440863b391e94ea7c59083d50bed8a"
+  },
+  {
+   "path": "closeout_evidence_v1_full_ef2a5a/closeout_evidence_v1.pdf",
+   "stage": "closeout_evidence_v1",
+   "kind": "pdf",
+   "sha256": "7c1587acf8a98f6f05099fa9ee25d442f2951018fad48671bec666c8778aff2d",
+   "bytes": 1366823,
+   "run_id": "20260925T135134Z_closeout_evidence_v1_full",
+   "slurm_job_id": "7310",
+   "run_mode": "full",
+   "source_sha256": "1fc90d01301346f8f5a62ec97c78e27dce20af6cd443f1898ae47c8536ba43ab"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "closeout_evidence_v1": {
+    "ipynb": 47,
+    "html": 40,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

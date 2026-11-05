@@ -1,0 +1,147 @@
+{
+ "schema": "dt-weekly-status-figures-v1",
+ "report": "2026-09-19_r2_group1_weekly_status",
+ "built_utc": "2026-09-20T01:03:07Z",
+ "max_width_px": 1600,
+ "figures": [
+  {
+   "file": "a01_earth_moon_flyover_captures.png",
+   "caption": "Native Earth and Moon flyover captures from the retained check that exercised the flyover and stop buttons, manual takeover and camera-only state isolation; the physical state was unchanged by the camera work.",
+   "kind": "grid",
+   "px": [
+    1600,
+    461
+   ],
+   "bytes": 585972,
+   "sha256": "2d60ccc4fb41e4179287262b67d5027537d9f85faccb1bdf01de511c1af6effd",
+   "sources": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/outputs/validation/native_flyover/430e22bbc56845c39d97c53c49393e0c/f0e686d498774e21aad8aeb55ba1c004/Earth.png",
+     "sha256": "2943210d9810cf936a268b164eaa4a6ba00851b6af9be1e48eddab74a9fab5d7",
+     "bytes": 2483415
+    },
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/outputs/validation/native_flyover/430e22bbc56845c39d97c53c49393e0c/f0e686d498774e21aad8aeb55ba1c004/Moon.png",
+     "sha256": "633e8da941c53f301a2b6ed47c900ceb6fd7d05b9a2de4c75778884e86b32b14",
+     "bytes": 4654185
+    }
+   ],
+   "shows": {
+    "check": "native_flyover/430e22bbc56845c39d97c53c49393e0c/f0e686d498774e21aad8aeb55ba1c004",
+    "status": "passed",
+    "physical_state_unchanged": true
+   }
+  },
+  {
+   "file": "a02_requirement_ledger.png",
+   "caption": "The OBS-00 to OBS-21 requirement ledger as six independent status axes (implemented, loaded, component, native, accepted, published), read from the handoff package by the verification notebook: the published axis is empty again after the withdrawal, and acceptance of the connected mission is open.",
+   "kind": "copy",
+   "px": [
+    1026,
+    1248
+   ],
+   "bytes": 68852,
+   "sha256": "e061e50c1370085e5ef708747085c5e40e0191f5b6092b95bb2f9043ad227ac4",
+   "sources": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260919T231737Z__apmc5__b610e3/outputs/runs/20260919T231842Z_native_observatory_v1_full/figures/requirement_ledger.png",
+     "sha256": "9ba10f65f1828e93b4c91c21217903bfcf89ed80b7aafcd4cf5352650bc3ccb8",
+     "bytes": 79179
+    }
+   ],
+   "shows": {
+    "requirements": 22,
+    "published_yes": 0,
+    "source": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/outputs/handoff/d6e2cfc9f0c34285a1dd2ffe833bf9eb/requirements.json"
+   }
+  },
+  {
+   "file": "a03_presentation_and_console.png",
+   "caption": "Director controls and Console census at the closeout session: 115 declared definitions, 107 loaded, zero empty tooltips; zero Console errors and ten warnings, each triaged in the warning inventory.",
+   "kind": "copy",
+   "px": [
+    1272,
+    564
+   ],
+   "bytes": 50682,
+   "sha256": "0cba060ab702b23433db8a47256d8d29e10895b0339459880c06b332375e379d",
+   "sources": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260919T231737Z__apmc5__b610e3/outputs/runs/20260919T231842Z_native_observatory_v1_full/figures/presentation_console.png",
+     "sha256": "32faf372399cd1b2dfe51557dbc64b4233d0baacf40de92297349a82544266bd",
+     "bytes": 56865
+    }
+   ],
+   "shows": {
+    "loaded_buttons": 107,
+    "declared_button_definitions": 115,
+    "empty_loaded_tooltips": 0,
+    "console_errors": 0,
+    "console_warnings": 10
+   }
+  },
+  {
+   "file": "a04_component_suite_lanes.png",
+   "caption": "Latest component suite receipt per interpreter lane (Isaac container, validation environment, MCP SDK): zero failures in every lane; the residual errors are the OpenEXR and mcp import gaps each lane covers for the others.",
+   "kind": "copy",
+   "px": [
+    1052,
+    478
+   ],
+   "bytes": 21651,
+   "sha256": "8060f3eef5739ae1de26f565847972ddffe3d79c7869f3a7a8cfc295d9ade93a",
+   "sources": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260919T231737Z__apmc5__b610e3/outputs/runs/20260919T231842Z_native_observatory_v1_full/figures/component_suite_lanes.png",
+     "sha256": "4118eca4f39f533f346531aa59120bf8a5e4a3488edab97196e61aa060bf7091",
+     "bytes": 25330
+    }
+   ],
+   "shows": {
+    "container": {
+     "tests": 1094,
+     "failures": 0,
+     "errors": 20,
+     "skips": 80
+    },
+    "venv": {
+     "tests": 1185,
+     "failures": 0,
+     "errors": 1,
+     "skips": 84
+    },
+    "mcp": {
+     "tests": 39,
+     "failures": 0,
+     "errors": 0,
+     "skips": 0
+    }
+   }
+  },
+  {
+   "file": "a05_verification_acceptance.png",
+   "caption": "Acceptance sheet of the handoff verification notebook: ten criteria over source identity, scene fixity, session receipts, presentation, Console, suite lanes, ledger, manifest and agent logs, all passing; green means the handoff package is intact, not that the mission is accepted.",
+   "kind": "copy",
+   "px": [
+    1359,
+    726
+   ],
+   "bytes": 86357,
+   "sha256": "37211c5f67d3cfd8a0dc0312b794df4f44cd03a8c1a1d07afb4a8e932669f345",
+   "sources": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260919T231737Z__apmc5__b610e3/outputs/runs/20260919T231842Z_native_observatory_v1_full/figures/acceptance.png",
+     "sha256": "b346f6a4409ee115a3c6fa0a73bd77b3121237bdcf0fc13de2366fc47785d3ca",
+     "bytes": 97128
+    }
+   ],
+   "shows": {
+    "pass": 10,
+    "fail": 0,
+    "blocked": 0,
+    "run": "20260919T231842Z_native_observatory_v1_full",
+    "job": "5717"
+   }
+  }
+ ]
+}

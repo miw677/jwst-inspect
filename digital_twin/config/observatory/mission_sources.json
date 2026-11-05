@@ -1,0 +1,217 @@
+{
+  "sources": {
+    "jwst_mcc": "https://ntrs.nasa.gov/api/citations/20220010110/downloads/JWST_Monitoring_Paper_Draft_For_Review.pdf",
+    "horizons": "https://ssd-api.jpl.nasa.gov/doc/horizons.html",
+    "roman_design": "https://fireballs.ndc.nasa.gov/mem/library/rst.html"
+  },
+  "reference_queries": [
+    {
+      "name": "JWST_early",
+      "body": "JWST",
+      "command": -170,
+      "start": "2021-12-25 13:02",
+      "stop": "2022-01-26",
+      "step": "1 m",
+      "kind": "definitive Horizons reconstruction; initial ascent not covered"
+    },
+    {
+      "name": "JWST_mission",
+      "body": "JWST",
+      "command": -170,
+      "start": "2021-12-25 13:02",
+      "stop": "2027-01-01",
+      "step": "1 h",
+      "kind": "Horizons definitive history followed by operational predictions; source header defines boundaries"
+    },
+    {
+      "name": "Roman_early",
+      "body": "Roman",
+      "command": -211,
+      "start": "2026-08-30 12:00",
+      "stop": "2026-09-15",
+      "step": "1 m",
+      "kind": "post-launch Horizons solution; source header defines prediction segments"
+    },
+    {
+      "name": "Roman_transfer",
+      "body": "Roman",
+      "command": -211,
+      "start": "2026-08-30 12:00",
+      "stop": "2026-10-12 12:00",
+      "step": "1 h",
+      "kind": "official numerical transfer prediction; no extrapolation beyond coverage"
+    }
+  ],
+  "VERITAS": {
+    "decision": "D-246: the ascent is a published nominal launch vehicle profile carried as a recorded state; VERITAS is handed to the solved trajectory at upper-stage separation",
+    "launch": {
+      "vehicle": "Delta IV Medium, nominal GTO mission from the Eastern Range",
+      "launch_utc": "selected by the mission sequencer from the Leg A solution; never typed here",
+      "profile": {
+        "source": {
+          "url": "http://www.georing.biz/usefull/DeltaIVPayloadPlannersGuide2007.pdf",
+          "sha256": "d16ac318098ebcc7ffd36ce7961ee7731697efa00dd820a735593631d35c51a2",
+          "title": "Delta IV Payload Planners Guide, United Launch Alliance 06H0233, September 2007 (public release letter 07-S-1966)",
+          "figure": "Figure 2-2. Delta IV M Sequence of Events for a GTO Mission (Eastern Range)",
+          "first_event": "Liftoff",
+          "hosting": "publisher copy withdrawn from ulalaunch.com; the 2013 successor guide prints the same figure as an image without text, so the 2007 text edition is retained from a mirror and pinned by sha256",
+          "license": "United Launch Alliance copyright, cleared for public release; values quoted, document retained privately",
+          "recipe": "python -m observatory.data fetch launch_profile --attempt <attempt>"
+        },
+        "columns": [
+          "time_s",
+          "altitude_km",
+          "velocity_km_s",
+          "event"
+        ],
+        "velocity_convention": "inertial speed; the liftoff value is the pad's rotation speed",
+        "altitude_convention": "the guide does not state its altitude datum; the reconstruction measures altitude above a sphere of the pinned PCK equatorial radius",
+        "events": [
+          {
+            "time_s": 0,
+            "altitude_km": 0,
+            "velocity_km_s": 0.41,
+            "event": "Liftoff"
+          },
+          {
+            "time_s": 83,
+            "altitude_km": 9.9,
+            "velocity_km_s": 0.62,
+            "event": "Mach Number = 1.05"
+          },
+          {
+            "time_s": 92,
+            "altitude_km": 12.5,
+            "velocity_km_s": 0.69,
+            "event": "Maximum dynamic pressure"
+          },
+          {
+            "time_s": 245,
+            "altitude_km": 121,
+            "velocity_km_s": 4.72,
+            "event": "Main-engine cutoff (MECO)"
+          },
+          {
+            "time_s": 251,
+            "altitude_km": 130,
+            "velocity_km_s": 4.73,
+            "event": "Stage I/II separation"
+          },
+          {
+            "time_s": 265,
+            "altitude_km": 149,
+            "velocity_km_s": 4.69,
+            "event": "Stage II ignition"
+          },
+          {
+            "time_s": 275,
+            "altitude_km": 161,
+            "velocity_km_s": 4.7,
+            "event": "Jettison fairing"
+          },
+          {
+            "time_s": 886,
+            "altitude_km": 288,
+            "velocity_km_s": 7.85,
+            "event": "Second stage engine cutoff 1 (SECO-1)"
+          },
+          {
+            "time_s": 1452,
+            "altitude_km": 190,
+            "velocity_km_s": 7.97,
+            "event": "Stage II ignition 2"
+          },
+          {
+            "time_s": 1663,
+            "altitude_km": 223,
+            "velocity_km_s": 10.22,
+            "event": "Second stage engine cutoff 2 (SECO-2)"
+          }
+        ]
+      },
+      "stage": {
+        "engine": "RL10B-2",
+        "thrust_n": 110000.0,
+        "specific_impulse_s": 462.0,
+        "propellant_load_kg": 20410.0,
+        "source": "same guide, section 1.2.2 second stage description (110 kN, 462 s, 4-m stage propellant load 20,410 kg, burn time about 850 s)",
+        "inert_mass_kg": {
+          "value": 2850.0,
+          "basis": "assumed 4-m second stage inert mass; the guide publishes thrust, specific impulse and propellant load but not the stage inert mass; sets only the duration of the injection extension burn"
+        }
+      },
+      "site": {
+        "name": "Cape Canaveral Space Launch Complex 37B",
+        "latitude_deg": 28.531986,
+        "longitude_deg": -80.566821,
+        "source": {
+          "url": "https://en.wikipedia.org/wiki/Cape_Canaveral_Space_Launch_Complex_37",
+          "kind": "encyclopedic page geo microformat, not an operator survey; the guide names SLC-37 as the Eastern Range site without coordinates",
+          "recipe": "python -m observatory.data fetch launch_profile --attempt <attempt>"
+        }
+      },
+      "injection": {
+        "target_apogee_altitude_km": 1500000.0,
+        "target_perigee_altitude_km": 180.0,
+        "source": {
+          "url": "https://www.ariane.group/app/uploads/sites/4/2024/10/Mua-6_Issue-2_Revision-0_March-2021.pdf",
+          "title": "Ariane 6 User's Manual Issue 2 Revision 0, March 2021, section 2.4.4 HEO Mission 1 (L2): apogee 1,500,000 km, perigee 180 km",
+          "kind": "published L2 transfer injection orbit used as the reconciliation target; the recorded profile is a GTO profile and its second burn is extended to this energy"
+        },
+        "extension": "from the recorded SECO-2 state the second stage keeps firing along the velocity with the published thrust and specific impulse until the osculating apogee reaches the target; those samples are propagated, not recorded",
+        "separation_delay_s": {
+          "value": 169.0,
+          "basis": "Atlas V Launch Services User's Guide Revision 11 Table 2.4.1-1, 401 GTO: Separate SC at 1,858 s against MECO2 at 1,689 s; the Delta IV figure prints no separation time"
+        }
+      }
+    }
+  },
+  "JWST": {
+    "source": "jwst_mcc",
+    "source_tables": [
+      1,
+      3,
+      6,
+      9
+    ],
+    "launch_utc": "2021-12-25T12:20:00.000",
+    "separation_utc": "2021-12-25T12:47:11.217",
+    "mass_kg": 6161.449,
+    "srp": {
+      "pre_deployment_area_m2": 18.8,
+      "post_deployment_area_m2": 161.0,
+      "coefficient": 1.8,
+      "deployment_start_utc": "2021-12-28T12:20:00",
+      "deployment_end_utc": "2022-01-04T16:59:00",
+      "deployment_end_source": "https://www.nasa.gov/news-release/sunshield-successfully-deploys-on-nasas-next-flagship-telescope/",
+      "transition_kind": "engineering estimate: interpolate effective area from L+3 days to announced completion; intermediate area was not measured",
+      "limitation": "Cannonball approximation; the operational post-deployment angle-dependent CAD polynomial is proprietary."
+    },
+    "maneuvers": [
+      {
+        "name": "MCC-1a",
+        "start_utc": "2021-12-26T00:49:59.985",
+        "end_utc": "2021-12-26T01:54:54.769",
+        "delta_v_m_s": 20.033,
+        "source_table": 3,
+        "kind": "reconstructed total impulse; force profile and vector require reconstruction"
+      },
+      {
+        "name": "MCC-1b",
+        "start_utc": "2021-12-28T00:19:59.860",
+        "end_utc": "2021-12-28T00:29:27.156",
+        "delta_v_m_s": 2.773,
+        "source_table": 6,
+        "kind": "reconstructed total impulse; force profile and vector require reconstruction"
+      },
+      {
+        "name": "MCC-2",
+        "start_utc": "2022-01-24T18:59:59.836",
+        "end_utc": "2022-01-24T19:04:56.540",
+        "delta_v_m_s": 1.484,
+        "source_table": 9,
+        "kind": "reconstructed total impulse; force profile and vector require reconstruction"
+      }
+    ]
+  }
+}

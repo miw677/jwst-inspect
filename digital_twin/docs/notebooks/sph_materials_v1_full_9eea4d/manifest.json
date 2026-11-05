@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "sph_materials_v1_full_9eea4d",
+ "description": "SPH materials run the CP1b crater and perforation used, job 9954",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/sph_materials_v1__20261003T232418Z__apmc5__9eea4d",
+ "created_utc": "2026-10-05T15:54:35Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "sph_materials_v1": {
+    "ipynb": 46,
+    "html": 38,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "sph_materials_v1_full_9eea4d/sph_materials_v1.ipynb",
+   "stage": "sph_materials_v1",
+   "kind": "ipynb",
+   "sha256": "2214db12d1ed64d4308ce9a15358fd33990a33820f2b902854e19f8fae557cc1",
+   "bytes": 1021392,
+   "source_sha256": "972f5ce29640823a96823b96372b629cbfb4aaea71896d636d599bde2d3df445",
+   "run_id": "sph_materials_v1__20261003T232418Z__apmc5__9eea4d",
+   "slurm_job_id": "9954",
+   "run_mode": "full"
+  },
+  {
+   "path": "sph_materials_v1_full_9eea4d/sph_materials_v1.html",
+   "stage": "sph_materials_v1",
+   "kind": "html",
+   "sha256": "4611dd6d00562db0d20ab3088dd02238ef2cac953e4969712fc3cf496f65a892",
+   "bytes": 1377837,
+   "source_sha256": "bc89950d19cbf4920f0442b05791cfbdf45ccbfbda952a0b090162e73cf49e33",
+   "run_id": "sph_materials_v1__20261003T232418Z__apmc5__9eea4d",
+   "slurm_job_id": "9954",
+   "run_mode": "full"
+  },
+  {
+   "path": "sph_materials_v1_full_9eea4d/sph_materials_v1.pdf",
+   "stage": "sph_materials_v1",
+   "kind": "pdf",
+   "sha256": "b6d16efd70c61af68c172b48bd85ff3572f9906f590612cdba12ec58c4ca4ceb",
+   "bytes": 753660,
+   "source_sha256": "4981006991d85fc4dccabd367386610d7cbb9215c61cc399c3f4caf2e19106ea",
+   "run_id": "sph_materials_v1__20261003T232418Z__apmc5__9eea4d",
+   "slurm_job_id": "9954",
+   "run_mode": "full"
+  }
+ ]
+}

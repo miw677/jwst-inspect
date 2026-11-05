@@ -1,0 +1,10 @@
+{
+  "run_id": "20260803T211030Z_full_scientific",
+  "created_utc": "2026-08-03T21:10:48+00:00",
+  "parameter_hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  "image_sha256": "729ead4aa2c0d6dd07e03f662ad81e896a4018f0493472df7f7ae9864f319c41",
+  "data": {
+    "content_ok": true,
+    "note": "synthetic release-control render evidence"
+  }
+}

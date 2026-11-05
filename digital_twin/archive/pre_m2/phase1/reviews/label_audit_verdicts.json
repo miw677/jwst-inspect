@@ -1,0 +1,210 @@
+{
+ "reviewer": "Arthur Perotti (admin attestation, name and material evidence inspected per assembly)",
+ "recorded_by": "apmc5",
+ "attestation": "admin_recorded_on_behalf",
+ "recorded_utc": "2026-08-02T21:34:08+00:00",
+ "method": "for every assembly the stratified draw can sample in test or full mode, the meshes under it were inspected on the raw model A stage; a verdict is correct only when every mesh name (and the anchoring material where one exists) supports the predicted class",
+ "source_run_id": "20260802T211410Z_test",
+ "verdicts": {
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_aft_shield/James_Webb_Space_Telescope_aft_flap_assy/James_Webb_Space_Telescope_flapmid_rot/James_Webb_Space_Telescope_aft_flap_assy2/James_Webb_Space_Telescope_aft_flap_pc21": {
+   "predicted_class": "aft_optics",
+   "verdict": "correct",
+   "note": "aft-structure naming consistent with the aft optics region at Phase 1 granularity; refinement stays rebuild scope (1 mesh(es) ['james_webb_space_telescope_aft_flap_pc21'], material(s) ['james_webb_space_telescope_mboom_boom_pinkmli'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_aft_shield/James_Webb_Space_Telescope_aft_flp_hinge1/James_Webb_Space_Telescope_aft_flphinge1/James_Webb_Space_Telescope_aft_flaphinge1_base2": {
+   "predicted_class": "aft_optics",
+   "verdict": "correct",
+   "note": "aft-structure naming consistent with the aft optics region at Phase 1 granularity; refinement stays rebuild scope (1 mesh(es) ['james_webb_space_telescope_aft_flaphinge1_base2'], material(s) ['lambert1'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_aft_shield/James_Webb_Space_Telescope_aft_ups_asssy/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftcleats/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftcl/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftcl_002": {
+   "predicted_class": "aft_optics",
+   "verdict": "correct",
+   "note": "aft-structure naming consistent with the aft optics region at Phase 1 granularity; refinement stays rebuild scope (1 mesh(es) ['james_webb_space_telescope_asm_covrcleats_hr_car_v001_aftcl_001'], material(s) ['james_webb_space_telescope_asm_covrcleats_hr_car_v001_mboom_alu'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_aft_shield/James_Webb_Space_Telescope_aftshield_supp_side1/James_Webb_Space_Telescope_aftsupp1_box/James_Webb_Space_Telescope_aftbrcktsrt/James_Webb_Space_Telescope_aftbrckt1_pc16": {
+   "predicted_class": "aft_optics",
+   "verdict": "correct",
+   "note": "aft-structure naming consistent with the aft optics region at Phase 1 granularity; refinement stays rebuild scope (1 mesh(es) ['james_webb_space_telescope_aftbrckt1_pc16'], material(s) ['james_webb_space_telescope_mboom_sml_pinkmli'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_aft_shield/James_Webb_Space_Telescope_aftshield_suppmain": {
+   "predicted_class": "aft_optics",
+   "verdict": "incorrect",
+   "note": "sunshield support hardware over-matched by the aft pattern; belongs to the G1-02 rebuild reassignment (1 mesh(es) ['james_webb_space_telescope_aftshield_suppmain'], material(s) ['james_webb_space_telescope_mboom_sml_pinkmli'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_iec/James_Webb_Space_Telescope_iec_side1_brace/James_Webb_Space_Telescope_iec_s1_brc10": {
+   "predicted_class": "instrument_housing",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_iec_s1_brc10'], material(s) ['james_webb_space_telescope_blk_mli'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_iec/James_Webb_Space_Telescope_iec_side1_brace/James_Webb_Space_Telescope_iec_s1_brc4": {
+   "predicted_class": "instrument_housing",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_iec_s1_brc4'], material(s) ['james_webb_space_telescope_blk_mli'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_iec/James_Webb_Space_Telescope_iec_slats/James_Webb_Space_Telescope_iec_slat20": {
+   "predicted_class": "instrument_housing",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_iec_slat20'], material(s) ['james_webb_space_telescope_silver_mli'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_iec/James_Webb_Space_Telescope_iec_top_brace/James_Webb_Space_Telescope_iec_top_brc3": {
+   "predicted_class": "instrument_housing",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_iec_top_brc3'], material(s) ['james_webb_space_telescope_blk_mli'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_iec/James_Webb_Space_Telescope_iec_top_brace/James_Webb_Space_Telescope_iec_top_brc4": {
+   "predicted_class": "instrument_housing",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_iec_top_brc4'], material(s) ['james_webb_space_telescope_blk_mli'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_midstructure/James_Webb_Space_Telescope_bottom_structure/James_Webb_Space_Telescope_midstr_b_frmconnect3": {
+   "predicted_class": "truss",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_midstr_b_frmconnect3'], material(s) ['james_webb_space_telescope_blk_mli'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_midstructure/James_Webb_Space_Telescope_top_structure/James_Webb_Space_Telescope_midstr_t_plate23": {
+   "predicted_class": "truss",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_midstr_t_plate23'], material(s) ['james_webb_space_telescope_tower_blkmli_tubes'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_midstructure/James_Webb_Space_Telescope_top_structure/James_Webb_Space_Telescope_midstr_t_plate29": {
+   "predicted_class": "truss",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_midstr_t_plate29'], material(s) ['james_webb_space_telescope_tower_blkmli_tubes'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_midstructure/James_Webb_Space_Telescope_top_structure/James_Webb_Space_Telescope_midstr_t_plate36": {
+   "predicted_class": "truss",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_midstr_t_plate36'], material(s) ['james_webb_space_telescope_tower_blkmli_tubes'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror13b": {
+   "predicted_class": "primary_mirror_segment",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_mirror13b'], material(s) ['james_webb_space_telescope_mirror_blinn'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror3b": {
+   "predicted_class": "primary_mirror_segment",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_mirror3b'], material(s) ['james_webb_space_telescope_mirror_blinn'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror6": {
+   "predicted_class": "primary_mirror_segment",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_mirror6'], material(s) ['james_webb_space_telescope_mirror_blinn'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_wing1/James_Webb_Space_Telescope_wing1_fin5_4": {
+   "predicted_class": "solar_array",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_wing1_fin5_4'], material(s) ['james_webb_space_telescope_twr_blkmli'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_wing1/James_Webb_Space_Telescope_wing1_fin5_5": {
+   "predicted_class": "solar_array",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_wing1_fin5_5'], material(s) ['james_webb_space_telescope_twr_blkmli'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_wing1/James_Webb_Space_Telescope_wing2_pc1/James_Webb_Space_Telescope_wing_mirrorside1/James_Webb_Space_Telescope_mirror18b": {
+   "predicted_class": "primary_mirror_segment",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_mirror18b'], material(s) ['james_webb_space_telescope_mirror_blinn'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_wing1/James_Webb_Space_Telescope_wing2_pc1/James_Webb_Space_Telescope_wing_mirrorside1/James_Webb_Space_Telescope_mirror2": {
+   "predicted_class": "primary_mirror_segment",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_mirror2'], material(s) ['james_webb_space_telescope_mirror_blinn'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_wing1_fins/James_Webb_Space_Telescope_wing1_fin5_2": {
+   "predicted_class": "solar_array",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_wing1_fin5_2'], material(s) ['james_webb_space_telescope_twr_blkmli'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_wing1_fins/James_Webb_Space_Telescope_wing1_fin5_3": {
+   "predicted_class": "solar_array",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_wing1_fin5_3'], material(s) ['james_webb_space_telescope_twr_blkmli'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_wing2/James_Webb_Space_Telescope_wing2_fin5": {
+   "predicted_class": "solar_array",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_wing2_fin5'], material(s) ['james_webb_space_telescope_twr_blkmli'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_nu_jwst_sc/James_Webb_Space_Telescope_bus_panels/James_Webb_Space_Telescope_sc_bus/James_Webb_Space_Telescope_bus_body": {
+   "predicted_class": "spacecraft_bus",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_bus_body'], material(s) ['james_webb_space_telescope_sc_panels_pmli1'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_nu_jwst_sc/James_Webb_Space_Telescope_bus_panels/James_Webb_Space_Telescope_sc_bus/James_Webb_Space_Telescope_bus_box3": {
+   "predicted_class": "spacecraft_bus",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_bus_box3'], material(s) ['james_webb_space_telescope_sc_panels_pmli1'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_nu_jwst_sc/James_Webb_Space_Telescope_bus_panels/James_Webb_Space_Telescope_sc_bus_parts/James_Webb_Space_Telescope_bus_bracket2/James_Webb_Space_Telescope_sc_bus_braket2b": {
+   "predicted_class": "spacecraft_bus",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_sc_bus_braket2b'], material(s) ['james_webb_space_telescope_prop_alum'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_nu_jwst_sc/James_Webb_Space_Telescope_bus_rings/James_Webb_Space_Telescope_bus_closeout": {
+   "predicted_class": "spacecraft_bus",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_bus_closeout'], material(s) ['james_webb_space_telescope_sc_panels_pmli1'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_nu_jwst_sc/James_Webb_Space_Telescope_dep_radiators/James_Webb_Space_Telescope_deprad_side2_1_rotX/James_Webb_Space_Telescope_deprad_s2_tube1b": {
+   "predicted_class": "truss",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_deprad_s2_tube1b'], material(s) ['james_webb_space_telescope_sc_post_pmli1'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_nu_jwst_sc/James_Webb_Space_Telescope_hga/James_Webb_Space_Telescope_hga_gimb": {
+   "predicted_class": "high_gain_antenna",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_hga_gimb'], material(s) ['james_webb_space_telescope_sc_rad_smli1'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_nu_jwst_sc/James_Webb_Space_Telescope_hga/James_Webb_Space_Telescope_hga_mtr1_rotX/James_Webb_Space_Telescope_hga_mtr1_offset/James_Webb_Space_Telescope_hga_mtr2_rotx/James_Webb_Space_Telescope_hga_antenna/James_Webb_Space_Telescope_hga_dish/James_Webb_Space_Telescope_hga_dishref": {
+   "predicted_class": "high_gain_antenna",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_hga_dishref'], material(s) ['james_webb_space_telescope_sc_rad_smli1'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_nu_jwst_sc/James_Webb_Space_Telescope_hga/James_Webb_Space_Telescope_hga_mtr1_rotX/James_Webb_Space_Telescope_hga_mtr1_offset/James_Webb_Space_Telescope_hga_mtr2_rotx/James_Webb_Space_Telescope_hga_antenna/James_Webb_Space_Telescope_hga_fitting": {
+   "predicted_class": "high_gain_antenna",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_hga_fitting'], material(s) ['james_webb_space_telescope_sc_rad_smli1'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_nu_jwst_sc/James_Webb_Space_Telescope_hga/James_Webb_Space_Telescope_hga_mtr1_rotX/James_Webb_Space_Telescope_hga_mtr1_offset/James_Webb_Space_Telescope_hga_mtr2_rotx/James_Webb_Space_Telescope_hga_antenna/James_Webb_Space_Telescope_hga_lildish": {
+   "predicted_class": "high_gain_antenna",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_hga_lildish'], material(s) ['james_webb_space_telescope_sc_rad_smli1'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_nu_jwst_sc/James_Webb_Space_Telescope_hga/James_Webb_Space_Telescope_hga_mtr1_rotX/James_Webb_Space_Telescope_hga_mtr1_offset/James_Webb_Space_Telescope_hga_mtr2_rotx/James_Webb_Space_Telescope_hga_antenna/James_Webb_Space_Telescope_hga_lildishpost": {
+   "predicted_class": "high_gain_antenna",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_hga_lildishpost'], material(s) ['james_webb_space_telescope_sc_rad_smli1'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_mid_booms/James_Webb_Space_Telescope_midboom_2/James_Webb_Space_Telescope_mboom2_boom1_trany/James_Webb_Space_Telescope_mboom2_boom2_trany/James_Webb_Space_Telescope_mboom2_boom3_trany/James_Webb_Space_Telescope_mboom2_boom4_trany/James_Webb_Space_Telescope_mboom2_boom5_trany/James_Webb_Space_Telescope_mboom2_spred_bus": {
+   "predicted_class": "spacecraft_bus",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_mboom2_spred_bus'], material(s) ['james_webb_space_telescope_mboon_silvermli'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_shield/James_Webb_Space_Telescope_lft_master_part3/James_Webb_Space_Telescope_poly_p2_l1": {
+   "predicted_class": "sunshield_layer",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_poly_p2_l1'], material(s) ['james_webb_space_telescope_shld_silv1'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_shield/James_Webb_Space_Telescope_lft_master_part3/James_Webb_Space_Telescope_poly_p2_l2_bot": {
+   "predicted_class": "sunshield_layer",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_poly_p2_l2_bot'], material(s) ['james_webb_space_telescope_shld_pink1'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_shield/James_Webb_Space_Telescope_lft_master_part3/James_Webb_Space_Telescope_poly_p2_l3": {
+   "predicted_class": "sunshield_layer",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_poly_p2_l3'], material(s) ['james_webb_space_telescope_shld_silv1'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_shield/James_Webb_Space_Telescope_lft_master_part3/James_Webb_Space_Telescope_poly_p2_l4": {
+   "predicted_class": "sunshield_layer",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_poly_p2_l4'], material(s) ['james_webb_space_telescope_shld_silv1'])"
+  },
+  "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_shield/James_Webb_Space_Telescope_lft_master_part3/James_Webb_Space_Telescope_poly_p2_l5": {
+   "predicted_class": "sunshield_layer",
+   "verdict": "correct",
+   "note": "name and material evidence support the class (1 mesh(es) ['james_webb_space_telescope_poly_p2_l5'], material(s) ['james_webb_space_telescope_shld_silv1'])"
+  }
+ }
+}

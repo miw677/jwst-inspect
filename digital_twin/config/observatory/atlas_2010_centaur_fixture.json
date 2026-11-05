@@ -1,0 +1,31 @@
+{
+  "schema": "observatory-upper-stage-reference-fixture-v1",
+  "qualification": "Heritage engineering component fixture only. No selected VERITAS launch vehicle, epoch, flight opportunity, mission performance or complete ascent model.",
+  "source": {
+    "url": "https://www.ulalaunch.com/docs/default-source/rockets/atlasvusersguide2010a.pdf",
+    "sha256": "e93432a64b255fe2faa90a7e92ebb49f2df120e10a1d9f2725c32ca494557ec6",
+    "revision": "Atlas V Launch Services User's Guide, Revision 11, March 2010",
+    "location": "Figure 1.4.1-3, Common Centaur, Atlas V 400 series 4X1 single-engine configuration",
+    "license": "Manufacturer source notice retained; no redistribution permission inferred"
+  },
+  "dry_mass_kg": 2243.0,
+  "propellant_capacity_kg": 20830.0,
+  "engine_count": 1,
+  "engine": "RL10A-4-2",
+  "nominal_thrust_n": 99200.0,
+  "nominal_specific_impulse_s": 450.5,
+  "propellant": "LO2 and LH2",
+  "derivations": {
+    "propellant_limited_impulse_ns": "propellant_capacity_kg * nominal_specific_impulse_s * explicitly supplied standard_gravity_m_s2",
+    "propellant_limited_on_time_s": "propellant_limited_impulse_ns / nominal_thrust_n",
+    "qualification": "Propellant-only analytic bounds are not engine lifetime, restart or certified operating limits. Test-specific parking fill, reserve, duration, firing count, optical areas, attitude and release inputs are explicit analytic assumptions. A delivery calculation requires its own qualified limits."
+  },
+  "missing_mission_inputs": [
+    "selected launch vehicle and actual launch window",
+    "source-backed parking state and remaining stage propellant",
+    "payload accommodation, center of mass, inertia and interface geometry",
+    "configured engine startup, shutdown, restarts, reserves and boiloff",
+    "guidance, attitude actuation and aerodynamic model",
+    "source-backed separation mechanism, force profile, stroke and energy budget"
+  ]
+}

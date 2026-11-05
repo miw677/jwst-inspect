@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "lane_fixtures_v1_full_f986d5",
+ "description": "Lane fixtures run of record on Roman v3, job 8457",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_fixtures_v1__20260929T164642Z__apmc5__f986d5",
+ "created_utc": "2026-09-29T17:38:19Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "lane_fixtures_v1_full_f986d5/lane_fixtures_v1.ipynb",
+   "stage": "lane_fixtures_v1",
+   "kind": "ipynb",
+   "sha256": "a1d2ed68275b07815b7269dabb30a7592208f2ee09b6faf19f79ce9eda397edc",
+   "bytes": 611366,
+   "run_id": "20260929T173510Z_lane_fixtures_v1_full",
+   "slurm_job_id": "8457",
+   "run_mode": "full",
+   "source_sha256": "0ed43a2f2ecc338e6c9ccc4bd872a8a604a5a696d6e353ce8d3194a6ce0a0186"
+  },
+  {
+   "path": "lane_fixtures_v1_full_f986d5/lane_fixtures_v1.html",
+   "stage": "lane_fixtures_v1",
+   "kind": "html",
+   "sha256": "f27cd724db2931efd081deda95358874196ab00cb430620aec7c51f723c0db06",
+   "bytes": 1020597,
+   "run_id": "20260929T173510Z_lane_fixtures_v1_full",
+   "slurm_job_id": "8457",
+   "run_mode": "full",
+   "source_sha256": "30861cd9a5ee7f3023af8a7297a3d026efff16111025ee2011a27b058fcfe5ef"
+  },
+  {
+   "path": "lane_fixtures_v1_full_f986d5/lane_fixtures_v1.pdf",
+   "stage": "lane_fixtures_v1",
+   "kind": "pdf",
+   "sha256": "099c55f68bfca55e7be907fd46ee700ebc52a10fe9ac7721adecc385134372ae",
+   "bytes": 525347,
+   "run_id": "20260929T173510Z_lane_fixtures_v1_full",
+   "slurm_job_id": "8457",
+   "run_mode": "full",
+   "source_sha256": "30dd99b362f4a05e654dd6ad7adaacce1a191f24ff980dcfdc838affb6182e05"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "lane_fixtures_v1": {
+    "ipynb": 107,
+    "html": 101,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

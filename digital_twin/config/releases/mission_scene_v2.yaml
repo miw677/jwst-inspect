@@ -1,0 +1,30 @@
+schema: jwst-mission-scene-release-v1
+deliverable: digital_twin/mission_scene
+version: v2
+task_cards: [G1-09, G1-25, G1-29]
+root_name: mission_scene_v2.usda
+targets:
+  jwst:
+    release: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2
+    root: jwst_inspect_scene_v2.usda
+  roman:
+    release: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v3
+    root: roman_inspect_scene_v3.usda
+default_target: jwst
+inspector:
+  release: /data/shared/assets/digital_twin/inspector_microsat/versions/v2
+  root: inspector_microsat_v2.usd
+  prim: /World/VeritasH
+  placement:
+    shell: /World/Zones/StandoffShell
+    toward: /World/PrimaryMirror
+scenarios:
+  target: jwst
+  release: /data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1
+  table: ANOMALIES.csv
+  single_rule: largest drawn characteristic_size_m per family_class
+  combined_rule: most drawn anomalies
+  labeled_root_glob: "anomaly_scene*_labeled.usda"
+lighting:
+  prim: /World/Environment
+  variant_set: lighting

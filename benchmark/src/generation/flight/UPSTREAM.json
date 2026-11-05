@@ -1,0 +1,6 @@
+{
+  "source": "autonomous/src/jwst_code/interface/group2/group2_capture.py",
+  "sha256": "f3a2ab58c0a5d65f6c02b987e1dc0e74b5bb81c6bc396218b709d4bc3dd2778c",
+  "revision": "fda9f6317961f02b1d66df2cd6ea08563e80e3af",
+  "ownership": "Group 2 owns capture changes; flight dynamics and guards are copied into per-run pinned snapshots."
+}

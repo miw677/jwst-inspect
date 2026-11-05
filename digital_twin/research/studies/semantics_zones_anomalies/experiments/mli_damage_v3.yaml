@@ -1,0 +1,49 @@
+schema: digital-twin-experiment-v1
+id: mli_damage_v3
+study: semantics_zones_anomalies
+protocol: mli_damage_v3
+week_navigation: week_10
+inputs:
+  - role: facts_and_table
+    path: the damage_sources_v1 attempt named by DT_DAMAGE_SOURCES_ATTEMPT (Neish-Kibe 2001 equations 1 and 3, Bay 5 Table 2 and the Bay 5 features by layer)
+  - role: constructions
+    path: config/damage/mli_stacks_v3.yaml, every value a reference to a catalog fact; unsourced stacks carry gap records
+  - role: model
+    path: src/dtlib/mli_damage_v3.py over src/dtlib/mli_damage.py and src/dtlib/mli_damage_v2.py, CuPy grid posteriors and Monte Carlo chains
+outputs:
+  - outputs/tables/{formula_check,layer1_tail,impact_bracket,ith_crosscheck,transmission,continuation,one_feature,lolo,depth,stack_records,gates,gaps}.csv and impact_records.parquet
+  - outputs/figures/{layer1_tail,continuation,lolo,depth,morphology,compute_usage}.png with sidecars
+  - outputs/compute.parquet and outputs/run_summary.json
+knobs:
+  DT_SEED, DT_ATTEMPT_ROOT, DT_DAMAGE_SOURCES_ATTEMPT, DT_MLI_STACKS, DT_EXPECTED_GPUS: seed 50, attempt root, inputs and the expected device count, default 1
+  DT_MLI_V3_PREREG_COMMIT: required; the commit of this file, the protocol and mli_stacks_v3.yaml, verified unchanged at run time
+  DT_MLI_V3_FORMULA_TOL: equation 1 worked-example tolerance, default 0.01
+  DT_MLI_V3_C0: Pareto lower bound of the reference-equivalent diameter over outer thickness, default the equation 3 perforation limit
+  DT_MLI_V3_S_RANGE, DT_MLI_V3_KAPPA_RANGE, DT_MLI_V3_GRID: s grid, default 0.1:6:2048; kappa range, default -1:2; continuation grid side, default 512
+  DT_MLI_V3_THETA_MAX_DEG: incidence truncation, default 75 (gap)
+  DT_MLI_V3_REPLICAS, DT_MLI_V3_CHAIN_DRAWS, DT_MLI_V3_RECORD_IMPACTS: replicas, default 2000 (test 200); forward-chain draws, default 200000 (test 20000); per-impact records, default 100000 (test 2000)
+  DT_MLI_V3_SIZE_POOL_FROM, DT_MLI_V3_OPEN_BIN_FACTOR: first pooled size layer, default 5; open-bin cap factor, default 1.5 (gap)
+  DT_GATE_MLI_V3_*: the gate values below
+gates:
+  formula_tol: 0.01
+  layer1_tail_p_min: 0.05
+  kappa_positive_min: 0.95
+  one_feature_ci: 0.95
+  one_feature_dispersion_p_min: 0.05
+  lolo_fold_p_min: 0.016666666666666666
+  lolo_pooled_p_min: 0.05
+  depth_two_sided_p_min: 0.05
+  p_zero_full_min: 0.05
+  lolo_layers: [2, 3, 4]
+  observed_deepest: 8
+status: executed
+runs_of_record:
+  - attempt: mli_damage_v3__20261004T163200Z__apmc5__1fc7ba
+    slurm_job: 10340
+    commit: ea1999ba
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/mli_damage_v3__20261004T163200Z__apmc5__1fc7ba/attempt
+    proof_set: docs/notebooks/mli_damage_v3_full_1fc7ba
+    note: "MLI damage v3, job 10340 (D-apmc5-379)"
+source: notebooks/experiments/semantics_zones_anomalies/mli_damage_v3.py
+entrypoint: sbatch/run_mli_damage_v3.sbatch

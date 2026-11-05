@@ -1,0 +1,50 @@
+{
+  "figure": "compute_usage_per_section.png",
+  "run_id": "20260803T211030Z_full_scientific",
+  "created_utc": "2026-08-03T22:07:45+00:00",
+  "dpi": 150,
+  "seed": 50,
+  "parameter_hash": "e01126848ec68a5b137380e532ae0deee5466671c1ba6748118d2a36d7aa9634",
+  "data": {
+    "phases": [
+      "startup",
+      "3 harness",
+      "6 data audit",
+      "7.1 textures",
+      "7.2 contract",
+      "7.3 taxonomy",
+      "7.4 measured data",
+      "7.5 governance",
+      "8.1 conversion close-out",
+      "8.1 component instances",
+      "8.2 semantics and check stages",
+      "8.2 asset validator",
+      "6.3 render baseline",
+      "9.1b nsys profile",
+      "8.4 zones",
+      "8.5 scale and ephemeris",
+      "9.1 capture instrument",
+      "9.2 capture run",
+      "9.2 resume drill",
+      "9.2a dcgm diagnostic",
+      "9.2 blocked spp benchmark",
+      "9.3 class visibility",
+      "9.3 mosaic",
+      "9.4 hero and turntable",
+      "9.5 triptychs",
+      "9.6 provenance",
+      "10 experiment loop",
+      "11 member evidence",
+      "11 reviews and acceptance",
+      "9 run manifest",
+      "12 release gate",
+      "12 mlflow evidence",
+      "13 compute report"
+    ],
+    "gpu_total_gb": [
+      95.5927734375,
+      95.5927734375
+    ],
+    "ram_total_gb": 503.01917266845703
+  }
+}

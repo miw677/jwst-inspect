@@ -1,0 +1,25 @@
+{
+  "schema": "observatory-lamp-authoring-probe-config-v1",
+  "purpose": "Light authorings of the inspector floodlight measured on the metre and kilometre stages against a plate lit by a Sun-convention reference light, so the authoring the vehicle carries is the one that renders its declared beam at physical illuminance and inverse-square falloff (tools/observatory/probe_lamp_authoring.py).",
+  "stages_meters_per_unit": [1.0, 1000.0],
+  "distances_m": [5.0, 25.0, 60.0],
+  "calibration_distance_m": 25.0,
+  "reference": {
+    "type": "sphere",
+    "distance_m": 100000.0,
+    "radius_m": 1.0,
+    "illuminance_lux": 100.0,
+    "basis": "a small photometric sphere light authored as the Sun is (photometric:illuminance at photometric:illuminance:distance, PhotometricAreaLightAPI, usdluxVersion 2505), far enough that its falloff across the plate is negligible; it gives the buffer value of one lux on each stage in the convention the calibrated Sun and the camera exposure share"
+  },
+  "variants": [
+    {"name": "disk_power_rig", "type": "disk", "quantity": "power", "scale": "rig", "shaping": true, "radius_factor": 1.0, "basis": "the lamp as composed since D-356: normalized photometric DiskLight with photometric:power inside the metre-to-stage rig"},
+    {"name": "disk_power_rig_unshaped", "type": "disk", "quantity": "power", "scale": "rig", "shaping": false, "radius_factor": 1.0, "basis": "the same without the shaping cone, isolating the cone normalizer"},
+    {"name": "disk_power_rig_r10", "type": "disk", "quantity": "power", "scale": "rig", "shaping": true, "radius_factor": 10.0, "basis": "the same with a tenfold radius, isolating any dependence on emitter size in stage units"},
+    {"name": "disk_illuminance_rig", "type": "disk", "quantity": "illuminance", "scale": "rig", "shaping": true, "radius_factor": 1.0, "basis": "photometric:illuminance at the calibration distance, the Sun's quantity"},
+    {"name": "sphere_point_power_rig", "type": "sphere", "treat_as_point": true, "quantity": "power", "scale": "rig", "shaping": true, "radius_factor": 1.0, "basis": "a point sphere light with the shaping cone, photometric:power"},
+    {"name": "sphere_point_illuminance_rig", "type": "sphere", "treat_as_point": true, "quantity": "illuminance", "scale": "rig", "shaping": true, "radius_factor": 1.0, "basis": "a point sphere light with the shaping cone, photometric:illuminance at the calibration distance"},
+    {"name": "disk_power_world", "type": "disk", "quantity": "power", "scale": "world", "shaping": true, "radius_factor": 1.0, "basis": "photometric:power with a world scale of one and the radius in stage units"},
+    {"name": "disk_illuminance_world", "type": "disk", "quantity": "illuminance", "scale": "world", "shaping": true, "radius_factor": 1.0, "basis": "photometric:illuminance with a world scale of one and the radius in stage units"},
+    {"name": "sphere_point_illuminance_world", "type": "sphere", "treat_as_point": true, "quantity": "illuminance", "scale": "world", "shaping": true, "radius_factor": 1.0, "basis": "a point sphere light at world scale one, photometric:illuminance at the calibration distance"}
+  ]
+}

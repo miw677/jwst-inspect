@@ -1,0 +1,16 @@
+bar,value,knob,provenance
+texture pixel fidelity tolerance,0.0,DT_P1_TEX_PIXEL_TOL,"verdict correction: fidelity is pixel values, not dimensions"
+scale tolerance fraction,0.05,DT_P1_SCALE_TOL_FRAC,verdict correction: continuous scale fit with residual tolerance
+render content floor (non-background fraction),0.02,DT_P1_BASELINE_NONBG_MIN,"verdict correction: renders must show the target, not empty space"
+conversion success rate,1.0,DT_P1_CONVERSION_SUCCESS_FLOOR,"Phase 1 plan, G1-01 acceptance bar"
+label and subtree coverage,1.0,DT_P1_LABEL_COVERAGE_FLOOR,"Phase 1 plan, G1-03 acceptance bar"
+primary mirror segments,18,DT_P1_SEGMENTS_REQUIRED,north star 5.1 hierarchy floor
+sunshield layers,5,DT_P1_SUNSHIELD_LAYERS_REQUIRED,north star 5.1 hierarchy floor
+stage up axis,Z,DT_P1_UP_AXIS_REQUIRED,authored check-scene convention (contract stage requirements)
+meters per unit,1.0,DT_P1_METERS_PER_UNIT_REQUIRED,authored check-scene convention; physical-scale finding tracked by the continuous fit
+render baseline wall ceiling (s),1800.0,DT_P1_RENDER_MAX_WALL_S,"interactive partition budget, Phase 1 plan week 2"
+ephemeris total vectors,14602,DT_P1_EPH_EXPECTED_TOTAL,kickoff plan raw corpus section
+zone keep-out margin over envelope,0.2,DT_P1_ZONE_KEEP_OUT_MARGIN_FRAC,keep-out margin over the measured target envelope; standoff and abort bands after the NASA Seeker and Mini AERCam inspection standoff heritage (inspector_refs corpus) pending the zone design review
+subject occupancy range,0.08-0.65,DT_P1_GATE_OCCUPANCY_MIN/MAX,review verdict 2: image quality gates on every view family
+subject median luminance floor,18.0,DT_P1_GATE_LUM_P50_MIN,review verdict 2: dark validation renders are weak evidence
+sweep timed frames per spp,20,DT_P1_SWEEP_FRAMES,review verdict 2: at least 20 timed frames with bootstrap confidence intervals

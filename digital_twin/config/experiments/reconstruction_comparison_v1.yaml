@@ -1,0 +1,138 @@
+# Experiment layer for reconstruction_comparison_v1; overridable with DT_<NAME>. The subjects are keyed by target so
+# the target layers stay untouched: COMPARE_<TARGET>_* names the delivered NASA model, the first rebuild and the
+# corrected rebuild. An empty corrected stage is resolved from the chain attempt's release gate package.
+layer: experiment
+experiment: reconstruction_comparison_v1
+knobs:
+  COMPARE_JWST_NASA_STAGE:
+    value: /data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc
+    note: the delivered NASA Model A stage, in the observatory frame the rebuild composes it in
+  COMPARE_JWST_NASA_LABEL:
+    value: NASA delivered
+  COMPARE_JWST_FIRST_STAGE:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/jwst_inspect_scene_v1_1.usda
+    note: the first rebuild from raw data, pinned by its versions path
+  COMPARE_JWST_FIRST_LABEL:
+    value: first rebuild v1.1
+  COMPARE_JWST_DELIVERED_FRAME_XYZ_DEG:
+    value: 0,0,0
+    units: deg
+    note: the delivered Z-up Model A stage and the rebuilds share one frame (identical extents on every axis)
+  COMPARE_JWST_CORRECTED_STAGE:
+    value: ''
+    note: the corrected rebuild; empty takes the release package of the chain attempt's newest green release gate
+  COMPARE_JWST_CORRECTED_LABEL:
+    value: corrected v2
+  COMPARE_ROMAN_NASA_STAGE:
+    value: ''
+    note: empty takes the chain attempt's aligned raw import, the delivered Y-up model converted to Z-up at flight scale
+  COMPARE_ROMAN_NASA_LABEL:
+    value: NASA delivered
+  COMPARE_ROMAN_DELIVERED_FRAME_XYZ_DEG:
+    value: -90,0,0
+    units: deg
+    note: the aligned raw import turns the delivered Y-up export to Z-up about X, while the rebuild composes the export in its own axes under a Z-up stage, so the delivered subject is turned back about X to show the side of the telescope the rebuilds show
+  COMPARE_ROMAN_FIRST_STAGE:
+    value: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/roman_inspect_scene_v0_2.usda
+    note: the first rebuild shown through its relocatable v0.2 package; v0.1 references private scratch geometry (decision D-apmc5-150)
+  COMPARE_ROMAN_FIRST_LABEL:
+    value: first rebuild v0.2
+  COMPARE_ROMAN_CORRECTED_STAGE:
+    value: ''
+  COMPARE_ROMAN_CORRECTED_LABEL:
+    value: corrected v2
+  COMPARE_FRAME_EXTENT_TOLERANCE:
+    value: 0.02
+    units: fraction
+    note: largest per-axis relative extent difference between the delivered subject and the first rebuild for the two to share one frame; the first rebuild keeps the delivered geometry, and a quarter-turn about the boresight moves Roman's extents by more than half
+  COMPARE_CHAIN_ATTEMPT:
+    value: ''
+    note: the target_build_v1 attempt whose intermediate stages and release package the comparison renders
+  COMPARE_PRESET:
+    value: ''
+    note: the lighting preset every subject renders under; empty takes the first calibrated preset
+  COMPARE_VIEWS:
+    value: ''
+    note: rig views rendered for every subject; empty renders every view the release recorded
+  COMPARE_VIEWS_TEST:
+    value: three_quarter_upper
+  COMPARE_PROCESS_VIEW:
+    value: three_quarter_upper
+    note: the one view every reconstruction stage renders through
+  COMPARE_WIDTH:
+    value: 1920
+    units: px
+  COMPARE_HEIGHT:
+    value: 1080
+    units: px
+  COMPARE_WIDTH_TEST:
+    value: 640
+    units: px
+  COMPARE_HEIGHT_TEST:
+    value: 360
+    units: px
+  COMPARE_TOTAL_SPP:
+    value: 128
+    units: samples
+    note: the release preset sample count
+  COMPARE_TOTAL_SPP_TEST:
+    value: 16
+    units: samples
+  COMPARE_RENDER_WORKERS:
+    value: 4
+    units: owners
+    note: concurrent capture owners; the release-gate owner ladder is flat past four (plan_gate_head_w4_i12)
+  COMPARE_RENDER_REQUIRED_MIB:
+    value: 8104
+    units: MiB
+    note: one owner's admission, the measured JWST release capture peak plus 10 percent
+  COMPARE_RENDER_TIMEOUT_S:
+    value: 3600
+    units: s
+    note: the container step's outer deadline; liveness inside it is the capture suite's own stall window
+  COMPARE_GAP_M:
+    value: 10.0
+    units: m
+    note: clear space between neighbouring subjects in the side-by-side stage
+  COMPARE_NOISE_PERCENTILE:
+    value: 95.0
+    units: percentile
+    note: the repeat-render luma difference percentile taken as the noise floor
+  PHOTO_SATURATION_MIN:
+    value: 0.15
+    units: fraction
+    note: pixels less saturated than this carry no hue evidence
+  PHOTO_VALUE_MIN:
+    value: 0.15
+    units: fraction
+  PHOTO_HUE_CLUSTERS:
+    value: 4
+    units: clusters
+    note: dominant hues found per photograph
+  PHOTO_HUE_TOLERANCE_DEG:
+    value: 25.0
+    units: deg
+    note: a rendered component hue within this of a dominant photo hue is consistent; evidence, never calibrated accuracy
+  PHOTO_MIN_PIXELS:
+    value: 400
+    units: px
+    note: a class occupying fewer rendered pixels than this is not scored
+  PHOTO_MAX_EDGE_PX:
+    value: 512
+    units: px
+    note: photographs are reduced to this longest edge before hue clustering
+  PHOTO_KMEANS_ITERATIONS:
+    value: 50
+    units: iterations
+  PHOTO_RENDER_SAMPLE_PX:
+    value: 20000
+    units: px
+    note: class pixels sampled for the rendered hue, seeded from the project seed
+  COMPARE_DELTA_SCALE:
+    value: 10.0
+    units: noise floors
+    note: the delta columns saturate at this multiple of the view's noise floor
+  COMPARE_FIRST_MIN_CLASSES:
+    value: 1
+    units: classes
+    note: the first rebuild predates the geometry the rig frames; the Roman v0.2 outreach sun shield fills the v0.3 sunshield_closeup with one class (job 8125), a real frame; one labelled class still refuses an unlabelled one

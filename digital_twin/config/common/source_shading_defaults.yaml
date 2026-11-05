@@ -1,0 +1,35 @@
+# How a recovered source shader becomes UsdPreviewSurface inputs in the textured material library.
+# A Maya .ma or .mb file stores only the attributes an artist changed from the node default, and a glTF material
+# omits any factor left at the specification default, so an absent key means the documented default of the
+# authoring format, never missing data. Those defaults are recorded here with their source so the library reads
+# them as cited values rather than a fallback typed into a notebook. A shader type absent from this file is not
+# converted: its library material records itself unresolved and the binding re-check refuses any mesh reaching it.
+schema: 1
+sources:
+  maya_lambert:
+    url: https://help.autodesk.com/cloudhelp/2024/ENU/Maya-Tech-Docs/Nodes/lambert.html
+    note: lambert node reference; color defaults to 0.5 0.5 0.5
+  maya_blinn:
+    url: https://help.autodesk.com/cloudhelp/2024/ENU/Maya-Tech-Docs/Nodes/blinn.html
+    note: blinn node reference; eccentricity defaults to 0.3 and specularColor to 0.5 0.5 0.5, and color is inherited from lambert
+  gltf_pbr:
+    url: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#reference-material-pbrmetallicroughness
+    note: glTF 2.0 material.pbrMetallicRoughness; baseColorFactor defaults to 1 1 1 1, metallicFactor and roughnessFactor to 1
+shader_types:
+  RLAM:
+    source: maya_lambert
+    colour: {key: c, default: [0.5, 0.5, 0.5]}
+    roughness: {constant: 1.0, note: the Lambert model is perfectly diffuse}
+    metallic: {constant: 0.0}
+    specular: {constant: [0.0, 0.0, 0.0], note: the Lambert model has no specular lobe}
+  RBLN:
+    source: maya_blinn
+    colour: {key: c, default: [0.5, 0.5, 0.5]}
+    roughness: {key: ec, default: 0.3, note: Blinn eccentricity is the highlight lobe width and is carried as the preview roughness directly; a design assumption, the two models are not equivalent}
+    metallic: {constant: 0.0}
+    specular: {key: sc, default: [0.5, 0.5, 0.5]}
+  gltf_pbrMetallicRoughness:
+    source: gltf_pbr
+    colour: {key: baseColorFactor, default: [1.0, 1.0, 1.0, 1.0]}
+    roughness: {key: roughnessFactor, default: 1.0}
+    metallic: {key: metallicFactor, default: 1.0}

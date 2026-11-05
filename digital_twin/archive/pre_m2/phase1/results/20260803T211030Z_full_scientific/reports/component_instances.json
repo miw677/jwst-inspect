@@ -1,0 +1,267 @@
+{
+  "rules": [
+    {
+      "class": "primary_mirror_segment",
+      "material_regex": "mirror_blinn$",
+      "name_regex": "_mirror(\\d+)b?$"
+    },
+    {
+      "class": "sunshield_layer",
+      "material_regex": "",
+      "name_regex": "_poly_p2_l(\\d+)(?:_bot)?$"
+    }
+  ],
+  "instance_counts": {
+    "primary_mirror_segment": 18,
+    "sunshield_layer": 5
+  },
+  "required": {
+    "primary_mirror_segment": 18,
+    "sunshield_layer": 5
+  },
+  "state": "component_instances_pass",
+  "cross_nested_roots": 0,
+  "non_transformable_instances": [],
+  "parents_per_class": {
+    "primary_mirror_segment": [
+      "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors",
+      "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_wing1/James_Webb_Space_Telescope_wing2_pc1/James_Webb_Space_Telescope_wing_mirrorside1",
+      "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_wing2/James_Webb_Space_Telescope_wing2_pc1__1_/James_Webb_Space_Telescope_wing_mirrorside2"
+    ],
+    "sunshield_layer": [
+      "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_shield/James_Webb_Space_Telescope_lft_master_part3"
+    ]
+  },
+  "instances": [
+    {
+      "component_instance_id": "primary_mirror_segment_01",
+      "semantic_class": "primary_mirror_segment",
+      "instance_key": "1",
+      "meshes": 2,
+      "roots": 2,
+      "faces": 216,
+      "transformable": true,
+      "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_wing1/James_Webb_Space_Telescope_wing2_pc1/James_Webb_Space_Telescope_wing_mirrorside1/James_Webb_Space_Telescope_mirror1"
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_02",
+      "semantic_class": "primary_mirror_segment",
+      "instance_key": "2",
+      "meshes": 2,
+      "roots": 2,
+      "faces": 216,
+      "transformable": true,
+      "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_wing1/James_Webb_Space_Telescope_wing2_pc1/James_Webb_Space_Telescope_wing_mirrorside1/James_Webb_Space_Telescope_mirror2"
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_03",
+      "semantic_class": "primary_mirror_segment",
+      "instance_key": "3",
+      "meshes": 2,
+      "roots": 2,
+      "faces": 232,
+      "transformable": true,
+      "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror3"
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_04",
+      "semantic_class": "primary_mirror_segment",
+      "instance_key": "4",
+      "meshes": 2,
+      "roots": 2,
+      "faces": 216,
+      "transformable": true,
+      "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror4"
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_05",
+      "semantic_class": "primary_mirror_segment",
+      "instance_key": "5",
+      "meshes": 2,
+      "roots": 2,
+      "faces": 216,
+      "transformable": true,
+      "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror5"
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_06",
+      "semantic_class": "primary_mirror_segment",
+      "instance_key": "6",
+      "meshes": 2,
+      "roots": 2,
+      "faces": 232,
+      "transformable": true,
+      "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror6"
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_07",
+      "semantic_class": "primary_mirror_segment",
+      "instance_key": "7",
+      "meshes": 2,
+      "roots": 2,
+      "faces": 216,
+      "transformable": true,
+      "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror7"
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_08",
+      "semantic_class": "primary_mirror_segment",
+      "instance_key": "8",
+      "meshes": 2,
+      "roots": 2,
+      "faces": 216,
+      "transformable": true,
+      "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror8"
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_09",
+      "semantic_class": "primary_mirror_segment",
+      "instance_key": "9",
+      "meshes": 2,
+      "roots": 2,
+      "faces": 232,
+      "transformable": true,
+      "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror9"
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_10",
+      "semantic_class": "primary_mirror_segment",
+      "instance_key": "10",
+      "meshes": 2,
+      "roots": 2,
+      "faces": 216,
+      "transformable": true,
+      "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror10"
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_11",
+      "semantic_class": "primary_mirror_segment",
+      "instance_key": "11",
+      "meshes": 2,
+      "roots": 2,
+      "faces": 216,
+      "transformable": true,
+      "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_wing2/James_Webb_Space_Telescope_wing2_pc1__1_/James_Webb_Space_Telescope_wing_mirrorside2/James_Webb_Space_Telescope_mirror11"
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_12",
+      "semantic_class": "primary_mirror_segment",
+      "instance_key": "12",
+      "meshes": 2,
+      "roots": 2,
+      "faces": 232,
+      "transformable": true,
+      "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_wing2/James_Webb_Space_Telescope_wing2_pc1__1_/James_Webb_Space_Telescope_wing_mirrorside2/James_Webb_Space_Telescope_mirror12"
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_13",
+      "semantic_class": "primary_mirror_segment",
+      "instance_key": "13",
+      "meshes": 2,
+      "roots": 2,
+      "faces": 216,
+      "transformable": true,
+      "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror13"
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_14",
+      "semantic_class": "primary_mirror_segment",
+      "instance_key": "14",
+      "meshes": 2,
+      "roots": 2,
+      "faces": 216,
+      "transformable": true,
+      "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror14"
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_15",
+      "semantic_class": "primary_mirror_segment",
+      "instance_key": "15",
+      "meshes": 2,
+      "roots": 2,
+      "faces": 216,
+      "transformable": true,
+      "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror15"
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_16",
+      "semantic_class": "primary_mirror_segment",
+      "instance_key": "16",
+      "meshes": 2,
+      "roots": 2,
+      "faces": 232,
+      "transformable": true,
+      "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_twrmirrors/James_Webb_Space_Telescope_mirrors/James_Webb_Space_Telescope_mirror16"
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_17",
+      "semantic_class": "primary_mirror_segment",
+      "instance_key": "17",
+      "meshes": 2,
+      "roots": 2,
+      "faces": 216,
+      "transformable": true,
+      "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_wing2/James_Webb_Space_Telescope_wing2_pc1__1_/James_Webb_Space_Telescope_wing_mirrorside2/James_Webb_Space_Telescope_mirror17"
+    },
+    {
+      "component_instance_id": "primary_mirror_segment_18",
+      "semantic_class": "primary_mirror_segment",
+      "instance_key": "18",
+      "meshes": 2,
+      "roots": 2,
+      "faces": 216,
+      "transformable": true,
+      "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_jwst_tower/James_Webb_Space_Telescope_jwst_all__1_/James_Webb_Space_Telescope_mirror_asm_tranZ/James_Webb_Space_Telescope_base__1_/James_Webb_Space_Telescope_basepiece6/James_Webb_Space_Telescope_nu_tower/James_Webb_Space_Telescope_wing1/James_Webb_Space_Telescope_wing2_pc1/James_Webb_Space_Telescope_wing_mirrorside1/James_Webb_Space_Telescope_mirror18"
+    },
+    {
+      "component_instance_id": "sunshield_layer_01",
+      "semantic_class": "sunshield_layer",
+      "instance_key": "1",
+      "meshes": 2,
+      "roots": 2,
+      "faces": 36608,
+      "transformable": true,
+      "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_shield/James_Webb_Space_Telescope_lft_master_part3/James_Webb_Space_Telescope_poly_p2_l1"
+    },
+    {
+      "component_instance_id": "sunshield_layer_02",
+      "semantic_class": "sunshield_layer",
+      "instance_key": "2",
+      "meshes": 2,
+      "roots": 2,
+      "faces": 36608,
+      "transformable": true,
+      "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_shield/James_Webb_Space_Telescope_lft_master_part3/James_Webb_Space_Telescope_poly_p2_l2"
+    },
+    {
+      "component_instance_id": "sunshield_layer_03",
+      "semantic_class": "sunshield_layer",
+      "instance_key": "3",
+      "meshes": 1,
+      "roots": 1,
+      "faces": 18304,
+      "transformable": true,
+      "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_shield/James_Webb_Space_Telescope_lft_master_part3/James_Webb_Space_Telescope_poly_p2_l3"
+    },
+    {
+      "component_instance_id": "sunshield_layer_04",
+      "semantic_class": "sunshield_layer",
+      "instance_key": "4",
+      "meshes": 1,
+      "roots": 1,
+      "faces": 18304,
+      "transformable": true,
+      "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_shield/James_Webb_Space_Telescope_lft_master_part3/James_Webb_Space_Telescope_poly_p2_l4"
+    },
+    {
+      "component_instance_id": "sunshield_layer_05",
+      "semantic_class": "sunshield_layer",
+      "instance_key": "5",
+      "meshes": 1,
+      "roots": 1,
+      "faces": 18304,
+      "transformable": true,
+      "root_path": "/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_shield/James_Webb_Space_Telescope_lft_master_part3/James_Webb_Space_Telescope_poly_p2_l5"
+    }
+  ]
+}

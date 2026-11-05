@@ -1,0 +1,120 @@
+# Lane catalog of the sph_perforation_v2 severity extension: high-speed thin-film perforation data and the polyimide shock limits behind the material validity check.
+schema: damage_sources_v1
+purpose: Evidence for the film, projectile and EOS regime of sunshield perforation at 11 to 72 km/s.
+sources:
+  - id: ntrs_19710010457
+    group: perforation
+    title: Thin film penetration by hypervelocity microparticles
+    citation: NASA NTRS 19710010457 (1971)
+    landing: https://ntrs.nasa.gov/citations/19710010457
+    url: https://ntrs.nasa.gov/api/citations/19710010457/downloads/19710010457.pdf
+    kind: pdf
+    licence: NASA technical report, public
+    use: hole over particle diameter of carbonyl iron through thin parylene film from 2 to 25 km/s, the high-speed perforation check
+    facts:
+      - {id: ratio_vs_speed, pattern: 'increases from [I1l] to (\d) as the velocity increases from (\d+) to (\d+) km/s', unit: 'dimensionless, km/s', meaning: 'abstract: average hole over average particle diameter rises from the first to the second value as speed rises over the stated range'}
+      - {id: film_um, pattern: 'thin films \((\d\.\d) [pu]m thick\)', unit: 'um', meaning: 'parylene film thickness of the shots'}
+      - {id: punch_regime, pattern: 'Particles whose diameters are greater than the film thickness (punch a hole through the film)', unit: 'text', meaning: 'particles larger than the film punch a hole rather than break up'}
+      - {id: speed_size_confound, pattern: 'a\s*t\s*t\s*h\s*e\s*h\s*i\s*g\s*h\s*v\s*e\s*l\s*o\s*c\s*i\s*t\s*i\s*e\s*s\s*t\s*h\s*e\s*p\s*a\s*r\s*t\s*i\s*c\s*l\s*e\s*d\s*i\s*a\s*m\s*e\s*t\s*e\s*r\s*s\s*a\s*r\s*e\s*l\s*e\s*s\s*s\s*t\s*h\s*a\s*n\s*t\s*h\s*e\s*f\s*i\s*l\s*m\s*t\s*h\s*i\s*c\s*k\s*n\s*e\s*s\s*s', unit: 'text', meaning: 'the high-speed points are particles smaller than the film, so speed and size are confounded'}
+  - id: osti_5658829
+    group: shock
+    title: Projectile Impact Hugoniot Parameters for Selected Materials (Sandia)
+    citation: OSTI 5658829
+    landing: https://www.osti.gov/biblio/5658829
+    url: https://www.osti.gov/servlets/purl/5658829
+    kind: pdf
+    licence: OSTI public release
+    use: Kapton Hugoniot segments and the pressures of its phase changes, the upper end of the fitted data
+    facts:
+      - {id: kapton_phase_kbar, pattern: 'phase changes.{0,6}for kapton occur at about (\d+) and (\d+) Kilobars', unit: 'kbar', meaning: 'Kapton Hugoniot phase changes'}
+      - {id: kapton_top_state, pattern: '0\.3341 0\.648 0\.306 4 (0\.4632) (0\.854) (0\.559)', unit: 'cm/us, cm/us, Mbar', meaning: 'highest LASL Kapton state fitted: particle velocity, shock velocity, pressure'}
+  - id: osti_1924421
+    group: shock
+    title: Polyimide dynamically compressed to decomposition pressures (accepted manuscript)
+    citation: OSTI 1924421
+    landing: https://www.osti.gov/pages/biblio/1924421
+    url: https://www.osti.gov/servlets/purl/1924421
+    kind: pdf
+    licence: OSTI public access manuscript
+    use: polyimide decomposition under shock, the regime a Hugoniot-fit Mie-Grueneisen table does not represent
+    facts:
+      - {id: decomposition, pattern: '(evidence for decomposition at such pressures is pervasive)', unit: 'text', meaning: 'polyimide shocked to the tens of GPa decomposes'}
+      - {id: katagiri_xrd_range, pattern: 'shocked PI to PH \S+ (\d+)\D(\d+) GPa', unit: 'GPa', meaning: 'pressure range of the Katagiri laser shocks as cited'}
+  - id: ozaki_2003_crossref
+    group: shock
+    title: Hugoniot measurements for polyimide with laser and explosives (Physics of Plasmas 10, 2475, 2003), Crossref abstract
+    citation: doi 10.1063/1.1572490
+    landing: https://doi.org/10.1063/1.1572490
+    url: https://api.crossref.org/works/10.1063/1.1572490
+    kind: crossref
+    licence: Crossref public metadata
+    use: highest pressure of the laser and explosive polyimide Hugoniot and its change near 30 GPa
+    facts:
+      - {id: top_gpa, pattern: 'Hugoniot data on the polyimide up to about (\d+) GPa', unit: 'GPa', meaning: 'highest laser and explosive polyimide Hugoniot pressure'}
+      - {id: change_gpa, pattern: 'change of Hugoniot was indicated at near (\d+) GPa', unit: 'GPa', meaning: 'Hugoniot change in polyimide'}
+  - id: takamatsu_2003
+    group: shock
+    title: Equation-of-state measurements of polyimide at pressures up to 5.8 TPa using low-density foam with laser-driven shock waves (Osaka University repository copy)
+    citation: K. Takamatsu et al., Phys. Rev. E 67, 056406 (2003), doi 10.1103/PhysRevE.67.056406
+    landing: https://cir.nii.ac.jp/crid/1050018218950767360
+    url: https://ir.library.osaka-u.ac.jp/repo/ouka/all/3315/PRE67-5-056406.pdf
+    kind: pdf
+    licence: author institution repository copy, APS copyright notice retained
+    use: the only numeric polyimide Hugoniot states above 65 GPa in a public copy; a fluorinated polyimide at 1.50 g/cm3, so a class analogue for Kapton
+    facts:
+      - {id: sample, pattern: '(soluble and highly transparent polyimide) that is synthesized by the reaction of 2,2. -bis.trifluoromethyl', unit: 'text', meaning: 'the sample is a fluorinated soluble polyimide, not Kapton'}
+      - {id: rho0, pattern: 'no data of PI .{0,30}?([\d.]+) g/cm3 \) in the SESAME', unit: 'g/cm3', meaning: 'initial density of the sample'}
+      - {id: no_sesame, pattern: '(there is no data of PI)', unit: 'text', meaning: 'SESAME carried no polyimide table when the shots were designed'}
+      - {id: subtpa_us, pattern: 'shock velocities D of Al and PI were ([\d.]+) km/s with [\d.]+% error and ([\d.]+) km/s with ([\d.]+)%', unit: 'km/s, km/s, percent', meaning: 'Al and PI shock velocities of the quoted shot and the PI error'}
+      - {id: subtpa_state, pattern: 'U PI and P PI were ([\d.]+) km/s and (\d+) GPa, respectively\. The error of U PI was ([\d.]+)% and that of P PI was ([\d.]+)%', unit: 'km/s, GPa, percent, percent', meaning: 'PI particle velocity and pressure of the quoted shot with their errors'}
+      - {id: subtpa_count, pattern: '(Four) PI Hugoniot data points have been first obtained in TPa region', unit: 'text', meaning: 'four points were measured; the other sub-TPa points are plotted only'}
+      - {id: foam_state, pattern: 'errors for U .?([\d.]+) km/s with ([\d.]+)%.? and P .?([\d.]+) TPa with ([\d.]+)%', unit: 'km/s, percent, TPa, percent', meaning: 'foam-ablator shot: PI particle velocity and pressure with their errors'}
+      - {id: foam_caution, pattern: '(indicates a quite high compressibility of more than 7)', unit: 'text', meaning: 'the authors caution that the 5.8 TPa state may not be an equilibrium single-shock state'}
+  - id: katagiri_2022_openalex
+    group: shock
+    title: Hugoniot equation-of-state and structure of laser-shocked polyimide C22H10N2O5 (OpenAlex abstract record)
+    citation: K. Katagiri et al., Phys. Rev. B 105, 054103 (2022), doi 10.1103/PhysRevB.105.054103
+    landing: https://doi.org/10.1103/PhysRevB.105.054103
+    url: https://api.openalex.org/works/doi:10.1103/PhysRevB.105.054103
+    kind: openalex
+    licence: OpenAlex public metadata (CC0); the article itself is refused with HTTP 403
+    use: the qualitative findings of the Kapton-composition Hugoniot from 80 to 600 GPa and its melting; no numbers beyond the abstract
+    facts:
+      - {id: range_gpa, pattern: 'Hugoniots were measured in the pressure range (\d+)-+(\d+) GPa', unit: 'GPa', meaning: 'pressure range of the Kapton-composition laser Hugoniot'}
+      - {id: extrapolation, pattern: '(consistent with the extrapolation of previously reported data below (\d+) GPa)', unit: 'text, GPa', meaning: 'the 80 to 600 GPa points agree with extrapolating the data below 60 GPa; the abstract does not say which fit'}
+      - {id: melt_below, pattern: 'melting pressure of polyimide along its Hugoniot is below (\d+)', unit: 'GPa', meaning: 'Hugoniot melting pressure upper bound'}
+      - {id: melt_onset, pattern: '(\d+) GPa observed in previous gas-gun experiments denotes the onset of melting', unit: 'GPa', meaning: 'the gas-gun Hugoniot volume change is the onset of melting'}
+      - {id: gruneisen_measured, pattern: '(Hugoniot equation-of-state, Gr\S*uneisen parameter, and structure of laser-shocked polyimide were measured)', unit: 'text', meaning: 'a Grueneisen parameter was measured but its value is not in the abstract'}
+  - id: mccoy_ch_2020
+    group: shock
+    title: Measurement of the sound velocity and Grueneisen parameter of polystyrene at inertial confinement fusion relevant conditions (accepted manuscript)
+    citation: C. A. McCoy et al., OSTI 1714353
+    landing: https://www.osti.gov/pages/biblio/1714353
+    url: https://www.osti.gov/pages/servlets/purl/1714353
+    kind: pdf
+    licence: OSTI public access manuscript
+    use: polystyrene Hugoniot, sound speed and Grueneisen parameter from 106 to 1039 GPa, the projectile high-pressure data
+    facts:
+      - {id: range_gpa, pattern: 'were measured at conditions relevant to shocks in inertial confinement fusion implosions, from (\d+) to (\d+) GPa', unit: 'GPa', meaning: 'pressure range of the measurements'}
+      - {id: rho0, pattern: 'densities of ([\d.]+) g/cm3 and ([\d.]+) g/cm3, respectively', unit: 'g/cm3', meaning: 'initial densities of the quartz standard and the CH sample'}
+      - {id: fit_validity, pattern: 'accurately model the behavior of CH for pressures up (\d+) GPa', unit: 'GPa', meaning: 'pressure to which the authors state their linear liquid CH fit holds'}
+      - {id: gamma_trend, pattern: '(approaches the asymptotic value for an ideal gas after complete dissociation)', unit: 'text', meaning: 'measured Grueneisen behaviour at the top of the range'}
+  - id: osti_5150206
+    group: shock
+    title: SESAME library description and material list (Los Alamos, 1979)
+    citation: OSTI 5150206
+    landing: https://www.osti.gov/biblio/5150206
+    url: https://www.osti.gov/servlets/purl/5150206
+    kind: pdf
+    licence: OSTI public release
+    use: which polymer SESAME tables exist; the tables themselves are distributed by Los Alamos, not in this report
+    facts:
+      - {id: polystyrene_table, pattern: '(7590) - CH \(polystyrene\)', unit: 'table number', meaning: 'SESAME polystyrene table number in the 1977 list'}
+gaps:
+  - {item: Kapton above 65 GPa, finding: 'Katagiri et al. 2022 measured the Kapton-composition Hugoniot from 80 to 600 GPa, but the publisher refuses the article with HTTP 403 and no author, arXiv, OSTI or repository copy was located; only its OpenAlex abstract is citable, which says the points agree with extrapolating the data below 60 GPa without saying which fit', consequence: 'no numeric Kapton Hugoniot point above the LASL 56 GPa state is citable; the high-pressure check rests on Takamatsu 2003, a different polyimide'}
+  - {item: Takamatsu sub-TPa points, finding: 'Takamatsu 2003 measured four TPa-region points but quotes numbers for only the 589 GPa shot and the 5.8 TPa foam shot; the other two are plotted symbols in its Fig. 5', consequence: 'two numeric polyimide states above 65 GPa are citable; the figure was not digitised'}
+  - {item: Takamatsu material, finding: 'the Takamatsu sample is a fluorinated soluble polyimide at 1.50 g/cm3, not Kapton at 1.42 g/cm3', consequence: 'its states validate the polyimide class in shock-particle velocity space, not Kapton itself'}
+  - {item: polystyrene laser data of Barrios 2010, finding: 'Barrios et al. 2010 (1 to 10 Mbar) has OSTI records 21371293 and 975100 but no public full text (purl returns 404)', consequence: 'the projectile high-pressure data are the McCoy et al. shots alone'}
+  - {item: tabular and analytic polymer EOS, finding: 'SESAME lists polystyrene (7590) and polyethylene (7170) tables and McCoy et al. compare SESAME 7593 and LEOS 5111 and 5400, but the table values are distributed by the laboratories and not in any public report located; no Tillotson or ANEOS parameter set for polyimide or polystyrene was found in a public source', consequence: 'the EOS is a Mie-Grueneisen table on the sourced Hugoniots, not a SESAME, LEOS, Tillotson or ANEOS model'}
+  - {item: high-speed thin-film holes at projectile over film above 1, finding: 'no public measurement was located of holes in polymer film above 7 km/s with the projectile several film thicknesses across; the parylene shots to 25 km/s reach high speed only with particles smaller than the film', consequence: 'the high-speed check is the punch-regime statement and the Kent agreement, not a measured hole ratio at the draw speeds'}
+  - {item: projectile, finding: 'the draws carry a 1000 kg/m3 meteoroid with no composition; LASL tabulates no solid of that density and composition', consequence: 'Styrolux (1046 kg/m3) stands in, a recorded analogue'}

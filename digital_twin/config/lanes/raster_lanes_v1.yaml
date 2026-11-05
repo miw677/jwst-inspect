@@ -1,0 +1,226 @@
+# Render lane catalogue for the G1-27 rasterization study. Each lane is a declared specification read by dtlib.lanes;
+# an experiment names the lanes it renders by id. Settings under launch_settings are written on both carb branches on
+# the Kit command line, launch_config keys go to the SimulationApp launcher, and runtime_settings are written after
+# the stage opens (and before every frame when a probe reasserts them). Every RTX frame reads back
+# dtlib.lanes.OBSERVED_PATHS whether or not a lane declares them.
+schema: raster-lane-catalogue-v1
+lanes:
+  - id: pt_mdl
+    backend: rtx
+    mode: PathTracing
+    material_model: mdl
+    role: reference
+    description: RTX Interactive path tracer on the release MDL materials, the reference every lane is measured against
+  - id: pt_preview
+    backend: rtx
+    mode: PathTracing
+    material_model: preview
+    role: reference_preview
+    description: the same path tracer on the UsdPreviewSurface variant, so the material model's share of a gap is measured apart from the renderer's
+  - id: pt_preview_normals
+    backend: rtx
+    mode: PathTracing
+    material_model: preview
+    preview_normal_inputs: keep
+    role: diagnostic
+    description: the path tracer on the preview variant with its bump maps left wired into the UsdPreviewSurface normal inputs, measuring what RTX does with them against pt_preview, which drops them as every preview lane does
+  - id: rt2
+    backend: rtx
+    mode: RealTimePathTracing
+    material_model: mdl
+    description: RTX Real-Time 2.0, the build's default real-time mode, on the release materials
+  - id: legacy
+    backend: rtx
+    mode: RaytracedLighting
+    material_model: mdl
+    description: RTX Real-Time (Legacy) as the build holds it, the contract declaring the launch flag that offers the mode
+  - id: legacy_aa0_cli
+    backend: rtx
+    mode: RaytracedLighting
+    launch_settings:
+      /rtx/post/aa/op: 0
+    description: the Legacy mode with the anti-aliasing operator declared off on the Kit command line on both branches
+  - id: legacy_aa0_config
+    backend: rtx
+    mode: RaytracedLighting
+    launch_config:
+      anti_aliasing: 0
+    description: the Legacy mode with the operator declared off through the SimulationApp launcher's own key
+  - id: legacy_aa0_runtime
+    backend: rtx
+    mode: RaytracedLighting
+    runtime_settings:
+      /rtx/post/aa/op: 0
+      /rtx-defaults/post/aa/op: 0
+    description: the Legacy mode with the operator written off after the stage opens and before every frame
+  - id: legacy_rr_off
+    backend: rtx
+    mode: RaytracedLighting
+    launch_settings:
+      /rtx-transient/dldenoiser/enabled: false
+    description: the Legacy mode with the deep-learning denoiser the build enables by default declared off, the switch the settings census names beside DLSS-D
+  - id: legacy_unlimited_aa0
+    backend: rtx
+    mode: RaytracedLighting
+    launch_settings:
+      /rtx-transient/post/aa/limitedOps: false
+      /rtx/post/aa/op: 0
+    description: the Legacy mode with the operator restriction the census found declared off, so the operator can be declared none
+  - id: legacy_unlimited_rr_off_aa0
+    backend: rtx
+    mode: RaytracedLighting
+    launch_settings:
+      /rtx-transient/post/aa/limitedOps: false
+      /rtx-transient/dldenoiser/enabled: false
+      /rtx/raytracing/autoToggleDenoiserSettings: false
+      /rtx/post/aa/op: 0
+    description: the Legacy mode with every reconstruction switch the census found declared off together, the candidate for a reconstruction-free fast lane
+  - id: legacy_dlss_quality
+    backend: rtx
+    mode: RaytracedLighting
+    launch_settings:
+      /rtx/post/dlss/execMode: 2
+    description: the Legacy mode with DLSS at Quality instead of the Performance mode the build holds
+  - id: legacy_dlaa
+    backend: rtx
+    mode: RaytracedLighting
+    launch_settings:
+      /rtx/post/aa/op: 4
+    description: the Legacy mode with DLAA, the operator that reconstructs at native resolution
+  - id: minimal_m0
+    backend: rtx
+    mode: MinimalRendering
+    launch_settings:
+      /rtx/minimal/mode: 0
+    description: RTX - Minimal at shading mode 0, which the build's settings widget names No Rendering, black colour with the other buffers still written (omni.rtx.settings.core 0.7.1 minimal_widgets.py)
+  - id: minimal_m1
+    backend: rtx
+    mode: MinimalRendering
+    launch_settings:
+      /rtx/minimal/mode: 1
+    description: RTX - Minimal at shading mode 1, Constant Diffuse, every surface in /rtx/minimal/constantColor (omni.rtx.settings.core 0.7.1 minimal_widgets.py)
+  - id: minimal_m2
+    backend: rtx
+    mode: MinimalRendering
+    launch_settings:
+      /rtx/minimal/mode: 2
+    description: RTX - Minimal at shading mode 2, Texture Diffuse, the diffuse texture colours (omni.rtx.settings.core 0.7.1 minimal_widgets.py)
+  - id: minimal_m3
+    backend: rtx
+    mode: MinimalRendering
+    launch_settings:
+      /rtx/minimal/mode: 3
+    description: RTX - Minimal at shading mode 3, Diffuse/Glossy/Emission, full material evaluation (omni.rtx.settings.core 0.7.1 minimal_widgets.py)
+  - id: minimal_m4
+    backend: rtx
+    mode: MinimalRendering
+    launch_settings:
+      /rtx/minimal/mode: 4
+    description: RTX - Minimal at shading mode 4, a value outside the four modes the settings widget offers, run to record what the build does with it (omni.rtx.settings.core 0.7.1 minimal_widgets.py)
+  - id: minimal_m1_red
+    backend: rtx
+    mode: MinimalRendering
+    launch_settings:
+      /rtx/minimal/mode: 1
+    runtime_settings:
+      /rtx/minimal/constantColor: [1.0, 0.0, 0.0]
+    role: diagnostic
+    description: RTX - Minimal Constant Diffuse with the constant set to red, testing that the setting the widget names is the one that colours the frame
+  - id: legacy_no_reflections
+    backend: rtx
+    mode: RaytracedLighting
+    launch_settings:
+      /rtx/reflections/enabled: false
+    role: ablation
+    description: RTX - Real-Time Legacy with reflections off, one arm of the effect ablation
+  - id: legacy_no_translucency
+    backend: rtx
+    mode: RaytracedLighting
+    launch_settings:
+      /rtx/translucency/enabled: false
+    role: ablation
+    description: RTX - Real-Time Legacy with translucency off, one arm of the effect ablation
+  - id: legacy_no_indirect_diffuse
+    backend: rtx
+    mode: RaytracedLighting
+    launch_settings:
+      /rtx/indirectDiffuse/enabled: false
+    role: ablation
+    description: RTX - Real-Time Legacy with indirect diffuse off, one arm of the effect ablation
+  - id: legacy_no_ambient_occlusion
+    backend: rtx
+    mode: RaytracedLighting
+    launch_settings:
+      /rtx/ambientOcclusion/enabled: false
+    role: ablation
+    description: RTX - Real-Time Legacy with ambient occlusion off, one arm of the effect ablation
+  - id: legacy_no_shadows
+    backend: rtx
+    mode: RaytracedLighting
+    launch_settings:
+      /rtx/shadows/enabled: false
+    role: ablation
+    description: RTX - Real-Time Legacy with shadows off, one arm of the effect ablation
+  - id: legacy_direct_only
+    backend: rtx
+    mode: RaytracedLighting
+    launch_settings:
+      /rtx/reflections/enabled: false
+      /rtx/translucency/enabled: false
+      /rtx/indirectDiffuse/enabled: false
+      /rtx/ambientOcclusion/enabled: false
+    role: ablation
+    description: RTX - Real-Time Legacy with only direct light and its shadows, the closest RTX shading to the raster lanes' model with visibility still ray-cast
+  - id: minimal_m3_ambient
+    backend: rtx
+    mode: MinimalRendering
+    launch_settings:
+      /rtx/minimal/mode: 3
+    runtime_settings:
+      /rtx/sceneDb/ambientLightIntensity: 1.0
+    role: diagnostic
+    description: RTX - Minimal Diffuse/Glossy/Emission with the ambient light the settings widget offers switched on, testing whether Minimal shading reads it
+  - id: minimal_m3_exposure_x4
+    backend: rtx
+    mode: MinimalRendering
+    launch_settings:
+      /rtx/minimal/mode: 3
+    runtime_settings:
+      /rtx/post/tonemap/exposureTime: 0.001953125
+    role: diagnostic
+    description: RTX - Minimal Diffuse/Glossy/Emission at four times the retained set's 0.00048828125 s exposure, testing whether Minimal's frame follows the physical camera
+  - id: storm_preview
+    backend: storm
+    role: raster_control
+    description: Hydra Storm from the image's omni.usd.libs, an OpenGL rasterizer, on the UsdPreviewSurface variant
+  - id: nvdiffrast_preview
+    backend: nvdiffrast
+    role: raster_control
+    description: nvdiffrast's CUDA rasterizer with classic raster shading (sun direct term, shadow map, no bounce light) on the UsdPreviewSurface parameters
+  - id: storm_preview_normals
+    backend: storm
+    preview_normal_inputs: keep
+    role: raster_control
+    description: Hydra Storm on the UsdPreviewSurface variant with its normal inputs kept, for scene versions whose preview variant reads tangent-space normal maps (JWST v2), where dropping them would remove real surface detail
+  - id: nvdiffrast_preview_normals
+    backend: nvdiffrast
+    preview_normal_inputs: keep
+    role: raster_control
+    description: nvdiffrast on the UsdPreviewSurface parameters with the normal inputs kept, applied through the renderer's cotangent-frame normal mapping, for scene versions whose preview variant reads tangent-space normal maps (JWST v2)
+  - id: pt_preview_detail
+    backend: rtx
+    mode: PathTracing
+    material_model: preview
+    preview_normal_inputs: detail
+    role: diagnostic
+    description: the path tracer on the preview variant with each material's declared detail normal map (material:detailNormalMap, which only the MDL variant reads) wired into its UsdPreviewSurface normal input, measuring how much of the material part the preview variant would recover by carrying that detail (OI-16)
+  - id: storm_preview_detail
+    backend: storm
+    preview_normal_inputs: detail
+    role: diagnostic
+    description: Hydra Storm on the preview variant with the declared detail normal maps wired into the UsdPreviewSurface normal inputs (OI-16)
+  - id: nvdiffrast_preview_detail
+    backend: nvdiffrast
+    preview_normal_inputs: detail
+    role: diagnostic
+    description: nvdiffrast on the preview variant with the declared detail normal maps wired into the UsdPreviewSurface normal inputs, through the renderer's cotangent-frame normal mapping (OI-16)

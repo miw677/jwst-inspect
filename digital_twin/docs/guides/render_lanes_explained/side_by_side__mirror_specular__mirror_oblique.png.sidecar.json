@@ -1,0 +1,79 @@
+{
+  "subject": "every lane's display frame of mirror_specular__mirror_oblique, its difference from the reference and a crop at the reference's strongest edges",
+  "figure": "side_by_side__mirror_specular__mirror_oblique.png",
+  "view": "mirror_specular__mirror_oblique",
+  "crop": {
+    "x0": 511,
+    "y0": 737,
+    "side": 64
+  },
+  "detail_crop": [
+    900,
+    690,
+    200
+  ],
+  "crop_classes": {
+    "crop": {
+      "sunshield_membrane": 0.9646,
+      "BACKGROUND": 0.0354
+    },
+    "detail_crop": {
+      "primary_mirror_segment": 0.729,
+      "secondary_support_strut": 0.1117,
+      "thermal_blanket": 0.0851,
+      "stray_light_baffle": 0.0645,
+      "mirror_backplane_support": 0.0097
+    }
+  },
+  "rows": [
+    {
+      "lane": "pt_mdl",
+      "mapd_levels__ref": 0.0,
+      "ssim__ref": 1.0,
+      "mapd_levels__preview": 9.031589,
+      "renderer_s": 9.385736
+    },
+    {
+      "lane": "pt_preview_normals",
+      "mapd_levels__ref": 9.031589,
+      "ssim__ref": 0.898927,
+      "mapd_levels__preview": 0.0,
+      "renderer_s": 9.965995
+    },
+    {
+      "lane": "rt2",
+      "mapd_levels__ref": 3.688671,
+      "ssim__ref": 0.914721,
+      "mapd_levels__preview": 8.593379,
+      "renderer_s": 0.360083
+    },
+    {
+      "lane": "legacy",
+      "mapd_levels__ref": 3.995198,
+      "ssim__ref": 0.91154,
+      "mapd_levels__preview": 8.947312,
+      "renderer_s": 0.576268
+    },
+    {
+      "lane": "minimal_m3",
+      "mapd_levels__ref": 40.507027,
+      "ssim__ref": 0.687445,
+      "mapd_levels__preview": 44.733278,
+      "renderer_s": 0.172679
+    },
+    {
+      "lane": "storm_preview_normals",
+      "mapd_levels__ref": 9.789241,
+      "ssim__ref": 0.867696,
+      "mapd_levels__preview": 2.321448,
+      "renderer_s": 0.003824
+    },
+    {
+      "lane": "nvdiffrast_preview_normals",
+      "mapd_levels__ref": 10.378166,
+      "ssim__ref": 0.843121,
+      "mapd_levels__preview": 3.09431,
+      "renderer_s": 0.05951
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "schema": "anomaly_source_event_v1",
+  "family": "c3_micrometeoroid",
+  "source_document": "/data/shared/raw/inspector_refs/jwst_commissioning_performance_2207.05632.pdf",
+  "citation": "Commissioning Performance of the James Webb Space Telescope, Section 4.7, Micrometeoroids",
+  "event_window_utc": "2022-05-22/2022-05-24",
+  "segment": "C3",
+  "wavefront_error_before_nm_rms": 56,
+  "wavefront_error_after_impact_nm_rms": 280,
+  "wavefront_error_after_mirror_command_nm_rms": 178,
+  "reported_crater_diameter": false,
+  "reported_exterior_camera_detectability": false,
+  "note": "the values the G1-12S v1 notebook carried inline, moved here unchanged so the target-agnostic experiment reads them as target configuration"
+}

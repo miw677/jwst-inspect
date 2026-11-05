@@ -1,0 +1,55 @@
+schema: digital-twin-experiment-v1
+id: paired_render_v1
+study: render_fidelity_regression
+protocol: paired_render_v1
+week_navigation: week_08
+inputs:
+  - role: release_scene
+    path: /data/shared/assets/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda
+  - role: retained_views
+    path: /data/shared/assets/jwst_inspect_scene_v1_1/validation_renders/mirror_specular/capture_report.json
+outputs:
+  - probes/<mode>/rendermode_probe.json
+  - reports/rendermode_finding.json
+  - reports/mode_probe.csv
+  - reports/launch_cost.csv
+  - reports/paired_views.csv
+  - reports/paired_lanes.csv
+  - figures/mode_probe.png
+  - figures/paired_lanes.png
+knobs:
+  DT_PROBE_MODES: render modes probed, the reference among them as the control
+  DT_PROBE_SPP_LADDER: path-tracing sample rungs the response test sweeps
+  DT_PROBE_LAUNCH_SPP_LADDER: launch sample counts every mode is probed at; one rung reports the launch-cost ratio as unmeasured
+  DT_PROBE_FLAG_VARIANTS: launch-setting variants the probe sweeps for the modes in DT_PROBE_FLAG_VARIANT_MODES
+  DT_PROBE_SUBSTITUTION_VARIANTS: variants whose probe records a substituted mode instead of refusing; empty makes every probe refuse
+  DT_PROBE_REPEATS: identical frames rendered back to back for the accumulation test
+  DT_PAIRED_FAST_RENDER_MODE: the stage's one fast-lane knob, passed into every Kit contract it builds and recorded in every sidecar
+  DT_PAIRED_COMPARE_MODES: further candidate lanes rendered in the same job as the fast lane and the reference
+  DT_PAIRED_VIEWS: views taken from the retained validation set, rendered on every lane
+  DT_PAIRED_REQUIRED_MIB: budget asserted before any lane renders
+  DT_OV_CACHE_ROOT: host root of the Kit shader caches; a fresh root makes the run pay and record each mode's first-use compile
+serves:
+  - the open register item on fast and reference render modes
+  - G1-27 sensor and renderer alignment, paired fixtures due October 2
+  - G1-18 render regression suite, paired evidence due October 16
+status: executed
+attempts:
+  - root: records/runs/render_fidelity_regression/paired_render_v1__20260926T132346Z__apmc5__5f6d2a
+    note: "run of record after the review of request 88: job 7746 at 2e508f0 with a clean worktree, three slices of the interactive tier (D-apmc5-117), a fresh shader-cache root (DT_OV_CACHE_ROOT), eight probes at launch 1 and 128 with the declared-false variant and three lanes, PASSED in 38 min 9 s; the census lists no other process beside any lane, and the difference is taken over the colour channels; proof set docs/notebooks/paired_render_v1_full_5f6d2a"
+  - root: records/runs/render_fidelity_regression/paired_render_v1__20260926T041619Z__apmc5__471844
+    note: "shared-card run, superseded as run of record by job 7746: after reviews 75 and 105 on request 75, job 7737 at cfa4b7a with a clean worktree, three slices of the interactive tier (D-apmc5-117), a fresh shader-cache root (DT_OV_CACHE_ROOT), eight probes at launch 1 and 128 with the declared-false variant and three lanes, PASSED; the census names job 7731's Kit process beside every lane and a Group 2 dataset-generation process beside two; proof set docs/notebooks/paired_render_v1_full_471844"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/paired_render_v1__20260926T031455Z__apmc5__67addb
+    note: "job 7726 at 9dc99da, PASSED in 42 min 10 s, superseded before collection because its notebook failed the repository's shape gate (D-apmc5-124, D-apmc5-125); not a proof set"
+  - root: records/runs/render_fidelity_regression/paired_render_v1__20260926T040336Z__apmc5__1bc3a0
+    note: "refusal path, job 7732: DT_PROBE_MODES=RaytracedLighting DT_PROBE_FLAG_VARIANTS=rt_disabled DT_PROBE_SUBSTITUTION_VARIANTS empty; both probes wrote rendermode_probe_refusal_v1 sidecars, the paired render was blocked and the job verdict refused the run; not a run of record, no proof set"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/paired_render_v1__20260926T025703Z__apmc5__6f16a4
+    note: "job 7720, cancelled at 17 min 10 s after a liveness probe because its notebook placed the first-use compile in the first frame, which its own first probe contradicted (D-apmc5-119)"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/paired_render_v1__20260926T021452Z__apmc5__affad7
+    note: "job 7707 at 1de6596 on four slices, PASSED, the first run of the reworked stage; superseded because its probe sidecars did not time the warm-up frames or the stage load and its lanes carried no census; not a proof set"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/paired_render_v1__20260926T021218Z__apmc5__fef69a
+    note: "test-mode structural check on the cpu partition with no GPU, blocked by design at the budget guard"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/paired_render_v1__20260925T021527Z__sbaral__ab3d56
+    note: "job 7056, the first paired run of RTX Real-Time, one launch rung; proof set docs/notebooks/paired_render_v1_full_ab3d56"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/paired_render_v1__20260922T104508Z__sbaral__784d72
+    note: "job 6337, both launch rungs without the flag, Real-Time 2.0 as the fast lane; proof set docs/notebooks/paired_render_v1_full_784d72"

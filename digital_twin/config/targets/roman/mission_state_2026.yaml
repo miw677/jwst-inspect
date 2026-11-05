@@ -1,0 +1,273 @@
+# Verified 2026 Roman mission state the commissioning scene reflects, as data with a citation per row (G1-25, G1-28).
+# model_check says how the scene is held to the row: measured (geometry measured against the value), visual (judged
+# on renders and the SVS final-configuration match), metadata_only (carried in the technical metadata layer, not
+# visible in geometry), not_representable (the model cannot carry it). citation_class is primary for NASA, JPL or
+# NASA-hosted pages and secondary for press quoting NASA. retrieved_at_utc is filled from the fetch intake manifest.
+# corrections lists technical-repository entries the 2026 sources supersede.
+schema: dt-mission-state-v1
+target: roman
+epoch_note: values describe the observatory in in-flight commissioning; dated states carry the UTC time NASA reported
+
+attributes:
+  launch_epoch:
+    value: "2026-08-30T11:26:04Z"
+    units: utc
+    state: occurred
+    model_check: metadata_only
+    sources:
+      - url: https://science.nasa.gov/blogs/roman/2026/08/30/nasas-roman-space-telescope-launches/
+        quote: "lifted off at 7:26 a.m. EDT aboard a SpaceX Falcon Heavy from Launch Complex 39A"
+        citation_class: primary
+      - url: https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND=%27-211%27&OBJ_DATA=%27YES%27&MAKE_EPHEM=%27NO%27
+        quote: "It launched 2026-Aug-30 11:26:04 UTC on a Falcon Heavy"
+        citation_class: primary
+    note: the Horizons object record gives the second; the flight-state layer counts time codes from this instant
+
+  separation:
+    value: "2026-08-30T11:57:00Z"
+    units: utc
+    state: occurred
+    model_check: metadata_only
+    sources:
+      - url: https://science.nasa.gov/blogs/roman/2026/08/30/nasas-roman-space-telescope-flying-on-its-own/
+        quote: "second stage at 7:57 a.m. EDT and is flying on its own"
+        citation_class: primary
+
+  primary_mirror_diameter_m:
+    value: 2.4
+    units: m
+    state: as_built
+    model_check: measured
+    sources:
+      - url: https://science.nasa.gov/mission/roman-space-telescope/telescope/
+        quote: "The mirror has a diameter of 7.9 feet (2.4 meters)"
+        citation_class: primary
+    note: the scale anchor of the conversion; the aperture stop is 2.36 m per the technical repository
+
+  solar_array_sun_shield_panels:
+    value: 6
+    units: panels
+    state: deployed
+    model_check: measured
+    sources:
+      - url: https://science.nasa.gov/blogs/roman/2026/08/30/nasas-roman-space-telescope-flying-on-its-own/
+        quote: "the four outer panels swing into place to form the full six panel array"
+        citation_class: primary
+
+  solar_array_sun_shield_panel_size_m:
+    value: [2.1, 3.0]
+    units: m
+    state: as_built
+    model_check: measured
+    sources:
+      - url: https://www.nasa.gov/missions/roman-space-telescope/nasas-roman-space-telescope-team-installs-observatorys-solar-panels/
+        quote: "Each of the six panels is about 7 by 10 feet (2.1 by 3 meters)"
+        citation_class: primary
+
+  solar_array_sun_shield_deployed_utc:
+    value: "2026-08-30T12:49:00Z"
+    units: utc
+    state: deployed
+    model_check: visual
+    sources:
+      - url: https://science.nasa.gov/missions/roman-space-telescope/roman-commissioning/
+        quote: "An hour and 23 minutes after launch, Roman began to emerge from the tight configuration"
+        citation_class: primary
+    note: launch plus 1 h 23 min is the start of the array deployment NASA reports; no completion second is published
+
+  solar_cells:
+    value: 3902
+    units: cells
+    state: as_built
+    model_check: not_representable
+    scope: disputed
+    sources:
+      - url: https://science.nasa.gov/missions/roman-space-telescope/building-roman/
+        quote: "covered in a total of 3,902 solar cells"
+        citation_class: primary
+      - url: https://www.nasa.gov/missions/roman-space-telescope/nasas-roman-space-telescope-team-installs-observatorys-solar-panels/
+        quote: "Each solar panel on NASA's Nancy Grace Roman Space Telescope is covered in 3,902 solar cells"
+        citation_class: primary
+    note: one NASA page gives 3,902 as the array total and another as the count on each panel; both are kept and the
+      scope stays disputed until NASA reconciles them; the census reports whether the GLB carries cells as geometry
+
+  high_gain_antenna_diameter_m:
+    value: 1.707
+    units: m
+    state: as_built
+    model_check: measured
+    sources:
+      - url: https://science.nasa.gov/blogs/roman/2026/09/01/nasa-roman-space-telescopes-antenna-visor-deployed/
+        quote: "measures 5.6 feet wide yet only weighs 24 pounds"
+        citation_class: primary
+    note: 5.6 ft converted at 0.3048 m per foot; reference_dimensions.yaml carries the rounded 1.7 m
+
+  high_gain_antenna_deployed_utc:
+    value: "2026-08-31T18:03:00Z"
+    units: utc
+    state: deployed
+    model_check: visual
+    sources:
+      - url: https://science.nasa.gov/blogs/roman/2026/09/01/nasa-roman-space-telescopes-antenna-visor-deployed/
+        quote: "concluded at 2:03 p.m. EDT on Aug. 31"
+        citation_class: primary
+
+  deployable_aperture_cover_deployed_utc:
+    value: "2026-09-01T10:05:00Z"
+    units: utc
+    state: deployed
+    model_check: visual
+    sources:
+      - url: https://science.nasa.gov/blogs/roman/2026/09/01/nasa-roman-space-telescopes-antenna-visor-deployed/
+        quote: "successfully completed at 6:05 a.m. EDT on Sept. 1"
+        citation_class: primary
+
+  first_mid_course_correction:
+    value: "2026-08-31"
+    units: utc_date
+    state: occurred
+    propellant_used_kg: 18
+    model_check: metadata_only
+    sources:
+      - url: https://science.nasa.gov/blogs/roman/2026/09/14/fuel-savings-double-potential-lifetime-for-nasas-roman-mission/
+        quote: "about 40 pounds (18 kilograms), down from the allocation of 441 pounds (200 kilograms)"
+        citation_class: primary
+      - url: https://science.nasa.gov/blogs/roman/2026/09/14/fuel-savings-double-potential-lifetime-for-nasas-roman-mission/
+        quote: "Roman has fuel for at least 22 years of potential science operations"
+        citation_class: primary
+
+  wide_field_instrument:
+    value: activated
+    units: state
+    state: activated
+    activated_utc_date: "2026-09-11"
+    megapixels: 300
+    detectors: 18
+    model_check: metadata_only
+    sources:
+      - url: https://science.nasa.gov/blogs/roman/2026/09/15/nasa-activates-romans-primary-instrument-checks-out-coronagraph/
+        quote: "a 300-megapixel infrared camera"
+        citation_class: primary
+      - url: https://science.nasa.gov/blogs/roman/2026/09/15/nasa-activates-romans-primary-instrument-checks-out-coronagraph/
+        quote: "18 infrared detectors"
+        citation_class: primary
+    note: the Horizons object record states 300.8 megapixels; NASA's blog rounds to 300
+
+  fine_guidance_tests:
+    value: passed
+    units: state
+    state: occurred
+    window_utc_dates: ["2026-09-15", "2026-09-21"]
+    model_check: metadata_only
+    sources:
+      - url: https://science.nasa.gov/blogs/roman/2026/09/30/nasa-checks-roman-guidance-system-takes-first-coronagraph-observation/
+        quote: "passed a spate of tests from Sept. 15 to 21"
+        citation_class: primary
+
+  coronagraph_instrument:
+    value: activated
+    units: state
+    state: initial_observations_completed
+    activated_utc_date: "2026-09-01"
+    first_light_utc_date: "2026-09-22"
+    second_observation_utc_date: "2026-09-27"
+    model_check: metadata_only
+    sources:
+      - url: https://science.nasa.gov/blogs/roman/2026/09/30/nasa-checks-roman-guidance-system-takes-first-coronagraph-observation/
+        quote: "The coronagraph woke up on Sept. 1"
+        citation_class: primary
+      - url: https://science.nasa.gov/blogs/roman/2026/09/30/nasa-checks-roman-guidance-system-takes-first-coronagraph-observation/
+        quote: "opened its eyes to cosmic light for the very first time"
+        citation_class: primary
+
+  observatory_mass_kg:
+    value: 8056
+    units: kg
+    state: completed_unfuelled
+    model_check: metadata_only
+    sources:
+      - url: https://science.nasa.gov/blogs/roman/2026/09/14/fuel-savings-double-potential-lifetime-for-nasas-roman-mission/
+        quote: "17,760 pounds (8,056 kilograms)"
+        citation_class: primary
+      - url: https://arstechnica.com/space/2026/09/the-roman-telescope-has-enough-gas-for-22-years-double-nasas-expectations/
+        quote: "actual weight at completion was 17,760 pounds (8,056 kilograms)"
+        citation_class: secondary
+    note: NASA calls this the observatory's actual weight against the 9,800 kg planning maximum; Ars Technica places it
+      before fuelling, and the August press kit gives about 8,000 kg dry; the figure is the completed, unfuelled
+      observatory, not the launch mass
+
+  launch_mass_fuelled_kg:
+    value: 9173.5
+    units: kg
+    state: at_launch
+    model_check: metadata_only
+    sources:
+      - url: https://arstechnica.com/space/2026/09/the-roman-telescope-has-enough-gas-for-22-years-double-nasas-expectations/
+        quote: "the fully fueled Roman observatory weighed 20,224 pounds (9,173.5 kilograms)"
+        citation_class: secondary
+    note: a NASA spokesperson's figure quoted by Ars Technica; no NASA page carries it, so it stays secondary
+
+  hydrazine_loaded:
+    value: 290
+    units: us_gallons
+    state: loaded_2026-07-25
+    model_check: metadata_only
+    sources:
+      - url: https://science.nasa.gov/blogs/roman/2026/07/27/nasa-fuels-roman-space-telescope-for-late-august-launch/
+        quote: "loaded 290 gallons of hydrazine fuel into the observatory"
+        citation_class: primary
+
+  mission_phase:
+    value: in_flight_commissioning_cruise_to_sun_earth_l2
+    units: state
+    state: current
+    model_check: metadata_only
+    sources:
+      - url: https://science.nasa.gov/missions/roman-space-telescope/roman-commissioning/
+        quote: "Roman is making its three-month journey from Earth to Sun-Earth Lagrange Point 2, or L2."
+        citation_class: primary
+
+  l2_orbit_insertion:
+    value: early_december_2026
+    units: projection
+    state: projected
+    model_check: metadata_only
+    sources:
+      - url: https://science.nasa.gov/blogs/roman/2026/09/14/fuel-savings-double-potential-lifetime-for-nasas-roman-mission/
+        quote: "approximately 100 days after launch, or about early December"
+        citation_class: primary
+    note: a projection; the scene never presents an L2 halo state as observed
+
+  observatory_deployed_length_m:
+    value: 12.7
+    units: m
+    state: deployed
+    model_check: measured
+    sources:
+      - url: https://assets.science.nasa.gov/content/dam/science/missions/rst/education/aug%20Roman%20Press%20Kit-508compliant.pdf
+        quote: "over 42 feet (12.7 meters long)"
+        citation_class: primary
+
+  observatory_deployed_width_m:
+    value: 4.4
+    units: m
+    state: deployed
+    model_check: measured
+    sources:
+      - url: https://assets.science.nasa.gov/content/dam/science/missions/rst/education/aug%20Roman%20Press%20Kit-508compliant.pdf
+        quote: "over 14 feet (4.4 meters) wide"
+        citation_class: primary
+
+corrections:
+  - field: Mission_and_Spacecraft_Parameters.launch_date
+    repository_value: no later than May 2027
+    corrected_value: "2026-08-30T11:26:04Z"
+    authority: launch_epoch
+  - field: Observatory/Orbit/*.oem
+    repository_value: planned orbits for launches on 2026-10-30, 2026-12-28, 2027-03-24 and 2027-06-22
+    corrected_value: the flown trajectory from JPL Horizons -211 (GSFC FDF post-launch solution and prediction)
+    authority: launch_epoch
+  - field: Mission_and_Spacecraft_Parameters.duration
+    repository_value: 5 years, with a 10 year goal
+    corrected_value: unchanged as the mission design; NASA reports propellant for at least 22 years after the first correction
+    authority: first_mid_course_correction

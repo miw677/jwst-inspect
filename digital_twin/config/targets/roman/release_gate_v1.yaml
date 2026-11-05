@@ -1,0 +1,8 @@
+# Target layer for release_gate_v1 (G1-18, OI-19): the golden set GATE-10 judges a Roman candidate against, the published set of the release it supersedes, by its pinned version path.
+layer: target_experiment
+experiment: release_gate_v1
+target: roman
+knobs:
+  RELEASE_GOLDEN_SET:
+    value: /data/shared/assets/digital_twin/roman_render_regression_golden/versions/v2
+    note: Roman v4 golden set under all three presets with floors pooled from three jobs and recorded class-share noise, run golden_set_design__20261020T183159Z__apmc5__c9fe5c, manifest fa765521c3ef32a7; v1's single-job floors refused an unchanged v4 (job 24510)

@@ -1,0 +1,14 @@
+{
+ "schema": "dt-weekly-pdf-render-v1",
+ "pdf": "2026-09-30_group1_weekly_status.pdf",
+ "sha256": "c9ea99156745a11d07e18fbd33fbacc690d793391118dc15bf6856a739fe210d",
+ "bytes": 1393648,
+ "pages": 6,
+ "fonts": [
+  "Liberation-Sans",
+  "Liberation-Sans-Bold",
+  "Liberation-Sans-Italic"
+ ],
+ "markdown_sha256": "3197c4b171809ed10caf02d9eb59d3127755b74bcc7ef125191f7406a23a956f",
+ "rendered_utc": "2026-09-30T16:12:27Z"
+}

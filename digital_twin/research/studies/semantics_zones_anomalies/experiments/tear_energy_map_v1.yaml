@@ -1,0 +1,47 @@
+schema: digital-twin-experiment-v1
+id: tear_energy_map_v1
+study: semantics_zones_anomalies
+protocol: tear_energy_map_v1
+task_cards: [G1-24]
+inputs:
+  - role: film_values
+    path: the damage_sources_v1 attempt named by DT_DAMAGE_SOURCES_ATTEMPT (DuPont propagating tear by thickness and modulus; NGST Kapton E moduli, initial tear and failure stress; NASA layer 1 thickness; Fellini design stress)
+  - role: film_density
+    path: the sph_materials_v1 attempt named by DT_SPH_MATERIALS_ATTEMPT (polyimide)
+  - role: band_holes
+    path: the anomaly_scene_perforation_v2 run of record named by DT_PERFORATION_ATTEMPT, outputs/tables/scenes.csv
+  - role: band_energies
+    path: config/targets/jwst/impact_severity_v3.yaml
+  - role: solver
+    path: src/dtlib/pd_membrane.py, bond-based plane-stress peridynamics in NVIDIA Warp
+outputs:
+  - outputs/tables/{flaws,brackets,margins,griffith,design_tension,energy_to_tear,gaps,gates}.csv
+  - outputs/figures/{margins,griffith,energy_to_tear,compute_usage}.png with sidecars
+  - outputs/compute.parquet and outputs/run_summary.json
+knobs:
+  DT_SEED, DT_ATTEMPT_ROOT, DT_DAMAGE_SOURCES_ATTEMPT, DT_SPH_MATERIALS_ATTEMPT, DT_PERFORATION_ATTEMPT, DT_IMPACT_SEVERITY: seed, attempt root and inputs
+  DT_TEARMAP_LADDER_DIVISORS: flaw half-length over lattice spacing on the Griffith ladder, default 4,8,16 (test 4)
+  DT_TEARMAP_LADDER_FLAWS: the flaws the ladder runs on, default smallest,largest
+  DT_TEARMAP_CASE_DIVISOR: half-length over spacing of the design-tension cases, default 16 (test 4)
+  DT_TEARMAP_CONDITIONS: brackets, default ambient,cold,hot (test ambient)
+  DT_PD_*: the peridynamic knobs of pd_tear_v1 (horizon, sheet size, ramp, hold, time step, damping, damage onset, record cadence, Griffith drive)
+  DT_GATE_GRIFFITH_TOL, DT_GATE_PD_RESOLUTION: initiation against Griffith, default 0.10, and its change between the two finest spacings, default 0.02
+serves:
+  - G1-24, registry v3's tear gap "no run maps an impact energy band to a propagated tear length yet" (request 239, D-apmc5-680)
+status: executed
+runs_of_record:
+  - attempt: tear_energy_map_v1__20261025T195119Z__apmc5__87ad0e
+    slurm_job: 26120
+    commit: c6e2f476
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/tear_energy_map_v1__20261025T195119Z__apmc5__87ad0e/attempt
+    proof_set: docs/notebooks/tear_energy_map_full_87ad0e
+    note: "tear energy map run of record, job 26120; every impact band of registry v3 leaves its perforation and no tear"
+  - attempt: tear_energy_map_v1__20261025T195031Z__apmc5__34ac75
+    slurm_job: 26119
+    commit: c6e2f476
+    mode: test
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/tear_energy_map_v1__20261025T195031Z__apmc5__34ac75/attempt
+    note: "test-mode structural check of the same commit, job 26119; not a run of record"
+source: notebooks/experiments/semantics_zones_anomalies/tear_energy_map_v1.py
+entrypoint: sbatch/run_tear_energy_map_v1.sbatch

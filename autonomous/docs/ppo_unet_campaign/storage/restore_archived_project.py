@@ -8,7 +8,7 @@ REMOTE_CODE=r'''
 import sys,json,base64,tarfile,subprocess,shutil
 r=json.loads(base64.b64decode(sys.argv[1]))
 p=r["remote"]
-if not p.startswith(("/data/scratch/ccoffrant/","/home/ccoffrant/")):raise ValueError("Remote path outside owner's archive")
+if not p.startswith(("/data/scratch2/<member>/","~/")):raise ValueError("Remote path outside owner's archive")
 if r["kind"]=="file":
  with open(p,"rb") as f:shutil.copyfileobj(f,sys.stdout.buffer,8*1024*1024)
 elif r["kind"]=="tar.zst":

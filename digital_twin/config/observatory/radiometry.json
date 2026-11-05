@@ -1,0 +1,16 @@
+{
+  "cie_source": "https://cie.co.at/datatable/cie-1931-colour-matching-functions-2-degree-observer",
+  "cie_data": "https://files.cie.co.at/Publications-datasets/CIE_xyz_1931_2deg.csv",
+  "cie_metadata": "https://files.cie.co.at/Publications-datasets/CIE_xyz_1931_2deg.csv_metadata.json",
+  "photopic_peak_lm_w": 683.002,
+  "photopic_source": "https://www.nist.gov/pml/sensor-science/optical-radiation/realization-candela",
+  "display_primaries_xy": [[0.6400, 0.3300], [0.3000, 0.6000], [0.1500, 0.0600]],
+  "display_white_xy": [0.3127, 0.3290],
+  "display_source": "https://www.w3.org/Graphics/Color/sRGB",
+  "display_space": "linear Rec.709, D65",
+  "spectral_source": "https://gea.esac.esa.int/archive/documentation/GDR3/Gaia_archive/chap_datamodel/sec_dm_spectroscopic_tables/ssec_dm_xp_sampled_mean_spectrum.html",
+  "spectral_grid_nm": {"first": 336, "last": 1020, "step": 2},
+  "spectral_flux_unit": "W m-2 nm-1",
+  "observation_kind": "Gaia DR3 mean spectra; no epoch variability reconstructed",
+  "uncertainty": "Sampled spectra provide marginal errors without wavelength covariance. Report the fully correlated upper bound; do not claim independent wavelength noise."
+}

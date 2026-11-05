@@ -1,0 +1,29 @@
+# Sources for the reopened G1-11S measured-optics question on JWST v3 (tools/fetch_measured_optics_sources.py). Each entry
+# names where it is fetched from, the raw dataset and path it lands at, and what it is used for; the tool records bytes,
+# sha256, URL, response headers and retrieval time for every file and writes the raw-manifest rows and intake records.
+schema: measured_optics_sources_v1
+target: jwst
+sources:
+  - id: pandeia_data_2026p7_jwst
+    kind: box_shared
+    share_url: https://stsci.app.box.com/v/pandeia-data-v2026p7-jwst
+    file_name: pandeia_data-2026.7-jwst.tar.gz
+    dataset: telescope_throughput
+    raw_relpath: telescope_throughput/pandeia_2026.7/pandeia_data-2026.7-jwst.tar.gz
+    cited_by: https://outerspace.stsci.edu/spaces/PEN/pages/77530136/Pandeia+Engine+Installation
+    licence: {short_name: "no licence file", usage_terms: "published by STScI for public download with the Pandeia Engine 2026.7; the archive carries no licence file", attribution_required: "true", credit: "STScI SCOPE ETC Team"}
+    role: "the OTE throughput table jwst/telescope/jwst_telescope_ote_thruput_20221006094019.fits (Ball post-launch end-of-life transmission budget), which the overcoat-consistency fit reads"
+  - id: nasa_kapton_ripstop_seam
+    kind: direct
+    url: https://science.nasa.gov/wp-content/uploads/2023/09/webb-kaptonsunshield.jpg
+    dataset: telescope_photos
+    raw_relpath: telescope_photos/jwst_sunshield/webb-kaptonsunshield.jpg
+    cited_by: https://science.nasa.gov/mission/webb/webbs-sunshield/
+    licence: {short_name: "NASA", usage_terms: "NASA image; credited NASA on the Webb sunshield page; NASA media usage guidelines", attribution_required: "false", credit: "NASA"}
+    role: "a labelled 1 mil Si/VDA thermal-spot-bond rip-stop seam intersection, the seam's cross-section shape relative to its own width"
+  - id: commons_sunshield_test_50218709482
+    kind: commons
+    title: "File:Legacy Image- James Webb Space Telescope Sunshield Test.jpg"
+    dataset: telescope_photos
+    raw_relpath: telescope_photos/jwst_sunshield/sunshield_test_2019_50218709482.jpg
+    role: "the October 2019 flight sunshield deployment seen from above, the one view whose rip-stop grid resolves at full resolution; the strip width is measured against the spacing of adjacent strips"

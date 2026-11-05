@@ -1,0 +1,74 @@
+schema: digital-twin-experiment-v1
+id: closeout_evidence_v1
+study: reuse_reproduction
+protocol: closeout_evidence_v1
+week_navigation: week_09
+inputs:
+  - role: tolerance_derivation
+    path: /data/groups/digital_twin/records/runs/materials_radiometry/derivations/glare_gate_tolerance_v3.json
+  - role: owner_ladder
+    path: /data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_v2__20260924T191359Z__apmc5__1826ca/attempt/outputs/ladder
+  - role: suite_validation
+    path: /data/shared/assets/digital_twin/render_regression_suite_validation_v2
+  - role: golden_set
+    path: /data/shared/assets/digital_twin/render_regression_golden_v2
+  - role: roman_release_v0_1
+    path: /data/shared/assets/digital_twin/roman_inspect_scene_v0_1
+  - role: roman_release_v0_2
+    path: /data/shared/assets/digital_twin/roman_inspect_scene_v0_2
+  - role: roman_gate_run
+    path: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/target_build_v1__20260924T234451Z__apmc5__211a9a/outputs/runs/20260925T025114Z_release_gate_v1_full
+  - role: jwst_gate_run
+    path: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/target_build_v1__20260924T031004Z__apmc5__959e27/outputs/runs/20260925T111423Z_release_gate_v1_full
+  - role: handoff_bundle
+    path: /data/shared/assets/digital_twin/group1_handoff_20260925_r4
+  - role: label_zone_contract
+    path: /data/shared/assets/digital_twin/label_zone_contract_v1_r3
+  - role: jwst_release
+    path: /data/shared/assets/jwst_inspect_scene_v1_1
+outputs:
+  - figures/glare_tolerance.png
+  - figures/regression_suite.png
+  - figures/telescope_packages.png
+  - figures/jwst_packaged_root_montage.png
+  - figures/frozen_contracts.png
+  - figures/swept_clearance.png
+  - figures/compute_usage.png
+  - tables/inputs.csv
+  - reports/acceptance.json
+  - reports/run_summary.json
+knobs:
+  DT_CLOSEOUT_TOLERANCE_DERIVATION: the sealed glare gate tolerance derivation
+  DT_CLOSEOUT_LADDER_ROOT: the sealed owner ladder
+  DT_CLOSEOUT_SUITE_VALIDATION: the published suite validation
+  DT_CLOSEOUT_GOLDEN: the published golden set and thresholds
+  DT_CLOSEOUT_ROMAN_PACKAGES: label=packaged root of each Roman release the escape check reads
+  DT_CLOSEOUT_EXTERNAL_ROOTS: readable roots outside a package
+  DT_CLOSEOUT_NATIVE_MODULES: renderer-native material modules
+  DT_CLOSEOUT_ROMAN_GATE_RUN: the Roman v0.2 gate run whose frames the equivalence reads
+  DT_CLOSEOUT_JWST_GATE_RUN: the JWST gate run at the package self-containment definition
+  DT_CLOSEOUT_JWST_PRESET: the preset the montage shows
+  DT_CLOSEOUT_HANDOFF_BUNDLE: the handoff bundle the contract figures read
+  DT_CLOSEOUT_LABEL_ZONE: the published G1-03 contract and trajectory
+  DT_CLOSEOUT_RELEASE_SCENE: the release whose mesh boxes the clearance is measured against
+  DT_CLOSEOUT_CLEARANCE_AGREEMENT_TOL_M: largest difference, in metres, between this run's closest approaches or reach and the run of record's
+  DT_CLOSEOUT_DISTANCE_CHUNK: trajectory points per device batch
+  DT_CLOSEOUT_DISTANCE_CHUNK_TEST: trajectory points per device batch in test mode
+  DT_CLOSEOUT_TRAJECTORY_ROWS_TEST: trajectory rows read in test mode
+  DT_CLOSEOUT_PLOT_STRIDE: plotting stride of the 3D path
+  DT_CLOSEOUT_FIGURE_DPI: resolution of every published figure
+serves:
+  - G1-28 September 25 close-out evidence figures
+  - G1-11S G1-18 G1-07 G1-25 G1-06 G1-14 G1-21 G1-23 G1-24 G1-03 figures for their requests
+status: executed
+attempts:
+  - root: records/runs/reuse_reproduction/closeout_evidence_v1__20260925T135114Z__apmc5__ef2a5a
+    note: "run of record, full run 20260925T135134Z_closeout_evidence_v1_full, batch job 7310 at 9926ea2 under the measured GPU plan plan.json in the attempt root (two slices from the 4,054 MiB pid-attributed peak of measurement job 7308; this job peaked at the same 4,054 MiB), acceptance green 7/7 in 157.3 s, read from bundle revision 4 and contract revision 3: 39 inputs digested, 33 files by sha256 and 6 frame sets by listing over 2,430 files, with each package by its manifest; the derivation tool's validity rule re-applied to the five sealed noise records reproduces every verdict, warmup and launch count; the eight suite cases come out as designed; Roman v0.2 has no escape and 36 of 36 frames equal certified; the JWST gate is green with 36 frames paired, 33 of them within their own certified repeat and the other three one 8-bit level over it (D-apmc5-070); the mission contract, footprint and fault registry bundle copies are the committed files; and the clearance agrees with the run of record in both distances and the gate's reach; proof set docs/notebooks/closeout_evidence_v1_full_ef2a5a; its telemetry, peak_gpu_mib_sampled 37,750.5 MiB, the host series and the compute plot, is device- and node-wide: the device series on the shared card beside jobs 7293 (12 slices) and 7301 (2 slices), which ran through all of it, and the host series over the whole workstation, whose memory peaked at 186.57 GiB in the phase table; the job's own figures are 4,054 MiB of device memory (outputs/reports/process_vram_7310.json) against its 5,860 MiB budget, and 2.9 GiB MaxRSS and 2 min 53 s of CPU for 7310.batch in sacct, within its 48G and 8 CPUs"
+  - root: records/runs/reuse_reproduction/closeout_evidence_v1__20260925T134532Z__apmc5__3ada59
+    note: "measurement run for the GPU plan, interactive job 7308 at 69a3db6: its own compute process peaked at 4,054 MiB (reports/process_vram_7308.json) and jwst-gpu-preflight probe read a device-wide median of 100 percent on the shared card (reports/gpu_probe_7308.json); acceptance 6 of 7, because CE-05 as then written required every JWST frame within its own repeat and 3 of 36 are one 8-bit level over, which the gate never claimed; CE-05 now records the count (D-apmc5-070)"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/closeout_evidence_v1__20260925T132944Z__apmc5__3ceb83
+    note: "superseded by ef2a5a, which digests the frame sets and package manifests, re-applies the validity rule and runs on batch under its plan; formerly the run of record, full run 20260925T132950Z_closeout_evidence_v1_full, job 7299 at 32689b3, a local rebase whose tree 646b4d43 is commit 280d2ae on the request branch, on two slices of the interactive tier, acceptance green 7/7 in 100.4 s, read from bundle revision 4 and contract revision 3: the adopted glare tolerance and its refused run follow the validity rule; the eight suite cases come out as designed; Roman v0.2 has no package escape and 36 of 36 frames equal certified; the JWST gate at the package definition is green with 36 frames paired; the frozen contracts validate; and over all 2,898,000 trajectory rows the Euclidean closest approach equals the run of record's path scope to 0.0 m and the gate's per-axis closest approach to 3.6e-15 m, 14.74 m over its margin, while the gate's reach recomputed from the boxes equals the record's 26.33 m, inside the 26.69 m standoff shell, with the controls holding; proof set docs/notebooks/closeout_evidence_v1_full_3ceb83"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/closeout_evidence_v1__20260925T123617Z__apmc5__993a5e
+    note: "superseded by 3ceb83, which also recomputes the gate's per-axis closest approach and reach against contract revision 3; formerly the run of record, full run 20260925T123623Z_closeout_evidence_v1_full, job 7282 at 2c9b8d2 on two slices of the interactive tier, acceptance green 7/7 in 107.5 s: the adopted glare tolerance and its refused run follow the validity rule; the eight suite cases come out as designed; Roman v0.2 has no package escape and 36 of 36 frames equal certified; the JWST gate at the package definition is green with 36 frames paired; the frozen contracts validate; and the closest approach over all 2,898,000 trajectory rows equals the run of record's path scope to 0.0 m, with its controls holding; proof set docs/notebooks/closeout_evidence_v1_full_993a5e"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/closeout_evidence_v1__20260925T123025Z__apmc5__ef93e2
+    note: "superseded by 993a5e: job 7280, green 7/7, but its montage drew each difference panel on its own colour scale with no colorbar, and its title overlapped the first row"

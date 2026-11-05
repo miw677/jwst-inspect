@@ -1,0 +1,184 @@
+# G1-24 fault registry for Roman: the same fault families as the JWST registry, mapped by family_class onto the Roman components
+# that carry them, so one pipeline generates and benchmarks the pack on both telescopes from configuration alone (card G1-25 reuse).
+# Roman has a monolithic silver-coated primary mirror, a solar array sun shield of flat panels and silver multilayer insulation
+# over the barrel and bus with no separate blanket class, so the visual families select their sites by class and material family.
+# Validated by src/dtlib/fault_registry.py; values without a measured or published basis are design assumptions and say so.
+schema: fault_registry_v2
+task_card: G1-24
+status: pilot
+authority:
+  owner: Chenchen Shen
+  reviewer: Yaimara Gonzalez Pineiro
+  physical_causality_review: Michal Maciejewski
+  provenance_review: Seema Kavatkar
+  target_mapping_review: Swapnil Daingade
+  sign_off: not required; we freeze final values and sample budgets and publish them with the pilot, and publication puts them in force (card G1-24, D-apmc5-133)
+target: roman
+# the inspector and its measurement specification are shared by both targets; the mission contract names it
+mission_contract: interface/v2/mission_contract_v1.yaml
+target_scene: {deliverable: roman_inspect_scene, version: v3}
+target_stage: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/roman_inspect_scene_v3.usda
+seed_base: 50
+no_fault:
+  id: no_fault
+  description: the unmodified published target and nominal inspector; every paired episode carries it as the healthy control
+  truth: {fault_present: false}
+truth_access:
+  register_field: simulator_truth.damage_labels
+  group2_denied_fields: [fault_labels, fault_ground_truth, damage_ground_truth]
+  rule: fault identity, parameters, masks and onset are supervision and evaluation references only; none reaches a sensor-conditioned policy input (interface/v2/inspector_spec_v1.yaml truth_only; benchmark/interface/field_privilege_register_v2.json)
+observability:
+  footprint_table: interface/v2/pixel_footprint_v1.csv
+  surface_survey: config/targets/roman/fault_surface_survey_v1.csv
+  below_resolution_rule: a visual positive whose characteristic size is smaller than the resolvable size at the frame's range is labelled below resolution and never counts as an observable positive for an image-only claim
+  occlusion_rule: a visual positive none of whose faces appears in the frame's instance buffer is labelled occluded
+# the bands come from the inspector's footprint table, which does not depend on the target
+severity_bands:
+  minor:
+    min_size_m: 0.00215625
+    max_size_m: 0.01078125
+    derivation: resolvable only inside survey clearance; bounds are resolvable_m at minimum_clearance and at survey_clearance in the footprint table
+  moderate:
+    min_size_m: 0.01078125
+    max_size_m: 0.025875
+    derivation: resolvable from survey clearance, not from initial clearance; bounds are resolvable_m at survey_clearance and at initial_clearance
+  severe:
+    min_size_m: 0.025875
+    max_size_m: 0.25
+    derivation: resolvable from initial clearance; the lower bound is resolvable_m at initial_clearance, the upper bound is a design assumption keeping a variant local to one component
+controls:
+  intact: the no_fault state rendered and flown with the same seed, cameras, lighting and exposure as its damaged pair
+  damaged_occluded: a damaged variant in a frame where the occlusion rule holds; labelled positive and occluded
+  damaged_below_resolution: a damaged variant in a frame where the below-resolution rule holds; labelled positive and below resolution
+confounders:
+  - {id: specular_glare, source: config/targets/roman/lighting_presets.yaml#mirror_specular, rule: glare changes pixels but never a fault label}
+  - {id: shadow, source: config/targets/roman/lighting_presets.yaml#sunshield_backlit, rule: shadow changes pixels but never a fault label}
+  - {id: grazing_relief, source: config/targets/roman/lighting_presets.yaml#grazing_relief, rule: grazing light changes pixels but never a fault label}
+  - {id: exposure_change, source: interface/v2/inspector_spec_v1.yaml#sensors.camera.exposure_s, rule: exposure is varied inside the camera model; it changes pixels but never a fault label}
+sample_budget:
+  status: frozen
+  frozen_by: Group 1 (card G1-24)
+  cell: family x severity on this target
+  evaluation_minimum_per_cell: {value: 100, source: project_alignment.md section 7 evaluation registry, "100 distinct held-out mission episodes per policy variant per condition"}
+  visual:
+    variants_per_cell: {value: 1, basis: one seeded variant per family and band; further draws come from the published variant program with new seeds}
+    matched_pairs_per_variant: [closeup, reference, occlusion_control, below_resolution]
+  temporal:
+    episodes_per_cell: {value: 100, basis: equals evaluation_minimum_per_cell so each family and band can be scored on its own}
+    horizon_s: {value: 1800.0, source: config/common/mission_envelope.yaml#MISSION_HORIZON_S}
+    healthy_controls: one per episode id, shared by every family and band drawn on that episode id
+families:
+  visual:
+    mli_missing:
+      kind: target_damage
+      family_class: blanket_loss
+      description: silver multilayer insulation missing over a local patch of the barrel or bus wrap, exposing what lies beneath
+      semantic_class: spacecraft_bus
+      site_selector: {semantic_classes: [spacecraft_bus, optical_barrel], material_families: [silver_mli]}
+      capture: {reference_view: bus_detail, lighting_preset: sunshield_backlit, basis: the JWST blanket family's preset, which lights the bus wrap in the Roman bus_detail view}
+      parameter: {name: characteristic_size_m, meaning: square root of the removed blanket area, bands: severity_bands}
+      representation: faces of one silver-MLI mesh turned into holes with UsdGeomMesh holeIndices in an isolated variant; topology and primvars are untouched
+      representable_bands: [minor, moderate, severe]
+      representable_evidence: the bus wrap is tessellated far finer than its per-mesh median edge in config/targets/roman/fault_surface_survey_v1.csv suggests (three merged meshes); each band's run of record lands a seeded face patch inside the band and records severity_achieved
+      onset: present for the whole episode (pre-existing damage)
+      affected_measurements: [camera_rgb, range]
+      source_status: design assumption; no public report fixes a Roman blanket defect size
+      injection:
+        status: implemented
+        program: src/programs/fault_inject.py
+        entrypoint: notebooks/experiments/semantics_zones_anomalies/g1_12s_anomaly_variants_v2.py
+        min_faces_in_patch: 4
+        max_attempts: 64
+      truth_fields: [prim, hole_face_indices, removed_area_m2, characteristic_size_m, centroid_world_m, severity_achieved, resolvable_at_ranges_m, below_resolution_at_ranges_m]
+    sunshield_tear:
+      kind: target_damage
+      family_class: membrane_or_panel_tear
+      description: a tear through one panel of the solar array sun shield
+      semantic_class: solar_array_sunshield
+      site_selector: {semantic_classes: [solar_array_sunshield], material_families: []}
+      capture: {reference_view: sunshield_top, lighting_preset: grazing_relief, basis: the Roman sunshield_closeup view frames the bus wrap, and sunshield_top under grazing_relief sees every panel lit}
+      parameter: {name: tear_length_m, meaning: length of the torn edge, bands: severity_bands}
+      representation: a connected patch of panel faces, fan-triangulated, replaced by a conforming mesh that keeps the panel outside an open slit with lifted flaps (src/programs/anomaly_surface.py replace_patch)
+      representable_bands: [minor, moderate, severe]
+      representable_evidence: the panels are flat quads whose median edge (config/targets/roman/fault_surface_survey_v1.csv solar_array_sunshield face_edge_m_median) exceeds the largest severe footprint; the patch grows over adjacent faces where one face is not enough
+      onset: present for the whole episode (pre-existing damage)
+      affected_measurements: [camera_rgb, range]
+      source_status: design assumption
+      injection:
+        status: implemented
+        program: src/programs/anomaly_surface.py
+        entrypoint: notebooks/experiments/semantics_zones_anomalies/g1_12s_anomaly_variants_v2.py
+        max_patch_faces: 4096
+      truth_fields: [prim, tear_endpoints_world_m, tear_length_m, severity_achieved, resolvable_at_ranges_m, below_resolution_at_ranges_m]
+    mirror_micrometeoroid:
+      kind: target_damage
+      family_class: micrometeoroid_crater
+      description: micrometeoroid impact damage on the monolithic primary mirror
+      semantic_class: primary_mirror
+      site_selector: {semantic_classes: [primary_mirror], material_families: []}
+      substrate: {material: ULE glass represented by fused silica, optical_constants: /data/shared/raw/env_lighting/optical_constants/SiO2_Malitson.yml, metallic: 0.0, roughness: 0.6, formula_samples: 401, source: the Roman primary mirror is protected-silver-coated glass (config/targets/roman/target.yaml REQUIRED_COATING_ELEMENTS), roughness_basis: design assumption, a fractured glass bowl scatters rather than mirrors}
+      capture: {reference_view: mirror_closeup, lighting_preset: sunshield_backlit, basis: the mirror reflects black sky under mirror_specular in the Roman mirror_closeup view, and sunshield_backlit lights it}
+      parameter: {name: crater_diameter_m, meaning: diameter of the damaged coating region, bands: severity_bands}
+      representation: a connected patch of mirror faces replaced by a conforming crater whose bowl exposes the glass substrate (src/programs/anomaly_surface.py replace_patch)
+      representable_bands: [minor, moderate, severe]
+      representable_evidence: the patch grows over adjacent faces until its inscribed radius covers the crater, so the band is not limited by face size; each truth record carries its measured patch radius
+      onset: present for the whole episode (pre-existing damage)
+      affected_measurements: [camera_rgb]
+      source_status: design assumption; no reported Roman impact exists, the family mirrors the JWST C3 class for the cross-target benchmark
+      injection:
+        status: implemented
+        program: src/programs/anomaly_surface.py
+        entrypoint: notebooks/experiments/semantics_zones_anomalies/g1_12s_anomaly_variants_v2.py
+        max_patch_faces: 4096
+      truth_fields: [prim, crater_centre_world_m, crater_diameter_m, severity_achieved, resolvable_at_ranges_m, below_resolution_at_ranges_m]
+  temporal:
+    attitude_estimate_bias:
+      kind: inspector_fault
+      family_class: attitude_estimate_fault
+      description: a step bias, or with dropout true a loss, in the inspector's attitude estimate
+      channel: attitude_estimate
+      parameter: {name: bias_rad, meaning: constant rotation added about a seeded axis, reference: interface/v2/inspector_spec_v1.yaml#sensors.attitude_estimate.noise_model.sigma_cross_boresight_rad}
+      bands:
+        minor: {min: 2.5e-4, max: 2.5e-3, basis: design assumption, 10 to 100 times the modelled cross-boresight sigma}
+        moderate: {min: 2.5e-3, max: 2.5e-2, basis: design assumption, 100 to 1000 times the sigma}
+        severe: {min: 2.5e-2, max: 1.0e-1, basis: design assumption, above 1000 times the sigma, up to about six degrees}
+      dropout_probability: {value: 0.25, basis: design assumption, meaning: share of injected events that remove the channel instead of biasing it}
+      onset: {min_fraction: 0.1, max_fraction: 0.6, of: episode horizon}
+      duration: {min_fraction: 0.05, max_fraction: 0.4, of: episode horizon}
+      affected_measurements: [attitude_estimate, pose_estimate]
+      source_status: design assumption
+      injection: {status: command, program: src/programs/fault_inject.py, consumer: Group 3 runtime applies the command (card G1-23), reference_runtime: src/programs/fault_episode.py}
+      truth_fields: [channel, mode, bias_rad, axis, onset_s, duration_s, severity]
+    thrust_underperformance:
+      kind: inspector_fault
+      family_class: thrust_fault
+      description: cold-gas thrust below nominal on one thruster
+      channel: actuators.cold_gas
+      parameter: {name: thrust_scale, meaning: delivered over commanded thrust, reference: interface/v2/inspector_spec_v1.yaml#actuators.cold_gas_nominal_thrust_n}
+      thrusters_source: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml#actuators.thrusters
+      bands:
+        minor: {min: 0.9, max: 0.97, basis: design assumption}
+        moderate: {min: 0.7, max: 0.9, basis: design assumption}
+        severe: {min: 0.4, max: 0.7, basis: design assumption}
+      onset: {min_fraction: 0.1, max_fraction: 0.6, of: episode horizon}
+      duration: {min_fraction: 0.2, max_fraction: 0.9, of: episode horizon}
+      affected_measurements: [inertial, pose_estimate]
+      source_status: design assumption
+      injection: {status: command, program: src/programs/fault_inject.py, consumer: Group 3 runtime applies the command (card G1-23), reference_runtime: src/programs/fault_episode.py}
+      truth_fields: [channel, thruster, thrust_scale, onset_s, duration_s, severity]
+    power_deviation:
+      kind: inspector_fault
+      family_class: power_fault
+      description: avionics power draw above nominal, draining the battery faster
+      channel: power
+      parameter: {name: power_scale, meaning: drawn over nominal avionics power, reference: config/observatory/encounter_roman.json#parameters.avionics_power_w}
+      bands:
+        minor: {min: 1.1, max: 1.5, basis: design assumption}
+        moderate: {min: 1.5, max: 3.0, basis: design assumption}
+        severe: {min: 3.0, max: 6.0, basis: design assumption}
+      onset: {min_fraction: 0.1, max_fraction: 0.6, of: episode horizon}
+      duration: {min_fraction: 0.2, max_fraction: 0.9, of: episode horizon}
+      affected_measurements: [battery_state]
+      source_status: design assumption; the thermal coupling stays pilot-only until the G1-26 validation of 2026-10-16 (card G1-24)
+      injection: {status: command, program: src/programs/fault_inject.py, consumer: Group 3 runtime applies the command (card G1-23), reference_runtime: src/programs/fault_episode.py}
+      truth_fields: [channel, power_scale, onset_s, duration_s, severity]

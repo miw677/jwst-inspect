@@ -1,0 +1,76 @@
+# Experiment layer for mission_frames_v1; overridable with DT_<NAME>.
+layer: experiment
+experiment: mission_frames_v1
+knobs:
+  SCENE_PACKAGE_JWST:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3/jwst_inspect_scene_v3.usda
+    note: the current published JWST rebuilt scene (v3, D-apmc5-702, v2 with its detail normal maps tagged raw) whose physics layer carries the cited per-mesh masses
+  SCENE_PACKAGE_ROMAN:
+    value: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/roman_inspect_scene_v5.usda
+    note: the current published Roman rebuilt scene (v5, D-apmc5-702, v4 with its detail normal maps tagged raw) whose physics layer carries the cited per-mesh masses
+  MF_JWST_MIRROR_CLASSES:
+    value: primary_mirror_segment
+    note: classes whose best-fit plane normal is the JWST boresight, signed toward the secondary mirror
+  MF_JWST_SECONDARY_CLASSES:
+    value: secondary_mirror
+  MF_JWST_SHIELD_CLASSES:
+    value: sunshield_membrane
+    note: classes whose best-fit plane normal is the sunward axis, signed from the mirror toward the shield
+  MF_JWST_COLD_CLASSES:
+    value: primary_mirror_segment,secondary_mirror,isim_enclosure
+    note: cold-side surfaces the shield must shade from the finite sun disk across the science window
+  MF_ROMAN_BARREL_CLASSES:
+    value: optical_barrel
+    note: classes whose distinct covariance eigenvector is the Roman boresight, signed away from the bus
+  MF_ROMAN_BUS_CLASSES:
+    value: spacecraft_bus
+  MF_ROMAN_SHIELD_CLASSES:
+    value: solar_array_sunshield
+    note: classes whose best-fit plane normal is the sunward axis, signed from the barrel toward the arrays
+  MF_ROMAN_COLD_CLASSES:
+    value: primary_mirror,wide_field_instrument,coronagraph
+    note: the cold side the shading sweep samples; the v2 flight geometry splits the outreach instrument_module volume into the Wide Field Instrument and the Coronagraph and leaves instrument_module without meshes
+  MF_JWST_MIRROR_REFERENCE_M:
+    value: 6.6
+    units: m
+    note: JWST primary mirror maximum point-to-point extent cited in the STScI observatory documentation
+  MF_ROMAN_MIRROR_REFERENCE_M:
+    value: 2.4
+    units: m
+    note: Roman primary mirror aperture diameter from the NASA Roman press kit; the modeled mirror assembly is expected to exceed the optical aperture
+  MF_DIMENSION_TOLERANCE:
+    value: 0.2
+    units: fraction
+    note: allowed relative difference between the measured class extent and the cited hardware dimension
+  MF_MASS_TOLERANCE_KG:
+    value: 1.0
+    units: kg
+    note: allowed difference between summed mesh masses and the cited budget total, matching the budget file tolerance
+  MF_ELONGATION_STEPS:
+    value: 11
+    note: elongation grid size across each mission window for the occlusion sweep
+  MF_COLD_SAMPLES:
+    value: 400
+    note: seeded area-weighted sample points on the cold classes per target
+  MF_LIMB_SAMPLES:
+    value: 8
+    note: sun-disk limb directions beyond the center ray, capturing the finite angular size
+  MF_SUN_ANGULAR_RADIUS_DEG:
+    value: 0.267
+    units: deg
+    note: solar angular radius near one astronomical unit, the worst case across the L2 distance range
+  MF_OCCLUSION_GRID:
+    value: 48
+    note: projection-plane bucket grid for the parallel-ray shadow tests
+  JWST_ELONGATION_MIN_DEG:
+    value: 85.0
+    units: deg
+  JWST_ELONGATION_MAX_DEG:
+    value: 135.0
+    units: deg
+  ROMAN_ELONGATION_MIN_DEG:
+    value: 54.0
+    units: deg
+  ROMAN_ELONGATION_MAX_DEG:
+    value: 126.0
+    units: deg

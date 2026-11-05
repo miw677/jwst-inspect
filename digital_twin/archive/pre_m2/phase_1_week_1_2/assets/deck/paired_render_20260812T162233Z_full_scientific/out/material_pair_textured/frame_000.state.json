@@ -1,0 +1,31 @@
+{
+  "status": "done",
+  "param_hash": "ded36d65c8c54021ab89b7f6194b6f634d0fe2a49f61ba72af363b14bb0d7edf",
+  "outputs": {
+    "rgb_f000.npy": "ab249b7f10a7599db26dd3b055b42408e421ce7ec91c4071ae825a0ba6aad7ad",
+    "instance_id_segmentation_f000.npy": "5894cc0faedc1c247b31ff1114e0a8fe04bfa4426c7df990b8587d92a4818ae3",
+    "instance_id_segmentation_f000_info.json": "3038c78621c04399ada3d25546f1b51285b79bc4d7f630e1d8505156c5cdc2dd",
+    "rgb_f000.png": "e5aa7329c246ced5fae54ef2c5b3720b81f4f925e84a141035563bbbd8c16e42"
+  },
+  "record": {
+    "frame": 0,
+    "az_deg": 35.0,
+    "elev_deg": 20.0,
+    "distance_units": 77.462,
+    "spp": 128,
+    "attempts": 1,
+    "rt_subframes": 1,
+    "frame_digest": "43610771d4474f0c",
+    "frame_s": 3.37,
+    "phase_angle_deg": null,
+    "radiometry": {
+      "lit_fraction": 0.028873,
+      "lit_radiance_floor_w_m2_sr": 4.005713779237472,
+      "linear_mean": 0.333508,
+      "linear_p50": 0.0,
+      "linear_p99": 11.0,
+      "linear_max": 431.5833
+    }
+  },
+  "created_utc": "2026-08-12T22:51:42Z"
+}

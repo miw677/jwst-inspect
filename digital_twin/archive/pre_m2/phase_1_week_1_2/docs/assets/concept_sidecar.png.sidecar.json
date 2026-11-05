@@ -1,0 +1,11 @@
+{
+ "bytes": 1605263,
+ "carries_measured_values": false,
+ "concept": "a sidecar is a metadata record next to an artifact",
+ "created_utc": "2026-08-07T04:27:09Z",
+ "document": "docs/phase1_findings.md",
+ "generator": "AI image generation, prompted and visually reviewed by apmc5",
+ "kind": "conceptual illustration",
+ "note": "illustrative only; every measured figure in this report is a run artifact with its own sidecar naming the numbers it displays",
+ "sha256": "c137b379574e53214fa1cfc1c3e3e602f6fc7b8bf4ad3144fbe26f12b534679c"
+}

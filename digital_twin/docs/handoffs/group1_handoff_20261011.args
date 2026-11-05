@@ -1,0 +1,44 @@
+--previous=/data/shared/assets/digital_twin/group1_handoff/versions/20261010
+--asset=group1_handoff_20261011
+--readme=digital_twin/docs/handoffs/group1_handoff_20261011.md
+--status=October 11 GATE-09 closure (G1-06, G1-19): the JWST v2 run of record passes 9 of 9 gate criteria and 5 of 5 named checks with its rebuilt root byte identical to the published root; the first JWST run's evidence is kept under evidence/gate09/jwst/first_run; every interface file is carried byte for byte from group1_handoff/versions/20261010
+--repo=digital_twin/docs/findings/gate09_proof_finding.md=findings/gate09_proof_finding.md
+--repo=digital_twin/docs/handoffs/group1_handoff_20261011.args=group1_handoff_20261011.args
+--run=/data/shared/assets/digital_twin/group1_handoff/versions/20261010/README.md=README_20261010.md
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261011T024340Z__apmc5__b9880e/attempt/outputs/runs/20261011T092321Z_release_gate_v1_full/reports/named_checks.json=evidence/gate09/jwst/named_checks.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261011T024340Z__apmc5__b9880e/attempt/outputs/runs/20261011T092321Z_release_gate_v1_full/reports/acceptance.json=evidence/gate09/jwst/acceptance.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261011T024340Z__apmc5__b9880e/attempt/outputs/runs/20261011T092321Z_release_gate_v1_full/reports/contract_verdict.json=evidence/gate09/jwst/contract_verdict.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261011T024340Z__apmc5__b9880e/attempt/outputs/runs/20261011T092321Z_release_gate_v1_full/reports/run_summary.json=evidence/gate09/jwst/run_summary.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/snapshots_20261011/gate09_jwst_v2_text_overlay_comparison/directory/summary.json=evidence/gate09/jwst/reproduction/summary.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/snapshots_20261011/gate09_jwst_v2_text_overlay_comparison/directory/comparison.csv=evidence/gate09/jwst/reproduction/comparison.csv
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/snapshots_20261011/gate09_jwst_v2_text_overlay_g1_19_tool/directory/comparison.json=evidence/gate09/jwst/reproduction/g1_19_comparison.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/snapshots_20261011/gate09_jwst_v2_text_overlay_g1_19_tool/directory/comparison.csv=evidence/gate09/jwst/reproduction/g1_19_comparison.csv
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/snapshots_20261011/gate09_jwst_v2_text_overlay_power/directory/admin_card_allocations.csv=evidence/gate09/jwst/power_admin_card_allocations.csv
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261009T005714Z__apmc5__7feefc/attempt/outputs/runs/20261010T230146Z_release_gate_v1_full/reports/named_checks.json=evidence/gate09/jwst/first_run/named_checks.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261009T005714Z__apmc5__7feefc/attempt/outputs/runs/20261010T230146Z_release_gate_v1_full/reports/acceptance.json=evidence/gate09/jwst/first_run/acceptance.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261009T005714Z__apmc5__7feefc/attempt/outputs/runs/20261010T230146Z_release_gate_v1_full/reports/contract_verdict.json=evidence/gate09/jwst/first_run/contract_verdict.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261009T005714Z__apmc5__7feefc/attempt/outputs/runs/20261010T230146Z_release_gate_v1_full/reports/run_summary.json=evidence/gate09/jwst/first_run/run_summary.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/snapshots_20261010/gate09_evidence/directory/gate09_reproduction/jwst_v2/summary.json=evidence/gate09/jwst/first_run/reproduction/summary.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/snapshots_20261010/gate09_evidence/directory/gate09_reproduction/jwst_v2/comparison.csv=evidence/gate09/jwst/first_run/reproduction/comparison.csv
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/snapshots_20261010/gate09_evidence/directory/gate09_reproduction/jwst_v2_sbaral_tool/comparison.json=evidence/gate09/jwst/first_run/reproduction/g1_19_comparison.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/snapshots_20261010/gate09_evidence/directory/gate09_reproduction/jwst_v2_sbaral_tool/comparison.csv=evidence/gate09/jwst/first_run/reproduction/g1_19_comparison.csv
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/snapshots_20261010/gate09_evidence/directory/power_during_gate09/admin_card_allocations.csv=evidence/gate09/jwst/first_run/power_admin_card_allocations.csv
+--run-note=GATE-09 JWST run of record: jobs 13249 and 13285 (sealed target_build_v1__20261011T024340Z__apmc5__b9880e), comparisons sealed as reuse_reproduction/snapshots_20261011/gate09_jwst_v2_text_overlay_comparison, gate09_jwst_v2_text_overlay_g1_19_tool and gate09_jwst_v2_text_overlay_power; first run job 13041 (sealed target_build_v1__20261009T005714Z__apmc5__7feefc) with reuse_reproduction/snapshots_20261010/gate09_evidence
+--companion=jwst_inspect_scene/versions/v2
+--companion=roman_inspect_scene/versions/v3
+--companion=inspector_microsat/versions/v2
+--companion=mission_scene/versions/v2
+--companion=thermal_model/versions/v1
+--companion=fault_pack/versions/v3
+--companion=solar_system_observatory/versions/v4
+--companion=dynamics_reference/versions/v1
+--companion=frame_reference/versions/v1
+--companion=flight_stages/versions/v5
+--companion=label_zone_contract/versions/v1_r4
+--companion=render_regression_golden/versions/v2
+--companion=render_regression_suite_validation/versions/v2
+--companion=jwst_anomaly_scenes/versions/v2
+--companion=resnet50_imagenet1k_weights/versions/v2
+--reproduce-entry=git-temu clone && cd jwst_inspect && git checkout <commit above> && python digital_twin/tools/build_handoff_bundle.py @digital_twin/docs/handoffs/group1_handoff_20261011.args --out <empty directory>
+--environment=kernel jwst-dt from the shared Miniforge with the pins in environment/jwst-dt.requirements.lock at the commit; cpu partition
+--run-record=git

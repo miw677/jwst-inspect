@@ -4,7 +4,7 @@ The working project now occupies approximately **34.03 GB**, down from **150.49 
 
 The scientific results, current report/video, scene assets, accepted corrected-study inputs and loose model checkpoints remain local. All 4,780 explicitly protected working files passed a post-cleanup hash comparison. Historical scripts may require their raw data restored before rerunning.
 
-Files are retained on `jwst-ws` in the owner's private project storage. The catalog records each exact remote location, original relative path, size and SHA-256. Newly created bundles are under `/data/scratch/ccoffrant/capstone-local-archive-20261020`. Existing verified files remain at their recorded locations; do not remove those server files without migrating this catalog.
+Files are retained on `jwst-ws` in the owner's private project storage. The catalog records each exact remote location, original relative path, size and SHA-256. Newly created bundles are under `/data/scratch2/<member>/capstone-local-archive-20261020`. Existing verified files remain at their recorded locations; do not remove those server files without migrating this catalog.
 
 The server README section 18 states scratch overflow storage is not deleted by age and gives a 500 GB personal limit. This is project-server retention, not an independent disaster-recovery backup. No new storage service or GPU capacity was purchased.
 

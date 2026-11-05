@@ -1,0 +1,39 @@
+{
+  "schema": "g2_native_configuration_sources_v1",
+  "publication": "/data/shared/assets/digital_twin/solar_system_observatory/versions/v3",
+  "manifest": {
+    "path": "/data/shared/assets/digital_twin/solar_system_observatory/versions/v3/handoff/manifest.json",
+    "sha256": "25ce6e7e8c1fea70190e210d488aa377cf014bcd0fc296e01e73031d61d1554c"
+  },
+  "files": {
+    "scene": {
+      "path": "/data/shared/assets/digital_twin/solar_system_observatory/versions/v3/package/config/observatory/scene_inspect_jwst_v1.json",
+      "sha256": "73e7e0c5bba2c22d6aa329854abe001c425564b548520d6b39b75cda5b5ac322"
+    },
+    "encounter": {
+      "path": "/data/shared/assets/digital_twin/solar_system_observatory/versions/v3/package/config/observatory/encounter_jwst.json",
+      "sha256": "3434480e3d32fbc2da7abb2e03b66a137fc3edb49c9e58f702057a347ea99048"
+    },
+    "runtime": {
+      "path": "/data/shared/assets/digital_twin/solar_system_observatory/versions/v3/package/src/observatory/runtime.py",
+      "sha256": "457252360e04ec53e1c72d1f0212f12c84431bf471c359eb73c263b8398f0315"
+    },
+    "capture": {
+      "path": "/data/shared/assets/digital_twin/solar_system_observatory/versions/v3/package/src/observatory/capture_contract.py",
+      "sha256": "b38b7419ba0ce421b9a33095bfa8854d18dee5b26f3835e825a70d0614801246"
+    },
+    "recorder": {
+      "path": "/data/shared/assets/digital_twin/solar_system_observatory/versions/v3/package/src/observatory/recorder.py",
+      "sha256": "d9270e7ec7e9731053fbd6600e0ee6b26a098e4e6562d093e329ce217d06c6ba"
+    },
+    "director": {
+      "path": "/data/shared/assets/digital_twin/solar_system_observatory/versions/v3/package/src/observatory/director.py",
+      "sha256": "fe4ec71e93cc38d680095f459ba1c83151558c54b5de1aad752f8146fa180380"
+    },
+    "solver": {
+      "path": "/data/shared/assets/digital_twin/solar_system_observatory/versions/v3/package/src/observatory/encounter.py",
+      "sha256": "ce9a2c3c0c00d53131ce50d28064ca6498598e90d6c8e15042d25ac52f4d21c3"
+    }
+  },
+  "qualification": "Selected source bytes only; full publication integrity and native execution remain separate checks"
+}

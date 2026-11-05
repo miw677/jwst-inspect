@@ -1,0 +1,220 @@
+{
+  "run_id": "20260929T033517Z_lane_fixtures_v1_full",
+  "stage": "lane_fixtures_v1",
+  "config_hash": "404f04cfd43768fd6de4ad4cc9538c8d10f7a76419556dc3b5e16b72d4906966",
+  "bars": {
+    "projection_px": 0.5,
+    "depth_m": 0.001,
+    "depth_fraction": 0.001
+  },
+  "fixture_sound": true,
+  "reference": "pt_mdl",
+  "sensor": {
+    "width": 2464,
+    "height": 2056,
+    "fx": 4637.68115942029,
+    "fy": 4637.68115942029,
+    "cx": 1232.0,
+    "cy": 1028.0,
+    "focal_length_mm": 16.0,
+    "horizontal_aperture_mm": 8.5008,
+    "vertical_aperture_mm": 7.0932
+  },
+  "sensor_spec": {
+    "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml",
+    "sha256": "e498af83749e288d742cc3f4301aa94afbf957fd14cec8e837b08164feda52c1"
+  },
+  "release": {
+    "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda",
+    "sha256": "e62838b7016d0f4e31fd7814388bcdac6945cd8f6c0e6283c6ebbb36d82b6989"
+  },
+  "sun": {
+    "path": "/World/Environment/Sun",
+    "toward": [
+      0.5198368767369423,
+      0.24240391148058069,
+      0.8191519793562705
+    ],
+    "irradiance_rgb": [
+      148598.00199564546,
+      127570.4601744404,
+      128389.46677099355
+    ],
+    "irradiance_luma": 132100.04784189974,
+    "angle_deg": 0.5299999713897705
+  },
+  "gain": 7.8125e-05,
+  "albedo": {
+    "target": 0.06088171294847134,
+    "backdrop": 0.006088171294847134
+  },
+  "luma_sources": {
+    "pt_mdl": "HdrColor",
+    "rt2": "HdrColor",
+    "legacy": "HdrColor",
+    "legacy_dlaa": "HdrColor",
+    "legacy_unlimited_rr_off_aa0": "HdrColor",
+    "minimal_m3": "rgb, eight-bit",
+    "storm_preview": "radiance times gain",
+    "nvdiffrast_preview": "radiance times gain"
+  },
+  "encoding": {
+    "legacy": {
+      "encoding": "linear",
+      "ratio_says": "linear",
+      "width_says": "uninformative",
+      "width_gap_px": 0.3998187662979831,
+      "edge_floor_px": 1.22579397152262
+    },
+    "legacy_dlaa": {
+      "encoding": "linear",
+      "ratio_says": "linear",
+      "width_says": "uninformative",
+      "width_gap_px": 0.03933765465878025,
+      "edge_floor_px": 0.7260055712015401
+    },
+    "legacy_unlimited_rr_off_aa0": {
+      "encoding": "linear",
+      "ratio_says": "linear",
+      "width_says": "uninformative",
+      "width_gap_px": 0.015653147281696533,
+      "edge_floor_px": 1.057771473836283
+    },
+    "minimal_m3": {
+      "encoding": "srgb",
+      "ratio_says": "srgb",
+      "width_says": "uninformative",
+      "width_gap_px": 0.0,
+      "edge_floor_px": 0.0
+    },
+    "pt_mdl": {
+      "encoding": "linear",
+      "ratio_says": "linear",
+      "width_says": "linear",
+      "width_gap_px": 0.43202220928196766,
+      "edge_floor_px": 0.0
+    },
+    "rt2": {
+      "encoding": "linear",
+      "ratio_says": "linear",
+      "width_says": "uninformative",
+      "width_gap_px": 0.5870472673529434,
+      "edge_floor_px": 1.0274574816969562
+    }
+  },
+  "reference_gain_ratio": 3.134982130126953,
+  "lanes": [
+    {
+      "lane": "pt_mdl",
+      "targets": 90,
+      "worst_edge_error_px": 0.01815628541703518,
+      "worst_depth_error_over_bar": 0.0011692557185583041,
+      "missing_edges": 0,
+      "targets_at_eight_bit_ceiling": 0,
+      "encoding": "linear",
+      "edge_floor_px": 0.0,
+      "distance_floor_m": 0.0,
+      "radiometric_ratio_median": 3.134982130126953,
+      "backdrop_side_spread_max": 7.378439161509487e-05,
+      "verdict": "PASS"
+    },
+    {
+      "lane": "rt2",
+      "targets": 90,
+      "worst_edge_error_px": 0.929869264669378,
+      "worst_depth_error_over_bar": 0.0011692557185583041,
+      "missing_edges": 0,
+      "targets_at_eight_bit_ceiling": 0,
+      "encoding": "linear",
+      "edge_floor_px": 1.0274574816969562,
+      "distance_floor_m": 0.0,
+      "radiometric_ratio_median": 3.0815385921223957,
+      "backdrop_side_spread_max": 0.0019340218438042636,
+      "verdict": "UNMEASURABLE"
+    },
+    {
+      "lane": "legacy",
+      "targets": 90,
+      "worst_edge_error_px": 0.9710691585332825,
+      "worst_depth_error_over_bar": 0.0011692557185583041,
+      "missing_edges": 0,
+      "targets_at_eight_bit_ceiling": 0,
+      "encoding": "linear",
+      "edge_floor_px": 1.22579397152262,
+      "distance_floor_m": 0.0,
+      "radiometric_ratio_median": 3.0760375407579206,
+      "backdrop_side_spread_max": 0.0014898523627387347,
+      "verdict": "UNMEASURABLE"
+    },
+    {
+      "lane": "legacy_dlaa",
+      "targets": 90,
+      "worst_edge_error_px": 0.5362755743581147,
+      "worst_depth_error_over_bar": 0.0011692557185583041,
+      "missing_edges": 0,
+      "targets_at_eight_bit_ceiling": 0,
+      "encoding": "linear",
+      "edge_floor_px": 0.7260055712015401,
+      "distance_floor_m": 0.0,
+      "radiometric_ratio_median": 3.0637886471896696,
+      "backdrop_side_spread_max": 0.0008731839921739329,
+      "verdict": "UNMEASURABLE"
+    },
+    {
+      "lane": "legacy_unlimited_rr_off_aa0",
+      "targets": 90,
+      "worst_edge_error_px": 0.7685400583486626,
+      "worst_depth_error_over_bar": 0.0011692557185583041,
+      "missing_edges": 0,
+      "targets_at_eight_bit_ceiling": 0,
+      "encoding": "linear",
+      "edge_floor_px": 1.057771473836283,
+      "distance_floor_m": 0.0,
+      "radiometric_ratio_median": 3.0402836936102977,
+      "backdrop_side_spread_max": 0.0031753675317433283,
+      "verdict": "UNMEASURABLE"
+    },
+    {
+      "lane": "minimal_m3",
+      "targets": 90,
+      "worst_edge_error_px": 0.44444444444457076,
+      "worst_depth_error_over_bar": 0.0011692557185583041,
+      "missing_edges": 0,
+      "targets_at_eight_bit_ceiling": 0,
+      "encoding": "srgb",
+      "edge_floor_px": 0.0,
+      "distance_floor_m": 0.0,
+      "radiometric_ratio_median": 3.443966304989544,
+      "backdrop_side_spread_max": 4.163336342344337e-17,
+      "verdict": "PASS"
+    },
+    {
+      "lane": "storm_preview",
+      "targets": 90,
+      "worst_edge_error_px": 0.11111111111131322,
+      "worst_depth_error_over_bar": 0.004984251635657226,
+      "missing_edges": 0,
+      "targets_at_eight_bit_ceiling": 0,
+      "encoding": "linear",
+      "edge_floor_px": 0.0,
+      "distance_floor_m": 0.0,
+      "radiometric_ratio_median": 0.9997932812499999,
+      "backdrop_side_spread_max": 6.938893903907228e-18,
+      "verdict": "PASS"
+    },
+    {
+      "lane": "nvdiffrast_preview",
+      "targets": 90,
+      "worst_edge_error_px": 0.2222222283166957,
+      "worst_depth_error_over_bar": 0.001684836895776698,
+      "missing_edges": 0,
+      "targets_at_eight_bit_ceiling": 0,
+      "encoding": "linear",
+      "edge_floor_px": 0.0,
+      "distance_floor_m": 0.0,
+      "radiometric_ratio_median": 1.000000095481152,
+      "backdrop_side_spread_max": 3.389583752566594e-11,
+      "verdict": "PASS"
+    }
+  ]
+}

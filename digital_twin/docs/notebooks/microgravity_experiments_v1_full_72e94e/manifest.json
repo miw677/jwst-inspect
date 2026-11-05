@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "microgravity_experiments_v1_full_72e94e",
+ "description": "microgravity_experiments_v1 full-mode run, job 4824",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/microgravity_experiments_v1__20260913T014202Z__apmc5__72e94e",
+ "created_utc": "2026-09-13T05:44:08Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "microgravity_experiments_v1_full_72e94e/microgravity_experiments_v1.ipynb",
+   "stage": "microgravity_experiments_v1",
+   "kind": "ipynb",
+   "sha256": "45e094abb68dfc33c9803a52c4925e6b298dfa690d85e3645ea87b6cf98e2074",
+   "bytes": 229563,
+   "run_id": "20260913T050625Z_microgravity_experiments_v1_full",
+   "slurm_job_id": "4824",
+   "run_mode": "full",
+   "source_sha256": "a9922625499a55b729a5e71517e1f3b6bb264d7fcae3c64839171bd65a8aa82e"
+  },
+  {
+   "path": "microgravity_experiments_v1_full_72e94e/microgravity_experiments_v1.html",
+   "stage": "microgravity_experiments_v1",
+   "kind": "html",
+   "sha256": "f1869bfd5e73b6aa85607c466a2dfec8d58356c83c27d683b78c43138f45c556",
+   "bytes": 561365,
+   "run_id": "20260913T050625Z_microgravity_experiments_v1_full",
+   "slurm_job_id": "4824",
+   "run_mode": "full",
+   "source_sha256": "ccfc3df3aca4b37be1f0d31c0f4fc8fc07e414f467aad3f122b8261ee3cd8a61"
+  },
+  {
+   "path": "microgravity_experiments_v1_full_72e94e/microgravity_experiments_v1.pdf",
+   "stage": "microgravity_experiments_v1",
+   "kind": "pdf",
+   "sha256": "8cef78fd25266126c1848efd855e0b76718aa564f1d3215c4ac11ec1b1079d34",
+   "bytes": 278564,
+   "run_id": "20260913T050625Z_microgravity_experiments_v1_full",
+   "slurm_job_id": "4824",
+   "run_mode": "full",
+   "source_sha256": "1363491d3a733921bd36e1a5b3daa12cec2e43c1199d1697bba05dcc2463086b"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "microgravity_experiments_v1": {
+    "ipynb": 30,
+    "html": 24,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

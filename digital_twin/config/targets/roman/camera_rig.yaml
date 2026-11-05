@@ -1,0 +1,87 @@
+# Roman validation camera rig. The same twelve view names as config/camera_rig.yaml, so every stage and comparison that
+# names a view reads the Roman one, with look-at points and directions measured on NASA's RST_Model_V004 geometry
+# (roman_inspect_scene v4). Fractions are of the half-extent of the observatory envelope of the reference model, which
+# roman_reference_model v1 centres at the origin (extent [12.70, 6.04, 6.77] m); component box centres come from the
+# owner-approved V004 census of 2026-10-10 in the same scene frame (D-apmc5-576). The sun-shield cells face +Y and the
+# aperture opens to -X, as in every earlier version, and the upstream sun azimuth of 123.3 deg stays the environment
+# stage's epoch.
+rig:
+  version: 1
+  azimuth_zero_axis: "+X"
+  focal_length_mm: 18.0
+  horizontal_aperture_mm: 20.955
+  clip_near_factor: 0.01
+  clip_far_factor: 10.0
+views:
+  - name: mirror_face_on
+    look_at_fraction: [0.067, -0.289, -0.004]
+    azimuth_deg: 180.0
+    elevation_deg: 0.0
+    distance_factor: 1.15
+    note: primary mirror centre at fraction [0.067, -0.289, -0.004] in the V004 census; the mirror faces -X down the optical barrel, so the camera sits on the barrel axis beyond the aperture and frames the mirror through it
+  - name: mirror_oblique
+    look_at_fraction: [0.067, -0.289, -0.004]
+    azimuth_deg: 172.0
+    elevation_deg: 6.0
+    distance_factor: 1.15
+    note: same mirror look-at from off the barrel axis toward the sun side
+  - name: mirror_closeup
+    look_at_fraction: [0.067, -0.289, -0.004]
+    azimuth_deg: 180.0
+    elevation_deg: 0.0
+    distance_factor: 0.95
+    note: on-axis framing from just outside the aperture for mirror, secondary and baffle inspection
+  - name: sunshield_top
+    look_at_fraction: [0.065, 0.306, 0.0]
+    azimuth_deg: 110.0
+    elevation_deg: 60.0
+    distance_factor: 1.0
+    note: solar array sun-shield box centre at fraction [0.065, 0.306, 0.0] in the V004 census; a high view over the sun side shows the six panels and their gaps against the barrel
+  - name: sunshield_backlit
+    look_at_fraction: [0.065, 0.306, 0.0]
+    azimuth_deg: -56.7
+    elevation_deg: -12.0
+    distance_factor: 1.0
+    note: camera opposite the sun azimuth of 123.3 deg so the sun-shield edges are lit from behind past the shadowed observatory
+  - name: sunshield_closeup
+    look_at_fraction: [0.3, 0.306, 0.0]
+    azimuth_deg: 100.0
+    elevation_deg: 25.0
+    distance_factor: 0.45
+    note: close framing of the sunlit panel cells from the sun side, offset toward the aft panels as in the earlier rig
+  - name: bus_detail
+    look_at_fraction: [0.583, -0.268, -0.007]
+    azimuth_deg: 60.0
+    elevation_deg: 20.0
+    distance_factor: 0.6
+    note: spacecraft bus box centre at fraction [0.583, -0.268, -0.007] in the V004 census (the rear cylinder and the shell ahead of it)
+  - name: secondary_instrument_side
+    look_at_fraction: [0.194, -0.632, 0.452]
+    azimuth_deg: 30.0
+    elevation_deg: 55.0
+    distance_factor: 0.7
+    note: coronagraph box centre at fraction [0.194, -0.632, 0.452] in the V004 census, with the wide-field instrument boxes below it on the anti-sun side
+  - name: three_quarter_upper
+    look_at_fraction: [0.0, 0.0, 0.0]
+    azimuth_deg: 135.0
+    elevation_deg: 30.0
+    distance_factor: 1.1
+    note: whole-observatory hero framing from above the sun side and the aperture end
+  - name: three_quarter_lower
+    look_at_fraction: [0.0, 0.0, 0.0]
+    azimuth_deg: -45.0
+    elevation_deg: -20.0
+    distance_factor: 1.1
+    note: whole-observatory framing from below the anti-sun side and the aft end so the shadowed side reads
+  - name: array_antenna_side
+    look_at_fraction: [0.815, 0.511, 0.002]
+    azimuth_deg: 60.0
+    elevation_deg: 15.0
+    distance_factor: 0.9
+    note: high-gain antenna box centre at fraction [0.815, 0.511, 0.002] in the V004 census, the deployed dish with its boom and the sun-shield edge behind it
+  - name: approach
+    look_at_fraction: [0.0, 0.0, 0.0]
+    azimuth_deg: 180.0
+    elevation_deg: 10.0
+    distance_factor: 1.8
+    note: inspector approach toward the aperture at standoff distance, raised above the barrel axis so the barrel exterior reads beside the aperture

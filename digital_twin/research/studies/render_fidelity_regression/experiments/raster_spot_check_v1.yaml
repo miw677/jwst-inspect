@@ -1,0 +1,40 @@
+schema: digital-twin-experiment-v1
+id: raster_spot_check_v1
+study: render_fidelity_regression
+protocol: raster_spot_check_v1
+week_navigation: week_16
+inputs:
+  - role: path_traced_reference
+    path: /data/groups/digital_twin/records/runs/inspector_physics/shadow_proof_v1__20261025T010718Z__apmc5__aacf28
+  - role: spot_calibration
+    path: /data/shared/assets/digital_twin/inspector_microsat/versions/v3/calibration/rtx_spot_calibration_v3.json
+  - role: inspector
+    path: /data/shared/assets/digital_twin/inspector_microsat/versions/v3
+outputs:
+  - outputs/plan.json
+  - outputs/rtx/launches.json
+  - outputs/raster/launches.json
+  - outputs/reports/compare_per_view.csv
+  - outputs/reports/compare_summary.csv
+  - outputs/reports/summary.json
+knobs:
+  RSC_PROOF_RECORD: the sealed shadow_proof_v1 attempt
+  RSC_CONDITIONS: conditions the arm renders
+  RSC_RTX_CONDITIONS: conditions re-rendered through the path tracer
+  RSC_RTX_VARIANTS: path-tracer variants, as published and with the detail normal maps tagged raw
+  RSC_SPOT_CALIBRATION: the RTX spot calibration the arm reads
+  RSC_CERTIFICATES: per target the arm certificate whose reference gain ratio sets the display gain
+  RSC_LIT_LEVEL: eight-bit luma at which a pixel counts as lit
+serves:
+  - G1-27 rasterized arm v2 renders inspector v3's spot heads and floods as the path tracer does
+  - G1-23 inspector v3 rendered by every lane of the renderer ladder
+status: executed
+attempts:
+  - root: records/runs/render_fidelity_regression/raster_spot_check_v1__20261026T012101Z__apmc5__bb721d
+    note: "run of record on inspector v3 as republished (D-apmc5-694, manifest 552e996e: usda fd86eb55, calibration a127a42d): every phase at 9dc66163 in job 26331 (ECC clean, GPU samples in logs/gpu_samples_26331.csv); against 5f4f3f the 60 summary rows of the v3 stages move at most 0.0035 levels in distance and 0.0053 in lit-luma ratio, the 41 others at most 0.000009 levels (outputs/reports/vs_first_v3.csv)"
+  - root: records/runs/render_fidelity_regression/raster_spot_check_v1__20261025T230440Z__apmc5__5f4f3f
+    note: "superseded by bb721d; first run, on inspector v3's first bytes (usda eb162458, calibration 1ac59cf6) before D-apmc5-694 republished v3 with reflector normals: plan and arm at 53d7f05d (job 26222), path-traced re-renders at 53d7f05d (job 26223, 8 launches, ECC clean), fixtures and the detail lane at 8666785d (job 26243), compare at 489155c3 (job 26258); the arm program is the same file at every commit (sha256 prefix 9e6b92d3401a938f)"
+  - root: records/runs/render_fidelity_regression/raster_spot_check_v1__20261025T225505Z__apmc5__dcf6a2
+    note: "cancelled: jobs 26218 and 26219 rendered the sealed v3 candidates, whose redacted inspector reference resolves nowhere and composes the v2 inspector beneath it; the plan now rebinds it and refuses any composition error (D-apmc5-692)"
+  - root: records/runs/render_fidelity_regression/raster_spot_check_v1__20261025T224913Z__apmc5__629009
+    note: "refused: job 26213, the arm's material guard stopped on the published inspector's MDL-only materials, 21 materials and 310,356 triangles"

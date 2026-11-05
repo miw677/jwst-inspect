@@ -1,0 +1,109 @@
+# Semantic class vocabulary for the Roman target, as data rather than literals inside a notebook cell.
+# Integer ids are stable mask values; zone class ids are shared with the JWST target so Group 2 mask
+# semantics stay stable across targets. Evidence cites the V004 census (D-apmc5-576) that the subtree rules
+# claim meshes from; a refinement is a config change, not a code change.
+schema_version: semantic_labels_roman_v4
+migration:
+  from: semantic_labels_roman_v3
+  rule: every v3 id keeps its class and meaning; v4 rebuilds from NASA's RST_Model_V004, where the wide-field instrument and the coronagraph are their own subtrees instead of parts of instrument_module, and propulsion_component keeps its id with no mesh because V004's thrusters are not identifiable (D-apmc5-577)
+  appended: []
+  narrowed: {instrument_module: the instrument shells only, with the wide-field instrument and coronagraph boxes in their own subtrees}
+  history: {semantic_labels_roman_v3: appended secondary_support_strut and narrowed spacecraft_bus, semantic_labels_roman_v2: appended secondary_mirror, aperture_cover, wide_field_instrument, coronagraph, star_tracker and propulsion_component to v1 and narrowed instrument_module to its group prim}
+background_id: 0
+classes:
+  primary_mirror:
+    id: 1
+    subtree: primary_mirror
+    evidence: V004's Mirror material disk inside the barrel, claimed by the segment overlay through SEGMENT_CLAIM_MATERIALS
+    group2_mask: mirror
+  optical_barrel:
+    id: 2
+    subtree: optical_barrel
+    evidence: the inner Kapton tube, the outer shells, rings and baffles between the primary and the aperture (subtree_spec optical_barrel)
+    group2_mask: structure
+  solar_array_sunshield:
+    id: 3
+    subtree: solar_array_sunshield
+    evidence: the six-panel cell mesh with its top skin, edge and the plates below the cell plane (six panels by gap segmentation and the census regions)
+    group2_mask: solar
+  high_gain_antenna:
+    id: 4
+    subtree: high_gain_antenna
+    evidence: the deployed dish, its feed and hub, and the boom from the bus
+    group2_mask: antenna
+  spacecraft_bus:
+    id: 5
+    subtree: spacecraft_bus
+    evidence: the rear cylinder and the shell ahead of it (Comms and the bus body mesh)
+    group2_mask: bus
+  instrument_module:
+    id: 6
+    subtree: instrument_module
+    evidence: the instrument shells on the anti-sun side, without the wide-field instrument and coronagraph boxes
+    group2_mask: instrument
+  support_truss:
+    id: 7
+    subtree: support_truss
+    evidence: the welded cage of 23,876 parts behind the primary, one contiguous assembly even at a 5 mm gap
+    group2_mask: structure
+  unclassified_structure:
+    id: 8
+    subtree: residual
+    evidence: the four V004 fragments the census left residual, which no subtree rule claims
+    group2_mask: structure
+  secondary_mirror:
+    id: 9
+    subtree: secondary_mirror
+    evidence: the assembly on the boresight 1.85 m ahead of the primary, 0.66 m across at the adopted scale
+    group2_mask: mirror
+  aperture_cover:
+    id: 10
+    subtree: aperture_cover
+    evidence: the deployed cover at the aperture end (NASA reported it deployed on 2026-09-01)
+    group2_mask: structure
+  wide_field_instrument:
+    id: 11
+    subtree: wide_field_instrument
+    evidence: the two wide-field instrument boxes below the coronagraph on the anti-sun side, by position in the census
+    group2_mask: instrument
+  coronagraph:
+    id: 12
+    subtree: coronagraph
+    evidence: the coronagraph box and its two attached parts, by position in the census
+    group2_mask: instrument
+  star_tracker:
+    id: 13
+    subtree: star_tracker
+    evidence: five tracker heads and mounts on the sun-side deck, by position in the census
+    group2_mask: structure
+  propulsion_component:
+    id: 14
+    subtree: propulsion
+    evidence: no V004 mesh is identifiable as a thruster, so the class keeps its id and labels nothing (D-apmc5-577)
+    group2_mask: structure
+  secondary_support_strut:
+    id: 15
+    subtree: secondary_support
+    evidence: four small cylinders on a circle at the mirror plane, low confidence in the census
+    group2_mask: structure
+zone_classes:
+  approach_corridor:
+    id: 101
+    kind: safety
+    consumer: group3 safety gate
+  keep_out_shell:
+    id: 102
+    kind: safety
+    consumer: group3 safety gate
+  standoff_shell:
+    id: 103
+    kind: safety
+    consumer: group3 safety gate
+  mirror_survey_zone:
+    id: 104
+    kind: task
+    consumer: group2 coverage sampling
+  sunshield_survey_zone:
+    id: 105
+    kind: task
+    consumer: group2 coverage sampling

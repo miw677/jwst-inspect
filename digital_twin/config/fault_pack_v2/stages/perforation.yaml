@@ -1,0 +1,47 @@
+schema: fault-pack-v2-stage-card-v1
+stage: perforation
+task_card: G1-24
+owner: session_a
+checkpoint:
+  id: cp2
+  decisions:
+  - D-apmc5-367
+notebook: notebooks/experiments/semantics_zones_anomalies/sph_perforation_v1.py
+entry_point: sbatch/run_sph_perforation_v1.sbatch
+target_knob: DT_TARGET
+approval:
+  state: approved
+  decisions: [D-apmc5-367]
+  note: CP2 perforation approved by the owner with the Kent against Neish-Kibe conflict a named gap (D-apmc5-367)
+runs:
+  jwst:
+  - attempt: sph_perforation_v1__20261004T021419Z__apmc5__c29e53
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_perforation_v1__20261004T021419Z__apmc5__c29e53/attempt
+    role: run_of_record
+    primary: true
+    note: CP2 refinement, Kent conflict a named gap
+    digests:
+      outputs/run_summary.json: 8f573a163de4a31496490b8e53a4b1d1bf2cc4105f081129968a20b35c3d971b
+      outputs/tables/gates.csv: b9323ce9df004becdf35f3717d2701b525389525db5a39e2dd05b898626eea8b
+      outputs/figures/hole_comparison.png: bea717d5a9b02fc4e72ceae73dd40afee92fee37ed0a14b341930e2e3c066a6f
+      exports/sph_perforation_v1/sph_perforation_v1.ipynb: 234b80dbc6130dfb1aff46eb058ed8084f7eafa6cab064f8a34ca914ce1aa09f
+  - attempt: sph_perforation_v1__20261004T001051Z__apmc5__258cf4
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_perforation_v1__20261004T001051Z__apmc5__258cf4/attempt
+    role: superseded
+    note: first run of record
+    digests:
+      outputs/run_summary.json: dd28fba2495e8d5dc790d9cb24fd03ce7aee3b9ba54849126c7fa922c95d57d3
+      outputs/tables/gates.csv: 4875eec2d368f98bafe764deb78fbe630ccf98ea7ff01eafa8134f266867acca
+      outputs/figures/hole_comparison.png: 6b8e39da6518d399c9c6c903326404bcfaf969f45e602b9f595602c3cddf04c4
+      exports/sph_perforation_v1/sph_perforation_v1.ipynb: 5f0d75a20dc74a7086f6b4babeab896cc217ee80d07adc19ac2e9bb1cb7ff357
+gates: outputs/tables/gates.csv
+summary: outputs/run_summary.json
+figure: outputs/figures/hole_comparison.png
+gaps: null
+headline:
+- label: gates passed
+  file: outputs/run_summary.json
+  key: gates_passed
+- label: gates
+  file: outputs/run_summary.json
+  key: gates

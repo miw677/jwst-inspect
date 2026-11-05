@@ -1,0 +1,44 @@
+# The mesh- and issue-specific allowlist the Roman validator is scored against. Every entry cites the run
+# that measured the finding and carries the reason it is explained rather than fixed; anything unmatched is
+# an unexplained finding and fails the bar regardless of severity, the same governance the JWST allowlist
+# grew under. Findings measured on run 20260909T145950Z_labels_and_zones_v1_test of attempt
+# target_build_v1__20260908T221152Z__apmc5__ca3a12 against the delivered conversion nasa-roman-model-a.usdc; the
+# ManifoldChecker entry was measured on the V004 commissioning geometry of roman_reference_model v1.
+schema: 2
+max_errors: 0
+
+rules:
+  MaterialPathChecker:
+    severity: FAILURE
+    message_patterns: ["OmniPBR.mdl", "OmniSurface.mdl", "pbr.mdl"]
+    reason: the conversion embeds the converter's glTF PBR MDL modules, which resolve through the Omniverse container's MDL search paths; the host validation lane carries no MDL distribution, and the render lane proves the same materials compile in-container by producing the first-look and coverage renders.
+
+  MissingReferenceChecker:
+    severity: FAILURE
+    message_patterns: ["pbr.mdl", "OmniPBR.mdl", "OmniSurface.mdl"]
+    reason: the same host-context MDL resolution gap as MaterialPathChecker, raised by the stage dependency walker rather than the material checker.
+
+  IndexedPrimvarChecker:
+    severity: FAILURE
+    message_patterns: ["primvars:st"]
+    reason: the converter authors the merged mesh's texture coordinates with repeated values that could be indexed; a converter artifact of the delivered outreach model, carried as delivered because re-indexing the primvar would alter the delivered geometry this target is measured against.
+
+  ManifoldChecker:
+    severity: WARNING
+    mesh_set: manifold_inherent_meshes
+    reason: non-manifold vertices the V004 export carries in its own connectivity, which the topology repair measures after reverting every weld that would author a violation (manifold_meshes rows of the repair report, 64 vertices on three meshes, chain-test run 20261010T232804Z_release_gate_v1_test of attempt target_build_v1__20261010T204634Z__apmc5__49b396); removing them would mean splitting or authoring geometry the export does not contain.
+
+  WeldChecker:
+    severity: WARNING
+    message_patterns: ["co-located"]
+    reason: the co-located points that survive the topology repair are its recorded intentional seams, welds reverted because fusing them would author non-manifold topology; the repair report's seam_meshes rows carry the per-mesh seam and revert counts (measured on run 20260909T195849Z_release_gate_v1_test, 12 meshes; on the V004 geometry, chain-test run 20261010T232804Z_release_gate_v1_test, 9 meshes).
+
+  KindChecker:
+    severity: FAILURE
+    message_patterns: ["Invalid Kind"]
+    reason: the converter authors Kind component on the observatory root without a model hierarchy above it; a converter authoring artifact of the delivered file, reported as delivered.
+
+  ZeroAreaFaceChecker:
+    severity: FAILURE
+    message_patterns: ["zero area faces"]
+    reason: the outreach model ships degenerate faces inside the merged mesh; the topology repair pass addresses them on the rebuilt candidate at the release gate, and the delivered file is measured as delivered.

@@ -1,0 +1,14 @@
+file,referenced_by_maya,present_on_disk,reference_strings,status,converted,dst,pixel_max_abs_diff,pixel_ok,dst_sha256_prefix
+09_jwst_a_brushed02_1k.iff,True,True,1,referenced_and_present,True,09_jwst_a_brushed02_1k.png,0.0,True,90ef9c2cd3a97f8d
+09_jwst_a_f1_b_1k.iff,True,True,1,referenced_and_present,True,09_jwst_a_f1_b_1k.png,0.0,True,b9dbe9f23381985c
+09_jwst_a_f3_b_1k.iff,True,True,1,referenced_and_present,True,09_jwst_a_f3_b_1k.png,0.0,True,7fdb99afc8082c8c
+09_jwst_a_refl_beams01.hdr,True,True,1,referenced_and_present,True,09_jwst_a_refl_beams01.exr,0.0,True,6cc13a736b8c8fac
+09_jwst_a_refl_beams01.iff,True,True,2,referenced_and_present,True,09_jwst_a_refl_beams01.png,0.0,True,e92e6b9c003df453
+09_jwst_a_refl_black02.iff,True,True,2,referenced_and_present,True,09_jwst_a_refl_black02.png,0.0,True,b95b5e2944ceb10c
+09_jwst_a_refl_gold01.iff,True,True,2,referenced_and_present,True,09_jwst_a_refl_gold01.png,0.0,True,e4bd7ff72a1e7db8
+09_jwst_a_refl_pink01.iff,True,True,2,referenced_and_present,True,09_jwst_a_refl_pink01.png,0.0,True,8dab5e2653fd702c
+09_jwst_a_refl_silver01.iff,True,True,2,referenced_and_present,True,09_jwst_a_refl_silver01.png,0.0,True,7f45dcc1e6c23fac
+09_jwst_a_sa_b3.iff,True,True,1,referenced_and_present,True,09_jwst_a_sa_b3.png,0.0,True,5a85498823909fdd
+09_jwst_a_sa_c3.iff,True,True,1,referenced_and_present,True,09_jwst_a_sa_c3.png,0.0,True,d834ca762d13935b
+09_jwst_a_shield_wrinkled_v4_2k.iff,True,True,1,referenced_and_present,True,09_jwst_a_shield_wrinkled_v4_2k.png,0.0,True,5faa4cd091ec2063
+09_jwst_a_ssm.iff,True,True,1,referenced_and_present,True,09_jwst_a_ssm.png,0.0,True,72f1f2be95d09f98

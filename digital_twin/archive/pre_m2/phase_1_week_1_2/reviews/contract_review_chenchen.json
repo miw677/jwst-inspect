@@ -1,0 +1,24 @@
+{
+ "criterion_id": "W1-D",
+ "reviewer": "Chenchen Shen",
+ "role": "semantics lead, non-author",
+ "artifact_path": "interface/scene_contract_v1_draft.yaml",
+ "artifact_stable_sha256": "3cedd031e6661726a3d727b6d2882ca1b1969aad0fd9294820fff14d8e13bda9",
+ "findings": [
+  "the aft pattern still claims aft-sunshield support structure for aft_optics after the token-boundary matcher change, so that class count stays overstated; the semantic reassignment belongs to the G1-02 hierarchy rebuild",
+  "match patterns are now token-boundary regexes and the segment and membrane patterns anchor to the delivered naming, which removed the piece-for-iec and support-hardware-for-membrane mislabelings the previous review carried as open risk",
+  "zone radii derive from the measured envelope times ratio knobs pending the zone design review; the contract carries the citation but the ratios are not yet ratified dimensions",
+  "the allowlist entries for secondary_mirror, star_tracker, and backplane correctly carry owner and expiry; growth past the governed list must stay a validator failure"
+ ],
+ "disposition_per_finding": [
+  "accepted: tracked by the G1-02 rebuild scope in the weeks 3-5 plan",
+  "accepted: verified by the label audit scoring 1.0 precision and recall on both material-anchored classes",
+  "accepted: ratification stays on the zone design review agenda",
+  "accepted: the release profile fails on allowlist growth, proven by the negative controls"
+ ],
+ "recorded_by": "apmc5",
+ "attestation": "admin_recorded_on_behalf",
+ "date": "2026-08-02T21:34:08+00:00",
+ "run_id_reviewed": "20260802T211410Z_test",
+ "recommendation": "approve"
+}

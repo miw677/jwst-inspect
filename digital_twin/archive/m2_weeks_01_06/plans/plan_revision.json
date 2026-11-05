@@ -1,0 +1,14 @@
+{
+  "revision": 9,
+  "path": "/data/groups/digital_twin/plans/digital_twin_plan_rev9.md",
+  "sha256": "188b71da6002c726ae0704a1fa42a98c6bd72c825acd3b99d15317a772efdd12",
+  "frozen_utc": "2026-09-05T09:48:46.819347+00:00",
+  "git_commit": "not_a_git_worktree",
+  "git_worktree_state": "dirty",
+  "supersedes": {
+    "revision": 8,
+    "sha256": "e760c4848dae7cb61926798d1941399ac2893f22bce0b9bec0fbb8bbe15fe8d5"
+  },
+  "change": "replace historical X-01 meeting evidence with current artifact consistency",
+  "authoriser": "apmc5"
+}

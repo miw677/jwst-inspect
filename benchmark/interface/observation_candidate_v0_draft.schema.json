@@ -1,0 +1,83 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "observation_candidate_v0_draft"
+    },
+    "review_only": {
+      "const": true
+    },
+    "approval_status": {
+      "const": "pending_owner_approval"
+    },
+    "routing": {
+      "type": "object",
+      "properties": {
+        "sample_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "renderer": {
+          "enum": [
+            "rt",
+            "pt"
+          ]
+        }
+      },
+      "required": [
+        "sample_id",
+        "renderer"
+      ],
+      "additionalProperties": false
+    },
+    "model_inputs": {
+      "type": "object",
+      "properties": {
+        "rgb": {
+          "type": "object",
+          "properties": {
+            "asset_ref": {
+              "type": "string",
+              "pattern": "^rgb_(rt|pt)_[0-9]+\\.png$"
+            },
+            "encoding": {
+              "enum": [
+                "rgb8",
+                "rgba8"
+              ]
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "asset_ref",
+            "encoding",
+            "height",
+            "width"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "rgb"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "review_only",
+    "approval_status",
+    "routing",
+    "model_inputs"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "raster_tradeoff_v1_full_5a1551",
+ "description": "rasterized_arm v2_r1 JWST v3 trade-off tables, job 26531",
+ "attempt_root": "/data/groups/digital_twin/records/runs/render_fidelity_regression/raster_tradeoff_v1__20261026T134711Z__apmc5__5a1551/attempt",
+ "created_utc": "2026-10-26T14:50:20Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "raster_tradeoff_v1": {
+    "ipynb": 0,
+    "html": 0,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "raster_tradeoff_v1_full_5a1551/raster_tradeoff_v1.ipynb",
+   "stage": "raster_tradeoff_v1",
+   "kind": "ipynb",
+   "sha256": "361c52d824187bf9562d079dfc7130f205b898660c66fb4c16e498f4dd0af74d",
+   "bytes": 559493,
+   "source_sha256": "361c52d824187bf9562d079dfc7130f205b898660c66fb4c16e498f4dd0af74d",
+   "run_id": "20261026T142506Z_raster_tradeoff_v1_full",
+   "slurm_job_id": "26531",
+   "run_mode": "full"
+  },
+  {
+   "path": "raster_tradeoff_v1_full_5a1551/raster_tradeoff_v1.html",
+   "stage": "raster_tradeoff_v1",
+   "kind": "html",
+   "sha256": "b9a3cc4aa716cfc2db6618450b7be9bb3713447ee7925f037a88bce98b87654b",
+   "bytes": 1115496,
+   "source_sha256": "b9a3cc4aa716cfc2db6618450b7be9bb3713447ee7925f037a88bce98b87654b",
+   "run_id": "20261026T142506Z_raster_tradeoff_v1_full",
+   "slurm_job_id": "26531",
+   "run_mode": "full"
+  },
+  {
+   "path": "raster_tradeoff_v1_full_5a1551/raster_tradeoff_v1.pdf",
+   "stage": "raster_tradeoff_v1",
+   "kind": "pdf",
+   "sha256": "3c48eb5242bf8245e959b66aa64bd10c05a9421e6959c848dc5e990faf4d63df",
+   "bytes": 545353,
+   "source_sha256": "38ab80c789ceea77973fd18d770e7073549541df4098f555a5b38e754d84927a",
+   "run_id": "20261026T142506Z_raster_tradeoff_v1_full",
+   "slurm_job_id": "26531",
+   "run_mode": "full"
+  }
+ ]
+}

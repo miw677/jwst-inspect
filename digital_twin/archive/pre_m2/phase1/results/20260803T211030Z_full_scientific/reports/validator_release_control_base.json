@@ -1,0 +1,417 @@
+{
+  "stage": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/release_controls/release_control_base.usda",
+  "name": "release_control_base",
+  "profile": "release",
+  "generated_utc": "2026-08-03T21:10:48+00:00",
+  "stage_sha256": "bd168d1a01b5fb9fdcf9fcfbe46c2dee8013f8428dbc311f57630ed9bb546a03",
+  "verdict": "release_pass",
+  "allowlist": {},
+  "checks": [
+    {
+      "check_id": "S01",
+      "description": "stage opens",
+      "measured": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/release_controls/release_control_base.usda",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "S02",
+      "description": "up axis is Z",
+      "measured": "Z",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "S03",
+      "description": "meters per unit is 1.0",
+      "measured": "1.0",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "S04",
+      "description": "default prim authored",
+      "measured": "World",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "S05",
+      "description": "origin lies within the default prim bounds (plus margin)",
+      "measured": "bounds (-10.598500218965114, -7.080999861374494, -1.825000000372529) to (10.598500218965114, 7.080999861374494, 2.1805555522441864)",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "S06",
+      "description": "zero unresolved asset references",
+      "measured": "0 unresolved",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "L01",
+      "description": "geometry label coverage (gprims under a labeled ancestor) at or above 1.0",
+      "measured": "1.0",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "Z01",
+      "description": "keep-out radius strictly inside the standoff radius",
+      "measured": "inner 8.0 outer 15.0",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "Z02",
+      "description": "approach corridor reaches at least to the standoff shell",
+      "measured": "corridor height 20.0 standoff 15.0",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "M01",
+      "description": "material binding fraction (reported until scene v1.1)",
+      "measured": "1.000 bound on 37 renderable gprims",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "M02",
+      "description": "every authored material binding resolves",
+      "measured": "0 unresolved bindings",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "SC01",
+      "description": "largest extent within 5% of a cited reference dim",
+      "measured": "largest 21.20 units, ratios {'primary_mirror_nominal': 3.261, 'primary_mirror_tip_to_tip': 3.212, 'sunshield_length': 1.0, 'sunshield_width': 1.497}",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-primary_mirror_segment",
+      "description": "at least 18 prims labeled primary_mirror_segment",
+      "measured": "18 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-sunshield_layer",
+      "description": "at least 5 prims labeled sunshield_layer",
+      "measured": "5 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-secondary_support_strut",
+      "description": "at least 3 prims labeled secondary_support_strut",
+      "measured": "3 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-spacecraft_bus",
+      "description": "at least 1 prims labeled spacecraft_bus",
+      "measured": "1 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-solar_array",
+      "description": "at least 1 prims labeled solar_array",
+      "measured": "1 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-high_gain_antenna",
+      "description": "at least 1 prims labeled high_gain_antenna",
+      "measured": "1 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-instrument_housing",
+      "description": "at least 1 prims labeled instrument_housing",
+      "measured": "1 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-truss",
+      "description": "at least 1 prims labeled truss",
+      "measured": "1 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-aft_optics",
+      "description": "at least 1 prims labeled aft_optics",
+      "measured": "1 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-secondary_mirror",
+      "description": "at least 1 prims labeled secondary_mirror",
+      "measured": "1 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-star_tracker",
+      "description": "at least 2 prims labeled star_tracker",
+      "measured": "2 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-backplane",
+      "description": "at least 1 prims labeled backplane",
+      "measured": "1 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-inspector",
+      "description": "at least 1 prims labeled inspector",
+      "measured": "1 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-keep_out_zone",
+      "description": "at least 1 prims labeled keep_out_zone",
+      "measured": "1 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-standoff_shell",
+      "description": "at least 1 prims labeled standoff_shell",
+      "measured": "1 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-approach_corridor",
+      "description": "at least 1 prims labeled approach_corridor",
+      "measured": "1 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "C-abort_boundary",
+      "description": "at least 1 prims labeled abort_boundary",
+      "measured": "1 found",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-count-primary_mirror_segment",
+      "description": "exactly 18 unique primary_mirror_segment assembly roots",
+      "measured": "18 roots",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-xform-primary_mirror_segment",
+      "description": "every primary_mirror_segment assembly root independently transformable",
+      "measured": "18/18 xformable",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-dup-primary_mirror_segment",
+      "description": "no duplicate or nested primary_mirror_segment assembly matches",
+      "measured": "0 nested duplicates",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-count-sunshield_layer",
+      "description": "exactly 5 unique sunshield_layer assembly roots",
+      "measured": "5 roots",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-xform-sunshield_layer",
+      "description": "every sunshield_layer assembly root independently transformable",
+      "measured": "5/5 xformable",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-dup-sunshield_layer",
+      "description": "no duplicate or nested sunshield_layer assembly matches",
+      "measured": "0 nested duplicates",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-distinct-primary_mirror_segment",
+      "description": "primary_mirror_segment assembly roots occupy pairwise distinct positions (no collapsed layers)",
+      "measured": "18 distinct of 18",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-distinct-sunshield_layer",
+      "description": "sunshield_layer assembly roots occupy pairwise distinct positions (no collapsed layers)",
+      "measured": "5 distinct of 5",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-canon",
+      "description": "one canonical semantic class per applicable prim (no compound names, no labeled prim under a labeled ancestor)",
+      "measured": "0 compound, 0 nested-labeled",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-uniscale",
+      "description": "default prim carries no anisotropic stage scale beyond 5%",
+      "measured": "uniform or unscaled",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-sublayer-meta",
+      "description": "every authored sublayer agrees with the root layer on meters per unit and up axis",
+      "measured": "1 sublayer(s) consistent",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-shieldaxis",
+      "description": "sunshield layers separate along stage Z per the declared observatory-to-stage mapping",
+      "measured": "spreads xyz [0.0, 0.0, 0.8]",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-handed",
+      "description": "no left-handed (negative determinant) transform in the assembly",
+      "measured": "right-handed throughout",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-orient",
+      "description": "every authored orientation quaternion is unit-norm (component-order confusion surfaces as denormalization)",
+      "measured": "all unit-norm",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-id-present",
+      "description": "every exact-count assembly root carries component_instance_id",
+      "measured": "all present",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-id-unique",
+      "description": "component instance ids are unique across roots",
+      "measured": "unique",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-id-count",
+      "description": "unique instance ids equal the required physical count per class (a split or merged component changes the count)",
+      "measured": "counts exact",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-segmat",
+      "description": "every mirror-segment mesh binds the anchoring mirror material (mirror_blinn)",
+      "measured": "anchored",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-uv",
+      "description": "every material-bound mesh carries the st primvar",
+      "measured": "all bound meshes carry st",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-colorspace",
+      "description": "no scene-linear texture is declared sRGB",
+      "measured": "colour spaces consistent with extensions",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-classes-unique",
+      "description": "contract component classes are unique",
+      "measured": "17 unique classes",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-comp",
+      "description": "no unresolved sublayers, references, or payloads",
+      "measured": "all resolved",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-mat",
+      "description": "material binding fraction at or above 1.0",
+      "measured": "1.000",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-sidecar-current",
+      "description": "every sidecar carries this run's configuration hash and run id (stale or foreign-run evidence fails)",
+      "measured": "0 stale hash, 0 foreign run",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-render-hash",
+      "description": "every sidecar-recorded image hash matches its file",
+      "measured": "hashes verified",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-checkpoint",
+      "description": "every checkpoint marked done has all outputs present at their recorded hashes",
+      "measured": "checkpoints consistent",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-render",
+      "description": "path-traced validation suite completed with at least 2 gated renders",
+      "measured": "2 renders, 0 failing gates",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-sidecar",
+      "description": "every render carries a complete sidecar",
+      "measured": "0 missing, 0 incomplete",
+      "kind": "gate",
+      "result": "pass"
+    },
+    {
+      "check_id": "R-manifest",
+      "description": "manifest complete with columns src,dst,src_sha256,dst_sha256,source_url,license",
+      "measured": "1 rows, missing cols [], 0 empty cells",
+      "kind": "gate",
+      "result": "pass"
+    }
+  ]
+}

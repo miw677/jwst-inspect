@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "lane_fixtures_v1_full_8d6f5f",
+ "description": "Lane fixture certification of the rasterized arm v2 on JWST v2 after the Group 3 fixes, job 26252",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_fixtures_v1__20261026T000535Z__apmc5__8d6f5f",
+ "created_utc": "2026-10-26T00:25:46Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "lane_fixtures_v1": {
+    "ipynb": 108,
+    "html": 102,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "lane_fixtures_v1_full_8d6f5f/lane_fixtures_v1.ipynb",
+   "stage": "lane_fixtures_v1",
+   "kind": "ipynb",
+   "sha256": "bdc3d7ca8672f19dbc0c18f1bc4142044dfa5a3048a5ad5429ef1fb2c969e9fa",
+   "bytes": 522997,
+   "source_sha256": "619af620f980b15e323aa6637177ddb026cc8bc22fc225c206e219cbcca5ae37",
+   "run_id": "20261026T000546Z_lane_fixtures_v1_full",
+   "slurm_job_id": "26252",
+   "run_mode": "full"
+  },
+  {
+   "path": "lane_fixtures_v1_full_8d6f5f/lane_fixtures_v1.html",
+   "stage": "lane_fixtures_v1",
+   "kind": "html",
+   "sha256": "cf770ff8f8158f74f853b20aadc262bf9ea131ab47f955422f9bf93d0ad7fa3d",
+   "bytes": 953234,
+   "source_sha256": "d7a3f7574024ee6864aed69052ff7a9343a0a5856ce8c74c366723dd1dc8f9ed",
+   "run_id": "20261026T000546Z_lane_fixtures_v1_full",
+   "slurm_job_id": "26252",
+   "run_mode": "full"
+  },
+  {
+   "path": "lane_fixtures_v1_full_8d6f5f/lane_fixtures_v1.pdf",
+   "stage": "lane_fixtures_v1",
+   "kind": "pdf",
+   "sha256": "69c25707a40890d3dff113c616c2ad070792b64508668a675b0125f1349c28a5",
+   "bytes": 497940,
+   "source_sha256": "05ec99aa9858fc87430008f61e98810696c330fc47cfe01176dde5745b8a4a14",
+   "run_id": "20261026T000546Z_lane_fixtures_v1_full",
+   "slurm_job_id": "26252",
+   "run_mode": "full"
+  }
+ ]
+}

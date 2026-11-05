@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "native_observatory_v1_full_67bb5a",
+ "description": "Verification of the solar_system_observatory v6_r1 candidate staged from publishing session 18c916a3 of release attempt dc7887 at 42c377c9: device binding, every retained buffer hashed, semantic coverage recomputed on CUDA, job 27165",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20261027T081408Z__apmc5__67bb5a",
+ "created_utc": "2026-10-27T08:25:20Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "native_observatory_v1": {
+    "ipynb": 0,
+    "html": 0,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "native_observatory_v1_full_67bb5a/native_observatory_v1.ipynb",
+   "stage": "native_observatory_v1",
+   "kind": "ipynb",
+   "sha256": "b5aa9fa0a39b1f411c42deae4f54828472950801cbcd75c624dbc890a749918f",
+   "bytes": 782338,
+   "source_sha256": "b5aa9fa0a39b1f411c42deae4f54828472950801cbcd75c624dbc890a749918f",
+   "run_id": "20261027T081714Z_native_observatory_v1_full",
+   "slurm_job_id": "27165",
+   "run_mode": "full"
+  },
+  {
+   "path": "native_observatory_v1_full_67bb5a/native_observatory_v1.html",
+   "stage": "native_observatory_v1",
+   "kind": "html",
+   "sha256": "3640c515d1b0792cc2d93133e0804f601bff6e1d033357ff8f1d0e81e0d95cad",
+   "bytes": 1178677,
+   "source_sha256": "3640c515d1b0792cc2d93133e0804f601bff6e1d033357ff8f1d0e81e0d95cad",
+   "run_id": "20261027T081714Z_native_observatory_v1_full",
+   "slurm_job_id": "27165",
+   "run_mode": "full"
+  },
+  {
+   "path": "native_observatory_v1_full_67bb5a/native_observatory_v1.pdf",
+   "stage": "native_observatory_v1",
+   "kind": "pdf",
+   "sha256": "c2e8c417b1a1861dc62c17c72885a9b901457281ade196584d19f44cc6b297cc",
+   "bytes": 638613,
+   "source_sha256": "43545d344dee56162203e116b6e10f198fa73f298541caf591b356099b1f40c3",
+   "run_id": "20261027T081714Z_native_observatory_v1_full",
+   "slurm_job_id": "27165",
+   "run_mode": "full"
+  }
+ ]
+}

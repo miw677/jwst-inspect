@@ -1,0 +1,151 @@
+# Appearance specification for the Roman target (schema 2), read by the measured-materials stage. From v4 the source is
+# NASA's RST_Model_V004, whose 15 glTF materials (MLI blankets, black Kapton, silver metal, the cell and top skins, the
+# Mirror) are the source groups; several classes share an MLI family, so a binding names the class and the V004
+# material together. Every (semantic class, source group) the rebuilt hierarchy carries names the physical family it
+# renders with. Basis vocabulary as in the JWST specification. A photograph sets a number only where a crop balanced on
+# a neutral surface of the same frame measures it, recorded as derived with the crop named (D-apmc5-173); otherwise
+# photographs are appearance evidence only.
+schema: 2
+target: roman
+
+sources:
+  photo_observatory_standing:
+    kind: photo
+    path: /data/shared/raw/telescope_photos/roman/KSC-20260708-PH-JMT02_0001.jpg
+    shows: the stacked observatory in crinkled silver MLI with white rectangular radiator patches and gold-framed stowed sun-shield panels
+  photo_encapsulation:
+    kind: photo
+    path: /data/shared/raw/telescope_photos/roman/KSC-20260821-PH-SER01_0002.jpg
+    shows: the bus and barrel in crinkled silver MLI with white radiator patches, a black panel face, and black composite adapter struts
+  photo_sass_panel:
+    kind: photo
+    path: /data/shared/raw/telescope_photos/roman/KSC-20260714-PH-SER01_0001.jpg
+    shows: a solar array sun shield panel face, near-black cropped-corner cells on a red-orange substrate, cells 91 by 180 px with 2 px gaps between neighbours and 5 px between rows (medians) in the box [0.36, 0.12, 0.60, 0.32]
+  photo_sass_cells:
+    kind: photo
+    path: /data/shared/raw/telescope_photos/roman/KSC-20260714-PH-SER01_0003.jpg
+    shows: cell close-up, brown-black cells behind cover glass that mirrors the technician sharply, on the same red-orange substrate; no blue cast
+  photo_goddard:
+    kind: photo
+    path: /data/shared/raw/telescope_photos/roman/GSFC_20250612_RST_034435.jpg
+    shows: the observatory hoisted at Goddard, silver MLI and grey panels with white patches, and the high-gain dish below the bus as a matte black composite bowl edged in gold tape
+  photo_coronagraph:
+    kind: photo
+    path: /data/shared/raw/telescope_photos/roman/PIA26272.jpg
+    shows: the Coronagraph Instrument on its bench before integration
+  roman_telescope_page:
+    kind: public_page
+    url: https://science.nasa.gov/mission/roman-space-telescope/telescope/
+    statements: ["The mirror has a diameter of 7.9 feet (2.4 meters), just like Hubble's"]
+  roman_press_kit:
+    kind: public_page
+    url: https://assets.science.nasa.gov/content/dam/science/missions/rst/education/Final%20Roman%20Press%20Kit-508compliant.pdf
+    statements: ["The carbon composite radio dish spans 5.6 feet (1.7 meters) in diameter"]
+  model_network:
+    kind: artist_model
+    path: /data/shared/assets/digital_twin/roman_reference_model/versions/v1/reports/shading_network_v004.json
+    note: NASA's RST_Model_V004 glTF materials and textures; artist values, cited as intent, never as measurement
+
+layers:
+  measured_materials_v1.usda: {slot: primary optics}
+  mli_and_truss_v1.usda: {slot: structure}
+  bus_surface_v1.usda: {slot: body}
+
+families:
+  silver_overcoated:
+    layer: measured_materials_v1.usda
+    optics: overcoated_metal
+    metal_table: {value: Ag_Johnson, basis: measured, knob: MIRROR_TABLE, source: /data/shared/raw/env_lighting/optical_constants/Ag_Johnson.yml}
+    film_table: {value: SiO2_Malitson, basis: measured, knob: MIRROR_OVERCOAT_TABLE, source: /data/shared/raw/env_lighting/optical_constants/SiO2_Malitson.yml}
+    film_thickness_nm: {value: 25.0, basis: design_assumption, knob: MIRROR_OVERCOAT_NM, range: [10.0, 50.0], note: a protected silver coating is recorded in target.yaml without a retrievable source; the overcoat material and thickness are assumed}
+    metallic: {value: 1.0, basis: derived}
+    roughness: {value: 0.08, basis: design_assumption, knob: MIRROR_ROUGHNESS, range: [0.04, 0.16]}
+    evidence: [roman_telescope_page]
+  silver_mli:
+    layer: mli_and_truss_v1.usda
+    optics: metal_table
+    metal_table: {value: Al_McPeak, basis: measured, knob: MLI_ALUMINIUM_TABLE, source: /data/shared/raw/env_lighting/optical_constants/Al_McPeak.yml}
+    metallic: {value: 1.0, basis: derived}
+    roughness: {value: 0.35, basis: design_assumption, knob: MLI_ROUGHNESS, range: [0.2, 0.5]}
+    detail: {kind: crinkle, crinkle_correlation_m: {value: 0.006, basis: design_assumption, knob: MLI_CRINKLE_CORRELATION_M, range: [0.003, 0.012], note: outer-layer film crinkle at centimetre wavelength as the photos show it}, crinkle_rms_height_m: {value: 0.0006, basis: design_assumption, knob: MLI_CRINKLE_RMS_HEIGHT_M, range: [0.0002, 0.0015]}, stitch_period_m: {value: 0.30, basis: design_assumption, knob: MLI_STITCH_PERIOD_M, range: [0.15, 0.5], note: blanket tack and stitch pitch}, stitch_width_m: {value: 0.004, basis: design_assumption, knob: MLI_STITCH_WIDTH_M}, stitch_depth_m: {value: 0.0008, basis: design_assumption, knob: MLI_STITCH_DEPTH_M, range: [0.0003, 0.002]}}
+    evidence: [photo_observatory_standing, photo_encapsulation, photo_goddard]
+  white_radiator:
+    layer: bus_surface_v1.usda
+    optics: declared_grey
+    reflectance: {value: 0.80, basis: design_assumption, knob: WHITE_RADIATOR_REFLECTANCE, range: [0.7, 0.9], note: white thermal paint; no measured table}
+    metallic: {value: 0.0, basis: design_assumption}
+    roughness: {value: 0.75, basis: design_assumption, knob: WHITE_RADIATOR_ROUGHNESS, range: [0.6, 0.9]}
+    evidence: [photo_observatory_standing, photo_encapsulation]
+  black_paint:
+    layer: mli_and_truss_v1.usda
+    optics: declared_grey
+    reflectance: {value: 0.04, basis: design_assumption, knob: BLACK_PAINT_REFLECTANCE, range: [0.02, 0.06]}
+    metallic: {value: 0.0, basis: design_assumption}
+    roughness: {value: 0.70, basis: design_assumption, knob: BLACK_PAINT_ROUGHNESS, range: [0.5, 0.9]}
+    evidence: [photo_encapsulation, model_network]
+  carbon_composite:
+    layer: mli_and_truss_v1.usda
+    optics: declared_grey
+    reflectance: {value: 0.06, basis: design_assumption, knob: COMPOSITE_REFLECTANCE, range: [0.03, 0.1]}
+    metallic: {value: 0.0, basis: design_assumption}
+    roughness: {value: 0.50, basis: design_assumption, knob: COMPOSITE_ROUGHNESS, range: [0.35, 0.7]}
+    evidence: [photo_encapsulation, photo_goddard, roman_press_kit, model_network]
+  aluminium_structure:
+    layer: mli_and_truss_v1.usda
+    optics: metal_table
+    metal_table: {value: Al_Mathewson, basis: measured, knob: TRUSS_ALUMINIUM_TABLE, source: /data/shared/raw/env_lighting/optical_constants/Al_Mathewson.yml}
+    metallic: {value: 1.0, basis: derived}
+    roughness: {value: 0.45, basis: design_assumption, knob: STRUCTURE_ROUGHNESS, range: [0.3, 0.6]}
+    evidence: [model_network]
+  amber_kapton:
+    layer: bus_surface_v1.usda
+    optics: tinted_metal
+    metal_table: {value: Al_McPeak, basis: measured, knob: AMBER_KAPTON_BACKING_TABLE, source: /data/shared/raw/env_lighting/optical_constants/Al_McPeak.yml}
+    tint: {value: [1.0, 0.78, 0.40], basis: design_assumption, knob: AMBER_KAPTON_TINT, note: polyimide over the aluminium backing; the gold frames in photo_observatory_standing and the model's gold dish ring}
+    metallic: {value: 1.0, basis: derived}
+    roughness: {value: 0.30, basis: design_assumption, knob: AMBER_KAPTON_ROUGHNESS, range: [0.2, 0.45]}
+    evidence: [photo_observatory_standing, model_network]
+  solar_cells:
+    layer: bus_surface_v1.usda
+    optics: declared_colour
+    colour: {value: [0.011, 0.0058, 0.0033], basis: derived, knob: SOLAR_CELL_COLOUR, note: "median linear colour of the darkest 40 percent of photo_sass_panel box [0.36, 0.12, 0.60, 0.32] outside the substrate, balanced on its white box [0.03, 0.15, 0.15, 0.48] taken as 0.85; the model's saturated blue-violet is artist colour"}
+    metallic: {value: 0.0, basis: design_assumption}
+    roughness: {value: 0.05, basis: design_assumption, knob: SOLAR_COVER_ROUGHNESS, range: [0.05, 0.3], note: "cover glass over the cells, at the smooth end because photo_sass_cells shows a sharp mirror image in it"}
+    detail:
+      kind: cell_grid
+      gap_colour: {value: [0.623, 0.085, 0.028], basis: derived, knob: SOLAR_SUBSTRATE_COLOUR, note: "median linear colour of the substrate pixels (red over 1.8 times green and 2.5 times blue) of the same crop, balanced the same way"}
+      cell_size_m: {value: [0.080, 0.040], basis: design_assumption, knob: SOLAR_CELL_SIZE_M, note: "the 30 cm2 40 by 80 mm triple-junction cell format, whose 1 to 2 aspect matches the photographed cells, 91 by 180 px (0.506); long side along u, which box projection lays along each flight panel's long axis"}
+      gap_m: {value: [0.0022, 0.0009], basis: derived, knob: SOLAR_CELL_GAP_M, note: "median substrate run between cells along lines through cell centres of the same crop, 5 px against the 180 px long side between rows and 2 px against the 91 px short side between neighbours, scaled to the cell format; the wider string breaks every few cells are not drawn"}
+      corner_clip_m: {value: 0.007, basis: design_assumption, knob: SOLAR_CELL_CORNER_CLIP_M, note: "both corners of one long side cropped on every cell in photo_sass_panel and photo_sass_cells, the cropped side alternating row to row"}
+    evidence: [photo_sass_panel, photo_sass_cells, model_network]
+
+bindings:
+  - {class: primary_mirror, groups: ["*"], family: silver_overcoated}
+  - {class: secondary_mirror, groups: [RST_dilectic_MAT, "*"], family: silver_overcoated, verdict: the dielectric face of the secondary assembly is its mirror}
+  - {class: secondary_mirror, groups: [Black_Base_SC_MLI_MAT], family: black_paint, verdict: the black housing around the secondary}
+  - {class: secondary_support_strut, groups: ["*"], family: black_paint, verdict: approximate; V004 gives these parts the exporter Default material and no Roman photograph in the set shows them}
+  - {class: optical_barrel, groups: [BlackKapton_MLI_MAT1, Black_Base_SC_MLI_MAT, Default], family: black_paint, verdict: the inner tube, the black enclosure and the baffle ring are optical baffles}
+  - {class: optical_barrel, groups: [RST_Silver_metal_Mat_inst], family: aluminium_structure}
+  - {class: optical_barrel, groups: [Base_SC_MLI_MAT, MID_MLI_MAT1, StlObject, "*"], family: silver_mli, verdict: the barrel exterior is blanketed in photo_encapsulation}
+  - {class: aperture_cover, groups: [Black_Base_SC_MLI_MAT], family: black_paint, verdict: the cover's black inner face}
+  - {class: aperture_cover, groups: ["*"], family: silver_mli, verdict: the deployed cover is blanketed}
+  - {class: solar_array_sunshield, groups: [SP_Cell, "*"], family: solar_cells}
+  - {class: solar_array_sunshield, groups: [SP_Top], family: amber_kapton, verdict: the panel frames read gold in photo_observatory_standing}
+  - {class: solar_array_sunshield, groups: [Black_Base_SC_MLI_MAT], family: black_paint, verdict: the panel back faces read black in photo_encapsulation}
+  - {class: solar_array_sunshield, groups: [MID_MLI_MAT1, Base_SC_MLI_MAT], family: silver_mli}
+  - {class: solar_array_sunshield, groups: [RST_TBC_material_MAT1], family: white_radiator, verdict: approximate; a thin plate at the cell plane}
+  - {class: high_gain_antenna, groups: [Aged_Scratched_Metal_MAT, StlObject, "*"], family: carbon_composite, verdict: photo_goddard shows the dish as a matte black composite bowl, as the press kit's carbon composite dish}
+  - {class: high_gain_antenna, groups: [RST_Silver_metal_Mat_inst], family: aluminium_structure, verdict: the feed and hub}
+  - {class: high_gain_antenna, groups: [Base_SC_MLI_MAT, MID_MLI_MAT1], family: silver_mli, verdict: the blanketed boom}
+  - {class: support_truss, groups: ["*"], family: carbon_composite, verdict: the adapter struts in photo_encapsulation are black composite}
+  - {class: instrument_module, groups: ["*"], family: silver_mli}
+  - {class: wide_field_instrument, groups: ["*"], family: silver_mli, verdict: approximate; the instrument carrier is blanketed in photo_encapsulation}
+  - {class: coronagraph, groups: [RST_Yellow_dilectic_MAT], family: amber_kapton, verdict: approximate; V004 draws the box yellow}
+  - {class: coronagraph, groups: [TBC_material_MAT], family: white_radiator, verdict: approximate}
+  - {class: coronagraph, groups: [Black_Base_SC_MLI_MAT], family: black_paint}
+  - {class: coronagraph, groups: ["*"], family: silver_mli, verdict: approximate; the integrated instrument sits under blankets in photo_encapsulation}
+  - {class: spacecraft_bus, groups: [StlObject], family: aluminium_structure}
+  - {class: spacecraft_bus, groups: [Base_SC_MLI_MAT, "*"], family: silver_mli, verdict: the bus skins are the crinkled silver blankets of photo_encapsulation}
+  - {class: star_tracker, groups: ["*"], family: black_paint, verdict: approximate; baffled star tracker heads}
+  - {class: propulsion_component, groups: ["*"], family: aluminium_structure, verdict: approximate; thruster hardware, which no V004 mesh is identified as (D-apmc5-577), so the binding keeps the class resolvable and colours nothing}
+  - {class: unclassified_structure, groups: ["*"], family: silver_mli, verdict: provisional; the exporter Default fragments and the box the census left residual}

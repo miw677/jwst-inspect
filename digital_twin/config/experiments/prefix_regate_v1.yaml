@@ -1,0 +1,98 @@
+# Experiment layer for prefix_regate_v1 (OI-02, G1-06 and G1-14); overridable with DT_<NAME>. Every package the
+# release gate certified before its packaged-root fix, re-examined as shipped and read-only: where its frames came
+# from, what its root composes, and how far its frames sit from renders of that root. Packages are derived by code.
+layer: experiment
+experiment: prefix_regate_v1
+knobs:
+  REGATE_ASSETS_ROOT:
+    value: /data/shared/assets/digital_twin
+    note: the shared asset tree; a published version is in scope when it carries the gate's acceptance report and shipped validation frames
+  REGATE_RECORDS_ROOT:
+    value: /data/groups/digital_twin/records/runs/reuse_reproduction
+    note: sealed attempts searched for release-gate runs, each classified by the gate code that ran it
+  REGATE_GATE_NOTEBOOK:
+    value: digital_twin/notebooks/experiments/reuse_reproduction/release_gate_v1.py
+    note: the gate file whose content at a run's commit confirms its classification
+  REGATE_FIX_COMMIT:
+    value: 68433307
+    note: the commit that introduced the packaged-root render, "Gate renders from package"; a run is pre-fix when this is not an ancestor of its code
+  REGATE_FIX_MARKER:
+    value: rendered here from the packaged release root
+    note: text the fixed gate carries in its section 6.2, checked at each run's commit so ancestry is never the only evidence
+  REGATE_CONTAINMENT_MARKER:
+    value: RELEASE_EXTERNAL_ROOTS
+    note: the self-containment half of the fix, which shipped in request 76 rather than request 63 (D-apmc5-057)
+  REGATE_CONTROL_PACKAGE:
+    value: roman_inspect_scene/versions/v0_2
+    note: a package certified under both halves of the fix; its frames must classify as rendered from its own root or provenance stops
+  REGATE_RELOCATIONS:
+    value: /data/groups/digital_twin/=/data/groups/digital_twin/records/milestones/m2_weeks_01_06/execution/
+    note: old=new path pairs, comma separated; the Phase 1 tree was moved under the milestone execution record, so arcs into it are resolved at the moved copy
+  REGATE_VARIANT_PRIM:
+    value: /World/Environment
+    note: the prim carrying the lighting preset variant set on a package root, as release_gate_v1 section 6.2 selects it
+  REGATE_VARIANT_SET:
+    value: lighting
+  REGATE_DETECT_RATIO:
+    value: 3.0
+    units: ratio
+    note: the regression suite's own detection ratio (REGRESSION_DETECT_RATIO); a class differs when its difference exceeds this multiple of the repeat floor on the same pixels
+  REGATE_MIN_CLASS_PIXELS:
+    value: 500
+    units: px
+    note: smallest class a verdict reads, so a handful of edge pixels cannot decide a frame
+  REGATE_GOLDEN_SET:
+    value: /data/shared/assets/digital_twin/render_regression_golden/versions/v2
+    note: the published G1-18 golden set, rendered from the v1.1 root; its frozen thresholds cross-check the one preset they were designed for
+  REGATE_GOLDEN_PRESET:
+    value: mirror_specular
+  REGATE_IMPACT_ROOTS:
+    value: /data/shared/assets,/data/shared/docs,/data/shared/datasets,/data/groups/digital_twin,/data/groups/benchmark,/data/groups/autonomous
+    note: trees searched for files that cite a non-matching package's frames; a hit is definite, an absence is only a search result. The shared trees and the three group roots, records included
+  REGATE_IMPACT_SUFFIXES:
+    value: .json,.csv,.yaml,.yml,.md,.usda,.txt,.py,.ipynb,.html
+    note: text files a citation can sit in, source and executed notebooks included
+  REGATE_IMPACT_ARG_CHUNK:
+    value: 200
+    units: files
+    note: hit files handed to one grep when a citation is assigned to its package; the hit files total gigabytes and are streamed, never read into memory
+  REGATE_KNOCKIN_LAUNCHES:
+    value: 2
+    units: launches
+    note: independent launches of each knock-in copy; a single launch in job 10383, which did not finish, left a residual under two tenths of an 8-bit level that one launch cannot attribute
+  REGATE_NEAREST_MIN_LEVELS:
+    value: 1.0
+    units: 8-bit levels
+    note: smallest composition difference at which a shipped frame is asked which render it sits nearer; chosen in the review of job 9833, after its data were read, as the size below which pipeline drift outweighs the difference
+  REGATE_CAPTURE_WORKERS:
+    value: 1
+    units: workers
+    note: one Kit capture owner per grant
+  REGATE_REQUIRED_MIB:
+    value: 8200
+    units: MiB
+    note: 7418.8 MiB in-process peak of one 1080p capture of a JWST release root (golden_set_design record 2cee08, scene v1_3), plus the 0.10 VRAM headroom fraction, rounded up; replaced by this stage's own probe
+  REGATE_CAPTURE_TIMEOUT_S:
+    value: 7200.0
+    units: s
+    note: outer bound a container step is given; the stall window is what fires
+  REGATE_VIEW_NAMES_TEST:
+    value: mirror_face_on,bus_detail
+    note: test mode renders two views per arm, one that shows the bus and one that does not
+  REGATE_PRESETS_TEST:
+    value: mirror_specular
+    note: test mode renders one preset, every arm, so a structural check exercises every code path in one short allocation
+  REGATE_CACHE_FAMILY:
+    value: prefix_regate
+    note: one warm Kit cache per worker lane across every arm; job 9408 took 308.3 s for its first launch and 72.5 to 79.8 s for the seven after it
+  REGATE_REPEATS:
+    value: 4
+    units: launches
+    note: independent repeat launches per root; the floor is their largest difference from the root. One repeat let classes near the threshold cross it between identical runs (jobs 9467 and 9475). With two, three full runs (jobs 9522, 9788, 9809) agreed on the composition difference to a median 1.3 percent while the floor moved a median 15 percent, so four are rendered for the class claims
+  REGATE_CLAIM_MIN_FRAMES:
+    value: 2
+    units: frames
+    note: fewest decidable frames a class needs in a package before a class claim is made of it; one frame cannot show a class differs wherever it appears
+  REGATE_PREDICTED_CLASSES:
+    value: spacecraft_bus,propulsion_component,solar_array_panel
+    note: the prediction of protocol section 5.3, written before the four-repeat run; the classes that exceeded the detection ratio in every frame they appeared in, in each of jobs 9522, 9788 and 9809, with at least REGATE_CLAIM_MIN_FRAMES frames

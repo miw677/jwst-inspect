@@ -1,0 +1,204 @@
+{
+  "schema": "benchmark-notebook-proof-set-v1",
+  "set": "g2_03_portable_001",
+  "records_read": "/data/groups/benchmark/records/b1_pilots",
+  "collected_by": "csiu",
+  "source_commit": "c6203344a205d602114c7cedd65a965cebf24948",
+  "attempt_root": "/data/groups/benchmark/runs/csiu_g2_03_portable_001",
+  "scheduler_job_id": "7851",
+  "retention_status": "pending_custodian",
+  "proof_status": "pdf_export_pending",
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 1601,
+      "sha256": "681bcda018e447b51a0de51cca80b4e23a19cbdc9ada4fd68dfd5a32ffe61eef",
+      "kind": "md",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "compute.png",
+      "bytes": 60104,
+      "sha256": "44360729e8b65ff7cf67870c3e5cd89189c046fc65b4393b2f83ebac02037f48",
+      "kind": "png",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "compute.sidecar.json",
+      "bytes": 262,
+      "sha256": "98b79d009f00c46d673d544e8b49f582fff98381f83f4f6353845f3b2fb4de76",
+      "kind": "json",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "corruptions/report.json",
+      "bytes": 3033,
+      "sha256": "5c511e7fe4d7fcf6a8624fa0bd3813819b224c755d32765060e022733d052b1c",
+      "kind": "json",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "environment.json",
+      "bytes": 511,
+      "sha256": "d53a5da429f27ed61f2f0c382d9e764723a9da3c417d3f6b926af28cf539d62e",
+      "kind": "json",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "evidence/fixture_manifest/manifest.json",
+      "bytes": 9586,
+      "sha256": "51fef02b1d69620300f287580517350613a9c2e1fb4478f11f19c3ee1c12cc88",
+      "kind": "json",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "evidence/fixture_preset/preset.json",
+      "bytes": 1924,
+      "sha256": "c01c126cc688c46c18c3271ce9a357657933a533ef52d171ed0938a3c5d04ab9",
+      "kind": "json",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "evidence/pilot_1.audit/radiometric_audit.json",
+      "bytes": 1671,
+      "sha256": "6b3b120ac0cac18d00c76d13c241283ff5a662736009ecb31da2b6bc14593b33",
+      "kind": "json",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "evidence/pilot_1.batch/batch_report.json",
+      "bytes": 679223,
+      "sha256": "52d877bd1d6a687a508f8012bd65fc5bb2e1c0db19926842c692b1fc04cd937a",
+      "kind": "json",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "evidence/pilot_1.metrics/metrics.csv",
+      "bytes": 215106,
+      "sha256": "337ddeaa02cdf586fbc040c1ae264c87bda5820f82764a9a6b9b37b4c11f44d3",
+      "kind": "csv",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "evidence/pilot_1.schema/schema_report.json",
+      "bytes": 216,
+      "sha256": "47684488b04f91fafc5339757ed1cfeb2498757e8b7893f716f52a6c64f4241d",
+      "kind": "json",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "evidence/pilot_2.audit/radiometric_audit.json",
+      "bytes": 1671,
+      "sha256": "6b3b120ac0cac18d00c76d13c241283ff5a662736009ecb31da2b6bc14593b33",
+      "kind": "json",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "evidence/pilot_2.batch/batch_report.json",
+      "bytes": 679099,
+      "sha256": "397ec05e3b8242b0dd7208178971e51321f081a03148a9550a8e28d4563b5f2f",
+      "kind": "json",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "evidence/pilot_2.metrics/metrics.csv",
+      "bytes": 214982,
+      "sha256": "03fd5d6e1280d98dd5bcb102c1e95b803ecb0064b9c623caf2ce9201a0ba275f",
+      "kind": "csv",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "evidence/pilot_2.schema/schema_report.json",
+      "bytes": 216,
+      "sha256": "47684488b04f91fafc5339757ed1cfeb2498757e8b7893f716f52a6c64f4241d",
+      "kind": "json",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "fixtures.json",
+      "bytes": 11312,
+      "sha256": "583e25ada1a00c6073ff6bdd0eaf2b2c6487fab19ee107a518cc3b0d012d6974",
+      "kind": "json",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "frame_disposition.csv",
+      "bytes": 92445,
+      "sha256": "22fff58c09d0ebbea8a342c67a0142aaf33021d6d1fef354841b06979fe9fb21",
+      "kind": "csv",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "frame_disposition.sidecar.json",
+      "bytes": 130,
+      "sha256": "7ce79e7d892e11442b9b1db792f27f97e66ca614f8bd10610b25517a320b14d7",
+      "kind": "json",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "g2_03_sensor_validation.html",
+      "bytes": 441087,
+      "sha256": "131f3ed5ca216ee3f3d509b011c72fe49f995191de4aba295b80fc1e026feaf2",
+      "kind": "html",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "g2_03_sensor_validation.ipynb",
+      "bytes": 113627,
+      "sha256": "b78fe93d3888dc2341e3e06e98a6f7233964ef7aa0d14d0cc280687b23f53238",
+      "kind": "ipynb",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "ladder.json",
+      "bytes": 1732,
+      "sha256": "bbf31e537d077acd6b00b5d926ffeba0a393f65587126ae312403b34194f7b7d",
+      "kind": "json",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "review_checks.json",
+      "bytes": 5116,
+      "sha256": "5253df77f7e4361b21768d2fe7b7b47a1f915b3969983e86f08c6e622a8bc8c3",
+      "kind": "json",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "scheduler_accounting.csv",
+      "bytes": 211,
+      "sha256": "1573662c1481c7a28c0aff610b0503a8276b2db6ea405173f35946b9376f71a0",
+      "kind": "csv",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "summary.json",
+      "bytes": 8302,
+      "sha256": "a751fadb147641e58e191e47c5a71660e0ec2bedf2e3c187de03a683eed2262d",
+      "kind": "json",
+      "scheduler_job_id": "7851"
+    },
+    {
+      "path": "telemetry.csv",
+      "bytes": 511,
+      "sha256": "57ea5ae759e1d10d2f35b044a42d774843868abc409ce77e47b63b42c695f072",
+      "kind": "csv",
+      "scheduler_job_id": "7851"
+    }
+  ],
+  "result": {
+    "gates": {
+      "fixtures": "pass",
+      "corruptions": "pass",
+      "pilot_1": "fail",
+      "pilot_2": "fail"
+    },
+    "validation_passed": false,
+    "release_accepted": false,
+    "suite_checks_passed": true,
+    "reason": "Release is permanently held until a reviewed acceptance-record contract is implemented; failed V1 captures remain rejected",
+    "pilot_cache_keys": {
+      "pilot_1": "0441306caa673faf0352bc71a4505590af13a988a6ce437ba132ed0202eb245c",
+      "pilot_2": "af51198f828931be47964c21ca875556a440e1d988593b05fbdee391714f06e0"
+    }
+  }
+}

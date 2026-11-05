@@ -1,0 +1,514 @@
+#!/usr/bin/env bash
+# jwst-gui - one place to launch a visual NVIDIA app and see it on your screen.
+# It schedules the app on a slice of the shared team GPU through Slurm and prints
+# exactly how to connect the viewer. Isaac Sim 6.0 generation: every session gets
+# its own port slot, so several people stream at once (bounded by slices, not ports).
+#
+# Fail-fast: every launch runs preflight checks first and stops immediately
+# with ERROR + FIX lines when something is missing. App logs go to a file;
+# the terminal shows only milestones, connect info, and real errors.
+#
+# Usage:
+#   jwst-gui doctor                      check everything this box needs
+#   jwst-gui isaac | composer | pilot [shower] | physx | lab | viewer
+#   jwst-gui render /data/shared/assets/nasa-jwst-model-a.usdc
+#   jwst-gui cosmos ...                  see: jwst-cosmos (wrapper)
+#   jwst-gui brev [subcommand ...]       cloud burst lane (Brev)
+set -uo pipefail
+
+MODE="${1:-help}"
+CLIENT_PKG_DIR="/data/shared/project/assets/tools"
+ISAAC_IMG="${KIT_STREAM_IMAGE:-/data/shared/containers/isaac-sim-6.0.1.sqsh}"
+COMPOSER_IMG="${COMPOSER_IMAGE:-/data/shared/containers/usd-composer.sqsh}"
+ASSET_ROOT="${ISAAC_ASSET_ROOT:-/data/shared/raw/isaac_assets/6.0.1/Assets/Isaac/6.0}"
+LAB_DIR="${ISAACLAB_DIR:-/data/shared/env/IsaacLab}"
+# Slices of the shared team GPU each visual session asks for. Read from the live
+# knobs rather than hardcoded: the card was re-cut from 16 slices to 32 on
+# 2026-08-10, so the old literal 4 silently went from ~23 GB to ~11 GB, and on
+# the interactive tier it was clamped to 2 (~5.7 GB), which is not enough to
+# open Isaac Sim. Omniverse is the clearest case of a measured need above the
+# 1/8-per-person ceiling: ask apmc5 for a bigslice window and pass
+# JWST_GUI_SHARDS to use it. pf_vram_note below says so when it matters.
+for _f in /etc/jwst/gpu-shard.env /data/shared/project/gpu-shard.env; do
+  [ -r "${_f}" ] && . "${_f}" && break
+done
+[ -r /etc/slurm/jwst_gpu_policy.conf ] && . /etc/slurm/jwst_gpu_policy.conf
+SHARD_MIB="${GPU_SHARD_BUDGET_MIB:-2930}"
+STREAM_PARTITION="${STREAM_PARTITION:-interactive}"
+if [ "${STREAM_PARTITION}" = "interactive" ]; then
+  _shard_ceiling="${GPU_SHARD_MAX_INTERACTIVE:-2}"
+else
+  _shard_ceiling="${GPU_SHARD_MAX_PER_JOB:-4}"
+fi
+GPU_SHARDS="${JWST_GUI_SHARDS:-${_shard_ceiling}}"
+# VRAM below which Omniverse and Isaac Sim will not open a usable stage
+GUI_VRAM_MIN_MIB="${JWST_GUI_VRAM_MIN_MIB:-11000}"
+
+# Say plainly when the allocation this session can get is too small for the app,
+# because the alternative is Kit failing deep in a driver message nobody can read.
+pf_vram_note() {
+  local mib=$(( GPU_SHARDS * SHARD_MIB ))
+  local gb; gb=$(awk -v m="${mib}" 'BEGIN{printf "%.1f", int(m/1024*10)/10}')
+  echo "GPU: ${GPU_SHARDS} slice(s) of the shared card = ${gb} GB of VRAM on ${STREAM_PARTITION}"
+  if [ "${mib}" -lt "${GUI_VRAM_MIN_MIB}" ]; then
+    cat >&2 <<EOF
+
+NOTE: ${gb} GB is below the ~$(awk -v m="${GUI_VRAM_MIN_MIB}" 'BEGIN{printf "%.0f", m/1024}') GB Omniverse needs for a usable stage.
+      The per-person ceiling is 1/8 of the card, and a visual session is the
+      normal exception to it. Ask apmc5 for a bigslice window, then:
+          JWST_GUI_SHARDS=8 jwst-gui ${MODE:-isaac}    # with --qos=bigslice granted
+      Without that this session may fail to open or run at unusable frame rates.
+
+EOF
+  fi
+}
+SHARD_USER_TYPE="${GPU_SHARD_USER_TYPE:-user}"
+SLOT_BASE_TCP="${JWST_STREAM_TCP_BASE:-49100}"
+SLOT_BASE_UDP="${JWST_STREAM_UDP_BASE:-47998}"
+SLOT_MAX="${JWST_STREAM_SLOTS:-10}"
+LOG_DIR="${JWST_LOG_DIR:-/data/scratch/${USER}/logs}"
+# kit lines that look like errors but are known-cosmetic on this stack
+ERR_ALLOW='NGX|GLFW initialization failed|carb.windowing-glfw|OPTIX_ERROR_INTERNAL_ERROR|hub_workstation_cache|omniverse.toml|isaacsim.ros2|ROS2 Bridge|OmniHub|denoiser weights|exclusive lock to data store|local file data store|UJITSO|DomeLight texture|DeprecationWarning|Failed to create NGX'
+
+die() {
+  echo "" >&2
+  echo "ERROR: $1" >&2
+  [ -n "${2:-}" ] && echo "FIX:   $2" >&2
+  exit 1
+}
+
+# Workstation tailnet IPv4 read from the interface, not the tailscaled LocalAPI
+# socket (admin-only): students get the self IP without tailnet enumeration.
+TS_IFACE="${JWST_TS_IFACE:-tailscale0}"
+ts_self_ip4() { ip -4 -o addr show "${TS_IFACE}" 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1; }
+
+# ---- preflight checks (each dies with an actionable message) ---------------
+pf_slurm() {
+  scontrol ping >/dev/null 2>&1 \
+    || die "the Slurm controller is not responding - no GPU jobs can start" \
+           "this is a workstation fault, not yours; tell the admin (apmc5) to check: systemctl status slurmctld"
+}
+pf_scratch() {
+  mkdir -p "${LOG_DIR}" 2>/dev/null && touch "${LOG_DIR}/.w" 2>/dev/null && rm -f "${LOG_DIR}/.w" \
+    || die "cannot write to your scratch space ${LOG_DIR}" \
+           "check quota with: df -h /data; if it persists, tell the admin (apmc5)"
+}
+pf_isaac_image() {
+  [ -r "${ISAAC_IMG}" ] \
+    || die "Isaac Sim container image missing or unreadable: ${ISAAC_IMG}" \
+           "tell the admin (apmc5); the image should be at /data/shared/containers/"
+}
+pf_composer_image() {
+  [ -r "${COMPOSER_IMG}" ] \
+    || die "USD Composer container image missing or unreadable: ${COMPOSER_IMG}" \
+           "tell the admin (apmc5); the image should be at /data/shared/containers/"
+}
+pf_assets() {
+  [ -d "${ASSET_ROOT}/Isaac" ] \
+    || die "local Isaac asset library missing at ${ASSET_ROOT}" \
+           "tell the admin (apmc5); stages and examples cannot load without it"
+}
+pf_tailscale() {
+  [ -n "$(ts_self_ip4)" ] \
+    || die "Tailscale is not running on the workstation - remote viewers cannot connect" \
+           "this is a workstation fault; tell the admin (apmc5)"
+}
+pf_lab_env() {
+  [ -x "${LAB_DIR}/env_isaaclab/bin/python" ] \
+    || die "Isaac Lab environment missing at ${LAB_DIR}/env_isaaclab" \
+           "tell the admin (apmc5); expected the Isaac Lab 3.0 venv there"
+}
+# slices of the shared team GPU, read from the node's own TRES counters. Both
+# cards are sharded, so this counts the typed team slices; the untyped
+# gres/shard total spans both cards and would overstate what a session can get.
+shard_tres() {
+  scontrol -o show node 2>/dev/null | grep -o "$1=[^ ]*" \
+    | grep -o "gres/shard:${SHARD_USER_TYPE}=[0-9]*" | cut -d= -f2 | head -1
+}
+pf_gpu_note() {
+  local total alloc free
+  # every launcher already calls this before allocating, so the VRAM warning
+  # rides along rather than needing a call added to each path
+  pf_vram_note
+  total="$(shard_tres CfgTRES)"; total="${total:-0}"
+  alloc="$(shard_tres AllocTRES)"; alloc="${alloc:-0}"
+  free=$(( total - alloc ))
+  if [ "${free}" -lt "${GPU_SHARDS}" ]; then
+    echo "NOTE: ${free} of ${total} GPU slices are free and this session asks for ${GPU_SHARDS}, so it will WAIT behind:"
+    squeue -t R -h -o '  %u  %j  %b  running %M'
+    echo "It starts automatically once enough slices free. Ctrl-C to give up waiting."
+    echo "To start sooner, ask for fewer slices:  JWST_GUI_SHARDS=2 jwst-gui ${MODE}"
+  fi
+}
+
+# Every session gets its own signaling/media ports. Slot search starts at a
+# per-user offset so reruns land on the same ports when free.
+export_stream_env() {
+  export JWST_STREAM_PUBLIC_IP="${JWST_STREAM_PUBLIC_IP:-$(ts_self_ip4)}"
+  if [ -z "${JWST_STREAM_SIGNAL_PORT:-}" ]; then
+    local start=$(( $(id -u) % SLOT_MAX )) i slot port
+    for i in $(seq 0 $((SLOT_MAX - 1))); do
+      slot=$(( (start + i) % SLOT_MAX ))
+      port=$(( SLOT_BASE_TCP + slot ))
+      if ! ss -tln "( sport = :${port} )" | grep -q ":${port}"; then
+        export JWST_STREAM_SIGNAL_PORT="${port}"
+        export JWST_STREAM_UDP_PORT=$(( SLOT_BASE_UDP + slot ))
+        return 0
+      fi
+    done
+    die "all ${SLOT_MAX} streaming port slots are busy (sessions: $(squeue -t R -h -o '%u:%j' | tr '\n' ' '))" \
+        "wait for a session to end (File > Exit frees it) or coordinate in the team chat"
+  fi
+  export JWST_STREAM_UDP_PORT="${JWST_STREAM_UDP_PORT:-$(( SLOT_BASE_UDP + JWST_STREAM_SIGNAL_PORT - SLOT_BASE_TCP ))}"
+}
+
+print_connect() {
+  cat <<EOF
+------------------------------------------------------------------
+Connect the Isaac Sim WebRTC Streaming Client 2.0 from your laptop
+(downloads for every OS: ${CLIENT_PKG_DIR}/ or
+ https://docs.isaacsim.omniverse.nvidia.com/latest/installation/download.html):
+  Server = ${JWST_STREAM_PUBLIC_IP}   Signal port = ${JWST_STREAM_SIGNAL_PORT}   Stream port = ${JWST_STREAM_UDP_PORT}
+Type the IP exactly - "jwst-ws" does not resolve inside the client on
+Windows. Wait for the READY line below before clicking Connect.
+On this machine instead: jwst-gui viewer (Server 127.0.0.1, same ports).
+File > Exit in the app when done, so the GPU frees for others.
+------------------------------------------------------------------
+EOF
+}
+
+# run_quiet <name> <ready_regex> [ready_msg] -- <command...>
+# Full output -> log file. Terminal shows milestones, real errors, and a READY
+# banner when the app is up. Exits with the command's status; on failure prints
+# the last real error lines and the log path.
+run_quiet() {
+  local name="$1" ready="$2"; shift 2
+  local msg="READY - connect the viewer now (ports above)."
+  [ "$1" != "--" ] && { msg="$1"; shift; }
+  [ "$1" = "--" ] && shift
+  local logf="${LOG_DIR}/${name}_$(date -u +%Y%m%dT%H%M%SZ).log"
+  echo "Log: ${logf}  (full application output; terminal shows milestones only)"
+  "$@" 2>&1 | tee "${logf}" | stdbuf -oL awk -v ready="${ready}" -v msg="${msg}" -v allow="${ERR_ALLOW}" '
+    $0 ~ ready && !shown { print; if (msg != "-") print msg; shown=1; next }
+    /srun:|Requesting|queued and waiting|has been allocated/ { print; next }
+    /fps step|drift|PILOT|SELFTEST|wrote |frame |thruster|debris|photo|report|impact|CONTACT|clearance|orbit safety|keep-out|collision|PHYSX DEMO|epoch|reward/ { print; next }
+    /\[Error\]|ERROR|Traceback/ { if ($0 !~ allow) print; next }
+  '
+  local rc=${PIPESTATUS[0]}
+  if [ "${rc}" -ne 0 ] && [ "${rc}" -ne 130 ] && [ "${rc}" -ne 143 ]; then
+    echo "" >&2
+    echo "ERROR: ${name} exited with code ${rc}. Last real errors:" >&2
+    grep -aE '\[Error\]|ERROR|error:|Traceback|Killed|Out Of Memory' "${logf}" | grep -avE "${ERR_ALLOW}" | tail -5 >&2
+    echo "FIX:   read the full log: ${logf} - if it is not obvious, send that path to the admin (apmc5)" >&2
+  fi
+  return "${rc}"
+}
+
+case "$MODE" in
+  doctor)
+    fails=0
+    ck() { # ck <label> <fix> <cmd...>
+      local label="$1" fix="$2"; shift 2
+      if "$@" >/dev/null 2>&1; then echo "PASS  ${label}"; else echo "ERROR ${label}"; echo "  FIX: ${fix}"; fails=$((fails+1)); fi
+    }
+    echo "jwst-gui doctor - checking everything a GUI session needs on this box"
+    # Expected to fail in a login session and that is not a fault: GUI sessions
+    # get their GPU from the Slurm job jwst-gui submits, not from this shell.
+    # Reported as INFO so nobody reads a working setup as broken.
+    if nvidia-smi -L >/dev/null 2>&1; then
+      echo "INFO  direct GPU access from this shell: yes (admin or inside a job)"
+    elif [ -e /dev/nvidiactl ] && ! (: < /dev/nvidiactl) 2>/dev/null; then
+      echo "INFO  direct GPU access from this shell: no, by policy - correct and expected."
+      echo "      GPU work runs only in a scheduled job. jwst-gui submits one for you, so"
+      echo "      the launchers below work regardless. For a shell on a GPU:"
+      echo "        jwst-submit --vram 7G srun -p interactive --pty bash"
+      echo "      Details: jwst-gpucheck"
+    else
+      echo "ERROR the GPU is not answering and it is not a permissions problem"
+      echo "  FIX: workstation fault - tell the admin (apmc5)"
+      fails=$((fails+1))
+    fi
+    ck "Slurm controller responding"          "workstation fault - tell the admin (apmc5)" scontrol ping
+    ck "GPU partition visible"                "workstation fault - tell the admin (apmc5)" bash -c "sinfo -h -o %G | grep -q gpu"
+    ck "shared team GPU published as slices"  "workstation fault - tell the admin (apmc5)" bash -c "sinfo -h -o %G | grep -q shard"
+    ck "Isaac Sim 6.0.1 container image"      "tell the admin (apmc5)" test -r "${ISAAC_IMG}"
+    ck "USD Composer container image"         "tell the admin (apmc5)" test -r "${COMPOSER_IMG}"
+    ck "local Isaac asset library"            "tell the admin (apmc5)" test -d "${ASSET_ROOT}/Isaac"
+    ck "NASA JWST model readable"             "tell the admin (apmc5)" test -r /data/shared/assets/nasa-jwst-model-a.usdc
+    ck "Isaac Lab 3.0 environment"            "tell the admin (apmc5)" test -x "${LAB_DIR}/env_isaaclab/bin/python"
+    ck "Tailscale up (workstation side)"      "workstation fault - tell the admin (apmc5)" bash -c "ip -4 -o addr show ${TS_IFACE} 2>/dev/null | grep -q 'inet '"
+    ck "your scratch space writable"          "check quota: df -h /data; then tell the admin (apmc5)" bash -c "mkdir -p ${LOG_DIR} && touch ${LOG_DIR}/.w && rm -f ${LOG_DIR}/.w"
+    ck "remote desktop (xrdp) services"       "workstation fault - tell the admin (apmc5)" bash -c "systemctl is-active --quiet xrdp && systemctl is-active --quiet xrdp-sesman"
+    ck "remote desktop port on the tailnet"   "workstation fault - tell the admin (apmc5)" bash -c '. /etc/default/jwst-desktop && ss -ltn "( sport = :${DESKTOP_PORT} )" | grep -q "${DESKTOP_BIND_ADDR}:${DESKTOP_PORT}"'
+    ck "viewer installers staged for download" "tell the admin (apmc5)" bash -c "ls ${CLIENT_PKG_DIR}/isaacsim-webrtc-streaming-client-2.0.0* >/dev/null"
+    total="$(shard_tres CfgTRES)"; alloc="$(shard_tres AllocTRES)"
+    echo "INFO  GPU slices free right now: $(( ${total:-0} - ${alloc:-0} )) of ${total:-?} (a session needs ${GPU_SHARDS}; see jwst-submit --status)"
+    . /etc/default/jwst-desktop 2>/dev/null
+    desks=$(loginctl list-sessions --no-legend 2>/dev/null | awk '{print $1}' | while read -r s; do [ "$(loginctl show-session "$s" -p Service --value 2>/dev/null)" = "xrdp-sesman" ] && echo x; done | wc -l)
+    echo "INFO  remote desktops in use: ${desks} of ${DESKTOP_MAX_SESSIONS:-?} (RDP client to $(ts_self_ip4):${DESKTOP_PORT:-3389}; see kickoff plan step 21)"
+    echo "INFO  your next port slot: TCP $(( SLOT_BASE_TCP + $(id -u) % SLOT_MAX )) / UDP $(( SLOT_BASE_UDP + $(id -u) % SLOT_MAX )) (auto-advances if busy)"
+    echo "On your LAPTOP also confirm: Tailscale on + WebRTC client 2.0 installed"
+    echo "(walkthrough: /data/shared/project/laptop_checklist.md)"
+    [ "${fails}" -eq 0 ] && echo "RESULT: all checks passed" || { echo "RESULT: ${fails} check(s) FAILED - fix those before launching"; exit 1; }
+    ;;
+  isaac)
+    pf_slurm; pf_scratch; pf_isaac_image; pf_assets; pf_tailscale
+    export_stream_env
+    print_connect
+    pf_gpu_note
+    run_quiet isaac "Isaac Sim Full Streaming App is loaded" -- jwst-stream isaac
+    ;;
+  composer)
+    pf_slurm; pf_scratch; pf_composer_image; pf_tailscale
+    export_stream_env
+    print_connect
+    pf_gpu_note
+    run_quiet composer "app ready|RTX ready" -- jwst-stream composer
+    ;;
+  pilot)
+    pf_slurm; pf_scratch; pf_isaac_image; pf_tailscale
+    [ "${2:-}" = "shower" ] && export PILOT_EVENT=shower
+    cat <<EOF
+------------------------------------------------------------------
+PILOT MODE - fly the inspector microsat around JWST.
+Controls (click inside the streamed viewport first):
+  W/S   forward/back      arrows  pitch (UP/DOWN) + yaw (LEFT/RIGHT)
+  A/D   right/left        Q/E     roll
+  R/F   up/down           SPACE   hold to brake (damp rates + velocity)
+  T     auto rate-damp on/off     [ ]  halve/double thrust authority
+  V     FPV/chase view    P  photo    G  sensor sweep (rgb+depth+semantic)
+  M     arm meteor shower ENTER  write inspection report   ESC  quit
+Telemetry: watch the "Pilot HUD" panel (range, speed, dv budget, sensors).
+Policy hook: set PILOT_POLICY=path/or.module:attr (optional PILOT_POLICY_PATH)
+  for world-frame force/torque; keyboard RCS is skipped while a policy is loaded.
+EOF
+    export_stream_env
+    print_connect
+    pf_gpu_note
+    KNOBS="ACCEPT_EULA,PRIVACY_CONSENT,JWST_STREAM_PUBLIC_IP,JWST_STREAM_UDP_PORT,JWST_STREAM_SIGNAL_PORT"
+    for var in $(compgen -e | grep -E '^(PILOT_|FF_|INSP_|JWST_|SEED$)' || true); do KNOBS="${KNOBS},${var}"; done
+    export ACCEPT_EULA="${ACCEPT_EULA:-Y}" PRIVACY_CONSENT="${PRIVACY_CONSENT:-Y}"
+    export PILOT_OUT="${PILOT_OUT:-/data/scratch/${USER}/pilot_$(date -u +%Y%m%d_%H%M%S)}"
+    KNOBS="${KNOBS},PILOT_OUT"
+    echo "Outputs -> ${PILOT_OUT}"
+    MOUNTS="/data:/data,/data/shared/ov-cache/kit-6.0/${USER}:/isaac-sim/kit/cache,/usr/share/nvidia/nvoptix.bin:/usr/share/nvidia/nvoptix.bin"
+    # team policy modules often live under $HOME; mount it when a policy knob is set
+    if [ -n "${PILOT_POLICY:-}" ] || [ -n "${PILOT_POLICY_PATH:-}" ]; then
+      MOUNTS="${MOUNTS},/home/${USER}:/home/${USER}"
+      echo "Policy -> ${PILOT_POLICY:-} (path=${PILOT_POLICY_PATH:-none}; home mounted)"
+    fi
+    run_quiet pilot "Simulation App Startup Complete" -- \
+      srun -p "${STREAM_PARTITION:-interactive}" --gres=shard:"${GPU_SHARDS}" --cpus-per-task=8 --mem=48G \
+      --container-image="${ISAAC_IMG}" \
+      --no-container-entrypoint --container-writable \
+      --container-mounts="${MOUNTS}" \
+      --container-env="$KNOBS" \
+      bash -c 'unset CONDA_PREFIX PYTHONPATH; cd /data/shared/project/bin && /isaac-sim/python.sh /data/shared/project/bin/_pilot_microsat.py'
+    ;;
+  physx)
+    pf_slurm; pf_scratch; pf_isaac_image; pf_tailscale
+    cat <<EOF
+------------------------------------------------------------------
+PHYSX DEMO - zero-gravity orbital mechanics around JWST, live.
+The terminal prints the PhysX-vs-analytic drift as it runs. Knobs:
+DEMO_SIM_S, DEMO_TIME_WARP, DEMO_DEBRIS_N, DEMO_BURNS, DEMO_HOLD_S.
+EOF
+    export ACCEPT_EULA="${ACCEPT_EULA:-Y}" PRIVACY_CONSENT="${PRIVACY_CONSENT:-Y}"
+    export_stream_env
+    print_connect
+    pf_gpu_note
+    KNOBS="ACCEPT_EULA,PRIVACY_CONSENT,JWST_STREAM_PUBLIC_IP,JWST_STREAM_UDP_PORT,JWST_STREAM_SIGNAL_PORT"
+    for var in $(compgen -e | grep -E '^(DEMO_|FF_|JWST_|SEED$)' || true); do KNOBS="${KNOBS},${var}"; done
+    run_quiet physx "Simulation App Startup Complete" -- \
+      srun -p "${STREAM_PARTITION:-interactive}" --gres=shard:"${GPU_SHARDS}" --cpus-per-task=8 --mem=48G \
+      --container-image="${ISAAC_IMG}" \
+      --no-container-entrypoint --container-writable \
+      --container-mounts=/data:/data,/data/shared/ov-cache/kit-6.0/${USER}:/isaac-sim/kit/cache,/usr/share/nvidia/nvoptix.bin:/usr/share/nvidia/nvoptix.bin \
+      --container-env="$KNOBS" \
+      bash -c '/isaac-sim/python.sh /data/shared/project/bin/_physx_demo.py'
+    ;;
+  lab)
+    pf_slurm; pf_scratch; pf_lab_env
+    TASK="${2:-${LAB_TASK:-Isaac-Cartpole-v0}}"
+    ITER="${LAB_ITER:-150}"
+    LAB_GUI="${LAB_GUI:-0}"
+    echo "ISAAC LAB - RL training demo (task ${TASK}, ${ITER} iterations)."
+    echo "Knobs: LAB_TASK, LAB_ITER, LAB_GUI=1 streams the training viewport."
+    export OMNI_KIT_ACCEPT_EULA="${OMNI_KIT_ACCEPT_EULA:-YES}" ACCEPT_EULA="${ACCEPT_EULA:-Y}"
+    if [ "${LAB_GUI}" = "1" ]; then
+      pf_tailscale
+      export_stream_env
+      print_connect
+      pf_gpu_note
+      run_quiet lab_gui "fps step" -- \
+        srun -p "${STREAM_PARTITION:-interactive}" --gres=shard:"${GPU_SHARDS}" --cpus-per-task=16 --mem=64G \
+        bash -c "export OMNI_KIT_ACCEPT_EULA=YES ACCEPT_EULA=Y LIVESTREAM=2; cd '${LAB_DIR}' && source env_isaaclab/bin/activate && \
+          ./isaaclab.sh -p scripts/reinforcement_learning/rl_games/train.py \
+          --task '${TASK}' --livestream 2 --max_iterations '${ITER}' \
+          --kit_args '--/exts/omni.kit.livestream.app/primaryStream/publicIp=${JWST_STREAM_PUBLIC_IP} --/exts/omni.kit.livestream.app/primaryStream/signalPort=${JWST_STREAM_SIGNAL_PORT} --/exts/omni.kit.livestream.app/primaryStream/streamPort=${JWST_STREAM_UDP_PORT}'"
+    else
+      pf_gpu_note
+      run_quiet lab "fps step" -- \
+        srun -p "${STREAM_PARTITION:-interactive}" --gres=shard:"${GPU_SHARDS}" --cpus-per-task=16 --mem=64G \
+        bash -c "export OMNI_KIT_ACCEPT_EULA=YES ACCEPT_EULA=Y; cd '${LAB_DIR}' && source env_isaaclab/bin/activate && \
+          ./isaaclab.sh -p scripts/reinforcement_learning/rl_games/train.py \
+          --task '${TASK}' --headless --max_iterations '${ITER}'"
+    fi
+    ;;
+  viewer)
+    VIEWER_BIN="$(command -v isaacsim-webrtc-streaming-client || true)"
+    [ -n "${VIEWER_BIN}" ] \
+      || die "the WebRTC Streaming Client is not installed on this machine" \
+             "admin installs it with: sudo apt install ${CLIENT_PKG_DIR}/isaacsim-webrtc-streaming-client-2.0.0-linux-x86_64.deb"
+    echo "Opening the WebRTC Streaming Client. Server = 127.0.0.1 plus the Signal/Stream ports your session printed."
+    exec "${VIEWER_BIN}"
+    ;;
+  render)
+    pf_slurm; pf_scratch; pf_isaac_image
+    STAGE="${2:-}"
+    [ -n "$STAGE" ] || die "no stage given" "usage: jwst-gui render /path/to/stage.usd [out.png]"
+    [ -r "$STAGE" ] || die "stage not readable: ${STAGE}" "check the path; the NASA model is /data/shared/assets/nasa-jwst-model-a.usdc"
+    OUT="${3:-$HOME/scratch/render_$(date +%s).png}"
+    mkdir -p "$(dirname "$OUT")" || die "cannot create $(dirname "$OUT")" "pick a writable output path"
+    mkdir -p "/data/shared/ov-cache/kit-6.0/${USER}" 2>/dev/null || true
+    echo "Rendering ${STAGE} -> ${OUT} on a GPU (path-traced)."
+    pf_gpu_note
+    # A step cannot request a generic resource its job does not hold, so inside an existing allocation
+    # the render overlaps what the job already has instead of asking the scheduler for a new slice.
+    if [ -n "${SLURM_JOB_ID:-}" ]; then
+      RENDER_ALLOC=(--overlap --exact --ntasks=1 --time=00:30:00)
+    else
+      RENDER_ALLOC=(-p interactive --exact --ntasks=1 --gres=shard:"${GPU_SHARDS}" --cpus-per-task=8 --mem=64G --time=00:30:00)
+    fi
+    # A stage a study has published a render specification for is rendered by that study's own renderer, from
+    # its hash-pinned Kit experience and its calibrated lighting, camera and exposure. The helper inside the
+    # container decides that; this side only carries the variables it reads and, when the render is governed,
+    # leaves the log alone. The filter below is a convenience for a member watching a quick-look scroll past,
+    # and a governed launch's log is evidence a caller parses, so nothing may be dropped from it.
+    RENDER_INDEX="${DT_P1_RENDER_INDEX:-/data/shared/project/etc/dt_p1_render_spec.json}"
+    GOVERNED=0
+    GOV_POINTER=""
+    if [ "${RENDER_QUICKLOOK:-0}" != "1" ]; then
+      if [ -n "${DT_P1_RENDER_SPEC:-}" ]; then
+        GOVERNED=1
+        GOV_POINTER="${DT_P1_RENDER_SPEC}"
+      elif [ -r "${RENDER_INDEX}" ] && python3 -c "
+import json,os,sys
+p=json.load(open(sys.argv[1]))
+sys.exit(0 if os.path.realpath(sys.argv[2]) in {os.path.realpath(s) for s in p['stages']} else 1)
+" "${RENDER_INDEX}" "${STAGE}" 2>/dev/null; then
+        GOVERNED=1
+        GOV_POINTER="${RENDER_INDEX}"
+      fi
+    fi
+    # A governed stage is rendered on the resources the study measures on, which the specification names. The
+    # renderer, the experience and the calibration were unified and the allocation was not: this command asked
+    # for four slices where the study's own probe holds eight, and the frame died on a texture it could not
+    # allocate. A quick-look keeps the smaller default, because that is a member looking at a file this run does
+    # not govern and has no reason to hold half the card for.
+    if [ "${GOVERNED}" = "1" ] && [ -r "${GOV_POINTER}" ]; then
+      # Writes nothing at all when the specification names no allocation, so a pointer written before this
+      # existed leaves the default alone instead of becoming one empty argument.
+      mapfile -t GOV_ALLOC < <(python3 -c "
+import json,sys
+sys.stdout.writelines(f + '\n' for f in json.load(open(sys.argv[1])).get('allocation', {}).get('srun_flags', []))
+" "${GOV_POINTER}" 2>/dev/null)
+      if [ "${#GOV_ALLOC[@]}" -gt 0 ]; then
+        RENDER_ALLOC=("${GOV_ALLOC[@]}")
+        echo "Governed allocation from the specification: ${GOV_ALLOC[*]}"
+      fi
+    fi
+    # A shader cache is an input to the picture and not only to how long it takes. Rendered against the shared
+    # per-user root, whose derived-data store can hold a conversion of an asset that has since changed, this
+    # command returned 0.68 of the study's radiance over the sunshield from a specification identical in every
+    # other field. So a governed stage derives against the directory the study derived into, or, when that is
+    # another account's and cannot be written, against an empty one of its own: those are the two states in
+    # which the frame is about the scene. A quick-look keeps the shared root, because it is calibrated against
+    # nothing and says so.
+    RENDER_CACHE="/data/shared/ov-cache/kit-6.0/${USER}"
+    if [ "${GOVERNED}" = "1" ] && [ -r "${GOV_POINTER}" ]; then
+      SPEC_CACHE="$(python3 -c "
+import json,sys
+print(json.load(open(sys.argv[1])).get('cache', {}).get('root', ''))
+" "${GOV_POINTER}" 2>/dev/null || true)"
+      if [ -n "${SPEC_CACHE}" ]; then
+        if mkdir -p "${SPEC_CACHE}" 2>/dev/null && [ -w "${SPEC_CACHE}" ]; then
+          RENDER_CACHE="${SPEC_CACHE}"
+          echo "Governed cache from the specification: ${RENDER_CACHE}"
+        else
+          RENDER_CACHE="/data/shared/ov-cache/kit-6.0/${USER}/governed_$(date -u +%Y%m%dT%H%M%SZ)_$$"
+          mkdir -p "${RENDER_CACHE}" || die "cannot create a cache directory at ${RENDER_CACHE}" \
+            "the specification's cache ${SPEC_CACHE} is not writable by ${USER} and this render needs one of its own"
+          echo "The specification's cache ${SPEC_CACHE} is not writable here, so this render derives its own into"
+          echo "${RENDER_CACHE}. That is a cold compile, some minutes slower, and equally sound."
+        fi
+      fi
+    fi
+    mkdir -p "${RENDER_CACHE}" 2>/dev/null || true
+    RENDER_ENV="RENDER_STAGE,RENDER_OUT,ACCEPT_EULA=Y,PRIVACY_CONSENT=Y,DT_P1_RENDER_SPEC,DT_P1_RENDER_INDEX,RENDER_QUICKLOOK"
+    export RENDER_STAGE="$STAGE" RENDER_OUT="$OUT"
+    # The caller's shell is not the render's environment. A member launching this from a Jupyter kernel hands the
+    # container that kernel's matplotlib backend, conda prefix and library path, and five Isaac extensions fail to
+    # start on the first of those alone. The study's own steps have always unset exactly these before handing over;
+    # this is the same list, because two launches of one renderer should differ in nothing a caller can set.
+    RENDER_CMD=(srun "${RENDER_ALLOC[@]}"
+      --container-image="${ISAAC_IMG}" --no-container-entrypoint --container-writable
+      --container-mounts=/data:/data,"${RENDER_CACHE}":/isaac-sim/kit/cache,/usr/share/nvidia/nvoptix.bin:/usr/share/nvidia/nvoptix.bin
+      --container-env="${RENDER_ENV}"
+      bash -c 'unset CONDA_PREFIX CONDA_DEFAULT_ENV PYTHONPATH LD_LIBRARY_PATH VIRTUAL_ENV MPLBACKEND MPLCONFIGDIR
+               /isaac-sim/python.sh /data/shared/project/bin/_render_to_image.py')
+    if [ "${GOVERNED}" = "1" ]; then
+      GOV_LOG="${LOG_DIR}/render_$(date -u +%Y%m%dT%H%M%SZ).log"
+      echo "Governed render (the study's own renderer and calibration). Log: ${GOV_LOG}"
+      "${RENDER_CMD[@]}" 2>&1 | tee "${GOV_LOG}"
+      rc=${PIPESTATUS[0]}
+      [ "${rc}" -eq 0 ] || { echo "" >&2; echo "ERROR: governed render exited with code ${rc}; the full log is ${GOV_LOG}" >&2; exit "${rc}"; }
+    else
+      run_quiet render "wrote " "-" -- "${RENDER_CMD[@]}" || exit $?
+    fi
+    echo "Done. View it in JupyterHub:  from IPython.display import Image; Image('${OUT}')"
+    ;;
+  brev)
+    shift || true
+    command -v brev >/dev/null 2>&1 \
+      || die "the brev CLI is not installed on this machine" "tell the admin (apmc5)"
+    [ -d "${HOME}/.brev" ] && [ -n "$(ls -A "${HOME}/.brev" 2>/dev/null)" ] \
+      || die "you are not logged in to Brev on this account" "run: brev login   (browser flow), then retry"
+    SUB="${1:-ls}"
+    case "${SUB}" in
+      create|stop|delete|start|reset)
+        echo "$(date -u +%FT%TZ) user=${USER} cmd=brev $*" >> /data/shared/admin/brev_usage.log 2>/dev/null || true
+        if [ "${SUB}" = "create" ]; then
+          echo "COST: Brev instances bill by the minute while running. Delete when done:"
+          echo "      jwst-gui brev delete <name>   (and check with: jwst-gui brev ls)"
+        fi
+        ;;
+    esac
+    if ! timeout 30 brev ls >/dev/null 2>&1; then
+      die "Brev is logged in but the org is unreachable (token may have expired)" \
+          "run: brev login   to refresh, then retry"
+    fi
+    [ "${SUB}" = "ls" ] && { echo "Cloud burst rules: public data only, delete instances when done, cost is logged."; }
+    exec brev "$@"
+    ;;
+  *)
+    cat <<EOF
+jwst-gui - launch a visual NVIDIA app and see it on screen.
+  jwst-gui doctor                check everything a session needs (run this first)
+  jwst-gui isaac                 full Isaac Sim app (WebRTC viewer)
+  jwst-gui composer              USD Composer scene authoring (WebRTC viewer)
+  jwst-gui pilot [shower]        fly the inspector microsat around JWST (WebRTC viewer)
+                                 # optional: PILOT_POLICY=path/or.module:attr loads a controller
+  jwst-gui physx                 hands-off PhysX orbital-mechanics demo (WebRTC viewer)
+  jwst-gui lab [task]            Isaac Lab RL training demo, live fps in this terminal
+  LAB_GUI=1 jwst-gui lab         same, but streams the training viewport (WebRTC viewer)
+  jwst-gui render <stage.usd>    render to a PNG to view in JupyterHub (browser only)
+  jwst-gui viewer                open the WebRTC Streaming Client on this desktop
+  jwst-gui brev [cmd ...]        cloud GPU burst lane (brev ls|create|shell|delete...)
+  jwst-cosmos test|run           Cosmos 3 world-model generation (own command)
+Each streamed session prints its own Server/port values; several sessions can
+run at once (one GPU each). App logs: /data/scratch/\$USER/logs/. GPU health:
+jwst-gpucheck
+EOF
+    ;;
+esac

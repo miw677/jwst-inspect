@@ -1,0 +1,10 @@
+{
+  "url": "https://raw.githubusercontent.com/liberfa/erfa/v2.0.1/src/pmpx.c",
+  "retrieved_at": "2026-09-18T04:47:12.300261+00:00",
+  "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/inputs/software/erfa-2.0.1/pmpx.c",
+  "bytes": 5678,
+  "sha256": "a3ef3dfae8cb7d49811325cade8da2f3a08fd09815e86662252951a2b584a58e",
+  "request_data": null,
+  "license": "ERFA BSD; complete terms retained in source",
+  "purpose": "reference for verified GPU proper motion and parallax adaptation"
+}

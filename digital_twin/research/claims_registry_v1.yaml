@@ -1,0 +1,432 @@
+schema: dt-claims-registry-v1
+task_card: G1-30
+owner: Seema Kavatkar
+reviewer: Arthur Perotti
+registered: 2026-09-30
+status: registered
+rule: >-
+  Every quantitative sentence Group 1 writes about the twin resolves to a claim here, and every claim resolves to a
+  sealed record under records/ together with the criterion or JSON value that carries it. A claim that states a
+  proposal is registered as planned, never as supported. No synthetic reference is described as flight truth.
+records_root: the group records tree, read from DT_RECORDS_ROOT, default /data/groups/digital_twin/records
+validator: tools/check_claims_registry.py
+
+thresholds:
+  - id: TH-STRUCT
+    metric: structural acceptance dimensions passed by the release gate
+    bar: all eight dimensions pass
+    source: plans/active/group1_digital_twin_project_plan.md section 3.2, Structural completeness
+  - id: TH-FRAME-CASES
+    metric: generated transform cases including axis, sign and quaternion edge cases
+    bar: at least 100
+    source: plans/active/group1_digital_twin_project_plan.md section 3.2, Frame consistency
+  - id: TH-FRAME-POS
+    metric: position round-trip residual in the double-precision interface
+    bar: at most 1e-6 m
+    source: plans/active/group1_digital_twin_project_plan.md section 3.2, Frame consistency
+  - id: TH-FRAME-ROT
+    metric: rotation round-trip residual in the double-precision interface
+    bar: at most 1e-6 rad
+    source: plans/active/group1_digital_twin_project_plan.md section 3.2, Frame consistency
+  - id: TH-EPOCH-SUN
+    metric: Sun-direction discrepancy against an independent computation from the same declared inputs
+    bar: at most 0.01 deg at three epochs including the span endpoints and at least 20 held-out times
+    source: plans/active/group1_digital_twin_project_plan.md section 3.2, Epoch environment
+  - id: TH-REPLAY-POS
+    metric: Hermite interpolant position error at mid-grid epochs against Horizons
+    bar: at most 100 m
+    source: config/experiments/flight_physics_validation.yaml INTERPOLANT_TOLERANCE_M (PV-04)
+  - id: TH-RADIOMETRY
+    metric: calibrated diffuse-plate response against the analytic expectation
+    bar: within 5% over at least three nonsaturating settings
+    source: plans/active/group1_digital_twin_project_plan.md section 3.2, Radiometry
+  - id: TH-PROJECTION
+    metric: noiseless point-projection error over the field of view
+    bar: at most 0.5 px
+    source: plans/active/group1_digital_twin_project_plan.md section 3.2, Sensor geometry
+  - id: TH-DEPTH
+    metric: depth error on the declared geometric fixtures
+    bar: at most the larger of 1 mm and 0.1% of range
+    source: plans/active/group1_digital_twin_project_plan.md section 3.2, Sensor geometry
+  - id: TH-FAULT
+    metric: fault record completeness and truth isolation
+    bar: every fault carries component, onset, type, magnitude, unit, visibility rule and seed; no-fault controls carry negative labels; truth fields are absent from the policy observation interface
+    source: plans/active/group1_digital_twin_project_plan.md section 3.2, Fault integrity
+  - id: TH-REPRO
+    metric: reproduction of deterministic outputs
+    bar: exact where the implementation guarantees determinism; frozen numerical tolerances for stochastic pixels
+    source: plans/active/group1_digital_twin_project_plan.md section 3.2, Reproduction
+  - id: TH-THERMAL-ENERGY
+    metric: energy-balance and timestep-convergence residual as a fraction of characteristic energy
+    bar: at most 0.01
+    source: plans/active/group1_digital_twin_project_plan.md G1-26 acceptance
+  - id: TH-CLEARANCE
+    metric: whole-body clearance from every target mesh box along recorded solver steps
+    bar: at least the 5.0 m policy clearance on every segment, with its negative control failing
+    source: interface/v2/label_zone_contract_v1.yaml clearance rule
+
+hypotheses:
+  - id: H-01
+    question: rq_scene_identity
+    statement: The published JWST and Roman scenes rebuild from raw sources under a frozen contract and pass every structural acceptance dimension.
+    metrics: [TH-STRUCT]
+    status: supported
+  - id: H-02
+    question: rq_mission_physics
+    statement: The frame, time and ephemeris interface is self-consistent at the plan bars and reproduces independently computed Sun directions and mission geometry.
+    metrics: [TH-FRAME-CASES, TH-FRAME-POS, TH-FRAME-ROT, TH-EPOCH-SUN, TH-REPLAY-POS]
+    status: supported_with_limits
+  - id: H-03
+    question: rq_appearance
+    statement: The rasterized-to-path-traced gap is measurable on this build because a lane that rasterizes primary visibility meets the sensor-geometry bars beside the RTX path tracer.
+    metrics: [TH-PROJECTION, TH-DEPTH]
+    status: supported_with_limits
+  - id: H-04
+    question: rq_observation_truth
+    statement: Observations attribute to a component, zone and damage state, with truth kept out of the policy observation interface.
+    metrics: [TH-CLEARANCE, TH-FAULT]
+    status: open
+  - id: H-05
+    question: rq_reuse
+    statement: Another group loads and reproduces a published Group 1 interface without Group 1's unpublished work.
+    metrics: [TH-REPRO]
+    status: supported_with_limits
+  - id: H-06
+    question: rq_mission_physics
+    statement: The simplified thermal state the twin publishes closes its energy balance and converges within the preregistered bar.
+    metrics: [TH-THERMAL-ENERGY]
+    status: supported_with_limits
+
+claims:
+  - id: C-01
+    task_card: G1-25
+    hypothesis: H-01
+    kind: quantitative
+    statement: The JWST v2 release candidate passes all eight release-gate criteria.
+    evidence:
+      - type: acceptance
+        record: runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016
+        run: 20260928T204040Z_release_gate_v1_full
+        criteria: all
+      - type: proof_set
+        path: docs/notebooks/jwst_full_26d016
+
+  - id: C-02
+    task_card: G1-25
+    hypothesis: H-01
+    kind: quantitative
+    statement: The Roman v3 release candidate passes all eight release-gate criteria under its target-specific contract.
+    evidence:
+      - type: acceptance
+        record: runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f
+        run: 20260929T135034Z_release_gate_v1_full
+        criteria: all
+      - type: proof_set
+        path: docs/notebooks/roman_full_03ca0f
+
+  - id: C-03
+    task_card: G1-22
+    hypothesis: H-02
+    kind: quantitative
+    statement: Across 120 generated transform cases the position round trip about a local origin holds to 1.488e-12 m and the quaternion round trip to 2.980e-8 rad.
+    evidence:
+      - type: acceptance
+        record: runs/lighting_epochs/frame_reference_v1__20260930T152847Z__apmc5__efca6d
+        run: 20260930T152848Z_frame_reference_v1_full
+        criteria: [FR-01]
+      - type: proof_set
+        path: docs/notebooks/frame_reference_v1_full_efca6d
+        arrives_with: request 122
+
+  - id: C-04
+    task_card: G1-22
+    hypothesis: H-02
+    kind: negative
+    statement: Through an absolute heliocentric origin the same round trip reaches 1.521e-5 m, the double-precision floor at the Sun-JWST distance, so the micrometre bar holds only about a local origin; float32 absolute coordinates lose 138.6 m while float32 local offsets stay within 5.983e-6 m.
+    evidence:
+      - type: acceptance
+        record: runs/lighting_epochs/frame_reference_v1__20260930T152847Z__apmc5__efca6d
+        run: 20260930T152848Z_frame_reference_v1_full
+        criteria: [FR-02, FR-08]
+      - type: document
+        path: docs/handoffs/frame_reference_v1/README.md
+        contains: local origin
+        arrives_with: request 122
+
+  - id: C-05
+    task_card: G1-22
+    hypothesis: H-02
+    kind: quantitative
+    statement: At 46 epoch fixtures the interpolated Sun direction agrees with an independent Horizons computation to 2.155e-4 deg, and each interpolant refuses epochs outside its span.
+    evidence:
+      - type: acceptance
+        record: runs/lighting_epochs/frame_reference_v1__20260930T152847Z__apmc5__efca6d
+        run: 20260930T152848Z_frame_reference_v1_full
+        criteria: [FR-04, FR-05]
+
+  - id: C-06
+    task_card: G1-10S
+    hypothesis: H-02
+    kind: negative
+    statement: Roman's Horizons solution carries six impulsive events no interpolation step bridges; clear of them the 6 h stage grid reaches 369.7 m before 2026-09-05 against the 100 m replay tolerance and a 90 minute grid holds it.
+    evidence:
+      - type: acceptance
+        record: runs/lighting_epochs/frame_reference_v1__20260930T152847Z__apmc5__efca6d
+        run: 20260930T152848Z_frame_reference_v1_full
+        criteria: [FR-06]
+      - type: document
+        path: docs/handoffs/frame_reference_v1/README.md
+        contains: impulsive events
+        arrives_with: request 122
+
+  - id: C-07
+    task_card: G1-22
+    hypothesis: H-02
+    kind: limitation
+    statement: All 542 MAST science pointings lie inside the constructed elongation window, a median 74.2 deg from the constructed boresight, so the constructed attitude is field-of-regard geometry and not a record of real pointing; MAST records no roll.
+    evidence:
+      - type: acceptance
+        record: runs/lighting_epochs/frame_reference_v1__20260930T152847Z__apmc5__efca6d
+        run: 20260930T152848Z_frame_reference_v1_full
+        criteria: [FR-07]
+
+  - id: C-08
+    task_card: G1-10S
+    hypothesis: H-02
+    kind: quantitative
+    statement: The mission frames reproduce the cited mass budgets (JWST 6161.0 kg, Roman 8000.0 kg) and mirror extents, and the structure fully shades the cold classes at every sweep elongation.
+    evidence:
+      - type: acceptance
+        record: runs/scene_reconstruction/mission_frames_v1__20260929T141828Z__apmc5__d29b33
+        run: 20260929T142036Z_mission_frames_v1_full
+        criteria: all
+      - type: proof_set
+        path: docs/notebooks/mission_frames_full_d29b33
+
+  - id: C-09
+    task_card: G1-10S
+    hypothesis: H-02
+    kind: quantitative
+    statement: The flight stages carry the raw ephemeris with zero row loss, one sun, dome and physics scene each, and a JWST rotating-frame loop inside the documented amplitude range.
+    evidence:
+      - type: acceptance
+        record: runs/lighting_epochs/flight_epoch_replay__20260929T143501Z__apmc5__4e2b79
+        run: 20260929T144111Z_flight_epoch_replay_full
+        criteria: all
+      - type: proof_set
+        path: docs/notebooks/flight_epoch_replay_full_4e2b79
+
+  - id: C-10
+    task_card: G1-27
+    hypothesis: H-03
+    kind: negative
+    statement: No RTX mode on this build rasterizes primary visibility; all 26 RTX lanes trace it under controls that held.
+    evidence:
+      - type: value
+        record: runs/render_fidelity_regression/raster_verdict_v1__20260928T205909Z__apmc5__5db077
+        file: attempt/outputs/runs/20260928T225055Z_raster_verdict_v1_full/reports/finding.json
+        checks:
+          - {key: controls_ok, op: equals, value: true}
+          - {key: rtx_lanes_rasterizing, op: length, value: 0}
+          - {key: rtx_lanes_tracing, op: length, value: 26}
+      - type: proof_set
+        path: docs/notebooks/raster_verdict_v1_full_5db077
+      - type: document
+        path: docs/findings/rasterized_lane_finding.md
+        contains: No RTX mode on this build rasterizes primary visibility
+
+  - id: C-11
+    task_card: G1-27
+    hypothesis: H-03
+    kind: quantitative
+    statement: The Storm and nvdiffrast lanes, both outside Kit's RTX renderer, rasterize primary visibility.
+    evidence:
+      - type: value
+        record: runs/render_fidelity_regression/raster_verdict_v1__20260928T205909Z__apmc5__5db077
+        file: attempt/outputs/runs/20260928T225055Z_raster_verdict_v1_full/reports/finding.json
+        checks:
+          - {key: raster_lanes.storm_preview, op: equals, value: rasterizes}
+          - {key: raster_lanes.nvdiffrast_preview, op: equals, value: rasterizes}
+
+  - id: C-12
+    task_card: G1-27
+    hypothesis: H-03
+    kind: negative
+    statement: Comparing an in-Kit fast lane with the path tracer measures a fast-renderer-to-reference-renderer gap, not rasterization against path tracing.
+    evidence:
+      - type: document
+        path: docs/findings/rasterized_lane_finding.md
+        contains: fast-renderer-to-reference-renderer
+
+  - id: C-13
+    task_card: G1-27
+    hypothesis: H-03
+    kind: quantitative
+    statement: On JWST v2 the path tracer, Storm and nvdiffrast lanes pass the 0.5 px projection and depth fixtures under sound controls.
+    evidence:
+      - type: value
+        record: runs/render_fidelity_regression/lane_fixtures_v1__20260929T032911Z__apmc5__e42b5e
+        file: attempt/outputs/runs/20260929T033517Z_lane_fixtures_v1_full/reports/run_summary.json
+        checks:
+          - {key: fixture_sound, op: equals, value: true}
+          - {key: verdicts.pt_mdl, op: equals, value: PASS}
+          - {key: verdicts.storm_preview, op: equals, value: PASS}
+          - {key: verdicts.nvdiffrast_preview, op: equals, value: PASS}
+      - type: proof_set
+        path: docs/notebooks/lane_fixtures_v1_full_e42b5e
+
+  - id: C-14
+    task_card: G1-27
+    hypothesis: H-03
+    kind: quantitative
+    statement: On Roman v3 the path tracer, Storm and nvdiffrast lanes, with and without detail normals, pass the same fixtures.
+    evidence:
+      - type: value
+        record: runs/render_fidelity_regression/lane_fixtures_v1__20260929T164642Z__apmc5__f986d5
+        file: attempt/outputs/runs/20260929T173510Z_lane_fixtures_v1_full/reports/run_summary.json
+        checks:
+          - {key: fixture_sound, op: equals, value: true}
+          - {key: verdicts.pt_mdl, op: equals, value: PASS}
+          - {key: verdicts.storm_preview, op: equals, value: PASS}
+          - {key: verdicts.nvdiffrast_preview, op: equals, value: PASS}
+          - {key: verdicts.storm_preview_normals, op: equals, value: PASS}
+          - {key: verdicts.nvdiffrast_preview_normals, op: equals, value: PASS}
+      - type: proof_set
+        path: docs/notebooks/lane_fixtures_v1_full_f986d5
+
+  - id: C-15
+    task_card: G1-29
+    hypothesis: H-05
+    kind: quantitative
+    statement: The published rasterized arm, run from its shared program on both scenes, reproduces the fixture captures.
+    evidence:
+      - type: value
+        record: runs/render_fidelity_regression/raster_arm_consumer_check_v1__20260929T235121Z__apmc5__04b1af
+        file: attempt/outputs/consumer_check.json
+        checks:
+          - {key: passed, op: equals, value: true}
+          - {key: scenes, op: length, value: 2}
+
+  - id: C-16
+    task_card: G1-03
+    hypothesis: H-04
+    kind: quantitative
+    statement: Along the v6 JWST survey's recorded solver steps the inspector keeps the 5.0 m policy clearance from every target mesh box, and all 57 gates pass including the negative control.
+    evidence:
+      - type: acceptance
+        record: runs/semantics_zones_anomalies/labels_and_zones_v2__20260925T130721Z__apmc5__4c8339
+        run: 20260925T130721Z_labels_and_zones_v2_full
+        criteria: all
+      - type: proof_set
+        path: docs/notebooks/labels_and_zones_v2_full_4c8339
+
+  - id: C-17
+    task_card: G1-12S
+    hypothesis: H-04
+    kind: qualitative
+    statement: The additive anomaly-variant pilot executed in full mode; it demonstrates the visual families and does not yet carry the frozen fault values.
+    evidence:
+      - type: value
+        record: runs/semantics_zones_anomalies/g1_12s_anomaly_variants_v1__20260930T020531Z__apmc5__0a6051
+        file: attempt/outputs/runs/g1_12s_anomaly_variants_v1_full/reports/run_summary.json
+        checks:
+          - {key: execution_passed, op: equals, value: true}
+          - {key: run_mode, op: equals, value: full}
+      - type: proof_set
+        path: docs/notebooks/g1_12s_anomaly_variants_v1_full_0a6051
+
+  - id: C-18
+    task_card: G1-26
+    hypothesis: H-06
+    kind: quantitative
+    statement: The lumped thermal model closes its steady state and reproduces the closed-form radiative cooling and linearised response; on a grid that resolves the sunshield transient its departure from the reference through the transient lies within the 1% bar at the derivation note's 1 s step, and an independent reproduction under a second account returns the same acceptance values.
+    evidence:
+      - type: acceptance
+        record: runs/materials_radiometry/lumped_thermal_v1__20261001T083710Z__apmc5__7a6ab9
+        run: 20261001T083815Z_lumped_thermal_v1_full
+        criteria: all
+      - type: acceptance
+        record: runs/materials_radiometry/lumped_thermal_v1__20261005T210042Z__mmaciejewski__d9e2a6
+        run: 20261005T210147Z_lumped_thermal_v1_full
+        criteria: all
+      - type: value
+        record: runs/materials_radiometry/lumped_thermal_v1__20261001T083710Z__apmc5__7a6ab9
+        file: attempt/outputs/runs/20261001T083815Z_lumped_thermal_v1_full/reports/run_summary.json
+        checks:
+          - {key: note_departure_window_fraction, op: max, value: 0.01}
+          - {key: acceptance_green, op: equals, value: true}
+          - {key: run_mode, op: equals, value: full}
+      - type: proof_set
+        path: docs/notebooks/lumped_thermal_v1_full_7a6ab9
+
+  - id: C-19
+    task_card: G1-26
+    hypothesis: H-06
+    kind: limitation
+    statement: The model is two lumped nodes whose areas, emissivities and capacities are engineering estimates and whose absorptivity and leak are fitted to the documented targets, so it reproduces those targets by construction; the explicit integrator meets the bar only up to a 16 s step and first misses it at 64 s, so a consumer stepping coarser than 16 s is outside the validated envelope.
+    evidence:
+      - type: value
+        record: runs/materials_radiometry/lumped_thermal_v1__20261001T083710Z__apmc5__7a6ab9
+        file: attempt/outputs/runs/20261001T083815Z_lumped_thermal_v1_full/reports/run_summary.json
+        checks:
+          - {key: bar_max_dt_s, op: equals, value: 16.0}
+          - {key: first_miss_dt_s, op: equals, value: 64.0}
+      - type: record_file
+        record: runs/materials_radiometry/lumped_thermal_v1__20261001T083710Z__apmc5__7a6ab9
+        file: attempt/outputs/runs/20261001T083815Z_lumped_thermal_v1_full/reports/calibration.json
+
+planned_runs:
+  - id: P-01
+    task_card: G1-04
+    hypothesis: H-03
+    threshold: TH-RADIOMETRY
+    run: calibrated diffuse-plate response over at least three nonsaturating settings
+    due: 2026-10-02
+  - id: P-02
+    task_card: G1-23
+    hypothesis: H-04
+    threshold: TH-DEPTH
+    run: physical fixtures for incidence, occlusion and pixel footprint
+    due: 2026-10-02
+  - id: P-03
+    task_card: G1-24
+    hypothesis: H-04
+    threshold: TH-FAULT
+    run: fault-taxonomy pilot with frozen values, negative controls and the truth-isolation check
+    due: 2026-10-02
+  - id: P-04
+    task_card: G1-10S
+    hypothesis: H-02
+    threshold: TH-REPLAY-POS
+    run: flight-stage revision on a 90 minute grid broken at Roman's impulsive events, scoring the Roman arc before 2026-09-05
+    due: 2026-10-09
+  - id: P-05
+    task_card: G1-25
+    hypothesis: H-05
+    threshold: TH-STRUCT
+    run: integrated target-swap pilot on the frozen adapter
+    due: 2026-10-09
+  - id: P-06
+    task_card: G1-27
+    hypothesis: H-03
+    threshold: TH-PROJECTION
+    run: paired rasterized and path-traced pilot measuring the perception effect of the lane
+    due: 2026-10-16
+  - id: P-07
+    task_card: G1-11S
+    hypothesis: H-03
+    threshold: TH-RADIOMETRY
+    run: material tolerance re-derivation against measured references
+    due: 2026-10-23
+  - id: P-08
+    task_card: G1-12S
+    hypothesis: H-04
+    threshold: TH-FAULT
+    run: complete original visual anomaly family
+    due: 2026-10-23
+  - id: P-09
+    task_card: G1-26
+    hypothesis: H-06
+    threshold: TH-THERMAL-ENERGY
+    run: model sheet re-run scoring the departure on a grid that resolves the sunshield time constant, with the energy residual against the reference's integrated exchange
+    due: 2026-10-02

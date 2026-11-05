@@ -1,0 +1,52 @@
+{
+  "schema": "inspector-braking-design-v1",
+  "name": "inspector_microsat v4 braking ports",
+  "basis": "owner's decision (D-apmc5-919 and the redesign of Nov 4, 2026): inspector v3's thrusters cannot push away from JWST without their exhaust entering the encounter's protected cone closer than 31.4 m from its centre, so the standoff ring at 26.7 m cannot be braked onto; v4 adds one braking port beside each arm-end axial exhaust whose exhaust clears the cone down to the minimum clearance",
+  "selector": "*/Thrusters/*/BrakePort",
+  "braking_axis_body": [0.0, 1.0, 0.0],
+  "braking_axis_basis": "the optical front of inspector_design_v2 (+Y), the axis every v3 camera looks along, so the target stays in view while the vehicle brakes",
+  "plume_half_angle_deg": 30.0,
+  "plume_half_angle_basis": "equal to propulsion.plume_half_angle_deg in veritas_engineering.json; the builder refuses a mismatch; each port's outboard exhaust component is its sine, so the cone's inboard edge never turns inboard of the exit, as for the axial exhausts",
+  "encounter_configuration": "config/observatory/encounter_jwst.json",
+  "encounter_basis": "the minimum surface clearance and the braking acceleration fraction are read from the encounter configuration's parameters, so the ports are sized for the abort rule the solver applies",
+  "design_target": {
+    "name": "jwst_inspect_scene v4",
+    "radius_m": 17.08427702679092,
+    "source": "the encounter solver's target_radius (half the diagonal of the target body bounds) in the v7_r2 25 m survey encounter 873d65878e9548b1bdab1ff0c4c65f6f on JWST v4, sealed by step C1 of the G1 closure queue as g103_v7r2_jwst_survey_encounter_d17d0549_873d6587",
+    "basis": "the largest published target the encounters fly; the protected cone widens with the target's apparent radius, so the ports that clear it on JWST clear it on any smaller target at the same clearance"
+  },
+  "cant_margin_deg": {
+    "value": 5.0,
+    "basis": "design_assumption: angular margin of every port's exhaust outside the protected cone at the minimum clearance, held above the encounter's 0.05 rad attitude-mode settle tolerance (2.9 deg)"
+  },
+  "cant_tolerance_deg": 0.001,
+  "margin_drift_tolerance_deg": 0.05,
+  "margin_drift_basis": "the cant is solved on the v3 record's wet centre of mass and inspector radius; the finished v4 vehicle's own may lower the margin by at most this much",
+  "capacity_clearances_m": [60.0, 40.0, 25.0, 15.0, 10.0, 7.823157709082393, 6.5],
+  "capacity_basis": "surface clearances at which the finished vehicle's plume-safe outward force is solved and held at or above the encounter's braking force: the approach start, the v7 survey ring, intermediate rings, the G1-03 standoff ring and the innermost legal ring; the minimum clearance is always added",
+  "hardware": "the same cold-gas head as every other inspector thruster: Moog 058E143-146 envelope (NASA Table 4-5), 25 mN nominal thrust, 0.04 kg head",
+  "port": {
+    "forward_offset_m": 0.045,
+    "forward_offset_basis": "design_assumption: the port sits forward of the axial exhaust (y 0) so its grille clears the axial grille's 16 mm half-width with a 6 mm gap",
+    "exit_below_face_m": 0.004,
+    "nozzle_length_m": 0.022,
+    "bend_length_m": 0.012,
+    "converging_fraction": 0.3,
+    "pipe_radius_m": 0.008,
+    "throat_radius_m": 0.0035,
+    "exit_radius_m": 0.011,
+    "entry_inset_m": 0.03,
+    "plume_clearance_m": 0.012,
+    "size_basis": "design_assumption: the axial exhaust's nozzle, pipe and clearance dimensions, carrying the same 25 mN cold-gas flow",
+    "grille": {
+      "half_width_m": 0.016,
+      "half_height_m": 0.012,
+      "proud_m": 0.003,
+      "frame_bar_m": 0.002,
+      "louvres_each_side": 2,
+      "louvre_thickness_m": 0.0012,
+      "collar_m": 0.002,
+      "basis": "design_assumption: the axial exhaust's grille"
+    }
+  }
+}

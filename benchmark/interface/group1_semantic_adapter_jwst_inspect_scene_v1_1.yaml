@@ -1,0 +1,79 @@
+provenance:
+  generated_utc: '2026-09-02T19:05:50.673874+00:00'
+  group1_scene_version: jwst_inspect_scene_v1_1
+  source_scene: /data/shared/assets/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda
+  source_labels: /data/shared/assets/jwst_inspect_scene_v1_1/semantic_labels_v1.json
+  contract_schema_version: semantic_labels_v1
+  contract_frozen_by_run: 20260822T001753Z_week_04_full
+  verified_against_authored_attribute: true
+semantics:
+  enabled: true
+  mappings: {}
+  path_rules:
+  - class: antenna_dish
+    contains:
+    - /Antenna/
+  - class: deployment_tower
+    contains:
+    - /DeploymentTower/
+  - class: isim_enclosure
+    contains:
+    - /ISIM/
+  - class: mirror_backplane_support
+    contains:
+    - /MirrorBackplane/
+  - class: primary_mirror_segment
+    contains:
+    - /PrimaryMirror/
+  - class: propulsion_component
+    contains:
+    - /Propulsion/
+  - class: secondary_mirror
+    contains:
+    - /SecondaryMirror/
+  - class: secondary_support_strut
+    contains:
+    - /SecondarySupport/
+  - class: solar_array_panel
+    contains:
+    - /SolarArray/
+  - class: spacecraft_bus
+    contains:
+    - /Bus/
+  - class: star_tracker
+    contains:
+    - /StarTracker/
+  - class: stray_light_baffle
+    contains:
+    - /StrayLightBaffle/
+  - class: sunshield_boom
+    contains:
+    - /SunshieldBoom/
+  - class: sunshield_membrane
+    contains:
+    - /Sunshield/
+    - /SunshieldDetail/
+  - class: thermal_blanket
+    contains:
+    - /ThermalBlanket/
+  - class: unclassified_structure
+    contains:
+    - /Structure/
+group2_mask_by_class:
+  primary_mirror_segment: mirror
+  secondary_mirror: mirror
+  secondary_support_strut: structure
+  sunshield_membrane: sunshield
+  spacecraft_bus: bus
+  isim_enclosure: bus
+  solar_array_panel: solar_array
+  antenna_dish: antenna
+  star_tracker: sensor
+  thermal_blanket: mli
+  inspector_body: inspector
+  unclassified_structure: structure
+  mirror_backplane_support: structure
+  sunshield_boom: sunshield
+  deployment_tower: structure
+  propulsion_component: bus
+  stray_light_baffle: structure

@@ -1,0 +1,8 @@
+{
+  "status": "fail",
+  "failures": [
+    "missing or unsafe artifact: plane/rgb.png"
+  ],
+  "metrics": [],
+  "job_id": "7855"
+}

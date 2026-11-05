@@ -1,0 +1,57 @@
+{
+  "reference_spectrum": {
+    "name": "TSIS-1 Hybrid Solar Reference Spectrum, original HSRS dataset",
+    "endpoint": "https://lasp.colorado.edu/lisird/latis/dap/tsis1_hsrs",
+    "description": "https://lasp.colorado.edu/lisird/data/tsis1_hsrs/",
+    "publication": "https://doi.org/10.1029/2020GL091709",
+    "publication_open": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8244077/",
+    "columns": ["wavelength (nm)", "irradiance (W/m^2/nm)", "uncertainty (W/m^2/nm)"],
+    "wavelength_convention": "vacuum wavelength",
+    "time_convention": "reference solar-minimum composite; TSIS-1 SIM December 1-7, 2019 and CSIM April-September 2019, with retained high-resolution source line structure",
+    "interpretation": "Not the simulated date's measured solar spectrum; retain the entire provider spectrum and marginal uncertainty without inventing wavelength covariance.",
+    "credit": "LASP TSIS-1 and CSIM teams; cite Coddington et al. 2021 and the retained source URL"
+  },
+  "angular_model": {
+    "name": "grey Eddington atmosphere",
+    "source": "https://www.mit.edu/~iancross/8901_2019A/coursenotes_v2.pdf",
+    "equation": "I(mu) = 3 F / (4 pi) * (mu + 2/3)",
+    "coefficient_derivation": "u = 1 / (1 + 2/3) = 3/5",
+    "limitation": "Grey, plane-parallel approximation; not measured wavelength-dependent solar limb darkening or magnetic photosphere structure."
+  },
+  "renderer": {
+    "source": "https://developer.download.nvidia.com/designworks/mdl-sdk/MDL_spec_1.7.2_17Jan2022.pdf",
+    "implementation": "directional_factor EDF with exponent one, normal tint one and grazing tint one minus u; photometric intensity convention verified against installed OmniSurface implementation",
+    "illumination": "A production emissive-photosphere mode must disable the separate sphere light and validate mesh-light sampling before replacing it.",
+    "diagnostic_ray_direction": {
+      "status": "indirect irradiance sampling failed; primary-ray validation pending; diagnostic only",
+      "installed_api_reference": "kit/mdl/rtx/GaussianEmissive.mdl",
+      "api": "scene::data_lookup_float3(\"__view_direction\", ...), transformed against the world-space surface normal",
+      "intent": "evaluate the same grey angular law in emitted intensity with a diffuse EDF; test mesh-light importance sampling without changing its physical law"
+    },
+    "native_precision": {
+      "registered_keys": [
+        "/rtx/rtpt/fp32Target",
+        "/rtx/raytracing/fp32Target"
+      ],
+      "discovery": "pinned libcarb.scenerenderer-rtx.plugin.so setting strings; runtime Boolean registration required before use",
+      "status": "full precision improves dynamic range but fails realtime full solar radiance and black-background transfer; diagnostic only"
+    }
+  },
+  "observations": {
+    "source": "https://sdo.gsfc.nasa.gov/data/channels.php",
+    "hmi": "Continuum proxy near Fe I 6173 Angstrom; not a broadband visible color photograph.",
+    "aia": "Narrow UV and EUV passbands require explicit observational-mode labels, separate from visible illumination.",
+    "status": "Original HMI continuum observations and independent SunPy/SPICE coordinate checks are retained. Relative-contrast map processing is separate from broadband radiance validation.",
+    "coordinate_definition": "https://docs.sunpy.org/en/stable/topic_guide/coordinates/carrington.html"
+  },
+  "hmi_archive": {
+    "metadata_endpoint": "http://jsoc.stanford.edu/cgi-bin/ajax/jsoc_info",
+    "download_origin": "http://jsoc.stanford.edu/",
+    "api_definition": "https://raw.githubusercontent.com/sunpy/drms/main/drms/config.py",
+    "series": "hmi.Ic_720s",
+    "segment": "continuum",
+    "camera": 3,
+    "credit": "NASA SDO and HMI science team; preserve original source metadata",
+    "interpretation": "Continuum proxy near 6173 Angstrom in DN/s; fit relative contrast separately from broadband solar radiance"
+  }
+}

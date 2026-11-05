@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "power_validation_v1_full_6b62a9",
+ "description": "power_validation_v1 run of record: job 25865, P3-01 to P3-04 met; target shadow on the arrays and the battery on both recorded passes",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/power_validation_v1__20261024T220527Z__apmc5__6b62a9",
+ "created_utc": "2026-10-24T22:56:43Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "power_validation_v1": {
+    "ipynb": 20,
+    "html": 20,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "power_validation_v1_full_6b62a9/power_validation_v1.ipynb",
+   "stage": "power_validation_v1",
+   "kind": "ipynb",
+   "sha256": "3fb532d74e87309c27e47ff05e2d7b3a12341b74ce7bd11462c9a59e58630b4b",
+   "bytes": 383492,
+   "source_sha256": "353109541f9dcc3fb2ac743960337dcc95d2caf2e7a45b0e45e3a7c462fce870",
+   "run_id": "20261024T220533Z_power_validation_v1_full",
+   "slurm_job_id": "25865",
+   "run_mode": "full"
+  },
+  {
+   "path": "power_validation_v1_full_6b62a9/power_validation_v1.html",
+   "stage": "power_validation_v1",
+   "kind": "html",
+   "sha256": "0a2909a2f7273d56a3eff3b45691e056ba67141f10465c2d65586183f46754f4",
+   "bytes": 814811,
+   "source_sha256": "a75dda471ece9822b1200e9c846cf27a7b7b9d66df056d129606634beb945f00",
+   "run_id": "20261024T220533Z_power_validation_v1_full",
+   "slurm_job_id": "25865",
+   "run_mode": "full"
+  },
+  {
+   "path": "power_validation_v1_full_6b62a9/power_validation_v1.pdf",
+   "stage": "power_validation_v1",
+   "kind": "pdf",
+   "sha256": "1b188d6c6c6e5229070b46e5e4b5ec544964f2b6f93b367cc0107c849abc3e83",
+   "bytes": 359393,
+   "source_sha256": "cdfb5204ba675cc2cb6256bb2fdba29ea4319b88544c7f624a539ade924c4fed",
+   "run_id": "20261024T220533Z_power_validation_v1_full",
+   "slurm_job_id": "25865",
+   "run_mode": "full"
+  }
+ ]
+}

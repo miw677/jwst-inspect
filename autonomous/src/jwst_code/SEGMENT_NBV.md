@@ -265,7 +265,7 @@ cumulative surface results, not fresh visits.
 
 ## Output contract
 
-Normal results use `/data/scratch/<account>/jwst_output/`; hzhang uses `/data/scratch/hzhang/jwst_output/`.
+Normal results use `/data/scratch/<account>/jwst_output/`; hzhang uses `/data/scratch2/<member>/jwst_output/`.
 Policy/entry-point flight records retain their existing layout. Selected A/B deliveries use
 `group2/optionA/auto_capture/<run-id>` or `group2/optionB/auto_capture/<run-id>`, with matching
 `manual_capture/<run-id>` roots. U2 belongs to optionA. Explicit output overrides remain supported;

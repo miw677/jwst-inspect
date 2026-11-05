@@ -1,0 +1,21 @@
+# L3 PT arm, all 20 final starts: the FAST arm's command line plus --nav-renderer pt (Isaac Sim path tracing, PT128).
+pt-final000 --arm camera --start final000 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+pt-final001 --arm camera --start final001 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+pt-final002 --arm camera --start final002 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+pt-final003 --arm camera --start final003 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+pt-final004 --arm camera --start final004 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+pt-final005 --arm camera --start final005 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+pt-final006 --arm camera --start final006 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+pt-final007 --arm camera --start final007 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+pt-final008 --arm camera --start final008 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+pt-final009 --arm camera --start final009 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+pt-final010 --arm camera --start final010 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+pt-final011 --arm camera --start final011 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+pt-final012 --arm camera --start final012 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+pt-final013 --arm camera --start final013 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+pt-final014 --arm camera --start final014 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+pt-final015 --arm camera --start final015 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+pt-final016 --arm camera --start final016 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+pt-final017 --arm camera --start final017 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+pt-final018 --arm camera --start final018 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+pt-final019 --arm camera --start final019 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt

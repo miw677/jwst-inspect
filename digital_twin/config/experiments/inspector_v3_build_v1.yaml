@@ -1,0 +1,89 @@
+# Experiment layer for inspector_v3_build_v1 (G1-23, G1-08, G1-27); overridable with DT_<NAME>.
+# The v2 VERITAS H body referenced unchanged with the selected payload added; structural checks, mass properties, the spot cone measured in RTX, exterior renders and the v3 records.
+layer: experiment
+experiment: inspector_v3_build_v1
+knobs:
+  V3_DESIGN:
+    value: config/observatory/inspector_design_v3.json
+    note: the v3 design delta (mounts, head dimensions, convergence range)
+  V3_SELECTION:
+    value: /data/groups/digital_twin/records/runs/inspector_physics/payload_trade_v1__20261024T213329Z__apmc5__624974/attempt/outputs/runs/20261024T213339Z_payload_trade_v1_full/reports/payload_selection.json
+    note: payload_trade_v1 selection of job 25856 (D-apmc5-656, D-apmc5-657, D-apmc5-658)
+  V3_V2_PACKAGE:
+    value: /data/shared/assets/digital_twin/inspector_microsat/versions/v2
+  V3_MISSION_SCENE:
+    value: /data/shared/assets/digital_twin/mission_scene/versions/v3/mission_scene_v3.usda
+    note: the mission Sun cloned onto the fixture and into the showroom
+  V3_LAMP_CALIBRATION:
+    value: /data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/inspector_v3_calibration/directory/rtx_spot_calibration_v2lamp.json
+    note: the v2 floodlight calibration entry (lamp_photometry_v1 job 25834) the v3 record inherits
+  V3_GAIN_CERTIFICATE:
+    value: /data/shared/assets/digital_twin/rasterized_arm/versions/v1/certificates/jwst_inspect_scene_v2/fixture_certificate.json
+  V3_SHEET:
+    value: interface/v2/inspector_spec_v1_1.yaml
+  V3_CONTRACT:
+    value: interface/v2/mission_contract_v1_3.yaml
+  V3_CLEARANCE_MARGIN_M:
+    value: 0.0005
+    units: m
+    note: smallest gap between a new part's bounds and any v2 mesh's bounds
+  V3_COVERAGE_RANGES:
+    value: 20,30,44
+    units: m
+    note: inspection standoff, an intermediate range and the outer survey ring
+  V3_COVERAGE_MIN:
+    value: 0.9
+    note: least share of the telephoto frame inside each spot's beam half-angle
+  V3_SPOT_DISTANCES:
+    value: 20,44
+    units: m
+  V3_FIXTURE_SPP:
+    value: 512
+    units: samples
+    note: converged undenoised radiance on the fixture, the lamp_photometry_v1 count
+  V3_HERO_SPP:
+    value: 256
+    units: samples
+  V3_REQUIRED_MIB:
+    value: 8100
+    units: MiB
+    note: per-launch budget asserted before capture, the peak process VRAM of test job 25859 (8,024 MiB, outputs/reports/process_vram_25859.json) rounded up to the next 100 MiB
+  V3_SHOWROOM_SUN_TOWARD:
+    value: -0.45,-0.60,-0.66
+    note: direction the showroom Sun travels, from over the three-quarter camera's shoulder so the faces the hero views see are lit
+  V3_HERO_SUN_STOPS:
+    value: 2.0
+    units: stops
+    note: the sunlit hero exposure above the mid-grey panel exposure; test job 25859 read the inspector's linear p90 at 0.018 of full scale at the panel exposure, its dark thermal finishes sitting far below a mid-grey card
+  V3_INTENSITY_TOLERANCE:
+    value: 0.03
+  V3_GAIN_TOLERANCE:
+    value: 0.03
+  V3_DEMO_RANGES:
+    value: 10,20,44
+    units: m
+    note: panel ranges of the beam demonstration, inside, at and beyond the spots' convergence range out to the survey ring
+  V3_DEMO_PANEL_HALF_M:
+    value: 8.0
+    units: m
+    note: half side of the Lambert panel ahead of the inspector, filling the navigation frame at 10 and 20 m
+  V3_CLOSEUP_FOCAL_MM:
+    value: 50.0
+    units: mm
+  V3_CLOSEUP_FILL:
+    value: 1.8
+    note: close-view distance as this multiple of the group's bound diagonal over the frame width at unit distance
+  V3_BEAM_LEVEL_FRACTION:
+    value: 0.5
+    units: fraction
+    note: share of the boresight illuminance a telephoto-frame pixel must reach to count as filled by the strobes
+  V3_BEAM_ILLUMINANCE_TOLERANCE:
+    value: 0.05
+    units: fraction
+    note: agreement of the rendered boresight illuminance with the sum of the four heads read off the measured profile
+  V3_CLOSEUP_NEAR_MARGIN:
+    value: 1.5
+    note: close views stand at least this multiple of the capture camera's near plane away, USD's default clipping range of 1 m, so nothing of the subject is clipped
+  V3_CLOSEUP_SUN_TOWARD:
+    value: -0.25,-0.92,-0.30
+    note: direction the Sun travels for the close views of the front face, from nearly straight ahead so it reaches into the telescope barrel and the housings; the star trackers keep the showroom Sun

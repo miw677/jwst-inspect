@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "g1_24_fault_pack_v2_full_27662c",
+ "description": "fault pack v2 rerun from sealed stage records and buffer snapshots, job 12546; reproduces e9d130's 1,884 masks and 376 pairs",
+ "attempt_root": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261009T010814Z__apmc5__27662c/attempt",
+ "created_utc": "2026-10-09T01:09:55Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "g1_24_fault_pack_v2": {
+    "ipynb": 0,
+    "html": 0,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "g1_24_fault_pack_v2_full_27662c/g1_24_fault_pack_v2.ipynb",
+   "stage": "g1_24_fault_pack_v2",
+   "kind": "ipynb",
+   "sha256": "b0f102eb8d1b35b35e31f2b506b22bdf025fb4192fc89ba8ea7b083ee8d02a91",
+   "bytes": 579133,
+   "source_sha256": "b0f102eb8d1b35b35e31f2b506b22bdf025fb4192fc89ba8ea7b083ee8d02a91",
+   "run_id": "g1_24_fault_pack_v2__20261009T010814Z__apmc5__27662c",
+   "slurm_job_id": "12546",
+   "run_mode": "full"
+  },
+  {
+   "path": "g1_24_fault_pack_v2_full_27662c/g1_24_fault_pack_v2.html",
+   "stage": "g1_24_fault_pack_v2",
+   "kind": "html",
+   "sha256": "53b3a6727df8b7a724ce38217ec364f5405bc27be71cfa6043cdb9ba5ee5b273",
+   "bytes": 990614,
+   "source_sha256": "53b3a6727df8b7a724ce38217ec364f5405bc27be71cfa6043cdb9ba5ee5b273",
+   "run_id": "g1_24_fault_pack_v2__20261009T010814Z__apmc5__27662c",
+   "slurm_job_id": "12546",
+   "run_mode": "full"
+  },
+  {
+   "path": "g1_24_fault_pack_v2_full_27662c/g1_24_fault_pack_v2.pdf",
+   "stage": "g1_24_fault_pack_v2",
+   "kind": "pdf",
+   "sha256": "b62596c4eacec186281e1ef175fb07cc0f7597051a51f94bbc1e231981e5063f",
+   "bytes": 363894,
+   "source_sha256": "498b25587dd3c7099c23996971362329d0349d8292da1a39b03e725f2747baa7",
+   "run_id": "g1_24_fault_pack_v2__20261009T010814Z__apmc5__27662c",
+   "slurm_job_id": "12546",
+   "run_mode": "full"
+  }
+ ]
+}

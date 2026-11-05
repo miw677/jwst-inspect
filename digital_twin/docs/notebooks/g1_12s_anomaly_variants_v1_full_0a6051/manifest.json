@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "g1_12s_anomaly_variants_v1_full_0a6051",
+ "description": "G1-12S anomaly variants pilot: contrast-tested visibility, beryllium-exposed C3 crater at cited flight C3, per-view accumulation reset, job 8555",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/g1_12s_anomaly_variants_v1__20260930T020531Z__apmc5__0a6051",
+ "created_utc": "2026-09-30T02:12:55Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "g1_12s_anomaly_variants_v1_full_0a6051/g1_12s_anomaly_variants_v1.ipynb",
+   "stage": "g1_12s_anomaly_variants_v1",
+   "kind": "ipynb",
+   "sha256": "4f689d9d3683e174ddc5f4e5d8c30860eb1bef2850f3f9c45211acbef1af7c50",
+   "bytes": 158950,
+   "run_id": "g1_12s_anomaly_variants_v1__20260930T020531Z__apmc5__0a6051",
+   "slurm_job_id": "8555",
+   "run_mode": "full",
+   "source_sha256": "b4c567463673fa6f6cd388e5061d7ee980238565491ad2afbb1dfcf76d9e1866"
+  },
+  {
+   "path": "g1_12s_anomaly_variants_v1_full_0a6051/g1_12s_anomaly_variants_v1.html",
+   "stage": "g1_12s_anomaly_variants_v1",
+   "kind": "html",
+   "sha256": "81ca2d5c94a2adbc0011581efe1c337c0c4a0f8015d01a86c7bdbe8cdcb583a8",
+   "bytes": 597623,
+   "run_id": "g1_12s_anomaly_variants_v1__20260930T020531Z__apmc5__0a6051",
+   "slurm_job_id": "8555",
+   "run_mode": "full",
+   "source_sha256": "d04be0d9e38221c5411e1cc0199fffc0b2d29177288d833040a23969b6017d11"
+  },
+  {
+   "path": "g1_12s_anomaly_variants_v1_full_0a6051/g1_12s_anomaly_variants_v1.pdf",
+   "stage": "g1_12s_anomaly_variants_v1",
+   "kind": "pdf",
+   "sha256": "9b1665825437d358e37392b2796a3d84543a70759a95c21efce00ebd19f26927",
+   "bytes": 221613,
+   "run_id": "g1_12s_anomaly_variants_v1__20260930T020531Z__apmc5__0a6051",
+   "slurm_job_id": "8555",
+   "run_mode": "full",
+   "source_sha256": "3b0947a8522cf04e9fa39ccae1cfa2b492da07fd6d4a234a72769eb93d5c400b"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "g1_12s_anomaly_variants_v1": {
+    "ipynb": 23,
+    "html": 23,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

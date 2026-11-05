@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "roman_commissioning_model_v1_full_7fb416",
+ "description": "roman_commissioning_model_v1 full-mode run, job 13103",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/roman_commissioning_model_v1__20261010T191126Z__apmc5__7fb416",
+ "created_utc": "2026-10-10T20:06:42Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "roman_commissioning_model_v1": {
+    "ipynb": 61,
+    "html": 53,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "roman_commissioning_model_v1_full_7fb416/roman_commissioning_model_v1.ipynb",
+   "stage": "roman_commissioning_model_v1",
+   "kind": "ipynb",
+   "sha256": "b1ee5bf161282a4599a95051bffbe0ffeb535bcb877bc2a0c758c51e875863a9",
+   "bytes": 20975921,
+   "source_sha256": "6a95af793589abc8d777f8b37b24cd403608a53f8d1f5f7b3cd6862a31bec569",
+   "run_id": "20261010T191147Z_roman_commissioning_model_v1_full",
+   "slurm_job_id": "13103",
+   "run_mode": "full"
+  },
+  {
+   "path": "roman_commissioning_model_v1_full_7fb416/roman_commissioning_model_v1.html",
+   "stage": "roman_commissioning_model_v1",
+   "kind": "html",
+   "sha256": "398615ed3e1f8d7ae6b8224d24fcd7b14747f41ff63a43a3886b5722668ebaa8",
+   "bytes": 21615074,
+   "source_sha256": "5e633331fb151717ec3081fe5c9a5b2241a86b56035e334043a93594586f3cec",
+   "run_id": "20261010T191147Z_roman_commissioning_model_v1_full",
+   "slurm_job_id": "13103",
+   "run_mode": "full"
+  },
+  {
+   "path": "roman_commissioning_model_v1_full_7fb416/roman_commissioning_model_v1.pdf",
+   "stage": "roman_commissioning_model_v1",
+   "kind": "pdf",
+   "sha256": "20420852adc17a1e462c3d3eb5bdce8553b07cd77d816816fc61a901e3b4abbe",
+   "bytes": 18493963,
+   "source_sha256": "c410c8d5ea77e4b085ddca8c69a8df28d63c8955d260d9e65b9187d94fe1afa1",
+   "run_id": "20261010T191147Z_roman_commissioning_model_v1_full",
+   "slurm_job_id": "13103",
+   "run_mode": "full"
+  }
+ ]
+}

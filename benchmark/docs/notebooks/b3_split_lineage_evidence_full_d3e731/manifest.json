@@ -1,0 +1,36 @@
+{
+ "schema": "benchmark-notebook-proof-set-v1",
+ "set": "b3_split_lineage_evidence_full_d3e731",
+ "description": "b3_split_lineage_evidence executed in job 7787 by chuang; ipynb and HTML copied from the sealed records set, PDF exported from that HTML with headless Chrome",
+ "attempt_root": "/data/groups/benchmark/records/split_registry_7787_jume5fiz",
+ "records_read": "/data/groups/benchmark/records/b1_pilots and /data/groups/benchmark/records/split_registry_7787_jume5fiz",
+ "sealed_manifest_sha256": "4f344a54dfaf1376a3c02bb2370cd2f6c6bf3b8062eec5ffb8f6b6abf08615c0",
+ "created_utc": "2026-09-26T18:06:41Z",
+ "collected_by": "cseo",
+ "files": [
+  {
+   "path": "b3_split_lineage_evidence_full_d3e731/b3_split_lineage_evidence.ipynb",
+   "kind": "ipynb",
+   "sha256": "d3e73136c986ffc222db2a2f9488747c59c540eb27d37ed30de65f579931d4ea",
+   "bytes": 143899,
+   "slurm_job_id": "7787",
+   "run_mode": "full"
+  },
+  {
+   "path": "b3_split_lineage_evidence_full_d3e731/b3_split_lineage_evidence.html",
+   "kind": "html",
+   "sha256": "8258dc720a1433b95e4722579341ffcce82262c92b4bfb2b16a03dc6dc94c075",
+   "bytes": 458432,
+   "slurm_job_id": "7787",
+   "run_mode": "full"
+  },
+  {
+   "path": "b3_split_lineage_evidence_full_d3e731/b3_split_lineage_evidence.pdf",
+   "kind": "pdf",
+   "sha256": "21520cdb85ea1f4d8fdab5973290ce0ef17d83b355836f27692ac583ea250afa",
+   "bytes": 393930,
+   "slurm_job_id": "7787",
+   "run_mode": "full"
+  }
+ ]
+}

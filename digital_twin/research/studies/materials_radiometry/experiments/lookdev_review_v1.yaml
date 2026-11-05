@@ -1,0 +1,43 @@
+schema: digital-twin-experiment-v1
+id: lookdev_review_v1
+study: materials_radiometry
+protocol: lookdev_review_v1
+week_navigation: week_09
+inputs:
+  - role: front_chain
+    path: the newest green calibrated_environment_v1, geometry_rebuild_v1, measured_materials_v1, labels_and_zones_v1 and physics_overlay_v1 runs of the target build attempt named by DT_ATTEMPT_ROOT
+  - role: delivered_reference
+    path: the target's REFERENCE_STAGE under /data/shared/raw
+  - role: lookdev_config
+    path: config/targets/<target>/lookdev.yaml
+  - role: reference_photographs
+    path: /data/shared/raw/telescope_photos/<target>
+outputs:
+  - usd/<release>_release_candidate.usda
+  - usd/lookdev_<preset>.usda
+  - usd/plate_<preset>.usda
+  - usd/cleanroom_light.usda
+  - renders/lookdev/<preset>/
+  - reports/class_colour.csv
+  - reports/colour_evidence.csv
+  - reports/black_floor.csv
+  - reports/zfight.csv
+  - reports/acceptance.csv
+  - figures/contact_sheet_<preset>.png
+  - figures/photo_crops.png
+  - figures/photo_beside_render.png
+  - figures/camera_layout.png
+knobs:
+  DT_TARGET: the telescope reviewed
+  DT_LOOKDEV_CONFIG: the target's framing, optical-visibility rules and photograph crops
+  DT_LOOKDEV_WIDTH: render width in pixels
+  DT_LOOKDEV_TOTAL_SPP: samples per pixel
+  DT_LOOKDEV_CLEANROOM: render the clean-room review preset beside the flight presets
+  DT_LOOKDEV_EVIDENCE_PRESETS: the presets the photograph colour check compares
+  DT_LOOKDEV_FLOOR_RATIO_MAX: allowance between a black family's declared reflectance and its photographed floor
+serves:
+  - G1-05 measured materials, each component's rendered colour checked against a white-balanced photograph crop
+  - G1-06 appearance integrity, an optical face hidden behind its body or a pair fighting for depth caught in the pixels
+  - G1-14 validation renders, contact sheets a person approves before the release chain runs
+status: registered
+attempts: []

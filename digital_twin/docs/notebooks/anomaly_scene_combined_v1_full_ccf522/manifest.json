@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "anomaly_scene_combined_v1_full_ccf522",
+ "description": "combined anomaly scene combined_p90, job 10714, 90th-percentile draws (D-apmc5-509)",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/anomaly_scene_combined_v1__20261005T031729Z__apmc5__ccf522",
+ "created_utc": "2026-10-05T15:54:05Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "anomaly_scene_combined_v1": {
+    "ipynb": 68,
+    "html": 68,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "anomaly_scene_combined_v1_full_ccf522/anomaly_scene_combined_v1.ipynb",
+   "stage": "anomaly_scene_combined_v1",
+   "kind": "ipynb",
+   "sha256": "4304414a9ce82432191714f15c8269499325d8844ebf93af4061118f02305573",
+   "bytes": 3026846,
+   "source_sha256": "1e0a68e85917b684690f90d9febd9d0d0cac5b17f188657d5e1b5533d222d875",
+   "run_id": "anomaly_scene_combined_v1__20261005T031729Z__apmc5__ccf522",
+   "slurm_job_id": "10714",
+   "run_mode": "full"
+  },
+  {
+   "path": "anomaly_scene_combined_v1_full_ccf522/anomaly_scene_combined_v1.html",
+   "stage": "anomaly_scene_combined_v1",
+   "kind": "html",
+   "sha256": "456cfa597f72db113c01213659c5ea156056f599898c2542823bfef27fb7e48a",
+   "bytes": 3660336,
+   "source_sha256": "9c6cb806d282f4a80f810c5c8c15be53027a72a3effdf38c5429256fc46502d1",
+   "run_id": "anomaly_scene_combined_v1__20261005T031729Z__apmc5__ccf522",
+   "slurm_job_id": "10714",
+   "run_mode": "full"
+  },
+  {
+   "path": "anomaly_scene_combined_v1_full_ccf522/anomaly_scene_combined_v1.pdf",
+   "stage": "anomaly_scene_combined_v1",
+   "kind": "pdf",
+   "sha256": "8739e751e3c4fc74a0baf5a78ac4520a937985644b88b0be7662e5a133f6e32c",
+   "bytes": 2091564,
+   "source_sha256": "24d75c9a7eefec914f709fbca1769d08f2f891d4551d520de54d3ee6ec5a5c07",
+   "run_id": "anomaly_scene_combined_v1__20261005T031729Z__apmc5__ccf522",
+   "slurm_job_id": "10714",
+   "run_mode": "full"
+  }
+ ]
+}

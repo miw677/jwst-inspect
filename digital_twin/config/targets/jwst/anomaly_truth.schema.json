@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "G1-12S family extensions of fault_truth_v1",
+  "description": "Common fields match fault_inject.py. For surface replacement, hole_face_indices removes the source face, source_face_area_m2 records that face, and removed_area_m2 records the physical opening remaining after replacement. Paths override and damaged_root resolve relative to the truth record directory.",
+  "type": "object",
+  "required": [
+    "schema",
+    "registry",
+    "registry_sha256",
+    "family",
+    "kind",
+    "severity_requested",
+    "severity_achieved",
+    "seed",
+    "target_stage",
+    "target_stage_sha256",
+    "prim",
+    "patch_attempt",
+    "hole_face_indices",
+    "faces_removed",
+    "removed_area_m2",
+    "characteristic_size_m",
+    "centroid_world_m",
+    "semantic_class",
+    "resolvable_at_ranges_m",
+    "below_resolution_at_ranges_m",
+    "truth_access",
+    "override",
+    "damaged_root",
+    "authored_utc",
+    "meters_per_unit",
+    "up_axis",
+    "variant_set",
+    "variant_selection"
+  ],
+  "properties": {
+    "schema": {
+      "const": "fault_truth_v1"
+    },
+    "registry": {
+      "type": "string",
+      "minLength": 1
+    },
+    "registry_sha256": {
+      "type": "string",
+      "minLength": 1
+    },
+    "family": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "type": "string",
+      "minLength": 1
+    },
+    "severity_requested": {
+      "type": "string",
+      "minLength": 1
+    },
+    "severity_achieved": {
+      "type": "string",
+      "minLength": 1
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "target_stage": {
+      "type": "string",
+      "minLength": 1
+    },
+    "target_stage_sha256": {
+      "type": "string",
+      "minLength": 1
+    },
+    "prim": {
+      "type": "string",
+      "minLength": 1
+    },
+    "patch_attempt": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "hole_face_indices": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "faces_removed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "removed_area_m2": {
+      "type": "number",
+      "minimum": 0
+    },
+    "characteristic_size_m": {
+      "type": "number",
+      "minimum": 0
+    },
+    "centroid_world_m": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "semantic_class": {
+      "type": "string",
+      "minLength": 1
+    },
+    "resolvable_at_ranges_m": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "below_resolution_at_ranges_m": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "truth_access": {
+      "type": "string",
+      "minLength": 1
+    },
+    "override": {
+      "type": "string",
+      "minLength": 1
+    },
+    "damaged_root": {
+      "type": "string",
+      "minLength": 1
+    },
+    "authored_utc": {
+      "type": "string",
+      "minLength": 1
+    },
+    "meters_per_unit": {
+      "type": "number",
+      "minimum": 0
+    },
+    "up_axis": {
+      "enum": [
+        "Y",
+        "Z"
+      ]
+    },
+    "variant_set": {
+      "type": "string",
+      "minLength": 1
+    },
+    "variant_selection": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "family": {
+            "const": "c3_micrometeoroid"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "source_event",
+          "segment_mapping",
+          "crater_diameter_m",
+          "relief_ratio_assumption",
+          "anomaly_prim",
+          "source_face_area_m2"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "family": {
+            "const": "sunshield_tear"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "tear_length_m",
+          "tear_endpoints_world_m",
+          "tear_lift_ratio_assumption",
+          "anomaly_prim",
+          "source_face_area_m2"
+        ]
+      }
+    }
+  ]
+}

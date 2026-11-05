@@ -1,0 +1,56 @@
+# Experiment layer for paired_replay_v1 (G1-27 paired pilot); overridable with DT_<NAME>.
+# The notebook replays the consumer run's fixed JWST survey arc through three render arms twice and scores label, depth and camera agreement.
+layer: experiment
+experiment: paired_replay_v1
+knobs:
+  REPLAY_CONSUMER_RUN:
+    value: ""
+    note: the sealed mission_scene_consumer_v1 run directory (records/runs/reuse_reproduction/<attempt>/attempt/outputs/runs/<run>) whose arc is replayed; required
+  REPLAY_TARGET:
+    value: jwst
+    note: the target whose arc is replayed
+  REPLAY_LANES:
+    value: pt_mdl,legacy,nvdiffrast_preview
+    note: the arms from config/lanes/raster_lanes_v1.yaml; path tracing on measured materials, RTX Real-Time, nvdiffrast on the preview materials
+  REPLAY_REFERENCE_LANE:
+    value: pt_mdl
+    note: the arm every other arm is scored against
+  REPLAY_REPEATS:
+    value: 2
+    note: identical launches per arm; the second sets the arm's reproducibility floor
+  REPLAY_FRAMES:
+    value: 12
+    note: arc frames replayed
+  REPLAY_FRAMES_TEST:
+    value: 2
+    note: frames in a structural test run
+  REPLAY_WIDTH:
+    value: 1920
+    note: width of the consumer run's frames
+  REPLAY_HEIGHT:
+    value: 1080
+    note: height of the consumer run's frames
+  REPLAY_TOTAL_SPP:
+    value: 128
+    note: path-tracing samples of the consumer run's frames
+  REPLAY_TOTAL_SPP_TEST:
+    value: 8
+    note: samples in a structural test run
+  REPLAY_CLIPPING:
+    value: 0.5,2000
+    note: near and far clip of the raster arm, as raster_tradeoff_v1
+  REPLAY_LANE_CATALOGUE:
+    value: config/lanes/raster_lanes_v1.yaml
+    note: the declared lanes
+  REPLAY_INSPECTOR_SPEC:
+    value: interface/v2/inspector_spec_v1_1.yaml
+    note: the frozen specification the shutter, exposure and latency record reads
+  REPLAY_POSE_TOLERANCE_M:
+    value: 0.001
+    note: largest gap between an arm's rendered camera and the telemetry position
+  REPLAY_LABEL_AGREEMENT_MIN:
+    value: 0.95
+    note: least share of target pixels whose class must agree between an arm and the reference in every frame
+  REPLAY_FIGURE_DPI:
+    value: 150
+    note: resolution of the figures

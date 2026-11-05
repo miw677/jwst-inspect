@@ -1,0 +1,370 @@
+{
+  "schema": "observatory-veritas-engineering-v2",
+  "name": "VERITAS H",
+  "status": "simulation engineering reference; inferred exterior scale and assumed internal design; one vehicle for transfer and proximity phases; not flight certification",
+  "source": {
+    "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/attempt/inputs/veritas/vendor/VERITAS_H_Full_Scene.usdz",
+    "sha256": "fffaf6f8843bee3590da3cb13da620038b88abd8b01b682d3c1fd7d2a936db29",
+    "vehicle_root": "/World/VeritasH",
+    "default_pose": "referenceH"
+  },
+  "frame": {
+    "meters_per_unit": 1.0,
+    "up_axis": "Z",
+    "optical_front": "+Y",
+    "right": "+X",
+    "origin": "unaltered supplied model origin",
+    "source": "root.usda customLayerData.axisConvention"
+  },
+  "references": {
+    "camera": {
+      "url": "https://www.alliedvision.com/en/products/area-scan-cameras/alvium/alvium-u/view/1133",
+      "title": "Allied Vision Alvium 1800 U-507",
+      "scope": "industrial reference camera parameters, no space qualification claim"
+    },
+    "lens": {
+      "url": "https://www.edmundoptics.com/p/techspec-c-series-kit/50740/",
+      "title": "Edmund Optics C Series Kit",
+      "scope": "16 mm C-mount, 2/3-inch format, f/1.6 to f/16, focus from 100 mm to infinity; reference hardware only"
+    },
+    "propulsion": {
+      "url": "https://www.nasa.gov/smallsat-institute/sst-soa/in-space_propulsion/",
+      "title": "NASA Small Spacecraft Technology: In-Space Propulsion",
+      "scope": "Table 4-5 lists Moog 058E143-146 nitrogen thruster heads: 10-40 mN, 60 s specific impulse, 0.04 kg"
+    },
+    "transfer_propulsion": {
+      "url": "https://www.moog.com/content/dam/moog/literature/sdg/space/propulsion/moog-monopropellant-thrusters-datasheet.pdf",
+      "title": "Moog Monopropellant Thrusters datasheet, Form 500-934 0418",
+      "scope": "MONARC-5 column: 4.5 N hydrazine thruster, 226.1 s specific impulse, 0.49 kg, 3.1 mN-s minimum impulse bit, 613,852 N-s total impulse; reference hardware, no vehicle integration claim"
+    },
+    "mission": {
+      "path": "/data/shared/docs/project_alignment.md",
+      "section": "Measurement Specification",
+      "scope": "proposed 10-30 m surface standoff, minimum 5 m clearance plus estimation/stopping margins, 0.1 m/s relative speed; not flight safety requirements"
+    }
+  },
+  "mass_model": {
+    "method": "hollow rectangular structural shells from authored bounding boxes plus explicit lumped internal budgets; parallel-axis theorem about combined COM; fixed referenceH pose",
+    "density_kg_m3": {
+      "value": 2700.0,
+      "basis": "assumed nominal aluminium density; actual alloys/composite layup unknown"
+    },
+    "shell_thickness_m": {
+      "value": 0.002,
+      "basis": "assumed equivalent wall thickness; geometry is visual exterior, not a thickness measurement"
+    },
+    "shell_roots": [
+      "CenterBusPivot/Bus/Structure",
+      "LeftArmPivot/Arm/Structure",
+      "RightArmPivot/Arm/Structure"
+    ],
+    "lumps": [
+      {
+        "name": "avionics_power_battery",
+        "mass_kg": 8.0,
+        "center_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dimensions_m": [
+          0.5,
+          0.25,
+          0.3
+        ],
+        "basis": "assumed distributed electronics, power conditioning, battery and harness budget"
+      },
+      {
+        "name": "optical_payload_and_mounts",
+        "mass_kg": 2.0,
+        "center_m": [
+          0.0,
+          0.2,
+          0.0
+        ],
+        "dimensions_m": [
+          0.6,
+          0.12,
+          0.3
+        ],
+        "basis": "assumed lenses, baffles, payload electronics and two camera heads; each sourced reference head is 0.060 kg"
+      },
+      {
+        "name": "tank_regulator_and_lines",
+        "mass_kg": 3.0,
+        "center_m": [
+          0.0,
+          -0.08,
+          0.0
+        ],
+        "dimensions_m": [
+          0.3,
+          0.2,
+          0.3
+        ],
+        "basis": "assumed dry nitrogen storage and distribution budget; pressure vessel not qualified"
+      },
+      {
+        "name": "array_and_thermal_left",
+        "mass_kg": 1.0,
+        "center_m": [
+          -0.7,
+          0.0,
+          0.0
+        ],
+        "dimensions_m": [
+          0.3,
+          0.04,
+          1.6
+        ],
+        "basis": "assumed array, radiator, wiring and joint budget"
+      },
+      {
+        "name": "array_and_thermal_right",
+        "mass_kg": 1.0,
+        "center_m": [
+          0.7,
+          0.0,
+          0.0
+        ],
+        "dimensions_m": [
+          0.3,
+          0.04,
+          1.6
+        ],
+        "basis": "assumed array, radiator, wiring and joint budget"
+      },
+      {
+        "name": "battery",
+        "mass_kg": 10.0,
+        "center_m": [
+          0.0,
+          0.05,
+          0.0
+        ],
+        "dimensions_m": [
+          0.186,
+          0.172,
+          0.205
+        ],
+        "basis": "20 GomSpace NanoPower BPX 100 Wh packs (datasheet DS-1076870: 500 g, 93 x 86 x 41 mm each) in 4 stacks of five, sized in encounter_*.json parameter_basis_v7 for the floodlights' load; the assumed avionics budget keeps its own cells"
+      }
+    ],
+    "relative_sensitivity_fraction": {
+      "value": 0.5,
+      "basis": "design sensitivity interval, not measured confidence interval; vary masses and dimensions independently before scientific acceptance"
+    }
+  },
+  "propulsion": {
+    "scope": "proximity encounter only (cold gas); the transfer legs and the Earth capture burn use transfer_propulsion on the same vehicle",
+    "reference_hardware": "Moog 058E143-146 cold-gas thruster envelope, NASA Table 4-5",
+    "nominal_thrust_n": {
+      "value": 0.025,
+      "basis": "design operating-point assumption within NASA reported 0.010-0.040 N envelope"
+    },
+    "specific_impulse_s": {
+      "value": 60.0,
+      "basis": "NASA Table 4-5 reference value; blowdown and thermal dependence unmodeled"
+    },
+    "head_dry_mass_kg": {
+      "value": 0.04,
+      "basis": "NASA Table 4-5 reference head mass"
+    },
+    "initial_propellant_kg": {
+      "value": 2.0,
+      "basis": "design assumption for proximity nitrogen budget, not a validated tank capacity"
+    },
+    "propellant_center_m": [
+      0.0,
+      -0.08,
+      0.0
+    ],
+    "propellant_dimensions_m": [
+      0.3,
+      0.2,
+      0.3
+    ],
+    "minimum_on_time_s": {
+      "value": 0.01,
+      "basis": "simulation design assumption; valve pulse response not measured"
+    },
+    "command_delay_s": {
+      "value": 0.05,
+      "basis": "simulation design assumption; end-to-end avionics latency not measured"
+    },
+    "plume_half_angle_deg": {
+      "value": 30.0,
+      "basis": "conservative exclusion-cone design assumption; no plume CFD or contamination validation"
+    },
+    "bell_selector": "*/Thrusters/*/*/Bell",
+    "axial_selector": "*/Thrusters/*/AxialPort",
+    "axes_basis": "bell center minus throat center estimates exhaust axis; a source axial port exhausts along the arm axis by its top or bottom placement, and a rebuilt embedded axial thruster carries its canted nozzle exit and exhaust axis as inspector:exitPositionBodyM and inspector:exhaustDirectionBody; thrust opposes exhaust",
+    "actuation": "independent nonnegative on/off valves; allocate force and torque from actual lever arms; track mass flow and minimum impulse; no instantaneous velocity or attitude assignment"
+  },
+  "transfer_propulsion": {
+    "scope": "Earth to JWST, JWST to Roman and Roman to Earth legs and the Earth capture burn as finite burns from the leg solvers; never proximity control",
+    "decision": "D-245: one chemical plus cold-gas vehicle; the electric candidate in veritas_transfer_candidate.json is a rejected alternative",
+    "source": {
+      "url": "https://www.moog.com/content/dam/moog/literature/sdg/space/propulsion/moog-monopropellant-thrusters-datasheet.pdf",
+      "sha256": "1e39584090a4aa8effc97d823f3dd1edef3b5831c2795dd8373d009d233706fa",
+      "title": "Moog Monopropellant Thrusters datasheet, Form 500-934 0418",
+      "column": "MONARC-5",
+      "license": "manufacturer copyright with an ITAR export notice on the sheet; values are quoted, the document is retained privately and not redistributed",
+      "recipe": "python -m observatory.data fetch veritas_propulsion --attempt <attempt>"
+    },
+    "propellant": "hydrazine",
+    "thruster": {
+      "name": "MONARC-5",
+      "steady_state_thrust_n": 4.5,
+      "rated_feed_pressure_psia": 325.0,
+      "feed_pressure_bar": [
+        5.5,
+        29.0
+      ],
+      "specific_impulse_s": 226.1,
+      "mass_kg": 0.49,
+      "minimum_impulse_bit_ns": 0.0031,
+      "total_impulse_ns": 613852.0,
+      "pulses": 205000.0,
+      "valve_power_w": 18.0,
+      "engine_length_m": 0.23876,
+      "exit_diameter_m": 0.0254,
+      "basis": "datasheet MONARC-5 column at the rated feed pressure, engine length and exit diameter from the sheet's inch figures (its 41.8 cm conversion of 9.4 in is a typo on the sheet); blowdown, thermal and end-of-life derating are not modeled. Replaces MONARC-1 for the v3 payload vehicle: MONARC-1's rated 111,250 N-s total impulse cannot deliver a load past about 50 kg, and its 1 N capture burn at the v3 mass ran 31,000 to 56,000 s and its Newton steps drove the approach into Earth (sizing pass of the v5 release attempt, leg_c)"
+    },
+    "mount": {
+      "structure": "CenterBusPivot/Bus/Structure",
+      "face": "-Y",
+      "thrust_direction_body": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "exhaust_direction_body": [
+        0.0,
+        -1.0,
+        0.0
+      ],
+      "basis": "single engine on the aft bus face centered on the face, nozzle exit one engine length aft; a bolt-on mount inferred from the exterior bounds, not a supplied interface"
+    },
+    "tank": {
+      "dry_mass_kg": {
+        "value": 19.8,
+        "basis": "assumed hydrazine tank, diaphragm, pressurant and feed budget at fifteen percent of the declared load; no qualified vessel"
+      },
+      "center_m": [
+        0.0,
+        -0.1,
+        0.0
+      ],
+      "dimensions_m": [
+        0.58,
+        0.4,
+        0.58
+      ],
+      "basis": "assumed lumped budget holding the declared load at the 1.004 g/cc hydrazine density of NASA's 2024 propulsion survey (NTRS 20240004298, Table 2) inside the bus envelope, 0.4 m deep along the bus thickness; lumped budgets overlap by construction and are not exclusive volumes"
+    },
+    "initial_propellant_kg": {
+      "value": 132.0,
+      "basis": "rocket-equation sizing at the rated specific impulse over the connected mission the leg solvers solved against the official JWST and Roman trajectories, with OBS_MISSION_PROPELLANT_MARGIN 0.10 and a tank at fifteen percent of the load; history: the v3 vehicle's legs set 63 kg (D-283) and the v4 exterior's 68 kg (D-338). The v3 payload vehicle (106.42 kg dry, inspector_microsat v3) cannot fly on MONARC-1 (see the thruster basis), so it flies MONARC-5: at a 140 kg sizing load the legs solved leg_a 301.6 m/s, leg_b 788.3 m/s and leg_c 393.6 m/s and the gate required 129.77 kg; at the declared 132 kg they solved leg_a 301.6 m/s, leg_b 788.3 m/s and leg_c 392.6 m/s (departure 314.0 m/s, capture 78.6 m/s in 2,279 s), 1,482.5 m/s in all, and the gate required 128.33 kg, so the load is 132 kg; the sequencer measures the finite-burn consumption against it and refuses a mission it cannot carry (v5 release attempt native_observatory_v1__20261025T052736Z__apmc5__ea809c)"
+    },
+    "capture_orbit": {
+      "perigee_altitude_m": {
+        "value": 1000000.0,
+        "basis": "assumed capture perigee above the dense low-orbit debris band; the film returns the inspector to a high Earth orbit, not to a landing"
+      },
+      "apogee_altitude_m": {
+        "value": 400000000.0,
+        "basis": "assumed lunar-distance apogee; on MONARC-5 the single perigee capture burn is 78.6 m/s finite in 2,279 s on the v3 payload vehicle, where MONARC-1 needed 31,000 to 56,000 s and did not converge; the orbit is not long-term stable: the sequencer's coast on the earlier vehicle showed its first apogee pass 70,653 km from the Moon and the perturbed perigee under the surface ten days after capture, so the recorded mission ends on the declared outbound coast (OBS_MISSION_CAPTURE_COAST_S) and the follow-on perigee-lowering burns are outside this demo"
+      },
+      "basis": "declared high Earth orbit the earth_capture burn enters at perigee; the plane and argument of perigee follow the arriving trajectory rather than a declared orientation, so the capture burn pays no plane change"
+    },
+    "delta_v_allocation_m_s": {
+      "leg_a_midcourse": 40.0,
+      "leg_b_hop": 120.0,
+      "leg_c_departure": 30.0,
+      "earth_capture": 150.0,
+      "basis": "design allocation for the connected mission; each leg solver measures its own finite-burn cost against this line and the sequencer refuses a mission that exceeds the capability"
+    },
+    "power": {
+      "valve_power_w": 18.0,
+      "basis": "datasheet valve power while firing; drawn from the vehicle battery during burns"
+    }
+  },
+  "camera": {
+    "reference_hardware": "Allied Vision Alvium 1800 U-507 global shutter and Edmund Optics 16 mm C Series C-mount reference lens",
+    "resolution_pixels": [
+      2464,
+      2056
+    ],
+    "pixel_pitch_m": 3.45e-06,
+    "focal_length_m": 0.016,
+    "maximum_rate_hz": 34.0,
+    "source_f_number_range": [
+      1.6,
+      16.0
+    ],
+    "source_exposure_range_s": [
+      2.8e-05,
+      10.0
+    ],
+    "f_number": {
+      "value": 8.0,
+      "basis": "design-selected within documented lens range"
+    },
+    "focus_distance_m": {
+      "value": 20.0,
+      "basis": "initial design focus within proposed survey standoff; encounter service must set focus from estimated range"
+    },
+    "exposure_s": {
+      "value": 0.005,
+      "basis": "initial physical exposure assumption; mission glare/blur acceptance required"
+    },
+    "iso": {
+      "value": 100.0,
+      "basis": "renderer calibration convention, not a manufacturer ISO rating"
+    },
+    "entrance_pupil_clearance_m": {
+      "value": 0.001,
+      "basis": "virtual entrance pupil just beyond source baffle front; inferred extrinsic, not metrology"
+    },
+    "near_clip_m": {
+      "value": 0.01,
+      "basis": "render clipping below the declared inspection clearance"
+    },
+    "far_clip_m": {
+      "value": 1000000.0,
+      "basis": "render distance for proximity observations; no effect on dynamics"
+    },
+    "mounts": [
+      "CenterBusPivot/Bus/Sensors/PortNavigation",
+      "CenterBusPivot/Bus/Sensors/StarboardNavigation"
+    ],
+    "unmodeled": [
+      "measured distortion and MTF",
+      "spectral response outside sourced summary",
+      "shot/read noise and hot pixels",
+      "radiation and thermal qualification",
+      "time-integrated motion blur"
+    ],
+    "other_visible_sensors": "multispectral and lidar housings are geometry only; no certified measurement channel is invented"
+  },
+  "safety": {
+    "source": "mission reference, proposed benchmark engineering envelope",
+    "surface_standoff_m": [
+      10.0,
+      30.0
+    ],
+    "minimum_surface_clearance_m": 5.0,
+    "relative_speed_limit_m_s": 0.1,
+    "additional_margins": "add estimator covariance, command delay, finite thrust stopping distance, swept inspector geometry and target motion; sphere-only distance is insufficient for final acceptance",
+    "plume_policy": "reject commands whose exhaust cones intersect target geometry or protected optical/thermal regions",
+    "abort_policy": "finite-thrust safe retreat; infeasible braking or depleted propellant is a terminal failure, never teleportation",
+    "ownership": "external encounter solver owns all six rigid-body degrees of freedom; source joints remain disabled; PhysX may own separately declared contacts only"
+  },
+  "radiation_pressure": {
+    "reflectivity_coefficient": 1.0,
+    "basis": "assumed perfectly absorbing cannonball for the transfer legs; no measured optical property of the vehicle exists, so the coefficient is a documented assumption, not a sourced value, and every leg receipt carries it",
+    "area_basis": "mean projected area of the measured body bounds, the bounding box surface area over four (Cauchy's mean projected area of a convex body); the area is derived from the asset, never typed",
+    "shadows": "Earth and Moon cylindrical shadows through the world's shadow_fraction model"
+  }
+}

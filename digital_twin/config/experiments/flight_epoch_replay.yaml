@@ -1,0 +1,234 @@
+# Experiment layer for flight_epoch_replay; overridable with DT_<NAME>.
+layer: experiment
+experiment: flight_epoch_replay
+knobs:
+  AU_IN_METRES:
+    value: 149597870700.0
+    units: m
+    note: the IAU definition of the astronomical unit, used to convert Horizons vectors to scene units
+  FLIGHT_EPOCH_TDB:
+    value: "2026-09-10 00:00:00"
+    note: the epoch the stage defaults display; Horizons vector timestamps are TDB, and the nearest grid state is selected
+  REPLAY_START_TDB:
+    value: "2026-01-01 00:00:00"
+    note: replay window start; samples come from the 6-hour Horizons grid between start and stop
+  REPLAY_STOP_TDB:
+    value: "2026-12-31 00:00:00"
+    note: replay window stop; Roman clips to its coverage, which begins at its 2026-08-30 launch epoch
+  REPLAY_STRIDE:
+    value: 1
+    units: rows
+    note: 1 authors every grid state in the window as a time sample; a larger stride is the test-mode reduction
+  REPLAY_STRIDE_TEST:
+    value: 28
+    units: rows
+  FETCH_ENABLED:
+    value: true
+    note: gates the Horizons API fetch of Roman and Moon vectors; when off or unreachable those products report blocked
+  HORIZONS_API_URL:
+    value: "https://ssd.jpl.nasa.gov/api/horizons.api"
+    note: the JPL Horizons API endpoint the raw JWST CSVs were retrieved from per /data/shared/raw/manifest.csv
+  HORIZONS_TIMEOUT_S:
+    value: 120.0
+    units: s
+    note: HTTP client deadline the transport requires; sized far above the observed sub-second response of this API
+  HORIZONS_STEP:
+    value: "6 h"
+    note: fetch grid step, matching the on-disk JWST CSV grid
+  ROMAN_HORIZONS_STEP:
+    value: "90 m"
+    note: Roman's replay grid; frame_reference_v1 run efca6d (FR-06) found the 6 h grid reaching 369.7 m before 2026-09-05 against the 100 m replay tolerance and adopted 90 min clear of the impulsive events (D-apmc5-242)
+  MOON_HORIZONS_STEP:
+    value: "90 m"
+    note: the Moon's grid over the replay window; it holds both JWST's 6 h epochs and Roman's 90 min epochs, so each stage's Moon is matched by epoch, not interpolated
+  ROMAN_MID_STEP:
+    value: "45 m"
+    note: the grid whose epochs midway between Roman's replay knots test the replay interpolant; mid errors above the tolerance mark the impulsive events no step bridges
+  INTERPOLANT_TOLERANCE_M:
+    value: 100.0
+    units: m
+    note: the replay tolerance of TH-REPLAY-POS (config/experiments/flight_physics_validation.yaml INTERPOLANT_TOLERANCE_M, PV-04)
+  ROMAN_HORIZONS_COMMAND:
+    value: "-211"
+    note: Horizons id resolved live from the name Roman Space Telescope on 2026-09-10; the response header names RST_merged as source
+  MOON_HORIZONS_COMMAND:
+    value: "301"
+    note: the Moon's Horizons body id, fetched earth-centered and differenced against each spacecraft's earth-centered state
+  ROMAN_FETCH_START_TDB:
+    value: "2026-08-31 00:00:00"
+    note: first fetched Roman epoch; Horizons coverage starts at the 2026-08-30 11:59 TDB launch epoch
+  ROMAN_FETCH_STOP_TDB:
+    value: "2026-12-31 00:00:00"
+    note: last fetched Roman epoch on the 6 h grid, bound by REPLAY_STOP_TDB; the merged arc ended 2028-10-18 13:01 TDB when probed on 2026-10-26 (2026-10-12 13:01 on 2026-09-16, 2026-10-02 18:37 on 2026-09-10), so the replay window now binds
+  OBLIQUITY_J2000_DEG:
+    value: 23.4392794444
+    units: deg
+    note: IAU 2006 mean obliquity at J2000, 84381.406 arcsec; rotates the equatorial star map into the ecliptic scene frame
+  TARGET_RA_DEG:
+    value: 270.0
+    units: deg
+    note: science target right ascension, J2000 equatorial; the default is the north ecliptic pole so elongation stays near 90 degrees year round
+  TARGET_DEC_DEG:
+    value: 66.5607206
+    units: deg
+    note: science target declination; the default is 90 degrees minus the J2000 obliquity, the north ecliptic pole
+  ROLL_DEG:
+    value: 0.0
+    units: deg
+    note: roll about the boresight after the sunward transverse axis is constructed
+  JWST_ELONGATION_MIN_DEG:
+    value: 85.0
+    units: deg
+    note: JWST field-of-regard solar elongation floor from the STScI observatory documentation
+  JWST_ELONGATION_MAX_DEG:
+    value: 135.0
+    units: deg
+  ROMAN_ELONGATION_MIN_DEG:
+    value: 54.0
+    units: deg
+    note: Roman observing-constraint solar elongation floor from the Roman documentation
+  ROMAN_ELONGATION_MAX_DEG:
+    value: 126.0
+    units: deg
+  SUN_VECTOR_TOLERANCE:
+    value: 1.0e-09
+    note: per-axis agreement between the parquet sun direction and the independent recomputation from raw CSV rows
+  ATTITUDE_TOLERANCE_DEG:
+    value: 1.0e-06
+    units: deg
+    note: allowed angle between the requested target and the boresight recomputed from the authored quaternion
+  SAMPLE_EPOCH_COUNT:
+    value: 12
+    note: seeded sample count for the per-epoch agreement checks
+  AMPLITUDE_MIN_KM:
+    value: 250000.0
+    units: km
+    note: documented lower bound of JWST distance from L2, used as a descriptive-scale consistency band
+  AMPLITUDE_MAX_KM:
+    value: 832000.0
+    units: km
+    note: documented upper bound of JWST distance from L2
+  VERTICAL_MAX_KM:
+    value: 520000.0
+    units: km
+    note: documented JWST vertical extent about the ecliptic near L2
+  RANGE_TOLERANCE:
+    value: 0.15
+    units: fraction
+    note: widening applied to the documented ranges before the one-window measured track is scored against them
+  GM_SUN_M3_S2:
+    value: 1.32712440041279419e20
+    units: m^3/s^2
+    note: DE440 solar gravitational parameter from the JPL astrodynamic parameters page
+  GM_EARTH_M3_S2:
+    value: 3.98600435507e14
+    units: m^3/s^2
+    note: DE440 Earth gravitational parameter
+  GM_MOON_M3_S2:
+    value: 4.902800118e12
+    units: m^3/s^2
+    note: DE440 Moon gravitational parameter; Earth plus Moon over Sun sets the L2 marker distance
+  CALIBRATION_JSON_JWST:
+    value: data/calibration/mission_frames_jwst_v4.json
+    note: mission_frames_v1 calibration of the JWST v4 root promoted from its green run f5edc5 (job 37765), equal in every frame, mass and inertia field to v3's run 89b6be because v4 rebinds a material only; relative paths resolve against the package root; mission_frames_jwst.json stays the calibration of the release the frozen mission contract names
+  CALIBRATION_JSON_ROMAN:
+    value: data/calibration/mission_frames_roman_v5.json
+    note: mission_frames_v1 calibration of the Roman v5 root promoted from its green run 89b6be; mission_frames_roman.json stays the calibration of the release the frozen mission contract names
+  SCENE_PACKAGE_JWST:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/jwst_inspect_scene_v4.usda
+    note: the current published JWST scene (v4, the black primary-mirror frill of D-apmc5-826) the flight stage references as its geometry asset
+  SCENE_PACKAGE_ROMAN:
+    value: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/roman_inspect_scene_v5.usda
+    note: the current published Roman rebuilt scene (v5, D-apmc5-702) the flight stage references as its geometry asset
+  ENVIRONMENT_LAYER_JWST:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/layers/environment_epoch.usda
+    note: the published calibrated environment layer the JWST flight stage sublayers and orients
+  ENVIRONMENT_LAYER_ROMAN:
+    value: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/layers/environment_epoch.usda
+    note: the published calibrated environment layer the Roman flight stage sublayers and orients
+  SOLAR_CONSTANT_REFERENCE_W_M2:
+    value: 1361.0
+    units: W/m^2
+    note: total solar irradiance at one astronomical unit, scaled by the inverse square of the epoch distance
+  SUN_RADIUS_M:
+    value: 6.957e8
+    units: m
+    note: IAU nominal solar radius, setting the per-epoch angular diameter
+  EARTH_RADIUS_M:
+    value: 6378137.0
+    units: m
+    note: Earth equatorial radius for the angularly exact proxy
+  MOON_RADIUS_M:
+    value: 1737400.0
+    units: m
+    note: Moon mean radius for the angularly exact proxy
+  PROXY_DISTANCE_M:
+    value: 50000.0
+    units: m
+    note: display distance of the angularly exact Earth and Moon proxies; true distances ride as attributes
+  TIMECODES_PER_SECOND:
+    value: 24.0
+    note: display rate of the authored time samples; the sidecar maps time codes to TDB epochs
+  STARDOME_RA_OFFSET_DEG:
+    value: 180.0
+    units: deg
+    note: measured by stardome_alignment_v1 as a pure pole spin, tilt 0.001 deg, 29 of 30 blobs at 0.0016 deg median; provenance in data/calibration/stardome_alignment.json
+  FLT_RENDER_WIDTH:
+    value: 1280
+    units: px
+  FLT_RENDER_HEIGHT:
+    value: 720
+    units: px
+  FLT_RENDER_SPP:
+    value: 256
+    units: samples
+  FLT_RENDER_SPP_TEST:
+    value: 64
+    units: samples
+  FLT_REQUIRED_MIB:
+    value: 11602
+    units: MiB
+    note: the budget the flight renders assert; matches the measured week 2 render baseline requirement
+  FLT_REQUIRED_HOST_MIB:
+    value: 16384
+    units: MiB
+    note: host memory per capture owner, above the 15,935 MiB peak of step 7086.1; job 7073 lost two of four launches to OUT_OF_MEMORY on a 32 GiB grant
+  FLT_KERNEL_HOST_MIB:
+    value: 1024
+    units: MiB
+    note: host memory for the notebook kernel beside its owners, above the 533 MiB peak of step 7086.batch
+  FLT_TIMEOUT_S:
+    value: 3600.0
+    units: s
+    note: container step deadline the runner requires; sized from the measured M2 per-stage chain baseline with headroom
+  FLT_EXPOSURE_TIME_S:
+    value: 0.02
+    units: s
+    note: fixed exposure time shared by the sunward and anti-sun captures so their luminances compare
+  CAMERA_DISTANCE_FACTOR:
+    value: 2.2
+    note: camera distance as a multiple of the spacecraft bounding-box diagonal
+  SHADING_RATIO_MIN:
+    value: 1.2
+    note: required ratio of sunward over anti-sun mean scene-referred luminance on spacecraft pixels
+  FLT_STAGE_ENABLED:
+    value: true
+    note: a green full run stages its interface tree as one version of the flight-stages deliverable for the shared-asset custody
+  FLT_STAGE_ENABLED_TEST:
+    value: false
+    note: test mode never stages, so a pre-check never poses as a publishable version
+  FLT_STAGE_GROUP:
+    value: digital_twin
+  FLT_STAGE_DELIVERABLE:
+    value: flight_stages
+  FLT_STAGE_VERSION:
+    value: v7
+    note: flight stages composing the current jwst_inspect_scene v4 and roman_inspect_scene v5, Roman on its 90 min grid with its impulsive events (D-apmc5-904)
+  PUBLICATION_RECORDS_ROOT:
+    value: /data/groups/digital_twin/records/runs
+    note: where tools/seal_attempts.py seals the attempt; the staged copy's provenance paths cite that sealed record
+  PUBLICATION_REPOSITORY:
+    value: jwst-inspect/jwst_inspect
+  PUBLICATION_SCAN:
+    value: true
+    note: run jwst-asset-publish scan on the staged version and refuse a defect

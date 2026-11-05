@@ -1,0 +1,76 @@
+schema: digital-twin-experiment-v1
+id: g1_12s_anomaly_variants_v1
+study: semantics_zones_anomalies
+protocol: g1_12s_anomaly_variants_v1
+week_navigation: week_10
+inputs:
+  - role: visual_fault_registry
+    path: config/targets/jwst/fault_registry.yaml
+  - role: semantic_taxonomy
+    path: config/targets/jwst/taxonomy.yaml
+  - role: pixel_footprint
+    path: interface/v2/pixel_footprint_v1.csv
+  - role: current_jwst_scene
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/current
+  - role: commissioning_report
+    path: /data/shared/raw/inspector_refs/jwst_commissioning_performance_2207.05632.pdf
+  - role: primary_mirror_flight_layout
+    path: config/targets/jwst/primary_mirror_flight_layout.json
+  - role: c3_substrate_optical_constants
+    path: /data/shared/raw/env_lighting/optical_constants/Be_Rakic-LD.yml
+outputs:
+  - outputs/usd/g1_12s_anomaly_variants.usda
+  - outputs/truth/truth_index.json
+  - outputs/truth/<family>/fault_truth.json
+  - outputs/renders/<view>__*.npy
+  - outputs/renders/<view>.sidecar.json
+  - outputs/visibility_acceptance.json
+  - outputs/group2_handoff.json
+  - outputs/renders/<pair>__damage_mask.npy
+knobs:
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+  DT_G1_12S_REGISTRY: clone-bound G1-24 visual fault registry path
+  DT_G1_12S_TAXONOMY: clone-bound semantic taxonomy path
+  G1_12S_SEVERITY: published severity band, default moderate
+  DT_SEED: project seed, default 50
+  G1_12S_C3_PRIM_PATH: optional exact source-stage path if C3 is not uniquely named
+  G1_12S_C3_RELIEF_RATIO: relief depth relative to synthetic damage diameter
+  G1_12S_PATCH_SEGMENTS: circumferential tessellation of the proxy relief
+  G1_12S_PATCH_RINGS: radial tessellation of the proxy relief
+  G1_12S_TEAR_WIDTH_RATIO: synthetic tear width relative to its length
+  G1_12S_TEAR_LIFT_RATIO: synthetic flap lift relative to its length
+  DT_VARIANT_SETTLE_UPDATES: Kit updates after each variant switch
+  G1_12S_CLOSEUP_RANGE_M: site-centered virtual camera range in metres, default 1.2
+  G1_12S_CONTROL_FOOTPRINT_PX: distant control projected diameter, default 0.5 pixels
+  G1_12S_RESOLVABLE_PIXELS: minimum resolved diameter, default 2 pixels
+  G1_12S_RGB_CHANGE_MIN: normalized RGB channel difference threshold, default 1/255
+  G1_12S_VISIBILITY_DEPTH_TOL_M: face-center agreement with reference depth, default 0.005 metres
+  G1_12S_MLI_LIGHTING: published MLI reference lighting, default sunshield_backlit
+  G1_12S_SITE_MIN_RGB: minimum reference RGB8 signal for MLI seed selection, default 8
+  G1_12S_PATCH_DEPTH_TOL_M: removed-triangle agreement with rendered depth, default 0.001 metres
+  G1_12S_TELEMETRY_S: shared-device telemetry cadence, default 10 seconds
+  G1_12S_C3_MAPPING: C3 mapping record, default config/targets/jwst/c3_segment_mapping.json
+  G1_12S_FLIGHT_LAYOUT: cited primary mirror flight layout, default config/targets/jwst/primary_mirror_flight_layout.json
+  G1_12S_LAYOUT_ANGLE_TOL_DEG: largest segment offset from a cited flight position, default 2 degrees
+  G1_12S_C3_SUBSTRATE_TABLE: optical constants of the substrate the crater exposes, default the staged Be_Rakic-LD table
+  G1_12S_C3_DAMAGE_ROUGHNESS: roughness assumption of the exposed crater bowl, default 0.6
+  DT_RAW_MANIFEST: shared raw manifest that pins the substrate table digest
+  DT_CIE_DIR: team CIE cache with its manifest; DT_CIE_CMF and DT_CIE_ILLUMINANT name the tables
+  G1_12S_CONTRAST_QUANTILE: same-prim surround quantile a damage pixel must exceed, default 0.99
+  G1_12S_CONTRAST_CHANCE_MULTIPLE: required contrast fraction as a multiple of the chance rate, default 10
+  G1_12S_CONTRAST_BAND_PX: surround band radius in pixels, default 24
+  G1_12S_CONTRAST_GAP_PX: guard between mask and band in pixels, default 2
+  G1_12S_CONTRAST_MIN_BAND_PX: smallest surround band that can carry the noise estimate, default 64
+  DT_CAPTURE_RESET_ACCUMULATION: restart path-tracing accumulation before every recorded render, default 1
+status: executed
+review: PR 108
+attempts:
+  - root: records/runs/semantics_zones_anomalies/g1_12s_anomaly_variants_v1__20260930T020531Z__apmc5__0a6051
+    sealed: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_12s_anomaly_variants_v1__20260930T020531Z__apmc5__0a6051
+    note: "run of record, Slurm job 8555 at ec6c658 on shard:user:4, 16 views at 1920x1080 and 128 spp with accumulation restarted per view; visibility_acceptance all true. Close-ups visible: C3 668 of 668 mask pixels above the surround q0.99 threshold (bowl RGB MAE 0.816 against 0.0013 in the band), tear 46 of 46, MLI 15 of 17; C3 reference visible at 16 pixels; tear and MLI references unresolved; MLI optics-side control occluded; distant C3 control below resolution. Segment_13 placed at flight C3 (ring C, 2.283 m, -59.83 deg, 0.17 deg from the cited position). Proof set docs/notebooks/g1_12s_anomaly_variants_v1_full_0a6051"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/g1_12s_anomaly_variants_v1__20260930T013152Z__apmc5__5bc39e
+    note: "superseded by 0a6051: job 8544 at 56d3471 passed acceptance, but damaged views rendered in 0.7 s against 13 s for healthy ones because accumulation froze across the variant switch; the tear pair changed 27,135 surround pixels by more than 16 codes, and a re-render of the same stage changed 61"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/g1_12s_anomaly_variants_v1__20260930T010255Z__apmc5__1b8590
+    note: "job 8538 at 9398ec2 was killed for host memory at 15.8 GB under a 16 GB request after 15 of 16 views; the rerun requested 32 GB"
+source: notebooks/experiments/semantics_zones_anomalies/g1_12s_anomaly_variants_v1.py
+entrypoint: sbatch/run_g1_12s_anomaly_variants_v1.sbatch

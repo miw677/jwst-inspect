@@ -1,0 +1,146 @@
+schema: fault-pack-v2-pipeline-v1
+# Stage order, owners, checkpoints and dependencies of fault pack v2, transcribed from the plan's dependency graph (section 9.1) and walkthrough steps (section 7a).
+# Each stage's details live in its own card under config/fault_pack_v2/stages/<stage>.yaml, written by the lane that owns the stage.
+task_card: G1-24
+start_scene:
+  deliverable: digital_twin/jwst_inspect_scene
+  version: v2
+  pin_decision: D-apmc5-348
+  # healthy views shown at the start, paths inside the pinned version and listed in its PUBLICATION_MANIFEST.csv
+  healthy_renders:
+    - validation_renders/mirror_specular/approach__rgb.png
+    - validation_renders/mirror_specular/mirror_closeup__rgb.png
+    - validation_renders/grazing_relief/sunshield_closeup__rgb.png
+end_scene:
+  deliverable: digital_twin/jwst_anomaly_scenes
+  version: v1
+  scene: combined
+stages:
+  - id: sources
+    title: Sources & Reference Data
+    owner: session_a
+    checkpoint: cp0
+    upstream: []
+  - id: target_profiles
+    title: Target Profiles & Target Sources
+    owner: L1
+    checkpoint: null
+    upstream: [sources]
+  - id: materials
+    title: Material Models
+    owner: session_a
+    checkpoint: cp1
+    upstream: [sources]
+  - id: impact_environment
+    title: Impact Environment
+    owner: L2
+    checkpoint: null
+    upstream: [sources]
+  - id: craters
+    title: Mirror Craters & Coating Loss
+    owner: session_a
+    checkpoint: cp1
+    upstream: [materials, sources]
+  - id: perforation
+    title: Sunshield Perforation & Debris Spray
+    owner: session_a
+    checkpoint: cp2
+    upstream: [materials, sources]
+  - id: tear
+    title: Sunshield Tear & Rip-Stop Arrest
+    owner: session_a
+    checkpoint: cp2
+    upstream: [sources]
+  - id: mli
+    title: MLI Petaling & Penetration
+    owner: L5
+    checkpoint: cp4
+    upstream: [sources]
+  - id: thermal
+    title: Sunshield Thermal & Damage Hot Spots
+    owner: session_a
+    checkpoint: cp3
+    upstream: [sources, perforation, craters]
+  - id: lwir
+    title: LWIR Camera
+    owner: L7
+    checkpoint: cp3
+    upstream: [thermal, target_profiles]
+  - id: leaks
+    title: Leak Plumes & Inspector Leak Dynamics
+    owner: L4
+    checkpoint: cp5
+    upstream: [sources]
+  - id: temporal_faults
+    title: Thrust, Star Tracker & Power Faults
+    owner: L3
+    checkpoint: cp5
+    upstream: [sources]
+  - id: registries
+    title: Registries v3, Severity & Recurrence
+    owner: L2
+    checkpoint: cp5b
+    upstream: [impact_environment]
+  - id: damage_layers
+    title: Damage Layers & Composer
+    owner: L6
+    checkpoint: cp4
+    upstream: [craters, perforation, tear, mli, thermal, lwir, target_profiles]
+  - id: previews
+    title: Preview Scenes
+    owner: L6
+    checkpoint: null
+    upstream: [damage_layers]
+  - id: anomaly_scenes
+    title: Anomaly Scenes
+    owner: L6
+    checkpoint: cp5b
+    upstream: [damage_layers, leaks, temporal_faults, registries, lwir]
+  - id: pack
+    title: Fault Pack v2
+    owner: session_a
+    checkpoint: cp6
+    upstream: [anomaly_scenes, registries, temporal_faults, leaks]
+  # per-anomaly scene stages run by their own lanes, registered so their cards load; the stages above are unchanged
+  - id: crater_scene
+    title: Crater Scene
+    owner: L6
+    checkpoint: cp4
+    upstream: [craters]
+  - id: c3_figure
+    title: C3 Segment Figure
+    owner: fp2-c3-figure
+    checkpoint: cp4
+    upstream: []
+  - id: perforation_scene
+    title: Perforation Scenes
+    owner: fp2-perf-scene
+    checkpoint: cp5b
+    upstream: [perforation, impact_environment, lwir]
+  - id: tear_scene
+    title: Tear Scene
+    owner: fp2-tear-scene
+    checkpoint: cp5b
+    upstream: [tear]
+  - id: combined_scene
+    title: Combined Anomaly Scene
+    owner: fp2-combined
+    checkpoint: cp5b
+    upstream: [crater_scene, c3_figure, perforation_scene, tear_scene]
+checkpoints:
+  - id: cp0
+    title: Sources & reference data
+  - id: cp1
+    title: First single impact on GPU
+  - id: cp2
+    title: First membrane damage
+  - id: cp3
+    title: Thermal
+  - id: cp4
+    title: Rendered damage at true scale
+  - id: cp5
+    title: Leaks & inspector faults
+  - id: cp5b
+    title: Anomaly scenes
+  - id: cp6
+    title: Pack v2 run of record

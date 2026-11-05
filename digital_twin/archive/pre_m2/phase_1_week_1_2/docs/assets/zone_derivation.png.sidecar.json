@@ -1,0 +1,39 @@
+{
+ "created_utc": "2026-08-07T02:56:10+00:00",
+ "data": {
+  "citation": "keep-out margin over the measured target envelope; standoff and abort bands after the NASA Seeker and Mini AERCam inspection standoff heritage (inspector_refs corpus) pending the zone design review",
+  "envelope_units": 17.0842,
+  "zones": [
+   {
+    "derivation": "standoff x ZONE_CORRIDOR_REACH_FRAC 1.5 (reach), envelope x ZONE_KEEP_OUT_MARGIN_FRAC (radius)",
+    "prim": "ApproachCorridor",
+    "radius_units": 3.417
+   },
+   {
+    "derivation": "envelope x (1 + ZONE_KEEP_OUT_MARGIN_FRAC 0.2)",
+    "prim": "KeepOutZone",
+    "radius_units": 20.501
+   },
+   {
+    "derivation": "envelope x ZONE_STANDOFF_FRAC 2.0",
+    "prim": "StandoffShell",
+    "radius_units": 34.168
+   },
+   {
+    "derivation": "envelope x ZONE_STANDOFF_FRAC 2.0 x ZONE_ABORT_FRAC 2.0",
+    "prim": "AbortBoundary",
+    "radius_units": 68.337
+   }
+  ]
+ },
+ "dpi": 170,
+ "figure": "zone_derivation.png",
+ "generator": "assets/deck/build_figures.py",
+ "run_id": "20260803T211030Z_full_scientific",
+ "seed": 50,
+ "sha256": "2772d6ad338223f02f02c3ff516a3934e5067ace3ffd10f787b44d580f7b2d48",
+ "sources": [
+  "docs/zone_knobs.yaml",
+  "runs/20260803T211030Z_full_scientific/usd_files/semantics_model_a.usda"
+ ]
+}

@@ -1,0 +1,147 @@
+# Stage map the G1-24 fault pack v2 notebook assembles from: which run of record answers which family, where each stage keeps its own gates, observability and severity tables, and which decisions govern it.
+# Numbers never live here: every severity, gate and observability value is read from the stage's own tables at run time, and attempts are named per run in DT_FAULT_PACK_STAGE_ATTEMPTS, never here.
+schema: fault_pack_v2_stages
+task_cards: [G1-24]
+cap_decision: D-apmc5-486
+registry: config/targets/{target}/fault_registry_v3.yaml
+registry_basis: config/damage/fault_registry_v3_basis.yaml
+targets: [jwst, roman]
+assembled_target: jwst
+# a target this pack does not render carries one not-applicable row per registry family, with the decision as its reason
+not_rendered_targets: {roman: D-apmc5-489}
+
+stages:
+  crater_scene:
+    experiment: anomaly_scene_composer_v2
+    families: [mirror_crater]
+    gates:
+      - {table: isolation.csv, name: check, column: status, pass_values: [PASS]}
+    summary_verdicts: [fresnel.verdict]
+    observability: {table: observability_channels.csv, channel: channel, observable: relief_observable, status: status}
+    renders: renders
+    scenes: scenes
+  c3_figure:
+    experiment: c3_segment_figure_v1
+    families: [mirror_crater]
+    gates: []
+    observability: {table: observability_channels.csv, channel: channel, observable: observable}
+    renders: renders
+    scenes: scenes
+  perforation_scene:
+    experiment: anomaly_scene_perforation_v2
+    families: [film_perforation_spray, thermal_spot]
+    gates:
+      - {table: isolation.csv, name: check, column: status, pass_values: [PASS]}
+      - {table: scenes.csv, name: scene, column: composed, pass_values: [PASS]}
+    summary_verdicts: [spray_rule_check.reproduced, {field: spot_reproduction.rel_error, within: spot_reproduction.tolerance}]
+    observability: {table: observability_channels.csv, channel: channel, observable: observable, status: status, instance: scene}
+    renders: renders
+    scenes: scenes
+  tear_scene:
+    experiment: anomaly_scene_tear_v1
+    families: [membrane_tear]
+    gates:
+      - {table: isolation.csv, name: check, column: status, pass_values: [PASS]}
+      - {table: reproduction.csv, name: quantity, column: status, pass_values: [PASS]}
+    observability: {table: observability_channels.csv, channel: channel, observable: opening_observable, status: status, instance: variant}
+    renders: renders
+    damaged_prefixes: [recorded, arrested]
+    scenes: scenes
+  combined_scene:
+    experiment: anomaly_scene_combined_v1
+    families: [combined_scene]
+    gates:
+      - {table: isolation_layers.csv, name: layer, column: status, pass_values: [PASS]}
+    observability: {table: observability_channels.csv, channel: channel, observable: observable, status: status}
+    renders: renders
+    scenes: scenes
+  thermal:
+    experiment: sunshield_thermal_v1
+    families: [thermal_spot]
+    gates:
+      - {table: gates.csv, name: gate, column: pass}
+    gaps_table: gaps.csv
+  environment:
+    experiment: impact_environment_v1
+    families: [mirror_crater, film_perforation_spray]
+    gates:
+      - {table: gates.csv, name: gate, column: pass}
+    gaps_table: gaps.csv
+  leak:
+    experiment: leak_plume_v2
+    families: [cold_gas_seal_leak]
+    gates:
+      - {table: gates.csv, name: gate, column: pass, gating: {column: class, values: [validated]}}
+    gaps_table: gaps.csv
+    signatures: {table: signatures.csv, channel: channel, signature: signature}
+  temporal:
+    experiment: inspector_faults_v2
+    families: [star_tracker_loss_of_track, star_tracker_straylight, star_tracker_anomaly, cold_gas_valve_stuck, cold_gas_seal_leak, battery_fade]
+    gates:
+      - {table: gates.csv, name: gate, column: pass}
+    gaps_table: gaps.csv
+  mli:
+    experiment: mli_damage_v3
+    families: [mli_damage]
+    gates:
+      - {table: gates.csv, name: gate, column: pass}
+    gaps_table: gaps.csv
+
+# severity parameters per family: the stage table, the value column and the key columns that identify each instance; a key named band is the recurrence band
+severity:
+  mirror_crater:
+    - {parameter: crater_depth, unit: m, stage: crater_scene, table: damage_fields.csv, column: depth_m, key: [case]}
+    - {parameter: damage_diameter, unit: m, stage: crater_scene, table: damage_fields.csv, column: damage_diameter_m, key: [case]}
+  film_perforation_spray:
+    - {parameter: band_impact_energy, unit: J, stage: environment, table: bands.csv, column: energy_j, key: [band], filter: {target: jwst, attitude: isotropic pointing}}
+    - {parameter: hole_diameter, unit: um, stage: perforation_scene, table: scenes.csv, column: hole_um, key: [band, percentile]}
+    - {parameter: spray_r90, unit: mm, stage: perforation_scene, table: scenes.csv, column: r90_mm, key: [band, percentile]}
+  membrane_tear:
+    - {parameter: tear_length, unit: m, stage: tear_scene, table: tear_cuts.csv, column: length_m, key: [state]}
+    - {parameter: crack_opening_max, unit: m, stage: tear_scene, table: tear_cuts.csv, column: cod_max_m, key: [state]}
+  thermal_spot:
+    - {parameter: spot_peak_rise, unit: K, stage: perforation_scene, table: scenes.csv, column: spot_peak_k, key: [band, percentile]}
+    - {parameter: spot_peak_rise_bracket_low, unit: K, stage: thermal, table: spot_summary.csv, column: peak_min_k, key: [energy, law]}
+    - {parameter: spot_peak_rise_bracket_high, unit: K, stage: thermal, table: spot_summary.csv, column: peak_max_k, key: [energy, law]}
+  cold_gas_seal_leak:
+    - {parameter: leak_force, unit: N, stage: leak, table: leak_dynamics_summary.csv, column: force_n, key: [rate, condition, thruster]}
+    - {parameter: leak_torque, unit: N m, stage: leak, table: leak_dynamics_summary.csv, column: torque_n_m, key: [rate, condition, thruster]}
+  battery_fade:
+    - {parameter: fade_coefficient_a, unit: a in a n^b, stage: temporal, table: pcoe_fits.csv, column: a, key: [cell, quantity]}
+    - {parameter: fade_exponent_b, unit: b in a n^b, stage: temporal, table: pcoe_fits.csv, column: b, key: [cell, quantity]}
+
+# observability per family: the stages whose captures answer it, optionally restricted to channels
+observability:
+  mirror_crater: [{stage: crater_scene}, {stage: c3_figure}]
+  film_perforation_spray: [{stage: perforation_scene}]
+  membrane_tear: [{stage: tear_scene}]
+  thermal_spot: [{stage: perforation_scene, channels: [lwir]}]
+  combined_scene: [{stage: combined_scene}]
+
+# a family whose host a stage records as unsourced on this target is not applicable, with the stage's own finding as the reason
+not_applicable:
+  mli_damage: {stage: mli, table: gaps.csv, match_column: item, match: other constructions, reason_columns: [finding, consequence]}
+
+# a family with no recurrence band in its severity keys cites the decision or the registry basis gap that explains why
+recurrence_gaps:
+  mirror_crater: {decision: D-apmc5-488}
+
+# approval state per family: the decision that set it; the notebook quotes the decision line from the decisions log
+approvals:
+  mirror_crater: [{decision: D-apmc5-404, state: shape_inside_sourced_band}, {decision: D-apmc5-488, state: approved_c3_energy_only}]
+  film_perforation_spray: [{decision: D-apmc5-367, state: approved_cp2}, {decision: D-apmc5-398, state: severity_by_band_from_test_mode_run}]
+  membrane_tear: [{decision: D-apmc5-390, state: approved_cp2}, {decision: D-apmc5-427, state: full_run_reported}]
+  thermal_spot: [{decision: D-apmc5-368, state: approved_cp3}, {decision: D-apmc5-372, state: approved_cp3_with_named_gap}]
+  mli_damage: [{decision: D-apmc5-379, state: gates_reported}]
+  leak_plume: [{decision: D-apmc5-369, state: channel_rule}]
+  cold_gas_seal_leak: [{decision: D-apmc5-382, state: run_of_record}]
+  combined_scene: [{decision: D-apmc5-486, state: built_inside_cap}, {decision: D-apmc5-520, state: release_directed_by_owner}]
+
+# lanes stopped under the cap appear as rows with the stopping decision as their reason
+stopped_lanes:
+  - {lane: c3_facesheet_perforation_bracket, family: mirror_crater, decisions: [D-apmc5-487, D-apmc5-490]}
+  - {lane: high_pressure_polymer_eos, family: film_perforation_spray, decisions: [D-apmc5-487, D-apmc5-492]}
+  - {lane: roman_glass_validation, family: mirror_crater, decisions: [D-apmc5-487, D-apmc5-491]}
+  - {lane: leak_jet_0p25mm, family: cold_gas_seal_leak, decisions: [D-apmc5-487]}
+  - {lane: perforation_47_to_1_solver_change, family: film_perforation_spray, decisions: [D-apmc5-487, D-apmc5-484]}
+  - {lane: crater_energy_ladder, family: mirror_crater, decisions: [D-apmc5-488]}

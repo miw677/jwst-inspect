@@ -1,0 +1,59 @@
+{
+ "created_utc": "2026-08-12T22:55:51+00:00",
+ "data": {
+  "best_fit_mpu": 0.9984651271737873,
+  "hull_vertices": 13,
+  "ideal_hexagon_aspect": 1.1547005383792517,
+  "instance": "primary_mirror_segment_01",
+  "landmarks": {
+   "primary_mirror_segment_01 flat-to-flat": {
+    "admissible_for_scale": true,
+    "construction": "least-squares plane fit, convex hull of the in-plane projection, minimum hull width",
+    "family": "mirror_segment_flat",
+    "implied_mpu": 0.9985,
+    "landmark": "primary_mirror_segment_01 flat-to-flat",
+    "measured_units": 1.322,
+    "planarity": 0.074646,
+    "published_m": 1.32,
+    "residual_at_best_fit": -0.0,
+    "role": "fit",
+    "shape_check": "hull diameter over minimum width against the regular-hexagon two over root three",
+    "shape_err": 0.0013,
+    "shape_measured": 1.1562,
+    "within_tolerance": true
+   },
+   "sunshield deployed length": {
+    "admissible_for_scale": false,
+    "construction": "fore-to-aft span of the sun-facing membrane, whose ends the study above measured as truncated",
+    "family": "sunshield_length",
+    "implied_mpu": 1.06,
+    "landmark": "sunshield deployed length",
+    "measured_units": 19.9964,
+    "planarity": 0.077389,
+    "published_m": 21.197,
+    "residual_at_best_fit": -0.0581,
+    "role": "informational",
+    "shape_check": "end widths against 1.5 m and the flank extrapolation against the published length",
+    "shape_err": 0.6217,
+    "shape_measured": 2.4325,
+    "within_tolerance": false
+   }
+  },
+  "measured_aspect": 1.1562478700804641,
+  "measured_diameter_units": 1.5285874222288216,
+  "measured_width_units": 1.3220239896506327,
+  "shape_gate_percent": 5.0,
+  "vertices": 214
+ },
+ "dpi": 170,
+ "figure": "landmark_measurement.png",
+ "generator": "assets/deck/build_figures.py",
+ "run_id": "20260812T162233Z_full_scientific",
+ "seed": 50,
+ "sha256": "695eb6da2f68af5a64e4d013a9c78b32a436a2175d908f9cada2ff31f4fce425",
+ "sources": [
+  "runs/20260812T162233Z_full_scientific/outputs/reports/component_instances.json",
+  "runs/20260812T162233Z_full_scientific/outputs/figures/scale_residuals.png.sidecar.json",
+  "/data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc"
+ ]
+}

@@ -1,0 +1,36 @@
+{
+ "schema": "benchmark-notebook-proof-set-v1",
+ "set": "b6_training_budget_full_119730",
+ "description": "Full-mode notebook executed in batch job 7895; nbconvert HTML and headless Chrome PDF. Runs on the quarantined B1 pilot, so accuracy numbers are not split-safe.",
+ "attempt_root": "/data/groups/benchmark/records/b6_training_budget_7895/evidence",
+ "records_read": "/data/groups/benchmark/records/b1_pilots/pilot_1",
+ "created_utc": "2026-09-27T06:31:26Z",
+ "collected_by": "cseo",
+ "files": [
+  {
+   "path": "b6_training_budget_full_119730/b6_training_budget.ipynb",
+   "kind": "ipynb",
+   "sha256": "1197304cfb38460a4e63a3f08a12238bbbb4d9bf003e46d024fe99f1e7d379de",
+   "bytes": 510295,
+   "slurm_job_id": "7895",
+   "run_mode": "full"
+  },
+  {
+   "path": "b6_training_budget_full_119730/b6_training_budget.html",
+   "kind": "html",
+   "sha256": "56cd8042ccd148611244ab0ae4222c7706d017e6ea80fd22426da397eac11b69",
+   "bytes": 968827,
+   "slurm_job_id": "7895",
+   "run_mode": "full"
+  },
+  {
+   "path": "b6_training_budget_full_119730/b6_training_budget.pdf",
+   "kind": "pdf",
+   "sha256": "c9e7201893d901a9b753fe80608b5e5b1f5e6e2f95c7d4ad218f5e80faa13fc6",
+   "bytes": 1739972,
+   "slurm_job_id": "7895",
+   "run_mode": "full"
+  }
+ ],
+ "sealed_manifest_sha256": "5849e59b30a19e4f81a27bc9d6741a3494e6fa5ac9b7eea88fee698dc5d29b16"
+}

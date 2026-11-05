@@ -1,0 +1,15 @@
+{
+  "criterion_id": "W2-I",
+  "drill_user": "dtdrill",
+  "slurm_job": "1151",
+  "drill_root": "${DT_PRIVATE_SCRATCH}",
+  "source_run_id": "20260801T214642Z_full",
+  "compared": 21,
+  "matched": 21,
+  "mismatched": [],
+  "status": "reproduced",
+  "scope_note": "infrastructure verification of the release artifact (paths, shared environment, permissions, determinism) executed by an unprivileged non-member account; not member onboarding evidence; MLflow off by design because credentials are personal",
+  "date": "2026-08-02T00:12:38+00:00",
+  "recorded_by": "apmc5",
+  "attestation": "admin_recorded_on_behalf"
+}

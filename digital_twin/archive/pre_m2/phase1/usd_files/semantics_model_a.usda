@@ -1,0 +1,3081 @@
+#usda 1.0
+(
+    doc = "Semantics and safety-zone layer authored by run 20260802T001303Z_full from the model A matcher evidence and the measured envelope (17.08 units); zone ratios per keep-out margin over the measured target envelope; standoff and abort bands after the NASA Seeker and Mini AERCam inspection standoff heritage (inspector_refs corpus) pending the zone design review."
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def "World"
+{
+    over "Target"
+    {
+        over "James_Webb_Space_Telescope_jwst_all"
+        {
+            over "James_Webb_Space_Telescope_jwst_z_up"
+            {
+                over "James_Webb_Space_Telescope_jwst"
+                {
+                    over "James_Webb_Space_Telescope_jwst_tower"
+                    {
+                        over "James_Webb_Space_Telescope_jwst_all__1_"
+                        {
+                            over "James_Webb_Space_Telescope_mirror_asm_tranZ"
+                            {
+                                over "James_Webb_Space_Telescope_base__1_"
+                                {
+                                    over "James_Webb_Space_Telescope_basepiece6"
+                                    {
+                                        custom string semantic:class = "instrument_housing"
+
+                                        over "James_Webb_Space_Telescope_nu_tower"
+                                        {
+                                            over "James_Webb_Space_Telescope_twrmirrors"
+                                            {
+                                                over "James_Webb_Space_Telescope_mirrors"
+                                                {
+                                                    over "James_Webb_Space_Telescope_mirror10"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_mirror10b"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_mirror13"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_mirror13b"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_mirror14"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_mirror14b"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_mirror15"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_mirror15b"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_mirror16"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_mirror16b"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_mirror3"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_mirror3b"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_mirror4"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_mirror4b"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_mirror5"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_mirror5b"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_mirror6"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_mirror6b"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_mirror7"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_mirror7b"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_mirror8"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_mirror8b"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_mirror9"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_mirror9b"
+                                                    {
+                                                        custom string semantic:class = "primary_mirror_segment"
+                                                    }
+                                                }
+                                            }
+
+                                            over "James_Webb_Space_Telescope_wing1"
+                                            {
+                                                over "James_Webb_Space_Telescope_wing2_pc1"
+                                                {
+                                                    over "James_Webb_Space_Telescope_wing_mirrorside1"
+                                                    {
+                                                        over "James_Webb_Space_Telescope_mirror1"
+                                                        {
+                                                            custom string semantic:class = "primary_mirror_segment"
+                                                        }
+
+                                                        over "James_Webb_Space_Telescope_mirror18"
+                                                        {
+                                                            custom string semantic:class = "primary_mirror_segment"
+                                                        }
+
+                                                        over "James_Webb_Space_Telescope_mirror18b"
+                                                        {
+                                                            custom string semantic:class = "primary_mirror_segment"
+                                                        }
+
+                                                        over "James_Webb_Space_Telescope_mirror1b"
+                                                        {
+                                                            custom string semantic:class = "primary_mirror_segment"
+                                                        }
+
+                                                        over "James_Webb_Space_Telescope_mirror2"
+                                                        {
+                                                            custom string semantic:class = "primary_mirror_segment"
+                                                        }
+
+                                                        over "James_Webb_Space_Telescope_mirror2b"
+                                                        {
+                                                            custom string semantic:class = "primary_mirror_segment"
+                                                        }
+                                                    }
+                                                }
+
+                                                over "James_Webb_Space_Telescope_wing1_fin5_4"
+                                                {
+                                                    custom string semantic:class = "solar_array"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_wing1_fin5_5"
+                                                {
+                                                    custom string semantic:class = "solar_array"
+                                                }
+                                            }
+
+                                            over "James_Webb_Space_Telescope_wing2"
+                                            {
+                                                over "James_Webb_Space_Telescope_wing2_pc1__1_"
+                                                {
+                                                    over "James_Webb_Space_Telescope_wing_mirrorside2"
+                                                    {
+                                                        over "James_Webb_Space_Telescope_mirror11"
+                                                        {
+                                                            custom string semantic:class = "primary_mirror_segment"
+                                                        }
+
+                                                        over "James_Webb_Space_Telescope_mirror11b"
+                                                        {
+                                                            custom string semantic:class = "primary_mirror_segment"
+                                                        }
+
+                                                        over "James_Webb_Space_Telescope_mirror12"
+                                                        {
+                                                            custom string semantic:class = "primary_mirror_segment"
+                                                        }
+
+                                                        over "James_Webb_Space_Telescope_mirror12b"
+                                                        {
+                                                            custom string semantic:class = "primary_mirror_segment"
+                                                        }
+
+                                                        over "James_Webb_Space_Telescope_mirror17"
+                                                        {
+                                                            custom string semantic:class = "primary_mirror_segment"
+                                                        }
+
+                                                        over "James_Webb_Space_Telescope_mirror17b"
+                                                        {
+                                                            custom string semantic:class = "primary_mirror_segment"
+                                                        }
+                                                    }
+                                                }
+
+                                                over "James_Webb_Space_Telescope_wing2_fin5"
+                                                {
+                                                    custom string semantic:class = "solar_array"
+                                                }
+                                            }
+
+                                            over "James_Webb_Space_Telescope_midstructure"
+                                            {
+                                                over "James_Webb_Space_Telescope_bottom_structure"
+                                                {
+                                                    over "James_Webb_Space_Telescope_midstr_b_strut1"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_strut2"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_strut3"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_strut4"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_strut5"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_strut6"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_strut7"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_strut8"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_strutcon1"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_strutcon10"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_strutcon11"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_strutcon12"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_strutcon13"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_strutcon14"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_strutcon2"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_strutcon3"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_strutcon4"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_strutcon5"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_strutcon6"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_strutcon7"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_strutcon8"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_strutcon9"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_frame1"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_frame10"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_frame11"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_frame12"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_frame13"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_frame2"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_frame3"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_frame4"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_frame5"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_frame6"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_frame7"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_frame8"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_frame9"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_frmconnect1"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_frmconnect2"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_frmconnect3"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_frmconnect4"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_frmconnect5"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_b_frmconnect6"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+                                                }
+
+                                                over "James_Webb_Space_Telescope_top_structure"
+                                                {
+                                                    over "James_Webb_Space_Telescope_midstr_t_strut1"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_strut2"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_strutcon1"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_strutcon2"
+                                                    {
+                                                        custom string semantic:class = "secondary_support_strut"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate1"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate10"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate11"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate12"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate13"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate14"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate15"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate16"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate17"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate18"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate19"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate2"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate20"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate21"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate22"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate23"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate24"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate25"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate26"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate27"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate28"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate29"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate3"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate30"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate31"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate32"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate33"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate34"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate35"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate36"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate37"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate38"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate4"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate5"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate6"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate7"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate8"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_plate9"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube1"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube10"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube11"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube12"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube13"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube14"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube15"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube16"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube17"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube18"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube19"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube2"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube20"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube21"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube22"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube23"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube24"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube25"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube26"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube27"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube28"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube29"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube3"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube4"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube5"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube6"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube7"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube8"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_tube9"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_midstr_t_wrap"
+                                                    {
+                                                        custom string semantic:class = "truss"
+                                                    }
+                                                }
+                                            }
+
+                                            over "James_Webb_Space_Telescope_wing1_fins"
+                                            {
+                                                over "James_Webb_Space_Telescope_wing1_fin5_1"
+                                                {
+                                                    custom string semantic:class = "solar_array"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_wing1_fin5_2"
+                                                {
+                                                    custom string semantic:class = "solar_array"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_wing1_fin5_3"
+                                                {
+                                                    custom string semantic:class = "solar_array"
+                                                }
+                                            }
+
+                                            over "James_Webb_Space_Telescope_iec"
+                                            {
+                                                over "James_Webb_Space_Telescope_iec_foot1"
+                                                {
+                                                    custom string semantic:class = "instrument_housing"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_iec_foot2"
+                                                {
+                                                    custom string semantic:class = "instrument_housing"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_iec_frame1"
+                                                {
+                                                    custom string semantic:class = "instrument_housing"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_iec_frame2"
+                                                {
+                                                    custom string semantic:class = "instrument_housing"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_iec_mainbody"
+                                                {
+                                                    custom string semantic:class = "instrument_housing"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_iec_middle_beam"
+                                                {
+                                                    custom string semantic:class = "instrument_housing"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_iec_plate1"
+                                                {
+                                                    custom string semantic:class = "instrument_housing"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_iec_plate2"
+                                                {
+                                                    custom string semantic:class = "instrument_housing"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_iec_plate3"
+                                                {
+                                                    custom string semantic:class = "instrument_housing"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_iec_plate4"
+                                                {
+                                                    custom string semantic:class = "instrument_housing"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_iec_rear_hanger"
+                                                {
+                                                    custom string semantic:class = "instrument_housing"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_iec_rear_sheild1"
+                                                {
+                                                    custom string semantic:class = "instrument_housing"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_iec_rear_sheild2"
+                                                {
+                                                    custom string semantic:class = "instrument_housing"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_iec_rear_sheild3"
+                                                {
+                                                    custom string semantic:class = "instrument_housing"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_iec_seperator1"
+                                                {
+                                                    custom string semantic:class = "instrument_housing"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_iec_seperator2"
+                                                {
+                                                    custom string semantic:class = "instrument_housing"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_iec_side1_brace"
+                                                {
+                                                    over "James_Webb_Space_Telescope_iec_s1_brc1"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_s1_brc10"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_s1_brc2"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_s1_brc3"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_s1_brc4"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_s1_brc5"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_s1_brc6"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_s1_brc7"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_s1_brc8"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_s1_brc9"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+                                                }
+
+                                                over "James_Webb_Space_Telescope_iec_side2_brace"
+                                                {
+                                                    over "James_Webb_Space_Telescope_iec_s2_brc1"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_s2_brc10"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_s2_brc2"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_s2_brc3"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_s2_brc4"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_s2_brc5"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_s2_brc6"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_s2_brc7"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_s2_brc8"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_s2_brc9"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+                                                }
+
+                                                over "James_Webb_Space_Telescope_iec_slats"
+                                                {
+                                                    over "James_Webb_Space_Telescope_iec_slat1"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat10"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat11"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat12"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat13"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat14"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat15"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat16"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat17"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat18"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat19"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat2"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat20"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat21"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat22"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat23"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat24"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat25"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat26"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat27"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat28"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat3"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat4"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat5"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat6"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat7"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat8"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_slat9"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+                                                }
+
+                                                over "James_Webb_Space_Telescope_iec_top_brace"
+                                                {
+                                                    over "James_Webb_Space_Telescope_iec_top_brc1"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_top_brc10"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_top_brc11"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_top_brc12"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_top_brc13"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_top_brc14"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_top_brc2"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_top_brc3"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_top_brc4"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_top_brc5"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_top_brc6"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_top_brc7"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_top_brc8"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_iec_top_brc9"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        over "James_Webb_Space_Telescope_bus_cryo_top"
+                                        {
+                                            custom string semantic:class = "spacecraft_bus"
+                                        }
+                                    }
+                                }
+
+                                over "James_Webb_Space_Telescope_joint1"
+                                {
+                                    over "James_Webb_Space_Telescope_bottomarms_rotY"
+                                    {
+                                        over "James_Webb_Space_Telescope_mirrorarm_piece2"
+                                        {
+                                            custom string semantic:class = "primary_mirror_segment"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_armpiece18"
+                                        {
+                                            custom string semantic:class = "instrument_housing"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_armpiece1__2_"
+                                        {
+                                            custom string semantic:class = "instrument_housing"
+                                        }
+                                    }
+
+                                    over "James_Webb_Space_Telescope_joint2__1_"
+                                    {
+                                        over "James_Webb_Space_Telescope_toparm2_rotY"
+                                        {
+                                            over "James_Webb_Space_Telescope_armpiece11"
+                                            {
+                                                custom string semantic:class = "instrument_housing"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_armpiece1__1_"
+                                            {
+                                                custom string semantic:class = "instrument_housing"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_armpiece6"
+                                            {
+                                                custom string semantic:class = "instrument_housing"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_armpiece9"
+                                            {
+                                                custom string semantic:class = "instrument_housing"
+                                            }
+                                        }
+                                    }
+                                }
+
+                                over "James_Webb_Space_Telescope_mirrorarms"
+                                {
+                                    over "James_Webb_Space_Telescope_mirrorarm_piece3"
+                                    {
+                                        custom string semantic:class = "primary_mirror_segment"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_mirrorarm_piece4"
+                                    {
+                                        custom string semantic:class = "primary_mirror_segment"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_mirrorarm_piece5"
+                                    {
+                                        custom string semantic:class = "primary_mirror_segment"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_joint4"
+                                    {
+                                        over "James_Webb_Space_Telescope_toparm1_rotY"
+                                        {
+                                            over "James_Webb_Space_Telescope_armpiece1"
+                                            {
+                                                custom string semantic:class = "instrument_housing"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_armpiece10"
+                                            {
+                                                custom string semantic:class = "instrument_housing"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_armpiece5"
+                                            {
+                                                custom string semantic:class = "instrument_housing"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_armpiece7"
+                                            {
+                                                custom string semantic:class = "instrument_housing"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_armpiece8"
+                                            {
+                                                custom string semantic:class = "instrument_housing"
+                                            }
+                                        }
+                                    }
+                                }
+
+                                over "James_Webb_Space_Telescope_mirrorcvr"
+                                {
+                                    custom string semantic:class = "primary_mirror_segment"
+                                }
+
+                                over "James_Webb_Space_Telescope_omniant"
+                                {
+                                    over "James_Webb_Space_Telescope_omni_piece1"
+                                    {
+                                        custom string semantic:class = "instrument_housing"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_omni_piece10"
+                                    {
+                                        custom string semantic:class = "instrument_housing"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_omni_piece11"
+                                    {
+                                        custom string semantic:class = "instrument_housing"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_omni_piece12"
+                                    {
+                                        custom string semantic:class = "instrument_housing"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_omni_piece13"
+                                    {
+                                        custom string semantic:class = "instrument_housing"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_omni_piece14"
+                                    {
+                                        custom string semantic:class = "instrument_housing"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_omni_piece15"
+                                    {
+                                        custom string semantic:class = "instrument_housing"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_omni_piece16"
+                                    {
+                                        custom string semantic:class = "instrument_housing"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_omni_piece17"
+                                    {
+                                        custom string semantic:class = "instrument_housing"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_omni_piece2"
+                                    {
+                                        custom string semantic:class = "instrument_housing"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_omni_piece3"
+                                    {
+                                        custom string semantic:class = "instrument_housing"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_omni_piece4"
+                                    {
+                                        custom string semantic:class = "instrument_housing"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_omni_piece5"
+                                    {
+                                        custom string semantic:class = "instrument_housing"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_omni_piece6"
+                                    {
+                                        custom string semantic:class = "instrument_housing"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_omni_piece7"
+                                    {
+                                        custom string semantic:class = "instrument_housing"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_omni_piece8"
+                                    {
+                                        custom string semantic:class = "instrument_housing"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_omni_piece9"
+                                    {
+                                        custom string semantic:class = "instrument_housing"
+                                    }
+                                }
+                            }
+
+                            over "James_Webb_Space_Telescope_bus"
+                            {
+                                over "James_Webb_Space_Telescope_tower_base"
+                                {
+                                    over "James_Webb_Space_Telescope_basepiece"
+                                    {
+                                        over "James_Webb_Space_Telescope_armpiece3"
+                                        {
+                                            custom string semantic:class = "instrument_housing"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_armpiece4"
+                                        {
+                                            custom string semantic:class = "instrument_housing"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_asarmpiece1"
+                                        {
+                                            custom string semantic:class = "instrument_housing"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_asmarmpiece2"
+                                        {
+                                            custom string semantic:class = "instrument_housing"
+                                        }
+                                    }
+
+                                    over "James_Webb_Space_Telescope_basepiece1"
+                                    {
+                                        custom string semantic:class = "instrument_housing"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_basepiece2"
+                                    {
+                                        custom string semantic:class = "instrument_housing"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_basepiece3"
+                                    {
+                                        custom string semantic:class = "instrument_housing"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_basepiece4"
+                                    {
+                                        custom string semantic:class = "instrument_housing"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_basepiece5"
+                                    {
+                                        custom string semantic:class = "instrument_housing"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_joint6__1_"
+                                    {
+                                        over "James_Webb_Space_Telescope_joint7"
+                                        {
+                                            over "James_Webb_Space_Telescope_tower_arm2_rotZ"
+                                            {
+                                                over "James_Webb_Space_Telescope_tower_arm2"
+                                                {
+                                                    over "James_Webb_Space_Telescope_arm2_piece1"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_arm2_piece2"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_arm2_piece3"
+                                                    {
+                                                        custom string semantic:class = "instrument_housing"
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        over "James_Webb_Space_Telescope_tower_arm1"
+                                        {
+                                            over "James_Webb_Space_Telescope_arm1_piece1"
+                                            {
+                                                custom string semantic:class = "instrument_housing"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_arm1_piece2"
+                                            {
+                                                custom string semantic:class = "instrument_housing"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_arm1_piece3"
+                                            {
+                                                custom string semantic:class = "instrument_housing"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    over "James_Webb_Space_Telescope_fwdaftassy"
+                    {
+                        over "James_Webb_Space_Telescope_shieldbooms"
+                        {
+                            over "James_Webb_Space_Telescope_aft_shield"
+                            {
+                                over "James_Webb_Space_Telescope_aftshield_suppmain"
+                                {
+                                    custom string semantic:class = "sunshield_layer"
+                                }
+
+                                over "James_Webb_Space_Telescope_aft_flap_assy"
+                                {
+                                    over "James_Webb_Space_Telescope_flap1_rot"
+                                    {
+                                        over "James_Webb_Space_Telescope_aft_flap_assy1"
+                                        {
+                                            custom string semantic:class = "aft_optics"
+
+                                            over "James_Webb_Space_Telescope_aft_flap_pc12"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aft_flap_pc13"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aft_flap_pc18"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aft_flap_pc19"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aft_flap_pc4"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aft_flap_pc5"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aft_flap_pc6"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+                                        }
+                                    }
+
+                                    over "James_Webb_Space_Telescope_flap2_rot"
+                                    {
+                                        over "James_Webb_Space_Telescope_aft_flap_assy3"
+                                        {
+                                            custom string semantic:class = "aft_optics"
+
+                                            over "James_Webb_Space_Telescope_aft_flap_pc12__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aft_flap_pc13__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aft_flap_pc18__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aft_flap_pc19__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aft_flap_pc4__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aft_flap_pc5__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aft_flap_pc6__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+                                        }
+                                    }
+
+                                    over "James_Webb_Space_Telescope_flapmid_rot"
+                                    {
+                                        over "James_Webb_Space_Telescope_aft_flap_assy2"
+                                        {
+                                            custom string semantic:class = "aft_optics"
+
+                                            over "James_Webb_Space_Telescope_aft_flap_pc14"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aft_flap_pc20"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aft_flap_pc21"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aft_flaphinge2_pc2"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aft_flaphinge2_pc4"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+                                        }
+                                    }
+                                }
+
+                                over "James_Webb_Space_Telescope_aft_flp_hinge1"
+                                {
+                                    over "James_Webb_Space_Telescope_aft_flphinge1"
+                                    {
+                                        over "James_Webb_Space_Telescope_aft_flaphinge1_base1"
+                                        {
+                                            custom string semantic:class = "aft_optics"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_aft_flaphinge1_base2"
+                                        {
+                                            custom string semantic:class = "aft_optics"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_aft_flaphinge1_base3"
+                                        {
+                                            custom string semantic:class = "aft_optics"
+
+                                            over "James_Webb_Space_Telescope_aft_flaphinge2_nut"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aft_flaphinge2_pc3"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+                                        }
+
+                                        over "James_Webb_Space_Telescope_aft_flaphinge1_pc1"
+                                        {
+                                            custom string semantic:class = "aft_optics"
+                                        }
+                                    }
+                                }
+
+                                over "James_Webb_Space_Telescope_aft_flp_hinge2"
+                                {
+                                    over "James_Webb_Space_Telescope_aft_flphinge2"
+                                    {
+                                        over "James_Webb_Space_Telescope_aft_flaphinge2_base1"
+                                        {
+                                            custom string semantic:class = "aft_optics"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_aft_flaphinge2_base2"
+                                        {
+                                            custom string semantic:class = "aft_optics"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_aft_flaphinge2_base3"
+                                        {
+                                            custom string semantic:class = "aft_optics"
+
+                                            over "James_Webb_Space_Telescope_aft_flaphinge2_nut__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aft_flaphinge2_pc3__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+                                        }
+
+                                        over "James_Webb_Space_Telescope_aft_flaphinge2_pc1"
+                                        {
+                                            custom string semantic:class = "aft_optics"
+                                        }
+                                    }
+                                }
+
+                                over "James_Webb_Space_Telescope_aft_ups_asssy"
+                                {
+                                    custom string semantic:class = "aft_optics"
+
+                                    over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftcl_016"
+                                    {
+                                        over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftcl_017"
+                                        {
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd2cle"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_001"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+                                        }
+
+                                        over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftcl_018"
+                                        {
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_002"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_003"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_004"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+                                        }
+
+                                        over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftcl_019"
+                                        {
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_005"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_006"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_007"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+                                        }
+
+                                        over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftcl_020"
+                                        {
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_008"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_009"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_010"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+                                        }
+
+                                        over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftcl_021"
+                                        {
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_011"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_012"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_013"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+                                        }
+
+                                        over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftcl_022"
+                                        {
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_014"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_015"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_016"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+                                        }
+
+                                        over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftcl_023"
+                                        {
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_017"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_018"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_019"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+                                        }
+
+                                        over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftcl_024"
+                                        {
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_020"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_021"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_022"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+                                        }
+
+                                        over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftcl_025"
+                                        {
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_023"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_024"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_025"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+                                        }
+
+                                        over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftcl_026"
+                                        {
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_026"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_027"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_028"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+                                        }
+
+                                        over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftcl_027"
+                                        {
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_029"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_030"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_031"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+                                        }
+
+                                        over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftcl_028"
+                                        {
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_032"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_033"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_034"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+                                        }
+
+                                        over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftcl_029"
+                                        {
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_035"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_036"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_037"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+                                        }
+
+                                        over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftcl_030"
+                                        {
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_038"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_039"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftsd_040"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+                                        }
+                                    }
+
+                                    over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftcleats"
+                                    {
+                                        over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftcl"
+                                        {
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftcl_001"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftcl_002"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aftcleat1"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+                                        }
+                                    }
+                                }
+
+                                over "James_Webb_Space_Telescope_aftcovers"
+                                {
+                                    over "James_Webb_Space_Telescope_aftcvr_tipcover"
+                                    {
+                                        custom string semantic:class = "aft_optics"
+                                    }
+                                }
+
+                                over "James_Webb_Space_Telescope_aftshield_supp_side1"
+                                {
+                                    over "James_Webb_Space_Telescope_aft_spreader1"
+                                    {
+                                        custom string semantic:class = "aft_optics"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_aft_spreader_pc1"
+                                    {
+                                        custom string semantic:class = "aft_optics"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_aft_spreader_pc2"
+                                    {
+                                        custom string semantic:class = "aft_optics"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_aft_spreader_pc3"
+                                    {
+                                        custom string semantic:class = "aft_optics"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_aft_spreader_supp1"
+                                    {
+                                        custom string semantic:class = "aft_optics"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_aft_spreader_supp2"
+                                    {
+                                        custom string semantic:class = "aft_optics"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_aftsupp1_box"
+                                    {
+                                        over "James_Webb_Space_Telescope_aftbrcktsrt"
+                                        {
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc1"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc10"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc11"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc12"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc13"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc14"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc15"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc16"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc17"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc18"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc19"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc2"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc20"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc21"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc22"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc23"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc24"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc3"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc4"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc5"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc6"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc7"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc8"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc9"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+                                        }
+
+                                        over "James_Webb_Space_Telescope_aftsupp1_pc10"
+                                        {
+                                            custom string semantic:class = "aft_optics"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_aftsupp1_pc11"
+                                        {
+                                            custom string semantic:class = "aft_optics"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_aftsupp1_pc13"
+                                        {
+                                            custom string semantic:class = "aft_optics"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_aftsupp1_pc14"
+                                        {
+                                            custom string semantic:class = "aft_optics"
+                                        }
+                                    }
+
+                                    over "James_Webb_Space_Telescope_aftsupprt_pc15"
+                                    {
+                                        custom string semantic:class = "aft_optics"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_aftsupprt_sprg1"
+                                    {
+                                        custom string semantic:class = "aft_optics"
+                                    }
+                                }
+
+                                over "James_Webb_Space_Telescope_aftshield_supp_side2"
+                                {
+                                    over "James_Webb_Space_Telescope_aft_spreader2"
+                                    {
+                                        custom string semantic:class = "aft_optics"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_aft_spreadersd2_pc1"
+                                    {
+                                        custom string semantic:class = "aft_optics"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_aft_spreadersd2_pc2"
+                                    {
+                                        custom string semantic:class = "aft_optics"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_aft_spreadersd2_pc3"
+                                    {
+                                        custom string semantic:class = "aft_optics"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_aft_spreadersd2_supp1"
+                                    {
+                                        custom string semantic:class = "aft_optics"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_aft_spreadersd2_supp2"
+                                    {
+                                        custom string semantic:class = "aft_optics"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_aftsupprtsd2_pc15"
+                                    {
+                                        custom string semantic:class = "aft_optics"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_aftsupprtsd2_sprg1"
+                                    {
+                                        custom string semantic:class = "aft_optics"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_aftsuppsd2_box"
+                                    {
+                                        over "James_Webb_Space_Telescope_aftbrcktsrt__1_"
+                                        {
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc10__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc11__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc12__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc13__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc14__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc15__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc16__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc17__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc18__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc19__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc1__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc20__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc21__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc22__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc23__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc24__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc2__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc3__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc4__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc5__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc6__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc7__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc8__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_aftbrckt1_pc9__1_"
+                                            {
+                                                custom string semantic:class = "aft_optics"
+                                            }
+                                        }
+
+                                        over "James_Webb_Space_Telescope_aftsupp1_pc10__1_"
+                                        {
+                                            custom string semantic:class = "aft_optics"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_aftsupp1_pc11__1_"
+                                        {
+                                            custom string semantic:class = "aft_optics"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_aftsupp1_pc13__1_"
+                                        {
+                                            custom string semantic:class = "aft_optics"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_aftsupp1_pc14__1_"
+                                        {
+                                            custom string semantic:class = "aft_optics"
+                                        }
+                                    }
+                                }
+                            }
+
+                            over "James_Webb_Space_Telescope_fwd_shield"
+                            {
+                                over "James_Webb_Space_Telescope_fwd_shield__1_"
+                                {
+                                    custom string semantic:class = "sunshield_layer"
+                                }
+
+                                over "James_Webb_Space_Telescope_fwdshield_suppmain"
+                                {
+                                    custom string semantic:class = "sunshield_layer"
+                                }
+
+                                over "James_Webb_Space_Telescope_supp_lftside"
+                                {
+                                    over "James_Webb_Space_Telescope_fwdshield_spreaderlf1"
+                                    {
+                                        over "James_Webb_Space_Telescope_fwdshield_cablecvr"
+                                        {
+                                            custom string semantic:class = "sunshield_layer"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_fwdshield_covr2"
+                                        {
+                                            custom string semantic:class = "sunshield_layer"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_fwdshield_supplf_pc23"
+                                        {
+                                            custom string semantic:class = "sunshield_layer"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_spreadlf_shield"
+                                        {
+                                            over "James_Webb_Space_Telescope_supp_rtside__1_"
+                                            {
+                                                over "James_Webb_Space_Telescope_fwdshield_spreaderrt__1_"
+                                                {
+                                                    over "James_Webb_Space_Telescope_fwdshield_spreaderrt1"
+                                                    {
+                                                        custom string semantic:class = "sunshield_layer"
+                                                    }
+
+                                                    over "James_Webb_Space_Telescope_group1"
+                                                    {
+                                                        over "James_Webb_Space_Telescope_fwdshield_spreaderrt2"
+                                                        {
+                                                            custom string semantic:class = "sunshield_layer"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    over "James_Webb_Space_Telescope_fwdshield_supplf1"
+                                    {
+                                        custom string semantic:class = "sunshield_layer"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_fwdshield_supplf2"
+                                    {
+                                        custom string semantic:class = "sunshield_layer"
+                                    }
+                                }
+
+                                over "James_Webb_Space_Telescope_supp_rtside"
+                                {
+                                    over "James_Webb_Space_Telescope_fwdshield_spreaderrt"
+                                    {
+                                        over "James_Webb_Space_Telescope_fwdshield_caprt"
+                                        {
+                                            custom string semantic:class = "sunshield_layer"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_fwdshield_spreaderbrckt1"
+                                        {
+                                            custom string semantic:class = "sunshield_layer"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_fwdshield_supprt_pc23"
+                                        {
+                                            custom string semantic:class = "sunshield_layer"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_fwdshieldrt_cablecvr"
+                                        {
+                                            custom string semantic:class = "sunshield_layer"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_fwdshieldrt_covr2"
+                                        {
+                                            custom string semantic:class = "sunshield_layer"
+                                        }
+                                    }
+
+                                    over "James_Webb_Space_Telescope_fwdshield_supprt3"
+                                    {
+                                        custom string semantic:class = "sunshield_layer"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_fwdshield_supprt4"
+                                    {
+                                        custom string semantic:class = "sunshield_layer"
+                                    }
+                                }
+                            }
+
+                            over "James_Webb_Space_Telescope_aftsupprt_pc16"
+                            {
+                                custom string semantic:class = "aft_optics"
+                            }
+
+                            over "James_Webb_Space_Telescope_aftsupprtsd2_pc16"
+                            {
+                                custom string semantic:class = "aft_optics"
+                            }
+                        }
+                    }
+
+                    over "James_Webb_Space_Telescope_nu_jwst_sc"
+                    {
+                        over "James_Webb_Space_Telescope_prop_1"
+                        {
+                            over "James_Webb_Space_Telescope_prop1_shield"
+                            {
+                                custom string semantic:class = "sunshield_layer"
+                            }
+                        }
+
+                        over "James_Webb_Space_Telescope_prop_2"
+                        {
+                            over "James_Webb_Space_Telescope_prop2_shield"
+                            {
+                                custom string semantic:class = "sunshield_layer"
+                            }
+                        }
+
+                        over "James_Webb_Space_Telescope_bus_panels"
+                        {
+                            over "James_Webb_Space_Telescope_sc_bus"
+                            {
+                                over "James_Webb_Space_Telescope_bus_body"
+                                {
+                                    custom string semantic:class = "spacecraft_bus"
+                                }
+
+                                over "James_Webb_Space_Telescope_bus_box1"
+                                {
+                                    custom string semantic:class = "spacecraft_bus"
+                                }
+
+                                over "James_Webb_Space_Telescope_bus_box2"
+                                {
+                                    custom string semantic:class = "spacecraft_bus"
+                                }
+
+                                over "James_Webb_Space_Telescope_bus_box3"
+                                {
+                                    custom string semantic:class = "spacecraft_bus"
+                                }
+
+                                over "James_Webb_Space_Telescope_bus_ssm1a"
+                                {
+                                    custom string semantic:class = "spacecraft_bus"
+                                }
+
+                                over "James_Webb_Space_Telescope_bus_ssm1b"
+                                {
+                                    custom string semantic:class = "spacecraft_bus"
+                                }
+
+                                over "James_Webb_Space_Telescope_bus_ssm2a"
+                                {
+                                    custom string semantic:class = "spacecraft_bus"
+                                }
+
+                                over "James_Webb_Space_Telescope_bus_ssm2b"
+                                {
+                                    custom string semantic:class = "spacecraft_bus"
+                                }
+                            }
+
+                            over "James_Webb_Space_Telescope_sc_bus_parts"
+                            {
+                                over "James_Webb_Space_Telescope_bus_bracket1"
+                                {
+                                    over "James_Webb_Space_Telescope_sc_bus_braket1"
+                                    {
+                                        custom string semantic:class = "spacecraft_bus"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_sc_bus_braket1b"
+                                    {
+                                        custom string semantic:class = "spacecraft_bus"
+                                    }
+                                }
+
+                                over "James_Webb_Space_Telescope_bus_bracket2"
+                                {
+                                    over "James_Webb_Space_Telescope_sc_bus_braket2"
+                                    {
+                                        custom string semantic:class = "spacecraft_bus"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_sc_bus_braket2b"
+                                    {
+                                        custom string semantic:class = "spacecraft_bus"
+                                    }
+                                }
+
+                                over "James_Webb_Space_Telescope_sc_bus_bx1"
+                                {
+                                    custom string semantic:class = "spacecraft_bus"
+                                }
+
+                                over "James_Webb_Space_Telescope_sc_bus_bx2"
+                                {
+                                    custom string semantic:class = "spacecraft_bus"
+                                }
+
+                                over "James_Webb_Space_Telescope_sc_bus_bx3"
+                                {
+                                    custom string semantic:class = "spacecraft_bus"
+                                }
+
+                                over "James_Webb_Space_Telescope_sc_bus_part1"
+                                {
+                                    custom string semantic:class = "spacecraft_bus"
+                                }
+
+                                over "James_Webb_Space_Telescope_sc_bus_part2"
+                                {
+                                    custom string semantic:class = "spacecraft_bus"
+                                }
+
+                                over "James_Webb_Space_Telescope_sc_bus_part3"
+                                {
+                                    custom string semantic:class = "spacecraft_bus"
+                                }
+
+                                over "James_Webb_Space_Telescope_sc_bus_part4"
+                                {
+                                    custom string semantic:class = "spacecraft_bus"
+                                }
+                            }
+                        }
+
+                        over "James_Webb_Space_Telescope_bus_rad1"
+                        {
+                            over "James_Webb_Space_Telescope_bus_rad1_pan"
+                            {
+                                custom string semantic:class = "spacecraft_bus"
+                            }
+
+                            over "James_Webb_Space_Telescope_bus_rad1_tube"
+                            {
+                                custom string semantic:class = "spacecraft_bus"
+                            }
+                        }
+
+                        over "James_Webb_Space_Telescope_bus_rad2"
+                        {
+                            over "James_Webb_Space_Telescope_bus_rad2_pan"
+                            {
+                                custom string semantic:class = "spacecraft_bus"
+                            }
+
+                            over "James_Webb_Space_Telescope_bus_rad2_tube"
+                            {
+                                custom string semantic:class = "spacecraft_bus"
+                            }
+                        }
+
+                        over "James_Webb_Space_Telescope_bus_rad3"
+                        {
+                            over "James_Webb_Space_Telescope_bus_rad3_pan"
+                            {
+                                custom string semantic:class = "spacecraft_bus"
+                            }
+
+                            over "James_Webb_Space_Telescope_bus_rad3_tube"
+                            {
+                                custom string semantic:class = "spacecraft_bus"
+                            }
+                        }
+
+                        over "James_Webb_Space_Telescope_bus_rad4"
+                        {
+                            over "James_Webb_Space_Telescope_bus_rad4_pan"
+                            {
+                                custom string semantic:class = "spacecraft_bus"
+                            }
+
+                            over "James_Webb_Space_Telescope_bus_rad4_tube"
+                            {
+                                custom string semantic:class = "spacecraft_bus"
+                            }
+                        }
+
+                        over "James_Webb_Space_Telescope_bus_rings"
+                        {
+                            over "James_Webb_Space_Telescope_bus_closeout"
+                            {
+                                custom string semantic:class = "spacecraft_bus"
+                            }
+                        }
+
+                        over "James_Webb_Space_Telescope_cryocooler"
+                        {
+                            over "James_Webb_Space_Telescope_bus_cryo_can"
+                            {
+                                custom string semantic:class = "spacecraft_bus"
+                            }
+
+                            over "James_Webb_Space_Telescope_bus_cryo_nub1"
+                            {
+                                custom string semantic:class = "spacecraft_bus"
+                            }
+
+                            over "James_Webb_Space_Telescope_bus_cryo_nub2"
+                            {
+                                custom string semantic:class = "spacecraft_bus"
+                            }
+
+                            over "James_Webb_Space_Telescope_bus_cryo_peg"
+                            {
+                                custom string semantic:class = "spacecraft_bus"
+                            }
+
+                            over "James_Webb_Space_Telescope_cryo_coil"
+                            {
+                                over "James_Webb_Space_Telescope_bus_cry_coil"
+                                {
+                                    custom string semantic:class = "spacecraft_bus"
+                                }
+                            }
+                        }
+
+                        over "James_Webb_Space_Telescope_hga"
+                        {
+                            over "James_Webb_Space_Telescope_hga_block"
+                            {
+                                custom string semantic:class = "high_gain_antenna"
+                            }
+
+                            over "James_Webb_Space_Telescope_hga_gimb"
+                            {
+                                custom string semantic:class = "high_gain_antenna"
+                            }
+
+                            over "James_Webb_Space_Telescope_hga_mtr1_rotX"
+                            {
+                                over "James_Webb_Space_Telescope_hga_mtr1_offset"
+                                {
+                                    over "James_Webb_Space_Telescope_hga_arm"
+                                    {
+                                        custom string semantic:class = "high_gain_antenna"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_hga_gimb_mtr"
+                                    {
+                                        custom string semantic:class = "high_gain_antenna"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_hga_mtr2_rotx"
+                                    {
+                                        over "James_Webb_Space_Telescope_hga_antenna"
+                                        {
+                                            over "James_Webb_Space_Telescope_hga_arm_mtr"
+                                            {
+                                                custom string semantic:class = "high_gain_antenna"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_hga_board"
+                                            {
+                                                custom string semantic:class = "high_gain_antenna"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_hga_dish"
+                                            {
+                                                over "James_Webb_Space_Telescope_hga_dishback"
+                                                {
+                                                    custom string semantic:class = "high_gain_antenna"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_hga_dishfoot1"
+                                                {
+                                                    custom string semantic:class = "high_gain_antenna"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_hga_dishfoot2"
+                                                {
+                                                    custom string semantic:class = "high_gain_antenna"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_hga_dishfoot3"
+                                                {
+                                                    custom string semantic:class = "high_gain_antenna"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_hga_dishleg1"
+                                                {
+                                                    custom string semantic:class = "high_gain_antenna"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_hga_dishleg2"
+                                                {
+                                                    custom string semantic:class = "high_gain_antenna"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_hga_dishleg3"
+                                                {
+                                                    custom string semantic:class = "high_gain_antenna"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_hga_dishref"
+                                                {
+                                                    custom string semantic:class = "high_gain_antenna"
+                                                }
+
+                                                over "James_Webb_Space_Telescope_hga_dishwht"
+                                                {
+                                                    custom string semantic:class = "high_gain_antenna"
+                                                }
+                                            }
+
+                                            over "James_Webb_Space_Telescope_hga_fitting"
+                                            {
+                                                custom string semantic:class = "high_gain_antenna"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_hga_lildish"
+                                            {
+                                                custom string semantic:class = "high_gain_antenna"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_hga_lildishbackpost"
+                                            {
+                                                custom string semantic:class = "high_gain_antenna"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_hga_lildishpost"
+                                            {
+                                                custom string semantic:class = "high_gain_antenna"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        over "James_Webb_Space_Telescope_dep_radiators"
+                        {
+                            over "James_Webb_Space_Telescope_deprad_side1_1_rotX"
+                            {
+                                over "James_Webb_Space_Telescope_deprad_s1_tube1a"
+                                {
+                                    custom string semantic:class = "truss"
+                                }
+
+                                over "James_Webb_Space_Telescope_deprad_s1_tube1b"
+                                {
+                                    custom string semantic:class = "truss"
+                                }
+
+                                over "James_Webb_Space_Telescope_deprad_side1_2"
+                                {
+                                    over "James_Webb_Space_Telescope_deprad_s1_tube2a"
+                                    {
+                                        custom string semantic:class = "truss"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_deprad_s1_tube2b"
+                                    {
+                                        custom string semantic:class = "truss"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_deprad_side1_3"
+                                    {
+                                        over "James_Webb_Space_Telescope_deprad_s1_tube3a"
+                                        {
+                                            custom string semantic:class = "truss"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_deprad_s1_tube3b"
+                                        {
+                                            custom string semantic:class = "truss"
+                                        }
+                                    }
+                                }
+                            }
+
+                            over "James_Webb_Space_Telescope_deprad_side2_1_rotX"
+                            {
+                                over "James_Webb_Space_Telescope_deprad_s2_tube1a"
+                                {
+                                    custom string semantic:class = "truss"
+                                }
+
+                                over "James_Webb_Space_Telescope_deprad_s2_tube1b"
+                                {
+                                    custom string semantic:class = "truss"
+                                }
+
+                                over "James_Webb_Space_Telescope_deprad_side2_2"
+                                {
+                                    over "James_Webb_Space_Telescope_deprad_s2_tube2a"
+                                    {
+                                        custom string semantic:class = "truss"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_deprad_s2_tube2b"
+                                    {
+                                        custom string semantic:class = "truss"
+                                    }
+
+                                    over "James_Webb_Space_Telescope_deprad_side2_3"
+                                    {
+                                        over "James_Webb_Space_Telescope_deprad_s2_tube3a"
+                                        {
+                                            custom string semantic:class = "truss"
+                                        }
+
+                                        over "James_Webb_Space_Telescope_deprad_s2_tube3b"
+                                        {
+                                            custom string semantic:class = "truss"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        over "James_Webb_Space_Telescope_prop_delta1"
+                        {
+                            over "James_Webb_Space_Telescope_prop_scat1_btube"
+                            {
+                                custom string semantic:class = "truss"
+                            }
+                        }
+
+                        over "James_Webb_Space_Telescope_prop_delta2"
+                        {
+                            over "James_Webb_Space_Telescope_prop_scat1_btube__1_"
+                            {
+                                custom string semantic:class = "truss"
+                            }
+                        }
+                    }
+                }
+
+                over "James_Webb_Space_Telescope_mid_booms"
+                {
+                    over "James_Webb_Space_Telescope_midboom_1"
+                    {
+                        over "James_Webb_Space_Telescope_mboom1_base"
+                        {
+                            over "James_Webb_Space_Telescope_mboom1_base_shield"
+                            {
+                                custom string semantic:class = "sunshield_layer"
+                            }
+                        }
+
+                        over "James_Webb_Space_Telescope_mboom1_boom1_trany"
+                        {
+                            over "James_Webb_Space_Telescope_mboom1_boom2_trany"
+                            {
+                                over "James_Webb_Space_Telescope_mboom1_boom3_trany"
+                                {
+                                    over "James_Webb_Space_Telescope_mboom1_boom4_trany"
+                                    {
+                                        over "James_Webb_Space_Telescope_mboom1_boom5_trany"
+                                        {
+                                            over "James_Webb_Space_Telescope_mboom1_b5_mtsbus"
+                                            {
+                                                custom string semantic:class = "spacecraft_bus"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_mboom1_spred_bus"
+                                            {
+                                                custom string semantic:class = "spacecraft_bus"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    over "James_Webb_Space_Telescope_midboom_2"
+                    {
+                        over "James_Webb_Space_Telescope_mboom2_base"
+                        {
+                            over "James_Webb_Space_Telescope_mboom2_base_shield"
+                            {
+                                custom string semantic:class = "sunshield_layer"
+                            }
+                        }
+
+                        over "James_Webb_Space_Telescope_mboom2_boom1_trany"
+                        {
+                            over "James_Webb_Space_Telescope_mboom2_boom2_trany"
+                            {
+                                over "James_Webb_Space_Telescope_mboom2_boom3_trany"
+                                {
+                                    over "James_Webb_Space_Telescope_mboom2_boom4_trany"
+                                    {
+                                        over "James_Webb_Space_Telescope_mboom2_boom5_trany"
+                                        {
+                                            over "James_Webb_Space_Telescope_mboom2_b5_mtsbus"
+                                            {
+                                                custom string semantic:class = "spacecraft_bus"
+                                            }
+
+                                            over "James_Webb_Space_Telescope_mboom2_spred_bus"
+                                            {
+                                                custom string semantic:class = "spacecraft_bus"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    def Scope "SafetyZones"
+    {
+        def Sphere "KeepOutZone"
+        {
+            uniform token purpose = "guide"
+            double radius = 20.50109035492079
+            custom string semantic:class = "keep_out_zone"
+        }
+
+        def Sphere "StandoffShell"
+        {
+            uniform token purpose = "guide"
+            double radius = 34.168483924867985
+            custom string semantic:class = "standoff_shell"
+        }
+
+        def Sphere "AbortBoundary"
+        {
+            uniform token purpose = "guide"
+            double radius = 68.33696784973597
+            custom string semantic:class = "abort_boundary"
+        }
+
+        def Cylinder "ApproachCorridor"
+        {
+            uniform token axis = "X"
+            double height = 51.25272588730198
+            uniform token purpose = "guide"
+            double radius = 3.4168483924867985
+            custom string semantic:class = "approach_corridor"
+        }
+    }
+}
+

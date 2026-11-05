@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Temu Colab
+Comment=Collaborative notebooks with Temu Jensen (GPU sessions via Slurm)
+Exec=temu-colab --no-terminal
+Icon=/data/shared/assets/_workstation/icons/temu-colab.png
+Terminal=false
+Categories=Science;Education;Development;
+StartupNotify=false

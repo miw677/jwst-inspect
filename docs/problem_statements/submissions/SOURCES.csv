@@ -1,0 +1,7 @@
+id,group,title,file,bytes,sha256
+g1_proposal,g1,"NVIDIA-Sponsored Digital Twin Capstone Proposal (Group 1, Digital Twin and Asset Benchmark)",submissions/g1_digital_twin_proposal.pdf,907068,f9927b2fc2c56a01cdfa50910ea61cc37b17ab57dd5863636feebcd6909e3595
+g2_proposal,g2,"DS Capstone NVIDIA Benchmark Team Final Proposal (Group 2, Synthetic Data and Perception Benchmark)",submissions/g2_benchmark_proposal.pdf,3568722,6a3c8ffb84ef428dcba1db34d2498e688d44d521f7fc4188738e18044438d500
+g3_proposal,g3,"Autonomous Inspection Evaluation and Policy for JWST (Group 3, Autonomous Inspection and R2P Evaluation)",submissions/g3_autonomous_proposal.pdf,5166992,c9cbe255ee71044396a8390f1ea923c888fdc1d2a04f95b2fc340f6b1deee329
+slide_ethics,g1,"Team 8 ethics review slide (ethical strengths, remaining considerations, recommendations)",submissions/slide_team8_ethics_review.png,125389,f60b85cc87ccae194eaf0db6ff3a3de14ca8a1554e4c3c436ba8d9dd7a1c2d76
+slide_deliverables,project,Deliverables slide (final proposal artifacts and final success criteria),submissions/slide_deliverables.jpg,40032,ffccca712f304dfc49cd751219ce72c2585e306eaacc46840c8bca93dc6e3117
+slide_outputs,project,Outputs slide (benchmark package with reproducible success criteria),submissions/slide_outputs.jpg,42034,144db716522117eff0aaed135205ce47bdd5e04f035484fea42952ff3e4d0abe

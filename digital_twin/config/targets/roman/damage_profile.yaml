@@ -1,0 +1,153 @@
+# Damage profile for the Roman target: which component hosts each damage family, what it is made of, its geometry and the source fact behind every number.
+# Same schema and resolver as the JWST profile (src/dtlib/damage_profile.py). A family whose host is not on Roman, or whose construction no public source gives, is
+# applicable: false with its reason; it is never stood in for by the nearest JWST analogue. A family whose host exists but some numbers are unsourced is ready: false and names each gap.
+# A value is {fact: <source_id>.<fact_id>, index, unit} (catalog: sources by default, or materials), {statement: <source_id>.<fact_id>} for text, or {gap: <reason>}.
+schema: damage_profile_v1
+target: roman
+task_cards: [G1-24, G1-12S, G1-26, G1-23]
+taxonomy: config/targets/roman/taxonomy.yaml
+scene: {deliverable: roman_inspect_scene, version: v3}
+catalogs:
+  sources: {catalog: config/damage/sources_targets_v2.yaml, experiment: damage_sources_v1}
+  materials: {catalog: config/damage/sph_materials_roman_v1.yaml, experiment: sph_materials_v1, missing: [], basis: the Roman catalog carries the silver coating record and fused silica as the recorded ULE stand-in (D-apmc5-344)}
+environment:
+  trajectory: {horizons_command: {catalog_key: horizons.targets.roman.command}, states_table: outputs/tables/roman_states.csv of the sources attempt, proxy: the published Roman states end before the operational orbit, so the JWST L2 halo stands in (D-apmc5-302)}
+  attitude: {reference: config/targets/roman/lighting_presets.yaml, basis: the solar array sun shield faces the Sun inside the field of regard; the stage frame sun direction comes from the ephemeris epoch in config/targets/roman/target.yaml}
+  directionality: {gap: the MEM 3 output for the Roman attitude is the owner's upload; the impact sampler (lane L2) reads it}
+families:
+  mirror_crater:
+    applicable: true
+    host_classes: [primary_mirror]
+    host_evidence: config/targets/roman/taxonomy.yaml primary_mirror, the monolithic 2.4 m mirror (roman_observatory_2021.primary_m)
+    stack:
+      - {role: overcoat, material: {gap: the protected-silver overcoat material is not published}, thickness: {gap: the overcoat thickness is not published}, evidence: {statement: roman_mirror_tech_days_2022.coating}}
+      - {role: coating, material: silver, thickness: {gap: only an upper bound is published, so no thickness is fixed}, thickness_upper_bound: {fact: nasa_roman_mirror.silver_nm, index: 0, unit: nm}, spall: {gap: no open silver spall measurement was found; the Sandia braze study (AIP Conf. Proc. 2024) and Zaretsky and Kanel (J. Appl. Phys. 2011) are publisher-held}}
+    silver_shock:
+      density_sound: {fact: lasl_shd_silver.silver_rho_sound, meaning: 'g/cm3, longitudinal and shear km/s'}
+      hugoniot: {fact: osti_silver_hugoniot_2021.us_up_fit, meaning: 'C0 km/s, its uncertainty, S, its uncertainty'}
+      ambient: {fact: osti_silver_hugoniot_2021.ambient}
+      fit_range_gpa: {fact: osti_silver_hugoniot_2021.stress_range_gpa, unit: GPa}
+    substrate:
+      material: fused_silica
+      stand_in_for: ule
+      decision: D-apmc5-344
+      basis: no public ULE shock Hugoniot exists; fused silica (LASL fused quartz) is the nearest measured glass and carries the shock response, while the Corning ULE values stay alongside as the flight material's elastic record
+      density: {material_record: fused_silica, field: rho0_kgm3, catalog: materials}
+      hugoniot: {material_record: fused_silica, field: hugoniot, catalog: materials}
+      hel: {fact: fused_silica_hel.hel, index: 0, unit: GPa, catalog: materials}
+      densification: {fact: fused_silica_densification.elastic_regime, catalog: materials, meaning: 'upper end of the fused silica elastic regime, GPa range, before densification'}
+      ule_elastic:
+        density: {fact: corning_ule_7972.density_gcc, index: 0, unit: g/cm3}
+        young: {fact: corning_ule_7972.elastic_gpa, index: 0, unit: GPa}
+        shear: {fact: corning_ule_7972.shear_gpa, index: 0, unit: GPa}
+        bulk: {fact: corning_ule_7972.bulk_gpa, index: 0, unit: GPa}
+        poisson: {fact: corning_ule_7972.poisson, index: 0}
+        modulus_of_rupture: {fact: corning_ule_7972.mor_mpa, index: 0, unit: MPa}
+      spall: {gap: no ULE spall strength was found and the fused silica stand-in has none in the catalog; davis_2016.spall_gpa brackets three glasses including fused silica, not ULE}
+      # Grady-Kipp brittle fracture (D-apmc5-377): the crater input writer gives Weibull flaws to the substrate alone when model is grady_kipp, so the projectile and any layer stay unflawed.
+      # The Corning 7940 Weibull fit stands in for ULE as fused silica does for its shock response; k follows from the fit and the stressed volume behind it, which the source leaves unstated.
+      fracture:
+        model: grady_kipp
+        decision: D-apmc5-377
+        weibull_modulus: {fact: nasa_iss_silica.table1, index: 8, catalog: materials, meaning: Corning 7940 Weibull modulus of the ~400 grit biaxial disk tests}
+        characteristic_strength: {fact: nasa_iss_silica.table1, index: 9, unit: MPa, catalog: materials, meaning: Corning 7940 Weibull characteristic strength}
+        inert_strength: {fact: nasa_iss_silica.table1, index: 6, unit: MPa, catalog: materials, meaning: Corning 7940 mean inert strength}
+        young: {fact: nasa_iss_silica.table1, index: 10, unit: GPa, catalog: materials, meaning: Corning 7940 Young modulus, the cross-check on the solver modulus that turns the strength into a strain}
+        toughness: {fact: nasa_iss_silica.kic, index: 0, catalog: materials, meaning: inert fracture toughness in MPa m^0.5, recorded beside the fit; the Grady-Kipp model takes no toughness}
+        specimen_diameter: {raw: nasa_iss_silica, catalog: materials, pattern: 'with (\d+) mm diameter disks', unit: mm, meaning: diameter of the disks behind the strength and Weibull fits}
+        effective_volume: {gap: 'the ASTM C1499 ring sizes and the disk thickness are not stated, so the stressed volume behind the characteristic strength is unknown; the strength of a ground surface is also a surface-flaw value, which the volume flaw density of the model approximates'}
+        effective_volume_bracket_m3: {bracket: [1.0e-9, 1.0e-6], label: unsourced, basis: 'three decades of stressed volume, one to one thousand cubic millimetres, chosen without a source; the upper end is below the whole volume of a disk of the stated diameter at any thickness of 1.25 mm or more, and runs name the point they take'}
+      construction: {statement: roman_ota_2022.areal_density, areal_density: {fact: roman_ota_2022.areal_density, index: 0, unit: kg/m2}, facesheet_thickness: {gap: the lightweighted honeycomb core and ULE facesheets are stated, their thicknesses are not}}
+      mass: {fact: roman_primary_mirror_page.mass, index: 1, unit: kg}
+    aperture: {shape: circle, diameter: {fact: roman_primary_mirror_page.diameter, index: 1, unit: m}, central_obscuration: {gap: the obscured fraction of the aperture is not in the catalog}}
+    lab_gate:
+      projectile: {gap: the Heliospace test projectile material, size and speed are not stated (private communication cited by arXiv 2512.10915)}
+      facts:
+        heliospace: {fact: stray_light_2025.heliospace_test, meaning: 'energy J and damage diameter mm of the 8 J ULE impact test'}
+        laws_at_8j_mm: {fact: stray_light_2025.laws_at_8j_mm, unit: mm}
+    flight_case:
+      # the 8 J Heliospace ULE impact as an energy case on the bare stand-in substrate; its damage diameter is the value the case compares against
+      name: heliospace
+      energy: heliospace_energy_j
+      projectile: {gap: 'the Heliospace projectile is not stated; a run names the catalog material nearest the median density of an impact_environment_v1 attempt, fires it at that attempt''s median speed normal to the surface, and records both'}
+      layers: {none: true, basis: the silver is at most nasa_roman_mirror.silver_nm thick, far below the particle spacing of an 8 J case, and the overcoat is a gap}
+      facts:
+        heliospace_energy_j: {fact: stray_light_2025.heliospace_test, index: 0, unit: J}
+        heliospace_damage_mm: {fact: stray_light_2025.heliospace_test, index: 1, unit: mm}
+    operating_temperature: {fact: roman_mirror_tech_days_2022.operating_k, index: 0, unit: K}
+    ready: false
+  film_perforation_spray:
+    applicable: true
+    host_classes: [aperture_cover]
+    host_evidence: config/targets/roman/taxonomy.yaml aperture_cover; the deployable aperture cover is a one-time deployable soft structure (roman_observatory_2021.dac) of two reinforced thermal blankets
+    layer_count: {fact: nasa_roman_dac_2024.layers, index: 0, unit: count, word: true}
+    layers:
+      - {layers: [1, 2], material: {gap: the blanket films of the aperture cover are not named}, thickness: {gap: no layer thickness is published}, reinforcement: {statement: nasa_roman_dac_2024.kevlar}}
+    spacing: {between: {statement: nasa_roman_dac_2024.separation, gap: the separation is stated as about an inch without a figure}}
+    not_applicable_hosts:
+      - {host_class: solar_array_sunshield, reason: 'the six panels (roman_observatory_2021.sass_panels) are rigid panels covered in solar cells (nasa_roman_sass_2025.cells); the only construction statement is the sun shade article saying its aluminium honeycomb sandwich panels repeat the solar panels without cells (nasa_roman_liss_2025.extension, .sandwich), with face sheets as thin as a credit card and no thickness, so no perforation stack is sourced'}
+    gates: {basis: the Neish-Kibe and Kent gates apply only once a film material and thickness are sourced}
+    ready: false
+  membrane_tear:
+    applicable: false
+    host_classes: []
+    reason: 'no source states a tensioned Roman membrane or its tension; the aperture cover is a soft structure raised by three booms (nasa_roman_dac_2024) with no stated tension, and the solar array sun shield is six panels (roman_observatory_2021.sass_panels) built like the aluminium honeycomb sun shade panels (nasa_roman_liss_2025.extension)'
+    replaces: config/targets/roman/fault_registry.yaml families.visual.sunshield_tear, a v1-style tear on the rigid solar array sun shield panels, which registry v3 drops
+  mli_damage:
+    applicable: true
+    host_classes: [spacecraft_bus, optical_barrel]
+    host_evidence: 'config/targets/roman/appearance_spec.yaml assigns the silver_mli family to the bus skins and the barrel exterior from the encapsulation photographs; the bus is an aluminium isogrid hexagonal structure (roman_observatory_2021.bus) and the outer barrel a composite panel structure (roman_observatory_2021.barrel) under the blankets'
+    construction:
+      # per host; a host with no sourced stack names every missing item
+      spacecraft_bus: {stack_ready: false, gap: 'no public source gives the bus blanket layer count, outer or inner layer material and thickness, metallisation, spacer, spacing, areal density, or outer absorptance and emittance'}
+      outer_barrel:
+        stack_ready: false
+        name: {fact: ices_2025_roman_venting.oba_abbrev}
+        blanket_area_scale: {fact: ices_2025_roman_venting.blanket_max_area_m2, meaning: Roman blankets reach up to 65 m2 (ICES-2025 venting paper), not assigned to a host}
+        gap: 'no public source gives the outer barrel blanket layer count, outer or inner layer material and thickness, metallisation, spacer, spacing, areal density, or outer absorptance and emittance'
+      liss:
+        stack_ready: false
+        layer_count: {fact: nasa_roman_liss_2025.blanket_layers, meaning: 17 sun-side layers and one shade-side layer}
+        basis: the Lower Instrument Sun Shade is not a scene class, so its stack is evidence and is not applied to the bus or barrel
+        gap: 'no public source gives the LISS outer or inner layer material and thickness, metallisation, spacer, spacing, areal density, or outer absorptance and emittance'
+      solar_array_sunshield:
+        stack_ready: false
+        panels: {fact: ices_2025_roman_venting.sass_panels_area, meaning: six panels of 4 to 6 m2 each (p5)}
+        interstitial: {fact: ices_2025_roman_venting.interstitial_filter, meaning: X-cut interstitial layers with a 35 um spectramesh filter (p8)}
+        gap: 'no public source gives the SASS blanket layer count, layer materials, thicknesses, metallisation, spacing, areal density, or outer absorptance and emittance'
+      aperture_cover:
+        stack_ready: false
+        name: {fact: ices_2025_roman_venting.dac_abbrev}
+        layer_count: {fact: nasa_roman_dac_2024.layers, index: 0, unit: count, word: true}
+        basis: the two reinforced blankets are the film_perforation_spray stack above
+        gap: 'no public source gives the DAC blanket film material, layer thickness, metallisation, or areal density'
+    thermo_optical: {gap: no Roman blanket absorptance or emittance is published}
+    cracking: {applicable: false, reason: embrittlement cracking applies only where the outer layer matches the HST Al-FEP evidence (hst_mli19_2015), and the Roman outer layer is not sourced}
+    gate: {facts: [hst_mli_bay5_2019.stack, hst_mli_bay5_2019.deepest], table: hst_mli_bay5_2019__features_by_layer.csv}
+    ready: false
+  thermal_spot:
+    applicable: true
+    host_classes: [spacecraft_bus, optical_barrel, solar_array_sunshield]
+    host_evidence: config/targets/roman/taxonomy.yaml; the bus avionics panels serve as radiators (roman_observatory_2021)
+    thermo_optical: {gap: no Roman coating absorptance or emittance is in the catalog}
+    validation:
+      sun_shade_extremes: {fact: nasa_roman_liss_2025.temperatures, meaning: 'sun side up to 216 F (102 C), shade side down to minus 211 F (minus 135 C), stated for the Lower Instrument Sun Shade'}
+      telescope_k: {fact: roman_mirror_tech_days_2022.operating_k, index: 0, unit: K}
+    ready: false
+  leak_plume:
+    applicable: true
+    host_classes: [propulsion_component]
+    host_evidence: config/targets/roman/taxonomy.yaml propulsion_component; a centrally mounted monopropellant hydrazine system inside the bus (roman_observatory_2021.propulsion)
+    propellants: {statement: nasa_roman_oss.hydrazine, meaning: hydrazine monopropellant}
+    tanks: {statement: roman_observatory_2021.propulsion, meaning: four propellant tanks}
+    thrusters: {statement: roman_acs_2024.thrusters, meaning: sixteen 5 N and eight 22 N thrusters}
+    pressurant: {gap: no source names the Roman pressurant gas; the blowdown factor in the ACS error budget (roman_acs_2024.blowdown) says the tanks blow down}
+    loads: {gap: no source gives the Roman propellant load or tank pressure}
+    nozzle_and_leak_site: {gap: no public source gives the Roman thruster nozzle geometry or a leak location and rate}
+    ready: false
+  inspector_temporal:
+    applicable: true
+    host_classes: []
+    host: {asset: inspector_microsat, basis: the inspector is the shared asset named by interface/v2/mission_contract_v1.yaml; its faults are target-neutral and fly along the Roman encounter}
+    encounter: config/observatory/encounter_roman.json
+    flight_data: [stevenson_2024, esa_cryosat_2023, lagadec_star_tracker, aqua_lightshade_2003, pcoe_battery]

@@ -334,7 +334,7 @@ simultaneous startup. The HTTP tunnel alone does not forward WebRTC media.
 Run one dashboard service and one active comparison per private output root.
 
 On 2026-09-10, the authorized personal checkout at
-`/home/hzhang/jwst_inspect/autonomous/src/jwst_code` was synchronized on
+`~/jwst_inspect/autonomous/src/jwst_code` was synchronized on
 `interface`, based on `dd2db8c`, with backups and file checksums. The user
 explicitly renamed the earlier `codex/web-runtime-smoke` branch to `interface`;
 no commit, push or merge was performed.
@@ -360,7 +360,7 @@ states, actions and rewards matched the no-capture run exactly. Three capture
 integration issues were corrected in `group2_capture.py`: resolution getter,
 native viewport render product reuse and waiting for the asynchronous PNG writer.
 The updated workstation test suite passed 148 tests. Its evidence is under
-`/data/scratch/hzhang/web_render_gwQyTtua`. All twenty PNGs (7,830,648 bytes) were
+`/data/scratch2/<member>/web_render_gwQyTtua`. All twenty PNGs (7,830,648 bytes) were
 removed after validation; metadata and numerical logs remain. All test jobs and
 the temporary API/tunnel were stopped. This validates a bounded Scripted/truth
 run, not dual streaming, uninterrupted overview during capture, full mission
@@ -368,7 +368,7 @@ quality, achieved PT sample count or a perception model.
 The no-image runs used one available shard and sampled 2768 MiB peak process
 memory each; this does not establish the allocation required for rendering and
 does not change launcher defaults. Evidence is under
-`/data/scratch/hzhang/web_smoke_XlBmbHMJ`; all test jobs are terminal.
+`/data/scratch2/<member>/web_smoke_XlBmbHMJ`; all test jobs are terminal.
 
 On Windows the form, help, saved-result reader and downloads work, while Start
 is disabled because Slurm is unavailable. A static/Sites copy cannot launch jobs.

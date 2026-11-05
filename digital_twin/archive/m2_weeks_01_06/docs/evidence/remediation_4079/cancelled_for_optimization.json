@@ -1,0 +1,21 @@
+{
+  "schema": "cancelled_run_v1",
+  "job_id": "4079",
+  "status": "CANCELLED_FOR_GPU_OPTIMIZATION",
+  "cancelled_at_utc": "2026-09-05T10:59:55.031477+00:00",
+  "accounting": "4079|CANCELLED by 1000|0:0|00:30:27|billing=16,cpu=16,gres/shard:user=32,gres/shard=32,mem=64G,node=1",
+  "pre_cancel": {
+    "state": "RUNNING",
+    "elapsed": "00:30:27",
+    "gpu_uuid": "GPU-0663d34b-8e26-1cbf-1839-95829593d38c",
+    "gpu_utilization_pct": 100,
+    "gpu_memory_used_mib": 5462,
+    "gpu_memory_total_mib": 97887
+  },
+  "completed": {
+    "week_01": "script_and_export_green",
+    "week_02": "script_and_export_green",
+    "week_03": "script_green_export_interrupted"
+  },
+  "reason": "Owner directed replacement of the serial full-card run with bounded multi-worker capture and cache-reusing export."
+}

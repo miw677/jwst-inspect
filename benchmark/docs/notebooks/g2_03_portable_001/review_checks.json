@@ -1,0 +1,137 @@
+{
+  "checks": [
+    {
+      "case": "complete_real_evidence",
+      "passed": true
+    },
+    {
+      "case": "failed_v1_release_hold",
+      "passed": true
+    },
+    {
+      "case": "relocated_proof_without_environment",
+      "passed": true,
+      "exit_code": 1,
+      "stdout": "gate=fixtures derived_status=pass\ngate=corruptions derived_status=pass\ngate=pilot_1 derived_status=fail\ngate=pilot_2 derived_status=fail\nvalidation_passed=False release_accepted=False reason=Release is permanently held until a reviewed acceptance-record contract is implemented; failed V1 captures remain rejected\n"
+    },
+    {
+      "case": "portable_verdict_equivalence",
+      "passed": true
+    },
+    {
+      "case": "empty_evidence",
+      "passed": true,
+      "rejection": "Required evidence roles are missing, duplicated or unexpected"
+    },
+    {
+      "case": "missing_report",
+      "passed": true,
+      "rejection": "Required evidence roles are missing, duplicated or unexpected"
+    },
+    {
+      "case": "hash_valid_failing_fixture",
+      "passed": true,
+      "rejection": "fixtures: summary or report verdict contradicts underlying evidence"
+    },
+    {
+      "case": "contradictory_summary",
+      "passed": true,
+      "rejection": "pilot_1: summary or report verdict contradicts underlying evidence"
+    },
+    {
+      "case": "real_failed_v1_cli",
+      "passed": true,
+      "command": [
+        "/data/shared/env/miniforge3/envs/jwst-dt/bin/python",
+        "/home/csiu/jwst_inspect-pr84/benchmark/src/validation/g2_03_release_gate.py",
+        "/home/csiu/runs/g2_03_portable_001/proof"
+      ],
+      "exit_code": 1,
+      "stdout": "gate=fixtures derived_status=pass\ngate=corruptions derived_status=pass\ngate=pilot_1 derived_status=fail\ngate=pilot_2 derived_status=fail\nvalidation_passed=False release_accepted=False reason=Release is permanently held until a reviewed acceptance-record contract is implemented; failed V1 captures remain rejected\n",
+      "stderr": ""
+    },
+    {
+      "case": "empty_evidence_cli",
+      "passed": true,
+      "command": [
+        "/data/shared/env/miniforge3/envs/jwst-dt/bin/python",
+        "/home/csiu/jwst_inspect-pr84/benchmark/src/validation/g2_03_release_gate.py",
+        "/home/csiu/runs/g2_03_portable_001/review_checks/empty_evidence"
+      ],
+      "exit_code": 1,
+      "stdout": "release refused: ValueError: Required evidence roles are missing, duplicated or unexpected\n",
+      "stderr": ""
+    },
+    {
+      "case": "matching_cache",
+      "passed": true
+    },
+    {
+      "case": "policy_mismatch",
+      "passed": true,
+      "rejection": "Pilot audit identity mismatch or missing provenance; rerun the affected full audit in a new output root"
+    },
+    {
+      "case": "source_mismatch",
+      "passed": true,
+      "rejection": "Pilot audit identity mismatch or missing provenance; rerun the affected full audit in a new output root"
+    },
+    {
+      "case": "input_mismatch",
+      "passed": true,
+      "rejection": "Pilot audit identity mismatch or missing provenance; rerun the affected full audit in a new output root"
+    },
+    {
+      "case": "derived_failed_fixture",
+      "passed": true
+    },
+    {
+      "case": "explicit_policy_required",
+      "passed": true,
+      "rejection": "Batch policy detected=None required='g2-03-retained-v1'; select G2_03_QUALITY_POLICY explicitly"
+    },
+    {
+      "case": "legacy_relaxed_policy_refused",
+      "passed": true,
+      "rejection": "Batch policy detected='g2-03-quality-v6' required='g2-03-retained-v1'; select G2_03_QUALITY_POLICY explicitly"
+    },
+    {
+      "case": "disabled_brightness_refused",
+      "passed": true,
+      "rejection": "Retained V1 policy requires unchanged criteria: detected={'min_subject_coverage': 0.005, 'min_subject_nonblack': 0.8, 'min_subject_median_luma': 0.0, 'max_subject_clipped': 0.02} required={'min_subject_coverage': 0.005, 'min_subject_nonblack': 0.8, 'min_subject_median_luma': 16, 'max_subject_clipped': 0.02}; use a separately reviewed policy for changed thresholds"
+    },
+    {
+      "case": "numerical_failure_cannot_be_relabelled",
+      "passed": true,
+      "rejection": "Frame 0001: failure labels contradict retained-policy measurements"
+    },
+    {
+      "case": "receipt_legacy_policy",
+      "passed": true,
+      "rejection": "pilot_1: receipt does not bind the retained V1 policy"
+    },
+    {
+      "case": "receipt_relaxed_limits",
+      "passed": true,
+      "rejection": "pilot_1: receipt does not bind the retained V1 policy"
+    },
+    {
+      "case": "standalone_defaults_unchanged",
+      "passed": true,
+      "baseline_sha256": "a3bdc29f855cb0cc1372c672b17f48ad9570ef7dbe55905ca4e245383e95c79a"
+    }
+  ],
+  "real_proof_summary_sha256": "a751fadb147641e58e191e47c5a71660e0ec2bedf2e3c187de03a683eed2262d",
+  "standalone_defaults": {
+    "coverage": 0.005,
+    "nonblack": 0.8,
+    "median_luma": 16,
+    "clipping": 0.02
+  },
+  "retained_batch_limits": {
+    "min_subject_coverage": 0.005,
+    "min_subject_nonblack": 0.8,
+    "min_subject_median_luma": 16.0,
+    "max_subject_clipped": 0.02
+  }
+}

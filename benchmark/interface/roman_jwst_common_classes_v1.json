@@ -1,0 +1,95 @@
+{
+ "version": "roman_jwst_common_classes_v1",
+ "owner": "Chloe Seo (G2-25 Roman zero-shot transfer, CPA C4)",
+ "status": "Draft for Yi-wei Liu's review. Transfer scoring is blocked until a Roman capture exists under the quarantine role; this map is the contract it will be scored against.",
+ "jwst_contract": "digital_twin/interface/v1/semantic_labels_v1.json, group2_mask families as read by perception_baseline.py under TAXONOMY=group2",
+ "roman_contract": "/data/shared/assets/digital_twin/roman_inspect_scene_v0_2/semantic_labels_v1.json (run 20260925T000739Z_labels_and_zones_v1_full), group2_mask families",
+ "rule": [
+  "A JWST model predicts JWST families; a Roman frame is labelled with Roman families. Both sides are mapped to the common ids below before any confusion is accumulated.",
+  "A Roman label pixel whose family has no common class (instrument) is ignored in transfer scoring and reported as the unsupported pixel share; it is never counted as background.",
+  "A JWST prediction whose family has no common class (sunshield, mli, sensor, inspector) maps to other_jwst_family, which matches no Roman label, so it counts against the model as a miss on the labelled class. The model gets no credit for predicting a component Roman does not have.",
+  "Native Roman results (a model trained on Roman) and transfer results (JWST models on Roman) are reported separately and never averaged (G2-25 acceptance bar)."
+ ],
+ "common_classes": {
+  "background": 0,
+  "mirror": 1,
+  "structure": 2,
+  "bus": 3,
+  "antenna": 4,
+  "solar_array": 5,
+  "other_jwst_family": 6
+ },
+ "scored_common_classes": [
+  "mirror",
+  "structure",
+  "bus",
+  "antenna",
+  "solar_array"
+ ],
+ "jwst_family_to_common": {
+  "background": "background",
+  "mirror": "mirror",
+  "structure": "structure",
+  "bus": "bus",
+  "antenna": "antenna",
+  "solar_array": "solar_array",
+  "sunshield": "other_jwst_family",
+  "mli": "other_jwst_family",
+  "sensor": "other_jwst_family",
+  "inspector": "other_jwst_family"
+ },
+ "roman_family_to_common": {
+  "background": "background",
+  "mirror": "mirror",
+  "structure": "structure",
+  "bus": "bus",
+  "antenna": "antenna",
+  "solar": "solar_array",
+  "instrument": null
+ },
+ "roman_class_to_common": {
+  "primary_mirror": "mirror",
+  "optical_barrel": "structure",
+  "solar_array_sunshield": "solar_array",
+  "high_gain_antenna": "antenna",
+  "spacecraft_bus": "bus",
+  "instrument_module": null,
+  "support_truss": "structure",
+  "unclassified_structure": "structure"
+ },
+ "unsupported": {
+  "jwst_only_families": [
+   "sunshield",
+   "mli",
+   "sensor",
+   "inspector"
+  ],
+  "roman_only_families": [
+   "instrument"
+  ]
+ },
+ "roman_only_label_names": [
+  "primary_mirror",
+  "optical_barrel",
+  "solar_array_sunshield",
+  "high_gain_antenna",
+  "instrument_module",
+  "support_truss"
+ ],
+ "notes": [
+  "Roman's group2_mask family for its panels is spelled 'solar' where JWST's is 'solar_array'; this map treats them as one common class and asks Group 1 to adopt one spelling in the next contract revision.",
+  "Roman's solar_array_sunshield is one assembly that doubles as the sunshield. JWST's sunshield family has no Roman counterpart, so sunshield is unsupported on Roman rather than mapped onto the panels.",
+  "Roman's instrument_module has no JWST counterpart in the family table: JWST's isim_enclosure is folded into bus by the JWST contract. Mapping instrument to bus would impose a JWST decision on Roman, which the G2-25 bar forbids, so it is unsupported.",
+  "unclassified_structure is a residual bucket on both scenes and both contracts send it to structure; it is listed as a shared name and does not identify a dataset as Roman.",
+  "spacecraft_bus is a class name on both contracts and is therefore not in roman_only_label_names; the quarantine guard keys on names that occur only in the Roman contract.",
+  "Background is id 0 on both contracts with the same semantics (unlabelled space, no component).",
+  "Roman identity is decided per frame from dataset_contract.scene_version / source_scene in frame_NNNN.json (any value containing a roman_scene_markers entry); roman_only_label_names is the safeguard for frames without provenance. A Roman capture must emit this provenance.",
+  "unclassified_structure is a residual bucket of materials without component identity; transfer results report its pixel share separately beside the structure score (Yi-wei, PR #164 review)."
+ ],
+ "roman_scene_markers": [
+  "roman"
+ ],
+ "report_separately": [
+  "unclassified_structure"
+ ]
+}

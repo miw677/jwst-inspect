@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "sph_perforation_v1_full_c29e53",
+ "description": "perforation refinement run of record, job 10232 (D-apmc5-367)",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/sph_perforation_v1__20261004T021419Z__apmc5__c29e53",
+ "created_utc": "2026-10-05T15:54:38Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "sph_perforation_v1": {
+    "ipynb": 9,
+    "html": 9,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "sph_perforation_v1_full_c29e53/sph_perforation_v1.ipynb",
+   "stage": "sph_perforation_v1",
+   "kind": "ipynb",
+   "sha256": "2ecafa0785f7b44be304c0aad3b4bf7c6cff2c091d341de1124c505c27bd96e4",
+   "bytes": 2754451,
+   "source_sha256": "234b80dbc6130dfb1aff46eb058ed8084f7eafa6cab064f8a34ca914ce1aa09f",
+   "run_id": "sph_perforation_v1__20261004T021419Z__apmc5__c29e53",
+   "slurm_job_id": "10232",
+   "run_mode": "full"
+  },
+  {
+   "path": "sph_perforation_v1_full_c29e53/sph_perforation_v1.html",
+   "stage": "sph_perforation_v1",
+   "kind": "html",
+   "sha256": "bf5aa761b0b4c7752c83a4690d4c0d882085b95a9bcaf2dc55c665863b9ab234",
+   "bytes": 3122305,
+   "source_sha256": "7c821aba48d865ccf68032c283969aa5a7e60650ea3baee636c90ac6fb60c418",
+   "run_id": "sph_perforation_v1__20261004T021419Z__apmc5__c29e53",
+   "slurm_job_id": "10232",
+   "run_mode": "full"
+  },
+  {
+   "path": "sph_perforation_v1_full_c29e53/sph_perforation_v1.pdf",
+   "stage": "sph_perforation_v1",
+   "kind": "pdf",
+   "sha256": "a4953637743ffb0d92a3dc5b0d5586be98855a32e4d9eab233dd3ed94ea3998d",
+   "bytes": 1828231,
+   "source_sha256": "a79025bf1bbc0651f4acf797f3aef142bff56f7bd24fce831a41201094ef514b",
+   "run_id": "sph_perforation_v1__20261004T021419Z__apmc5__c29e53",
+   "slurm_job_id": "10232",
+   "run_mode": "full"
+  }
+ ]
+}

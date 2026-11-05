@@ -1,0 +1,36 @@
+# jwst_anomaly_scenes v1: the scene runs of record tools/assemble_anomaly_scenes.py packages (cards G1-24 and G1-12S, D-apmc5-520).
+# Each attempt is read from its sealed record under records/runs/<study>/ when the seal exists and from the executions root otherwise; the release cites the sealed record either way.
+# A later version is a new file beside this one; ids in the label map are appended, never renumbered.
+schema: anomaly_scenes_release_v1
+deliverable: digital_twin/jwst_anomaly_scenes
+version: v1
+target: jwst
+task_cards: [G1-24, G1-12S]
+decisions: [D-apmc5-497, D-apmc5-502, D-apmc5-519, D-apmc5-520]
+study: semantics_zones_anomalies
+label_map: interface/v2/damage_label_map_v1.yaml
+combined_config: config/targets/jwst/anomaly_scene_combined_v1.yaml
+registry: config/targets/jwst/fault_registry_v3.yaml
+flight_layout: config/targets/jwst/primary_mirror_flight_layout.json
+thermal_model: config/thermal/sunshield_thermal_v1.yaml
+atlas:
+  scene: combined_full
+  mirror_roots: [/World/PrimaryMirror]
+  sunshield_roots: [/World/Sunshield, /World/SunshieldDetail]
+scenes:
+  - {label: combined_full, attempt: anomaly_scene_combined_v1__20261005T064357Z__apmc5__35e4d9}
+  - {label: combined_p50, attempt: anomaly_scene_combined_v1__20261005T031729Z__apmc5__3c9b59}
+  - {label: combined_p90, attempt: anomaly_scene_combined_v1__20261005T031729Z__apmc5__ccf522}
+  - {label: crater_c3_seg13, attempt: anomaly_scene_composer_v2__20261004T200104Z__apmc5__7da1f7}
+  - {label: crater_micro_seg13, attempt: anomaly_scene_composer_v2__20261005T023201Z__apmc5__9db9a5}
+  - {label: crater_c3_seg13_b, attempt: anomaly_scene_composer_v2__20261005T030339Z__apmc5__63581a}
+  - {label: crater_micro_seg05, attempt: anomaly_scene_composer_v2__20261005T030339Z__apmc5__6467c8}
+  - {label: crater_c3_seg17, attempt: anomaly_scene_composer_v2__20261005T032836Z__apmc5__030795}
+  - {label: crater_c3_seg06, attempt: anomaly_scene_composer_v2__20261005T042408Z__apmc5__eb3b45}
+  - {label: crater_c3_seg01, attempt: anomaly_scene_composer_v2__20261005T042408Z__apmc5__2d9489}
+  - {label: perforation_a, attempt: anomaly_scene_perforation_v2__20261005T031244Z__apmc5__e7e77e}
+  - {label: perforation_b, attempt: anomaly_scene_perforation_v2__20261005T031729Z__apmc5__105e8c}
+  - {label: tear_a, attempt: anomaly_scene_tear_v1__20261004T211335Z__apmc5__0275c8}
+  - {label: tear_b, attempt: anomaly_scene_tear_v1__20261005T022902Z__apmc5__9a9cb8}
+  - {label: tear_c, attempt: anomaly_scene_tear_v1__20261005T042408Z__apmc5__8837f9}
+  - {label: figure_c3, attempt: c3_segment_figure_v1__20261004T231617Z__apmc5__15cc0f}

@@ -1,0 +1,309 @@
+{
+ "source": "assets/render_aov_diag.sh with DIAG_TIMING_FRAMES=60, run 20260808T230451Z",
+ "stage": "scene_check_model_a",
+ "renderer": "PathTracing",
+ "spp": 16,
+ "what": "sixty consecutive frames from one resident renderer with an advancing view, after the product was primed and the scene resident. The evidence that frame times here sit on rungs rather than scattering about a centre",
+ "frames": [
+  {
+   "frame": 0,
+   "az_deg": 36.5,
+   "frame_s": 0.13405
+  },
+  {
+   "frame": 1,
+   "az_deg": 38.0,
+   "frame_s": 0.17073
+  },
+  {
+   "frame": 2,
+   "az_deg": 39.5,
+   "frame_s": 0.10802
+  },
+  {
+   "frame": 3,
+   "az_deg": 41.0,
+   "frame_s": 0.17103
+  },
+  {
+   "frame": 4,
+   "az_deg": 42.5,
+   "frame_s": 0.16792
+  },
+  {
+   "frame": 5,
+   "az_deg": 44.0,
+   "frame_s": 0.17266
+  },
+  {
+   "frame": 6,
+   "az_deg": 45.5,
+   "frame_s": 0.22918
+  },
+  {
+   "frame": 7,
+   "az_deg": 47.0,
+   "frame_s": 0.11411
+  },
+  {
+   "frame": 8,
+   "az_deg": 48.5,
+   "frame_s": 0.10368
+  },
+  {
+   "frame": 9,
+   "az_deg": 50.0,
+   "frame_s": 0.1095
+  },
+  {
+   "frame": 10,
+   "az_deg": 51.5,
+   "frame_s": 0.12342
+  },
+  {
+   "frame": 11,
+   "az_deg": 53.0,
+   "frame_s": 0.11174
+  },
+  {
+   "frame": 12,
+   "az_deg": 54.5,
+   "frame_s": 0.17426
+  },
+  {
+   "frame": 13,
+   "az_deg": 56.0,
+   "frame_s": 0.11796
+  },
+  {
+   "frame": 14,
+   "az_deg": 57.5,
+   "frame_s": 0.11268
+  },
+  {
+   "frame": 15,
+   "az_deg": 59.0,
+   "frame_s": 0.11216
+  },
+  {
+   "frame": 16,
+   "az_deg": 60.5,
+   "frame_s": 0.11975
+  },
+  {
+   "frame": 17,
+   "az_deg": 62.0,
+   "frame_s": 0.17328
+  },
+  {
+   "frame": 18,
+   "az_deg": 63.5,
+   "frame_s": 0.17387
+  },
+  {
+   "frame": 19,
+   "az_deg": 65.0,
+   "frame_s": 0.16319
+  },
+  {
+   "frame": 20,
+   "az_deg": 66.5,
+   "frame_s": 0.11112
+  },
+  {
+   "frame": 21,
+   "az_deg": 68.0,
+   "frame_s": 0.10853
+  },
+  {
+   "frame": 22,
+   "az_deg": 69.5,
+   "frame_s": 0.17494
+  },
+  {
+   "frame": 23,
+   "az_deg": 71.0,
+   "frame_s": 0.1076
+  },
+  {
+   "frame": 24,
+   "az_deg": 72.5,
+   "frame_s": 0.10635
+  },
+  {
+   "frame": 25,
+   "az_deg": 74.0,
+   "frame_s": 0.10538
+  },
+  {
+   "frame": 26,
+   "az_deg": 75.5,
+   "frame_s": 0.11102
+  },
+  {
+   "frame": 27,
+   "az_deg": 77.0,
+   "frame_s": 0.11209
+  },
+  {
+   "frame": 28,
+   "az_deg": 78.5,
+   "frame_s": 0.17151
+  },
+  {
+   "frame": 29,
+   "az_deg": 80.0,
+   "frame_s": 0.10848
+  },
+  {
+   "frame": 30,
+   "az_deg": 81.5,
+   "frame_s": 0.11249
+  },
+  {
+   "frame": 31,
+   "az_deg": 83.0,
+   "frame_s": 0.10774
+  },
+  {
+   "frame": 32,
+   "az_deg": 84.5,
+   "frame_s": 0.11063
+  },
+  {
+   "frame": 33,
+   "az_deg": 86.0,
+   "frame_s": 0.1113
+  },
+  {
+   "frame": 34,
+   "az_deg": 87.5,
+   "frame_s": 0.16894
+  },
+  {
+   "frame": 35,
+   "az_deg": 89.0,
+   "frame_s": 0.2317
+  },
+  {
+   "frame": 36,
+   "az_deg": 90.5,
+   "frame_s": 0.17401
+  },
+  {
+   "frame": 37,
+   "az_deg": 92.0,
+   "frame_s": 0.11162
+  },
+  {
+   "frame": 38,
+   "az_deg": 93.5,
+   "frame_s": 0.18795
+  },
+  {
+   "frame": 39,
+   "az_deg": 95.0,
+   "frame_s": 0.17244
+  },
+  {
+   "frame": 40,
+   "az_deg": 96.5,
+   "frame_s": 0.23317
+  },
+  {
+   "frame": 41,
+   "az_deg": 98.0,
+   "frame_s": 0.1683
+  },
+  {
+   "frame": 42,
+   "az_deg": 99.5,
+   "frame_s": 0.16753
+  },
+  {
+   "frame": 43,
+   "az_deg": 101.0,
+   "frame_s": 0.10931
+  },
+  {
+   "frame": 44,
+   "az_deg": 102.5,
+   "frame_s": 0.17005
+  },
+  {
+   "frame": 45,
+   "az_deg": 104.0,
+   "frame_s": 0.16506
+  },
+  {
+   "frame": 46,
+   "az_deg": 105.5,
+   "frame_s": 0.17305
+  },
+  {
+   "frame": 47,
+   "az_deg": 107.0,
+   "frame_s": 0.10569
+  },
+  {
+   "frame": 48,
+   "az_deg": 108.5,
+   "frame_s": 0.16325
+  },
+  {
+   "frame": 49,
+   "az_deg": 110.0,
+   "frame_s": 0.11049
+  },
+  {
+   "frame": 50,
+   "az_deg": 111.5,
+   "frame_s": 0.16939
+  },
+  {
+   "frame": 51,
+   "az_deg": 113.0,
+   "frame_s": 0.11283
+  },
+  {
+   "frame": 52,
+   "az_deg": 114.5,
+   "frame_s": 0.11029
+  },
+  {
+   "frame": 53,
+   "az_deg": 116.0,
+   "frame_s": 0.17138
+  },
+  {
+   "frame": 54,
+   "az_deg": 117.5,
+   "frame_s": 0.17006
+  },
+  {
+   "frame": 55,
+   "az_deg": 119.0,
+   "frame_s": 0.16244
+  },
+  {
+   "frame": 56,
+   "az_deg": 120.5,
+   "frame_s": 0.11101
+  },
+  {
+   "frame": 57,
+   "az_deg": 122.0,
+   "frame_s": 0.17144
+  },
+  {
+   "frame": 58,
+   "az_deg": 123.5,
+   "frame_s": 0.16933
+  },
+  {
+   "frame": 59,
+   "az_deg": 125.0,
+   "frame_s": 0.23387
+  }
+ ]
+}

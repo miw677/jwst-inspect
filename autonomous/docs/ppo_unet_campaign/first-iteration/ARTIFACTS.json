@@ -14,7 +14,7 @@
       "bytes": 29900644,
       "sha256": "e6a19155474e7becef6e418f471a4f95a3fb88349872db89ae277ebc37c08f09",
       "scope": "Four selected U-Net bundles, source, learning curves and runtime/reproduction notes.",
-      "owned_remote_copy": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/final-delivery231/JWST-controlled-raster-PT-U-net-20261020.zip"
+      "owned_remote_copy": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/final-delivery231/JWST-controlled-raster-PT-U-net-20261020.zip"
     },
     {
       "workspace_relative_path": "work/ppo-unet-integration-20h/ppo/native63-finalize-v1/JWST-inspection-63-captures.zip",

@@ -1,0 +1,35 @@
+schema: digital-twin-experiment-v1
+id: mission_scene_validation_v1
+study: render_fidelity_regression
+protocol: mission_scene_validation_v1
+week_navigation: week_12
+task_cards: [G1-14]
+inputs:
+  - role: published
+    path: /data/shared/assets/digital_twin/mission_scene/versions/v3 (MSV_PACKAGE)
+  - role: declared_views
+    path: validation_renders/<preset>/capture_report.json of each target release the mission root composes
+  - role: configuration
+    path: config/experiments/mission_scene_validation_v1.yaml
+outputs:
+  - outputs/runs/<run>/renders/<launch>/ with one sidecar and labels file per view
+  - outputs/runs/<run>/tables/{declared_views.csv,launch_plan.csv,launches.csv,view_quality.csv,lit_and_dark_regions.csv,repeat_floor.csv,against_shipped_frames.csv,scenario_differences.csv,throughput.csv}
+  - outputs/runs/<run>/figures/{sheet_<launch>.png,scenario_changed_share.png,compute_usage.png} with their sidecars
+  - outputs/runs/<run>/reports/{throughput_summary.json,acceptance.json,run_summary.json}
+knobs:
+  MSV_PACKAGE, MSV_ALL_PRESET_COMBINATIONS, MSV_SCENARIO_PRESET, MSV_REPEAT_COMBINATION, MSV_VIEW_NAMES, MSV_TOTAL_SPP, MSV_CAPTURE_WORKERS, MSV_REQUIRED_MIB, MSV_LIT_MIN_FRACTION, MSV_DETECT_RATIO: see config/experiments/mission_scene_validation_v1.yaml
+serves:
+  - G1-14 validation render set for the G1-09 mission scene release
+status: executed
+runs_of_record:
+  - attempt: mission_scene_validation_v1__20261014T173557Z__sbaral__de500f
+    slurm_job: 14800
+    commit: 58802c0b
+    mode: full
+    sealed_record: records/runs/render_fidelity_regression/mission_scene_validation_v1__20261014T173557Z__sbaral__de500f
+    proof_set: docs/notebooks/mission_scene_validation_v1_full_de500f
+    note: "MV-01 to MV-07 green: 8 of 8 combinations at 12 views, 204 frames (144 set, 12 repeat, 24 control, 24 ablation), 198 accepted and 6 physically dark, no failed frame, every launch warm; mission against release root a median 17.7 percent of JWST pixels changed, attributed to the inspector's lights by the ablations (docs/findings/g1_14_mission_scene_validation_finding.md)"
+superseded_runs:
+  - attempt: mission_scene_validation_v1__20261014T165509Z__sbaral__ac38b9
+    slurm_job: 14673
+    note: "full mode, failed MV-01 because the criterion counted the ablation session roots with the combinations, and counted identical-repeat views with a nonzero mean as showing a scenario; frames not reused"

@@ -1,0 +1,18 @@
+{
+ "schema": "brief-figures-v1",
+ "note": "Every figure the sponsor brief cites, by id, with its source under a root the stage command binds: brief is the brief attempt's outputs directory, release the v7 release session's proof evidence directory.",
+ "figures": [
+  {"id": "director_wall", "source": "{release}/v7_tour/window_JWST_survey_tour.png", "evidence": "Director window captured during the release tour, Sensor Wall docked"},
+  {"id": "triptych_jwst_chamber_a", "source": "{brief}/triptychs/jwst_chamber_a_2017/jwst_chamber_a_2017_triptych.png", "evidence": "jwst_chamber_a_2017_triptych.sidecar.json beside the image"},
+  {"id": "explode_jwst", "source": "{brief}/exploded/jwst/jwst_exploded_labelled.png", "evidence": "jwst_exploded.sidecar.json beside the image"},
+  {"id": "explode_roman", "source": "{brief}/exploded/roman/roman_exploded_labelled.png", "evidence": "roman_exploded.sidecar.json beside the image"},
+  {"id": "version_strip_jwst", "source": "{brief}/figures/version_strip_jwst.png", "evidence": "version_strip_jwst.sidecar.json beside the image"},
+  {"id": "version_strip_roman", "source": "{brief}/figures/version_strip_roman.png", "evidence": "version_strip_roman.sidecar.json beside the image"},
+  {"id": "version_strip_inspector", "source": "{brief}/figures/version_strip_inspector.png", "evidence": "version_strip_inspector.sidecar.json beside the image"},
+  {"id": "vehicle_sheet", "source": "{brief}/figures/vehicle_sheet.png", "evidence": "vehicle_sheet.sidecar.json: cell 63 of the damage_detection_v2 proof notebook"},
+  {"id": "stills_grid", "source": "{brief}/figures/stills_grid.png", "evidence": "stills_grid.sidecar.json and each still's .still.sidecar.json"},
+  {"id": "thermal_windows", "source": "{brief}/figures/thermal_windows.png", "evidence": "thermal_windows.sidecar.json: cell 61 of the damage_detection_v2 proof notebook"},
+  {"id": "performance", "source": "{brief}/figures/performance.png", "evidence": "performance.sidecar.json: the release session heartbeat over the tour window"},
+  {"id": "tracking_error", "source": "{brief}/figures/tracking_error.png", "evidence": "tracking_error.sidecar.json: the release session track acceptance"}
+ ]
+}

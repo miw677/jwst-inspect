@@ -1,0 +1,43 @@
+schema: digital-twin-experiment-v1
+id: inspector_microsat_v2
+study: reuse_reproduction
+protocol: native_observatory_v1
+week_navigation: week_09
+supersedes: veritas_surface_detail_v1
+inputs:
+- role: supplied_vehicle
+  path: ${HOME}/Downloads/VERITAS_H_Full_Scene.usdz
+- role: editable_source_package
+  path: ${HOME}/Downloads/VERITAS_H_OpenUSD_Package.zip
+- role: reference_front_render
+  path: ${HOME}/.cursor/projects/data-groups-digital-twin/assets/image-59de9b1d-2098-4b82-8437-47ba4e5b1c12.jpg
+- role: reference_oblique_render
+  path: ${HOME}/.cursor/projects/data-groups-digital-twin/assets/image-4f6dc164-ea5a-4780-8a76-9805d6b632a8.jpg
+outputs:
+- outputs/design/inspector_design_v2.json
+- outputs/design/reference_measurements.csv
+- outputs/assets/inspector_microsat_v2/<candidate>/manifest.json
+- outputs/renders/<set>/capture_report.json
+- outputs/renders/judgement.json
+- outputs/engineering/engineering_v3_comparison.json
+- outputs/validation/inspector_physics/result.json
+- outputs/validation/notebook/inspector_microsat_v2.ipynb
+- outputs/package/inspector_microsat_v2/manifest.json
+knobs:
+  DT_ATTEMPT_ROOT: allocated private attempt root
+  INSPECTOR_CAPTURE_WIDTH: capture width in pixels, default 1920
+  INSPECTOR_CAPTURE_HEIGHT: capture height in pixels, default 1080
+  INSPECTOR_CAPTURE_TOTAL_SPP: path-traced samples per pixel, default 128
+  INSPECTOR_TEXTURE_RESOLUTION: authored texture edge in pixels, default 2048
+  INSPECTOR_MAX_TRIANGLES: triangle budget for the rebuilt exterior
+status: executed
+goal: Rebuild the supplied VERITAS H exterior to the supplied reference standard on a preserved engineering skeleton, prove the appearance with matched path-traced renders through the project capture contract, re-derive engineering v3, integrate the asset into the observatory demo and publish it as G1-08 inspector_microsat_v2 for Group 3.
+task_cards: [G1-05, G1-08, G1-14, G1-16, G1-23, G1-29]
+evidence_bar: Valid native path-traced color for every declared view with capture_sidecar_v2 sidecars; skeleton contract tests hold for pivots, thruster bells, camera mounts and envelopes; measured appearance judge passes; engineering v3 equals v2 or mission legs are re-solved; standalone relocatable load and Group 3 receiving load pass; visual similarity does not establish measured optical accuracy.
+runs_of_record:
+  - attempt: inspector_microsat_v2__20261002T143020Z__apmc5__9c496b
+    slurm_job: 9385
+    commit: 229419be
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/reuse_reproduction/inspector_microsat_v2__20261002T143020Z__apmc5__9c496b/attempt
+    note: "candidate_10, the D-apmc5-288 in-place amendment of v6; notebook 17/17 (run 20261002T144949Z), proof set docs/notebooks/inspector_microsat_v2_full_9c496b_c10; G1-08 acceptance in docs/findings/inspector_microsat_v2_v6_acceptance.md"

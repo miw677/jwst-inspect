@@ -1,0 +1,8 @@
+B5 CONFIG HASH VALIDATION
+=========================
+
+recorded_manifest_hash = 44c3ce6e0f906a25c029c8d73678d998610d88bac4100e2091c8a3423ecf7933
+canonical_config_hash  = 44c3ce6e0f906a25c029c8d73678d998610d88bac4100e2091c8a3423ecf7933
+raw_yaml_file_hash     = 99f6c65f621a0dc9e872e5936aeb941c538a2f176a85d9149fcc8f29041a2d06
+
+canonical_match        = True

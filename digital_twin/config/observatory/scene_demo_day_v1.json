@@ -1,0 +1,78 @@
+{
+  "schema": "observatory-film-v1",
+  "years": [
+    2026
+  ],
+  "title": "Demo day: JWST and Roman on their L2 halos with VERITAS H at the Roman station",
+  "purpose": "Director scene: the mission end state at the Roman dwell, seen at the Sun-Earth L2 point with both halo paths; paused for the operator.",
+  "transport": {
+    "require_playing": false
+  },
+  "playback": {
+    "rate_s_per_s": 3600.0,
+    "label": "Coast hour/s"
+  },
+  "chapters": [
+    {
+      "id": "demo-day",
+      "title": "Sun-Earth L2 with the JWST and Roman halos and VERITAS H at Roman, dark-sky camera",
+      "sky": "zoomed_out",
+      "actions": [
+        [
+          "rate",
+          {
+            "value": 3600.0
+          }
+        ],
+        [
+          "mission",
+          {
+            "running": true
+          }
+        ],
+        [
+          "seek",
+          {
+            "utc": "2026-10-07T12:00:00"
+          }
+        ],
+        [
+          "reseed",
+          {}
+        ],
+        [
+          "exposure",
+          {
+            "mode": "dark_sky"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": true
+          }
+        ],
+        [
+          "frame",
+          {
+            "frame": "sun_earth_rotating"
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "L2",
+            "preset": "body",
+            "transition_s": 6.0
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "none"
+        }
+      }
+    }
+  ]
+}

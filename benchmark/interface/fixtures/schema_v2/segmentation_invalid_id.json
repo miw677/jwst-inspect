@@ -1,0 +1,10 @@
+{
+  "colorized": true,
+  "classes": {
+    "(1,2,3,255)": {
+      "class": "secondary_mirror",
+      "contract_id": 1,
+      "group2_mask": "mirror"
+    }
+  }
+}

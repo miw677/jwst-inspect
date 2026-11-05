@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "flight_epoch_replay_full_bcc677",
+ "description": "flight replay run of record after review 116, job 7526 at 388b127: four owners, capture cache refreshed, every frame read back at 256 effective samples; acceptance green 8/8; stage files and ephemeris byte-identical to flight_stages_v4",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/flight_epoch_replay__20260925T224214Z__apmc5__bcc677",
+ "created_utc": "2026-09-25T22:46:59Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "flight_epoch_replay_full_bcc677/flight_epoch_replay.ipynb",
+   "stage": "flight_epoch_replay",
+   "kind": "ipynb",
+   "sha256": "d03bfacc1f3b614fa2f2eb02e62da7ccf6499b5d484fcf7f36b129e9a278f2b3",
+   "bytes": 931078,
+   "run_id": "20260925T224423Z_flight_epoch_replay_full",
+   "slurm_job_id": "7526",
+   "run_mode": "full",
+   "source_sha256": "1852c97655397b26aebb76292745e96f1c91e246fd34aa5d99870662868b67ec"
+  },
+  {
+   "path": "flight_epoch_replay_full_bcc677/flight_epoch_replay.html",
+   "stage": "flight_epoch_replay",
+   "kind": "html",
+   "sha256": "ea9c0d0e3b9893d953b53f4628a13cd0912c5f8e599c06920dbf04399ef7c576",
+   "bytes": 1425779,
+   "run_id": "20260925T224423Z_flight_epoch_replay_full",
+   "slurm_job_id": "7526",
+   "run_mode": "full",
+   "source_sha256": "7c63b997d8d01139b9466db8c7c60588ea50b5aabd747919968147922d62c320"
+  },
+  {
+   "path": "flight_epoch_replay_full_bcc677/flight_epoch_replay.pdf",
+   "stage": "flight_epoch_replay",
+   "kind": "pdf",
+   "sha256": "887cbffc9c3d35e41e85a30d5c929bd221d19590052581b8079ac8b8335f9dbb",
+   "bytes": 787426,
+   "run_id": "20260925T224423Z_flight_epoch_replay_full",
+   "slurm_job_id": "7526",
+   "run_mode": "full",
+   "source_sha256": "1ca37d39f5b2bb6bc28d3ee24f1a29d7e6a9a03071b0c992331b905f2d3b7ae0"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "flight_epoch_replay": {
+    "ipynb": 71,
+    "html": 60,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

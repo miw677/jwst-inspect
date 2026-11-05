@@ -1,0 +1,24 @@
+{
+  "source": "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate",
+  "destination": "/data/shared/datasets/benchmark_scene_v2_10k_candidate_20261014",
+  "pins": {
+    "copy_verification/SHA256SUMS": "6bee943fab5c1c6f180d4c461cf7988140c0e99ff6be01c0a65bec8808f6b5cd",
+    "COPY_VERIFICATION.json": "a5351c966a99dda21b88850b6320f7e2fee8ff3fa1dd32b87e54b1c41492823e",
+    "run_manifest.json": "5fcb592994da2ff9e43d6280568a9d0dfccf9b17b2add32142c24952e6ac5b24",
+    "schema_validation.json": "ebb1e8338273bd19043f5d754b84bc864118e8f8fa4c5f39874488dcc36b084f",
+    "nominal_validation.json": "7e832108bf4a980c556b60710e963f83e52151b7cfd19ebd47fc0fc0f21341a7",
+    "launch_result.json": "760490411912ae0c104fdeae52b41d3ad01a61e8bb2c4b19dd30275fe1df6f28"
+  },
+  "files": 120004,
+  "bytes": 94754658788,
+  "quality_acceptance": false,
+  "asset_publication": false,
+  "evidence": {
+    "source": "/data/groups/benchmark/runs/group1_v2_10k_11173_evidence",
+    "destination": "/data/shared/datasets/benchmark_scene_v2_10k_evidence_20261014",
+    "manifest": "COPY_MANIFEST.json",
+    "manifest_sha256": "5b570e157d46477793a9552e4c602e5c0771b8c49ff18eb718625eee8688dcd9",
+    "files": 417,
+    "bytes": 136859191
+  }
+}

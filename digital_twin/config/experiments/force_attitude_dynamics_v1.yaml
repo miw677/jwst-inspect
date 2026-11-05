@@ -1,0 +1,189 @@
+# Experiment layer for force_attitude_dynamics_v1; overridable with DT_<NAME>.
+layer: experiment
+experiment: force_attitude_dynamics_v1
+knobs:
+  EPHEMERIS_DIR:
+    value: /data/shared/raw/jwst_ephemeris
+    note: published Horizons vector tables with their manifest
+  CALIBRATION_JSON_JWST:
+    value: data/calibration/mission_frames_jwst.json
+    note: mission_frames_v1 calibration carrying mass, centre of mass, inertia, and the body frame
+  FD_FLIGHT_STAGE:
+    value: /data/shared/assets/digital_twin/flight_stages/versions/v1/flight_stage_jwst_epoch.usda
+    note: the published epoch flight stage the PhysX attitude session runs on, pinned to the version whose bytes (sha256 2ef55dd1) the run of record 41ed19 used; the flight_stages_v1 alias is retired
+  SCENE_PACKAGE_JWST:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/jwst_inspect_scene_v1_1.usda
+    note: the labeled massed meshes the faceted radiation-pressure model integrates over, pinned to the version the run of record 41ed19 read through the retired alias
+  HORIZONS_API_URL:
+    value: "https://ssd.jpl.nasa.gov/api/horizons.api"
+  HORIZONS_TIMEOUT_S:
+    value: 120.0
+    units: s
+  MOON_HORIZONS_ID:
+    value: "301"
+  EARTH_CENTER_ID:
+    value: "500@399"
+  FD_PROP_START_TDB:
+    value: "2026-08-01 00:00:00"
+    note: initial epoch of the held-out propagation, on the published six-hour grid
+  FD_PROP_DAYS:
+    value: 30.0
+    units: day
+    note: held-out window length; radiation pressure builds hundreds of kilometres of displacement over this span
+  FD_PROP_DAYS_TEST:
+    value: 5.0
+    units: day
+  GM_SUN_M3_S2:
+    value: 1.32712440041279419e20
+    note: DE440 solar gravitational parameter, Park et al. 2021, AJ 161 105
+  GM_EARTH_M3_S2:
+    value: 3.98600435507e14
+    note: DE440 Earth gravitational parameter
+  GM_MOON_M3_S2:
+    value: 4.902800118e12
+    note: DE440 lunar gravitational parameter
+  FD_PROP_RTOL:
+    value: 1.0e-12
+    note: DOP853 relative tolerance
+  FD_PROP_ATOL_POS_M:
+    value: 1.0
+    units: m
+  FD_PROP_ATOL_VEL_M_S:
+    value: 1.0e-06
+    units: m/s
+  FD_PROP_MAX_STEP_S:
+    value: 21600.0
+    units: s
+    note: one ephemeris grid interval; the integrator may not leap across interpolation nodes
+  FD_RESIDUAL_MAX_KM:
+    value: 2000.0
+    units: km
+    note: gravity-only residual ceiling over the window; solar radiation pressure alone builds order half this displacement, per the run's own budget table
+  FD_SRP_CR:
+    value: 1.3
+    note: cannonball radiation coefficient; an assumed reflective spacecraft value pending a fitted estimate
+  FD_SRP_AREA_M2:
+    value: 280.0
+    units: m2
+    note: illuminated area scale; the measured shield extent in mission_frames_jwst.json spans about 19.7 by 14.3 metres
+  FD_SOLAR_CONSTANT_W_M2:
+    value: 1361.0
+    units: W/m2
+    note: IAU 2015 resolution B3 total solar irradiance at one astronomical unit
+  FD_FACET_SPECULAR:
+    value: 0.3
+    units: fraction
+    note: assumed facet specular fraction pending measured momentum coefficients; the renderer's visible material tables are not calibrated radiation-pressure data
+  FD_FACET_DIFFUSE:
+    value: 0.3
+    units: fraction
+    note: assumed facet diffuse fraction, same caveat
+  FD_FACET_ACCEL_BAND_LOW_M_S2:
+    value: 1.0e-08
+    units: m/s2
+    note: documented order-of-magnitude band floor for radiation-pressure acceleration on a large-shield observatory
+  FD_FACET_ACCEL_BAND_HIGH_M_S2:
+    value: 1.0e-06
+    units: m/s2
+  FD_FACET_ANTISUN_MIN:
+    value: 0.9
+    note: minimum cosine between the facet force and the anti-sun line
+  AT_STEPS:
+    value: 600
+  AT_STEPS_TEST:
+    value: 120
+  AT_DT_S:
+    value: 0.016666666666666666
+    units: s
+    note: one step at the scene's declared stepping rate
+  AT_FORCE_N:
+    value: 50.0
+    units: N
+  AT_COUPLE_FORCE_N:
+    value: 25.0
+    units: N
+  AT_COUPLE_ARM_M:
+    value: 3.0
+    units: m
+  AT_OMEGA0_DEG_S:
+    value: "1.0,0.4,-0.7"
+    note: initial torque-free tumble rate across all three axes
+  AT_DV_TOL_FRACTION:
+    value: 1.0e-03
+    units: fraction
+  AT_SPIN_TOL_RAD_S:
+    value: 1.0e-06
+    units: rad/s
+  AT_ALPHA_TOL_FRACTION:
+    value: 5.0e-03
+    units: fraction
+  AT_MOMENTUM_TOL_FRACTION:
+    value: 1.0e-03
+    units: fraction
+  AT_LADDER_RATES_HZ:
+    value: "120,240,480"
+    note: physics rates declared on the session's physics scene, one ladder rung each, beside the base session at the scene's authored rate
+  AT_LADDER_WORKERS:
+    value: 3
+    note: concurrent PhysX sessions, one per rung; the rungs are independent
+  AT_G123_BAR_FRACTION:
+    value: 0.01
+    units: fraction
+    note: G1-23 constant-force and constant-torque fixture bar on the nonzero velocity and angular-velocity change (plan card G1-23 acceptance)
+  AT_REQUIRED_MIB:
+    value: 4622
+    units: MiB
+    note: device peak of one PhysX attitude session, which renders nothing, measured in test run 06a1be (job 12516, reports/phase_compute.csv phase physx_attitude); three concurrent sessions peaked at 8316 MiB in the same run; the earlier 11602 was the render stages' budget
+  AT_TIMEOUT_S:
+    value: 3600.0
+    units: s
+  WHEEL_INERTIA_KG_M2:
+    value: 0.15
+    units: kg m2
+    note: reaction-wheel spin inertia scale for the momentum-exchange study; a study value, not flight hardware
+  WHEEL_MAX_TORQUE_NM:
+    value: 0.2
+    units: N m
+    note: per-wheel motor torque ceiling of the study array
+  SLEW_KP:
+    value: 80.0
+    note: proportional gain of the study controller
+  SLEW_KD:
+    value: 4000.0
+    note: derivative gain of the study controller
+  SLEW_DT_S:
+    value: 0.25
+    units: s
+  SLEW_MAX_STEPS:
+    value: 40000
+    note: integrator budget; the slew must settle well before it
+  SLEW_MAX_STEPS_TEST:
+    value: 4000
+  SLEW_POINTING_TOL_DEG:
+    value: 0.05
+    units: deg
+    note: terminal pointing error for a settled slew
+  SLEW_RATE_TOL_RAD_S:
+    value: 1.0e-05
+    units: rad/s
+  SLEW_MOMENTUM_TOL_FRACTION:
+    value: 1.0e-05
+    units: fraction
+    note: allowed drift of total angular momentum through pure wheel actuation
+  SLEW_ELONGATION_MARGIN_DEG:
+    value: 0.5
+    units: deg
+    note: allowed excursion beyond the science window during the slew path check
+  JWST_ELONGATION_MIN_DEG:
+    value: 85.0
+    units: deg
+  JWST_ELONGATION_MAX_DEG:
+    value: 135.0
+    units: deg
+  TARGET_RA_DEG:
+    value: 270.0
+    units: deg
+  TARGET_DEC_DEG:
+    value: 66.5607206
+    units: deg
+    note: north ecliptic pole in equatorial coordinates, the continuous-viewing default the replay uses

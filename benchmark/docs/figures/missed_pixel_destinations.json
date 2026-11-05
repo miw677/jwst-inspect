@@ -1,0 +1,95 @@
+{
+  "figure": "missed_pixel_destinations.png",
+  "shows": "for every class with recall below 0.5, the share of its ground-truth pixels by predicted class",
+  "classes": {
+    "mid_booms": {
+      "gt_px": 3256,
+      "destinations": {
+        "sunshield": 0.7008599508599509,
+        "spacecraft_bus": 0.13144963144963145,
+        "optical_telescope": 0.029484029484029485,
+        "radiators": 0.02702702702702703,
+        "background": 0.11117936117936118
+      },
+      "other": 0.0
+    },
+    "communications": {
+      "gt_px": 884,
+      "destinations": {
+        "sunshield": 0.15384615384615385,
+        "spacecraft_bus": 0.33710407239819007,
+        "optical_telescope": 0.07239819004524888,
+        "radiators": 0.006787330316742082,
+        "background": 0.4298642533936652
+      },
+      "other": 0.0
+    },
+    "guidance_sensors": {
+      "gt_px": 640,
+      "destinations": {
+        "sunshield": 0.2671875,
+        "spacecraft_bus": 0.70625,
+        "background": 0.0265625
+      },
+      "other": 0.0
+    },
+    "solar_array": {
+      "gt_px": 625,
+      "destinations": {
+        "sunshield": 0.584,
+        "spacecraft_bus": 0.0528,
+        "optical_telescope": 0.1344,
+        "radiators": 0.0096,
+        "background": 0.2192
+      },
+      "other": 0.0
+    },
+    "propulsion": {
+      "gt_px": 277,
+      "destinations": {
+        "sunshield": 0.11552346570397112,
+        "spacecraft_bus": 0.8483754512635379,
+        "radiators": 0.0036101083032490976,
+        "background": 0.032490974729241874
+      },
+      "other": 0.0
+    },
+    "core_covers": {
+      "gt_px": 218,
+      "destinations": {
+        "sunshield": 0.1834862385321101,
+        "spacecraft_bus": 0.009174311926605505,
+        "optical_telescope": 0.6422018348623854,
+        "radiators": 0.1651376146788991
+      },
+      "other": 0.0
+    },
+    "satellite_unspecified": {
+      "gt_px": 206,
+      "destinations": {
+        "sunshield": 0.41262135922330095,
+        "optical_telescope": 0.05339805825242718,
+        "background": 0.5339805825242718
+      },
+      "other": 0.0
+    },
+    "deployment_structure": {
+      "gt_px": 127,
+      "destinations": {
+        "sunshield": 0.7795275590551181,
+        "spacecraft_bus": 0.1968503937007874,
+        "optical_telescope": 0.023622047244094488
+      },
+      "other": 1.1102230246251565e-16
+    },
+    "cryogenic_system": {
+      "gt_px": 29,
+      "destinations": {
+        "sunshield": 0.3103448275862069,
+        "optical_telescope": 0.6206896551724138,
+        "radiators": 0.06896551724137931
+      },
+      "other": 0.0
+    }
+  }
+}

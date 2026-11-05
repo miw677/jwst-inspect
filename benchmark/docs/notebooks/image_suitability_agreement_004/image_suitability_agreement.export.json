@@ -1,0 +1,37 @@
+{
+  "set": "suitability",
+  "stem": "image_suitability_agreement",
+  "html": "/home/csiu/runs/g2_03_chrome_export_001/final_002/image_suitability_agreement.html",
+  "html_sha256": "821db1ea67ed7e564ad804ae16077269949c6688174ff2dea7792c86497c602b",
+  "notebook_sha256": "b6bf60aa897a050ffc22495a365f34ba4133746609f1a75b44630bd04c3465fd",
+  "inline_figures": 13,
+  "html_export_config": {
+    "mathjax_url": "",
+    "reason": "No LaTeX content; omit unused external math loader"
+  },
+  "exporter": "152.0.7977.64",
+  "automation": "playwright==1.55.0",
+  "settings": {
+    "format": "A3",
+    "landscape": true,
+    "print_background": true,
+    "display_header_footer": true,
+    "header_template": "<span></span>",
+    "footer_template": "<div style=\"font-size:8px;width:100%;text-align:right\"><span class=\"pageNumber\"></span> / <span class=\"totalPages\"></span></div>",
+    "margin": {
+      "top": "0.4in",
+      "right": "0.4in",
+      "bottom": "0.4in",
+      "left": "0.4in"
+    }
+  },
+  "export_job_id": "7859",
+  "notebook_job_id": "7855",
+  "pilot_audit_job_id": "7851",
+  "elapsed_s": 3.897202273015864,
+  "decoded_figures": 13,
+  "pdf_sha256": "234bb67da2d7aedea8d55f30bbf97846c78bccafc94d16e88ee29a888e27c748",
+  "pdf_bytes": 1323536,
+  "pdfinfo": "Title:           Notebook\nCreator:         Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/152.0.0.0 Safari/537.36\nProducer:        Skia/PDF m152\nCreationDate:    Sat Sep 26 17:19:14 2026 PDT\nModDate:         Sat Sep 26 17:19:14 2026 PDT\nCustom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           25\nEncrypted:       no\nPage size:       1191.12 x 842.88 pts (A3)\nPage rot:        0\nFile size:       1323536 bytes\nOptimized:       no\nPDF version:     1.4\n",
+  "authorization": "Owner approved Chloe Chrome export method; standard Chrome landscape print settings preserve table columns without a stylesheet fork"
+}

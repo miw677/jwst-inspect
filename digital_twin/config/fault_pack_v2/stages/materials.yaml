@@ -1,0 +1,48 @@
+schema: fault-pack-v2-stage-card-v1
+stage: materials
+task_card: G1-24
+owner: session_a
+checkpoint:
+  id: cp1
+  decisions:
+  - D-apmc5-326
+notebook: notebooks/experiments/semantics_zones_anomalies/sph_materials_v1.py
+entry_point: sbatch/run_sph_materials_v1.sbatch
+target_knob: DT_DAMAGE_SOURCES
+approval:
+  state: approved
+  decisions: [D-apmc5-326]
+  note: approved at CP1 with the CP1b crater run that uses these material models (D-apmc5-326); no decision approves the materials run on its own
+runs:
+  jwst:
+  - attempt: sph_materials_v1__20261003T000345Z__apmc5__055a1d
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_materials_v1__20261003T000345Z__apmc5__055a1d/attempt
+    role: run_of_record
+    primary: true
+    proof_set: docs/notebooks/sph_materials_v1_full_055a1d
+    digests:
+      outputs/run_summary.json: 9e1bc799979fbf3a959d36478f13c9400d8ad6a54b86f68b9b048b33764d8bb2
+      outputs/tables/gates.csv: f71180572528f075c931d2d7c06f05d426014f97aca8405aefb23a41b296ac47
+      outputs/figures/hugoniot_fits.png: 0a0421a4458220844c4d6cb1141b3026773599603d31b057053762f5dbcf7074
+      exports/sph_materials_v1/sph_materials_v1.ipynb: 7954d6b93eba7cb1e4e240e4506bf98e25a2baff522ed4efaaf5b5ae40fc9131
+  roman:
+  - attempt: sph_materials_v1__20261004T035655Z__apmc5__3daed6
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_materials_v1__20261004T035655Z__apmc5__3daed6/attempt
+    role: target_run
+    note: run by lane L1, D-apmc5-359
+    digests:
+      outputs/run_summary.json: 7ef87d2caa898f74be63df3d8c1594d3c7ca6d7e788abe19cf99701bf43dc14f
+      outputs/tables/gates.csv: 67b1fc874f470e1093de7fa3071019ada9fe03b80c7ef2e8408a973b11cbabf0
+      outputs/figures/hugoniot_fits.png: 6c3fd0d34d1a880156981937a11342bca1e3a5945cba74abf144ebf6eea9faea
+      exports/sph_materials_v1/sph_materials_v1.ipynb: c554139c0ff65b916c254d204a91ef827123552c2e2b0f03299d7e237c87c515
+gates: outputs/tables/gates.csv
+summary: outputs/run_summary.json
+figure: outputs/figures/hugoniot_fits.png
+gaps: null
+headline:
+- label: gates passed
+  file: outputs/run_summary.json
+  key: gates_passed
+- label: gates
+  file: outputs/run_summary.json
+  key: gates

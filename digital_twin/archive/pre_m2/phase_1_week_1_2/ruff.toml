@@ -1,0 +1,50 @@
+# Static analysis settings for the Phase 1 sources that live as .py files: the test suite, the rework
+# workstreams that edit the notebook, and the standalone scripts. The notebook itself is checked by
+# assets/rework/check_order.py (define-before-use across cells) and by compiling every cell with warnings
+# promoted to errors, which is what caught the invalid escape sequences in the embedded validator script.
+#
+# Line length is not enforced. The prose in this codebase lives in comments and docstrings that explain why a
+# measurement is defined the way it is, and reflowing those to 100 columns would cost more in readability than
+# it buys; the rules that are enforced are the ones that catch mistakes rather than style.
+line-length = 160
+
+exclude = [
+  "runs", "releases", "bundles", "backup", "outputs", ".ipynb_checkpoints",
+  # One-shot appliers from earlier revisions, kept as the record of how the notebook reached a given state.
+  # They are never run again, so linting them would only produce findings nobody may act on.
+  "assets/apply_restructure.py", "assets/apply_rev4.py", "assets/archive",
+  # Snapshots of the scripts the notebook writes for in-container execution. They are generated text, not
+  # maintained sources, and they are written to run inside Kit: imports come after the simulation application
+  # boots and several names are bound by the host environment, so a host-side linter reads hundreds of
+  # undefined names that are defined where the script actually runs. The notebook compiles each of these at
+  # the value level (assets/rework/nbedit.py check_embedded_scripts) before writing it, which is the check
+  # that applies to generated code.
+  "src",
+  # The notebook is checked by tooling that understands how it executes: assets/rework/check_order.py resolves
+  # names across cells in execution order and knows that a %%step_checkpoint cell restores its variables from a
+  # pickle, and every cell is compiled with warnings promoted to errors. A file-oriented linter reads a cell
+  # magic as unparseable and then reports every name that cell defined as undefined, which is noise rather than
+  # a finding.
+  "*.ipynb",
+]
+
+[lint]
+select = ["E", "F", "W", "B", "E402", "UP032", "RUF100"]
+ignore = [
+  "E501",  # long lines: see above
+  "E741",  # single-letter names are flagged case by case rather than banned
+  "B011",  # assert False is not used here, and the tests assert deliberately
+]
+
+[lint.per-file-ignores]
+# The rework scripts hold notebook source as string literals, where an f-string's braces and a doubled
+# backslash are payload rather than code.
+"assets/rework/*.py" = ["W605"]
+# The render diagnostic runs inside Kit for the same reason the generated scripts under src do: the Omniverse
+# modules only exist once the simulation application has booted, so its imports come after that call. It is
+# maintained rather than generated, which is why it is linted at all rather than excluded.
+"assets/render_aov_diag.py" = ["E402"]
+# The committed copies of the site tools this phase installs. The render helper boots the simulation
+# application before the Omniverse modules it imports exist, for the same reason as above; it is kept here so
+# a change to the member-facing path is reviewed and tested with everything else rather than edited in place.
+"assets/site_tools/*.py" = ["E402"]

@@ -1,0 +1,11 @@
+# Declared glare change of roman_inspect_scene_v4 against the certified v3 package (GATE-06). v3 derived from the 2015
+# AFTA-era NASA model A with parametric flight parts; v4 rebuilds from NASA's 2025 RST_Model_V004 through
+# roman_reference_model v1, so every surface, its source material and its geometry change, and the ratio of the mirror
+# to the aluminium-coated structure is expected to move. The V004 census and its owner review are the evidence
+# (D-apmc5-576); the decision to supersede v3 is D-apmc5-577.
+schema: glare-expected-change-v1
+release: roman_inspect_scene_v4
+baseline_package: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/roman_inspect_scene_v3.usda
+decision: D-apmc5-577
+reason: the source model changes from the 2015 model A to NASA's 2025 V004, which replaces the mirror, barrel and bus geometry and their source materials, so the mirror-to-structure ratio moves by design
+changed_classes: [primary_mirror, spacecraft_bus, optical_barrel]

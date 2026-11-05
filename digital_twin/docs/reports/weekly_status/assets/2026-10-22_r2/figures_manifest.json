@@ -1,0 +1,215 @@
+{
+ "schema": "dt-weekly-status-figures-v1",
+ "report": "2026-10-22_r2_group1_weekly_status",
+ "built_utc": "2026-10-22T21:11:36Z",
+ "max_width_px": 1600,
+ "figures": [
+  {
+   "file": "f21_observatory_replay.png",
+   "caption": "What the observatory demonstration tells its viewer on screen, captured from its control panel in two segments of the mission: the cruise leg to JWST, paused (top), and the launch ascent while the film plays (bottom). Every segment states that the VERITAS transfer is a replay of archived trajectories, not a navigation solution, labels the inspector's segments and fuel figures as recorded, and says the survey segments replay recorded development encounters rather than a flown mission profile.",
+   "role": "report",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1113,
+    530
+   ],
+   "bytes": 80887,
+   "sha256": "d2a85ea21e0910507c522bc6ebcbff36ceac435d8aae82e4615def6bb5bc163a",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20261009T035301Z__apmc5__fa756a/attempt/outputs/validation/disclosure_capture/e2493a7c/20261009T151119Z/cruise-a.png",
+     "sha256": "7c70ffbe7aca4cb1760c6ec051409c1f4b9d804931fcaf0f40e523987c5f68da",
+     "bytes": 388261,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20261009T035301Z__apmc5__fa756a/attempt/outputs/validation/disclosure_capture/e2493a7c/20261009T151119Z/ascent.png",
+     "sha256": "73b9c9b11c043fb3a9aff297e1e959bf02f72434757d76ade9b2f7253eec62d3",
+     "bytes": 829765,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "cards": [
+     "G1-29",
+     "G1-21"
+    ],
+    "release": "solar_system_observatory v4",
+    "segments": [
+     "leg_a cruise, paused",
+     "ascent, film playing"
+    ]
+   },
+   "purpose": "Shows that a viewer of the observatory demonstration is told it replays recorded trajectories and is not an autonomous navigation result."
+  },
+  {
+   "file": "f22_damage_leak_check.png",
+   "caption": "The release check that a damaged scene changes the telescope only where its damage is, over every scene of the third damaged-scene release: each green dot is one checked render (number per damage family in brackets), placed by how many pixels outside its damage patch differ from the undamaged telescope in its worst view, on a logarithmic axis; the dashed line is the allowance and the red cross is the tear scene before this week's fix. 26 of the 32 renders change at most 2 pixels beyond their damage, the six renders of one perforation site change 745, within the allowance, and the tear that leaked light through 28,848 pixels now changes none.",
+   "role": "report",
+   "kind": "chart",
+   "crop": null,
+   "px": [
+    1600,
+    768
+   ],
+   "bytes": 83527,
+   "sha256": "287763dba7400c508ce7cc8bca5400e697980e8fc47d8f9bfbef66117ebb49c2",
+   "sources": [
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v3/labels/leak_check.csv",
+     "sha256": "664c1e4a7ed801b880c21812268e4398b8cf86218dfcb17ed412beddff9b5bb5",
+     "bytes": 5207,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ],
+    "release": "jwst_anomaly_scenes v3",
+    "chart": {
+     "renders": 32,
+     "families": {
+      "Combined scenes": 6,
+      "Craters": 7,
+      "Perforations, site A": 6,
+      "Perforations, site B": 6,
+      "Tears": 6,
+      "Segment figure": 1
+     },
+     "worst_px": {
+      "Combined scenes": 2,
+      "Craters": 0,
+      "Perforations, site A": 0,
+      "Perforations, site B": 745,
+      "Tears": 0,
+      "Segment figure": 0
+     },
+     "allowed_px": 1000,
+     "status": [
+      "PASS"
+     ]
+    }
+   },
+   "purpose": "Shows that the damage-rendering artifacts found earlier are corrected: every released damage stays inside the area its label marks."
+  },
+  {
+   "file": "f23_lighting_differences.png",
+   "caption": "Two lighting differences in our rendered images, each with its control. Top, explained: healthy JWST's sunshield close-up with the inspector's floodlights on (left) and off (centre) and their difference amplified 4 times (right); switching the lights on darkens a median 17.7 percent of pixels, a sampling bias of the default render that shrinks with more samples. Bottom, not yet explained: one Roman validation render (left), its difference from a repeat in the same job (centre, at most one level on 0.45 percent of pixels) and from the same unchanged scene rendered in a separate job (right, up to 40 levels on 26 percent of pixels), both amplified 120 times.",
+   "role": "report",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    680
+   ],
+   "bytes": 914795,
+   "sha256": "7e0ba5bccd9c807bf9beeeecc5e906139bfb3ce55877f8f3c1b5820bb2a5d4b2",
+   "sources": [
+    {
+     "path": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular/mirror_specular__sunshield_closeup__rgb.png",
+     "sha256": "4d576c9b95acf94c582311e5ec072de1a429088587588fba44f52346e9414ba4",
+     "bytes": 955883,
+     "access": "published"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular__no_inspector_lights/mirror_specular__sunshield_closeup__rgb.png",
+     "sha256": "b102c3078e4c6e4775ac96aa1c8db835f6d53372b00a82783b88e942213e9af5",
+     "bytes": 1030277,
+     "access": "published"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular/mirror_specular__sunshield_closeup__rgb.png",
+     "sha256": "4d576c9b95acf94c582311e5ec072de1a429088587588fba44f52346e9414ba4",
+     "bytes": 955883,
+     "access": "published"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular__no_inspector_lights/mirror_specular__sunshield_closeup__rgb.png",
+     "sha256": "b102c3078e4c6e4775ac96aa1c8db835f6d53372b00a82783b88e942213e9af5",
+     "bytes": 1030277,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T065721Z__apmc5__676f21/attempt/outputs/runs/20261020T082043Z_golden_set_design_full/renders/golden__mirror_specular/bus_detail__rgb.png",
+     "sha256": "7feef8a7b54ee71c070ef388f9a63d6fdec8726027339bdca5e8097b5811ee3f",
+     "bytes": 1207688,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T065721Z__apmc5__676f21/attempt/outputs/runs/20261020T082043Z_golden_set_design_full/renders/golden__mirror_specular/bus_detail__rgb.png",
+     "sha256": "7feef8a7b54ee71c070ef388f9a63d6fdec8726027339bdca5e8097b5811ee3f",
+     "bytes": 1207688,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T065721Z__apmc5__676f21/attempt/outputs/runs/20261020T082043Z_golden_set_design_full/renders/repeat__mirror_specular/bus_detail__rgb.png",
+     "sha256": "f99b1c99954deb02d4056a92e046c7fa051017dc4b67c71642d394e584d1d5f0",
+     "bytes": 1207876,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T065721Z__apmc5__676f21/attempt/outputs/runs/20261020T082043Z_golden_set_design_full/renders/golden__mirror_specular/bus_detail__rgb.png",
+     "sha256": "7feef8a7b54ee71c070ef388f9a63d6fdec8726027339bdca5e8097b5811ee3f",
+     "bytes": 1207688,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/golden__mirror_specular/bus_detail__rgb.png",
+     "sha256": "c30d1b438db77b83b2941e43578f48e6f7ec032978ebf13c2c89e2dd5ac4de42",
+     "bytes": 1203523,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "cards": [
+     "G1-14",
+     "G1-18",
+     "G1-27"
+    ],
+    "views": [
+     "jwst mission scene mirror_specular/sunshield_closeup, floodlights on and off",
+     "roman v4 mirror_specular/bus_detail, golden set, in-job repeat and separate-job golden set"
+    ],
+    "differences": [
+     {
+      "a": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular/mirror_specular__sunshield_closeup__rgb.png",
+      "b": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular__no_inspector_lights/mirror_specular__sunshield_closeup__rgb.png",
+      "gain": 4.0,
+      "max_levels": 82,
+      "changed_px_share": 0.677083,
+      "px": [
+       1920,
+       1080
+      ]
+     },
+     {
+      "a": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T065721Z__apmc5__676f21/attempt/outputs/runs/20261020T082043Z_golden_set_design_full/renders/golden__mirror_specular/bus_detail__rgb.png",
+      "b": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T065721Z__apmc5__676f21/attempt/outputs/runs/20261020T082043Z_golden_set_design_full/renders/repeat__mirror_specular/bus_detail__rgb.png",
+      "gain": 120.0,
+      "max_levels": 1,
+      "changed_px_share": 0.00454,
+      "px": [
+       1920,
+       1080
+      ]
+     },
+     {
+      "a": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T065721Z__apmc5__676f21/attempt/outputs/runs/20261020T082043Z_golden_set_design_full/renders/golden__mirror_specular/bus_detail__rgb.png",
+      "b": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/golden__mirror_specular/bus_detail__rgb.png",
+      "gain": 120.0,
+      "max_levels": 40,
+      "changed_px_share": 0.264559,
+      "px": [
+       1920,
+       1080
+      ]
+     }
+    ]
+   },
+   "purpose": "Shows which lighting differences in the rendered images we have explained and which one remains open, so readers know where pixel comparisons can be trusted."
+  }
+ ]
+}

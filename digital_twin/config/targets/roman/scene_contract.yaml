@@ -1,0 +1,108 @@
+# The scene contract the Roman rebuild is scored against, mirroring the frozen v1 schema so the same
+# contract validator reads both targets. Components map one to one onto the subtree specification's prims
+# and the segments overlay; counts are the floors the V004 census supports (roman_inspect_scene v4). V004
+# shows no identifiable thruster geometry, so the v3 propulsion component (authored parametrically then) is
+# not in this contract; the wide-field instrument and the coronagraph join it as V004 meshes.
+# The residual ceiling matches the target's ratified RESIDUAL_FRACTION_CEILING, sized at curation above the
+# deliberate residual of the exporter's unnamed material parts.
+schema_version: scene_contract_v1
+authored_by_run: roman_v004_census_20261010
+plan_revision: roman_target_v4
+stage:
+  up_axis: Z
+  meters_per_unit: 1.0
+  default_prim: World
+components:
+- name: primary_mirror_segments
+  pattern: /PrimaryMirror/Segment_
+  count: 1
+  compare: exactly
+  type: Xform
+- name: solar_array_sunshield
+  pattern: /SolarArraySunShield
+  count: 1
+  compare: at_least
+  type: ''
+- name: high_gain_antenna
+  pattern: /HighGainAntenna
+  count: 1
+  compare: at_least
+  type: ''
+- name: support_truss
+  pattern: /SupportTruss
+  count: 1
+  compare: at_least
+  type: ''
+- name: instrument_module
+  pattern: /Instruments
+  count: 1
+  compare: at_least
+  type: ''
+- name: optical_barrel
+  pattern: /OpticalBarrel
+  count: 1
+  compare: at_least
+  type: ''
+- name: spacecraft_bus
+  pattern: /Bus
+  count: 1
+  compare: at_least
+  type: ''
+- name: secondary_mirror
+  pattern: /SecondaryMirror
+  count: 1
+  compare: at_least
+  type: ''
+- name: aperture_cover
+  pattern: /ApertureCover
+  count: 1
+  compare: at_least
+  type: ''
+- name: star_tracker
+  pattern: /StarTracker
+  count: 1
+  compare: at_least
+  type: ''
+- name: wide_field_instrument
+  pattern: /Instruments/WideFieldInstrument
+  count: 1
+  compare: at_least
+  type: ''
+- name: coronagraph
+  pattern: /Instruments/Coronagraph
+  count: 1
+  compare: at_least
+  type: ''
+- name: secondary_support
+  pattern: /SecondarySupport
+  count: 1
+  compare: at_least
+  type: ''
+labels:
+  attribute: semantic:class
+  applies_to_types:
+  - Mesh
+  min_coverage: 1.0
+residual:
+  attribute: semantic:class
+  residual_class: unclassified_structure
+  max_fraction: 0.2
+references:
+  max_unresolved: 1
+  note: the conversion embeds the converter's glTF PBR MDL module, which resolves only through the Omniverse container's MDL search paths; the host lane reports it unresolved while the render lane proves it compiles, the same governed gap the validator allowlist explains
+zones:
+- name: approach_corridor
+  path: /World/Zones/ApproachCorridor
+  note: the volume the inspector may transit, sized from the measured envelope
+- name: keep_out_shell
+  path: /World/Zones/KeepOutShell
+  note: the inner boundary the inspector may never cross, sized from the observatory envelope
+- name: standoff_shell
+  path: /World/Zones/StandoffShell
+  note: the nominal inspection distance the policy holds
+- name: mirror_survey_zone
+  path: /World/Zones/MirrorSurvey
+  note: the region a mirror survey task must cover, over the barrel aperture
+- name: sunshield_survey_zone
+  path: /World/Zones/SunshieldSurvey
+  note: the region a solar array sun shield survey task must cover

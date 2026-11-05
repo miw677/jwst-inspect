@@ -1,0 +1,23 @@
+# Impact environment inputs of this target for lane L2 (G1-24): every value is a catalog fact key or a target knob, never a number.
+# The damage profile of lane L1 absorbs this file when it lands; until then the impact environment notebook reads it.
+schema: impact_environment_target_v1
+target: roman
+host_semantic_class: primary_mirror
+flux_model:
+  source_id: tm4527
+  note: the catalog source whose Gruen flux, speed distribution, density steps, shielding radius and mass limit drive the environment; the impact_env module reads it from here
+area:
+  route: fact_disk_diameter
+  fact: {source_id: nasa_roman_mirror, fact: primary_diameter_m, index: 0}
+  crosscheck_knob: PUBLISHED_PRIMARY_DIAMETER_M
+  note: the full disk of the published diameter; the secondary obscuration and the shielding of the optical barrel are unsourced, so the rate is an upper bound
+trajectory:
+  states_table: jwst_states.csv
+  proxy_decision: D-apmc5-302
+  note: Horizons covers Roman only to 2026-10-26, so the JWST Sun-Earth L2 halo stands in for the operating orbit
+attitude:
+  exposure_fact: {source_id: moorhead_2023, fact: half_sky}
+  pointing: isotropic
+  pointing_fact: {source_id: moorhead_2023, fact: cycle1_pointing}
+  pointing_proxy_note: no Roman pointing distribution is sourced; the JWST Cycle 1 statement is the proxy under the same decision
+observed: null

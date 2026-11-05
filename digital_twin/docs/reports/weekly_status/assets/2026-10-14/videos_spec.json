@@ -1,0 +1,799 @@
+{
+ "report": "2026-10-14_group1_weekly_status",
+ "videos": [
+  {
+   "id": "roman_rebuild_tour",
+   "title": "Roman rebuilt on NASA's commissioning model: the old and new releases through the same cameras",
+   "cards": [
+    "G1-25"
+   ],
+   "hold_s": 4.0,
+   "slides": [
+    {
+     "caption": "aperture three quarter sun",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/nasa_model_a_2015/aperture_three_quarter_sun__rgb.png",
+       "label": "NASA 2015 outreach model",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/v3/aperture_three_quarter_sun__rgb.png",
+       "label": "Roman v3",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/roman_reference_model_v1/aperture_three_quarter_sun__rgb.png",
+       "label": "NASA commissioning model",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/roman_inspect_scene_v4/aperture_three_quarter_sun__rgb.png",
+       "label": "Roman v4",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "aperture three quarter antisun",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/nasa_model_a_2015/aperture_three_quarter_antisun__rgb.png",
+       "label": "NASA 2015 outreach model",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/v3/aperture_three_quarter_antisun__rgb.png",
+       "label": "Roman v3",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/roman_reference_model_v1/aperture_three_quarter_antisun__rgb.png",
+       "label": "NASA commissioning model",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/roman_inspect_scene_v4/aperture_three_quarter_antisun__rgb.png",
+       "label": "Roman v4",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "broadside sun",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/nasa_model_a_2015/broadside_sun__rgb.png",
+       "label": "NASA 2015 outreach model",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/v3/broadside_sun__rgb.png",
+       "label": "Roman v3",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/roman_reference_model_v1/broadside_sun__rgb.png",
+       "label": "NASA commissioning model",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/roman_inspect_scene_v4/broadside_sun__rgb.png",
+       "label": "Roman v4",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "broadside antisun",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/nasa_model_a_2015/broadside_antisun__rgb.png",
+       "label": "NASA 2015 outreach model",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/v3/broadside_antisun__rgb.png",
+       "label": "Roman v3",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/roman_reference_model_v1/broadside_antisun__rgb.png",
+       "label": "NASA commissioning model",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/roman_inspect_scene_v4/broadside_antisun__rgb.png",
+       "label": "Roman v4",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "rear three quarter antisun",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/nasa_model_a_2015/rear_three_quarter_antisun__rgb.png",
+       "label": "NASA 2015 outreach model",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/v3/rear_three_quarter_antisun__rgb.png",
+       "label": "Roman v3",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/roman_reference_model_v1/rear_three_quarter_antisun__rgb.png",
+       "label": "NASA commissioning model",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/roman_inspect_scene_v4/rear_three_quarter_antisun__rgb.png",
+       "label": "Roman v4",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "top antisun",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/nasa_model_a_2015/top_antisun__rgb.png",
+       "label": "NASA 2015 outreach model",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/v3/top_antisun__rgb.png",
+       "label": "Roman v3",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/roman_reference_model_v1/top_antisun__rgb.png",
+       "label": "NASA commissioning model",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/tools/comparison/renders/roman_inspect_scene_v4/top_antisun__rgb.png",
+       "label": "Roman v4",
+       "crop": [
+        0.2,
+        0.12,
+        0.8,
+        0.88
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "roman_nasa_match",
+   "title": "The new Roman release against NASA's own animation over a full turn (white: silhouettes agree)",
+   "cards": [
+    "G1-25"
+   ],
+   "hold_s": 1.6,
+   "fade_s": 0.3,
+   "slides": [
+    {
+     "caption": "spin 0 degrees",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/overlay_00000.png",
+       "label": "silhouette match"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/frames/frame_00000_rgb.png",
+       "label": "NASA animation"
+      }
+     ]
+    },
+    {
+     "caption": "spin 30 degrees",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/overlay_00100.png",
+       "label": "silhouette match"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/frames/frame_00100_rgb.png",
+       "label": "NASA animation"
+      }
+     ]
+    },
+    {
+     "caption": "spin 60 degrees",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/overlay_00200.png",
+       "label": "silhouette match"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/frames/frame_00200_rgb.png",
+       "label": "NASA animation"
+      }
+     ]
+    },
+    {
+     "caption": "spin 90 degrees",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/overlay_00300.png",
+       "label": "silhouette match"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/frames/frame_00300_rgb.png",
+       "label": "NASA animation"
+      }
+     ]
+    },
+    {
+     "caption": "spin 120 degrees",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/overlay_00400.png",
+       "label": "silhouette match"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/frames/frame_00400_rgb.png",
+       "label": "NASA animation"
+      }
+     ]
+    },
+    {
+     "caption": "spin 150 degrees",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/overlay_00500.png",
+       "label": "silhouette match"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/frames/frame_00500_rgb.png",
+       "label": "NASA animation"
+      }
+     ]
+    },
+    {
+     "caption": "spin 180 degrees",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/overlay_00600.png",
+       "label": "silhouette match"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/frames/frame_00600_rgb.png",
+       "label": "NASA animation"
+      }
+     ]
+    },
+    {
+     "caption": "spin 210 degrees",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/overlay_00700.png",
+       "label": "silhouette match"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/frames/frame_00700_rgb.png",
+       "label": "NASA animation"
+      }
+     ]
+    },
+    {
+     "caption": "spin 240 degrees",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/overlay_00800.png",
+       "label": "silhouette match"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/frames/frame_00800_rgb.png",
+       "label": "NASA animation"
+      }
+     ]
+    },
+    {
+     "caption": "spin 270 degrees",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/overlay_00900.png",
+       "label": "silhouette match"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/frames/frame_00900_rgb.png",
+       "label": "NASA animation"
+      }
+     ]
+    },
+    {
+     "caption": "spin 300 degrees",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/overlay_01000.png",
+       "label": "silhouette match"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/frames/frame_01000_rgb.png",
+       "label": "NASA animation"
+      }
+     ]
+    },
+    {
+     "caption": "spin 330 degrees",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/overlay_01100.png",
+       "label": "silhouette match"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731/attempt/outputs/runs/20261011T164853Z_roman_release_gallery_v1_full/svs/frames/frame_01100_rgb.png",
+       "label": "NASA animation"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "mission_scene_arcs",
+   "title": "Mission scene: the inspector's survey arc around JWST and around Roman",
+   "cards": [
+    "G1-09",
+    "G1-25"
+   ],
+   "hold_s": 1.5,
+   "fade_s": 0.3,
+   "slides": [
+    {
+     "caption": "JWST, arc position 1 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/jwst/jwst__arc_000__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "JWST, arc position 2 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/jwst/jwst__arc_001__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "JWST, arc position 3 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/jwst/jwst__arc_002__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "JWST, arc position 4 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/jwst/jwst__arc_003__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "JWST, arc position 5 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/jwst/jwst__arc_004__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "JWST, arc position 6 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/jwst/jwst__arc_005__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "JWST, arc position 7 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/jwst/jwst__arc_006__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "JWST, arc position 8 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/jwst/jwst__arc_007__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "JWST, arc position 9 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/jwst/jwst__arc_008__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "JWST, arc position 10 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/jwst/jwst__arc_009__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "JWST, arc position 11 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/jwst/jwst__arc_010__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "JWST, arc position 12 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/jwst/jwst__arc_011__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "JWST from the operator camera behind the inspector",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/jwst_operator/jwst__operator__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, arc position 1 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/roman/roman__arc_000__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, arc position 2 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/roman/roman__arc_001__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, arc position 3 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/roman/roman__arc_002__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, arc position 4 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/roman/roman__arc_003__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, arc position 5 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/roman/roman__arc_004__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, arc position 6 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/roman/roman__arc_005__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, arc position 7 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/roman/roman__arc_006__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, arc position 8 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/roman/roman__arc_007__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, arc position 9 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/roman/roman__arc_008__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, arc position 10 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/roman/roman__arc_009__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, arc position 11 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/roman/roman__arc_010__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, arc position 12 of 12",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13/attempt/outputs/runs/20261011T234638Z_mission_scene_consumer_v1_full/renders/roman/roman__arc_011__rgb.png"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "anomaly_tear_fix",
+   "title": "Damaged JWST scenes: the false shading around tears removed this week",
+   "cards": [
+    "G1-12S",
+    "G1-24"
+   ],
+   "hold_s": 5.0,
+   "slides": [
+    {
+     "caption": "tear, damaged: last week (left) and this week (right)",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/damage_gallery.png",
+       "label": "last week",
+       "crop": [
+        0.3309,
+        0.7895,
+        0.5105,
+        0.9929
+       ]
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v2/atlas/damage_gallery.png",
+       "label": "this week",
+       "crop": [
+        0.3309,
+        0.7895,
+        0.5105,
+        0.9929
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "tear, difference from the healthy scene: last week (left) and this week (right)",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/atlas/damage_gallery.png",
+       "label": "last week",
+       "crop": [
+        0.5463,
+        0.7895,
+        0.726,
+        0.9929
+       ]
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v2/atlas/damage_gallery.png",
+       "label": "this week",
+       "crop": [
+        0.5463,
+        0.7895,
+        0.726,
+        0.9929
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "this week's gallery: one damage of each type in a magnified view",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v2/atlas/damage_gallery.png"
+      }
+     ]
+    },
+    {
+     "caption": "every damage site on the whole observatory",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v2/atlas/overview_mirror_specular.png"
+      }
+     ]
+    },
+    {
+     "caption": "which camera shows each damage at which distance",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v2/atlas/detection_matrix.png"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "measured_optics_v2",
+   "title": "Second measured-optics material library against the first",
+   "cards": [
+    "G1-11S"
+   ],
+   "hold_s": 5.0,
+   "slides": [
+    {
+     "caption": "v1, v2 and their brightness difference in three close-ups",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_v2__20261010T130300Z__apmc5__574e4e/attempt/outputs/runs/20261010T205914Z_measured_optics_v2_full/figures/v2_montage.png"
+      }
+     ]
+    },
+    {
+     "caption": "the added surface detail textures",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_v2__20261010T130300Z__apmc5__574e4e/attempt/outputs/runs/20261010T205914Z_measured_optics_v2_full/figures/v2_textures.png"
+      }
+     ]
+    },
+    {
+     "caption": "coated mirror reflectance against overcoat thickness",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_v2__20261010T130300Z__apmc5__574e4e/attempt/outputs/runs/20261010T205914Z_measured_optics_v2_full/figures/coating_colours.png"
+      }
+     ]
+    },
+    {
+     "caption": "mirror glare ratio by sample count",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_v2__20261010T130300Z__apmc5__574e4e/attempt/outputs/runs/20261010T205914Z_measured_optics_v2_full/figures/glare_strata.png"
+      }
+     ]
+    },
+    {
+     "caption": "render cost of the added detail",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_v2__20261010T130300Z__apmc5__574e4e/attempt/outputs/runs/20261010T205914Z_measured_optics_v2_full/figures/cost.png"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

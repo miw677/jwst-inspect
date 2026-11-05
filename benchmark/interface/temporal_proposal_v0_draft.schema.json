@@ -1,0 +1,243 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "temporal_proposal_v0_draft"
+    },
+    "evidence_kind": {
+      "const": "authored_fixture"
+    },
+    "approval_status": {
+      "const": "pending_owner_approval"
+    },
+    "profile": {
+      "enum": [
+        "independent_views",
+        "temporal_sequence_fixture"
+      ]
+    },
+    "clock": {
+      "type": "object",
+      "properties": {
+        "domain": {
+          "enum": [
+            "simulation",
+            null
+          ]
+        },
+        "epoch": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reset_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "domain",
+        "epoch",
+        "reset_id"
+      ],
+      "additionalProperties": false
+    },
+    "episode_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "scenario_family_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "step_index": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "decision_time": {
+      "$ref": "#/definitions/nullable_timestamp"
+    },
+    "timestep_ns": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "fault_event_ids": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "fault_status": {
+      "enum": [
+        "not_emitted",
+        "none_known",
+        "events_known"
+      ]
+    },
+    "channels": {
+      "type": "object",
+      "properties": {
+        "rgb": {
+          "type": "object",
+          "properties": {
+            "availability": {
+              "enum": [
+                "available",
+                "not_emitted",
+                "pending_definition",
+                "missing",
+                "invalid"
+              ]
+            },
+            "valid": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "owner": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "acquisition_time": {
+              "$ref": "#/definitions/nullable_timestamp"
+            },
+            "arrival_time": {
+              "$ref": "#/definitions/nullable_timestamp"
+            },
+            "latency_ns": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "Must equal arrival minus acquisition. Zero is accepted on purpose: an authored fixture may define acquisition and arrival as the same instant. A real sensor cannot deliver instantaneously, so a positive lower bound belongs with the operating convention in decision G3-03, not here."
+            },
+            "max_age_ns": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 60000000000,
+              "description": "Proposed staleness bound. The 60 s ceiling is a sanity bound only, so that a declared budget cannot be set large enough to make the staleness rule vacuous; the operating value is decision G3-03."
+            }
+          },
+          "required": [
+            "availability",
+            "valid",
+            "reason",
+            "owner",
+            "acquisition_time",
+            "arrival_time",
+            "latency_ns",
+            "max_age_ns"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "rgb"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "evidence_kind",
+    "approval_status",
+    "profile",
+    "clock",
+    "episode_id",
+    "scenario_family_id",
+    "step_index",
+    "decision_time",
+    "timestep_ns",
+    "fault_event_ids",
+    "fault_status",
+    "channels"
+  ],
+  "additionalProperties": false,
+  "description": "Proposed representations and cross-field rules exercised with authored fixtures only. Group 3 clock/channel approval and real temporal producer remain pending.",
+  "definitions": {
+    "nullable_timestamp": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "sec": {
+              "type": "integer"
+            },
+            "nanosec": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 999999999
+            }
+          },
+          "required": [
+            "sec",
+            "nanosec"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  }
+}

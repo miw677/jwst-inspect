@@ -1,0 +1,144 @@
+# Experiment layer for lamp_photometry_v1 (G1-14, G1-08, G1-23, G1-27); overridable with DT_<NAME>.
+# One Lambert panel and one gold-mirror panel lit by one cloned light per variant: the mission Sun, Group 3's halved Sun, Group 3's fill, the v2 floodlight at three ranges and Group 3's 4x lamp.
+layer: experiment
+experiment: lamp_photometry_v1
+knobs:
+  LP_MISSION_SCENE:
+    value: /data/shared/assets/digital_twin/mission_scene/versions/v3/mission_scene_v3.usda
+    note: the published mission scene whose Sun is cloned; pinned version path
+  LP_SUN_PRIM:
+    value: /World/Environment/Sun
+  LP_INSPECTOR_USD:
+    value: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_microsat_v2.usd
+    note: the published inspector whose floodlight is cloned
+  LP_LAMP_PRIM:
+    value: /World/VeritasH/LeftArmPivot/Arm/Floodlights/Top/Pan/Tilt/Light
+  LP_INSPECTOR_ENGINEERING:
+    value: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/engineering.json
+    note: the floodlight photometry (beam flux, cone) the analytic expectation reads
+  LP_PHOTOMETRIC_UNITS:
+    value: config/observatory/photometric_units.json
+    note: the profile factor Group 1 measured for the shaped point light (job 6663), the expectation under test
+  LP_GROUP3_SCENE:
+    value: /data/groups/autonomous/source/src/jwst_code/interface/group1/group1_scene/jwst_scene.usda
+    note: Group 3's scene composition, read as a layer for its fill and Sun opinions
+  LP_GROUP3_FILL_PRIM:
+    value: /World/Environment/InspectionFillNegativeX
+    note: the fill whose session multiplier is 1.0 (FILL_LIGHT_DEFAULTS), so its authored 30,000 is what it renders at
+  LP_GROUP3_SUN_PRIM:
+    value: /World/Environment/Sun
+  LP_GROUP3_PROFILE:
+    value: /data/groups/autonomous/source/src/jwst_code/interface/group1/group1_scene/inspector_profile.json
+    note: Group 3's inspector profile carrying the 4x lamp power
+  LP_GROUP3_RASTER_LAMP_CD:
+    value: 82342.0
+    units: cd
+    note: Group 3's raster fit of the floodlight's on-axis intensity, as reported by Group 3 to the owner on 2026-10-24; the constant was not found in their source tree, so it is tested as reported
+  LP_GROUP3_FILL_FACTOR:
+    value: 0.854
+    note: Group 3's raster conversion of a fill's intensity to irradiance, as reported on 2026-10-24
+  LP_GAIN_CERTIFICATE:
+    value: /data/shared/assets/digital_twin/rasterized_arm/versions/v1/certificates/jwst_inspect_scene_v2/fixture_certificate.json
+    note: Group 1's published RTX camera gain ratio (reference_gain_ratio), which this fixture reproduces on its own panel
+  LP_MATERIAL_LIBRARY:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/material_library_v1.json
+    note: the release's measured material table; the mirror panel takes the gold mirror's reflectance and roughness
+  LP_MIRROR_MATERIAL:
+    value: gold_overcoated
+    note: the mirror material row in the release library
+  LP_MIRROR_CHROMA:
+    value: 1.0,0.766,0.336
+    note: gold's linear chromaticity, scaled so its luma equals the library's measured reflectance
+  LP_PANEL_ALBEDO:
+    value: 0.5
+  LP_PANEL_HALF_M:
+    value: 60.0
+    units: m
+  LP_MIRROR_CENTRE:
+    value: 400,0,0
+    units: m
+  LP_MIRROR_HALF_M:
+    value: 40.0
+    units: m
+  LP_LAMP_DISTANCES:
+    value: 5,10,25
+    units: m
+  LP_GROUP3_LAMP_DISTANCE:
+    value: 25.0
+    units: m
+  LP_MIRROR_DISTANCE:
+    value: 25.0
+    units: m
+  LP_PROFILE_DISTANCE:
+    value: 10.0
+    units: m
+  LP_PROFILE_FOCAL_MM:
+    value: 4.5
+    units: mm
+    note: wide enough to frame the whole 22 degree cone and its soft edge at the profile distance on the inspector sensor
+  LP_CAMERA_OFFSET_M:
+    value: 0.5
+    units: m
+    note: camera beside the lamp, about the navigation camera's offset from the nearest floodlight, so the lamp never sits in its own frame
+  LP_DISTANT_HEIGHT_M:
+    value: 20.0
+    units: m
+  LP_RESOLUTION_SCALE:
+    value: 0.5
+    note: fraction of the inspector sensor's pixel count per axis; the sensor geometry and lens stay the published ones
+  LP_TARGET_LEVEL:
+    value: 0.18
+    note: linear level each view's exposure aims its analytic panel radiance at, so the eight-bit frame also checks the camera law
+  LP_EXPOSURE_REPEAT_FACTOR:
+    value: 4.0
+    note: the Sun view is repeated at this multiple of its exposure to test that HdrColor scales with the exposure
+  LP_TOTAL_SPP:
+    value: 512
+    units: samples
+  LP_TOTAL_SPP_TEST:
+    value: 128
+    units: samples
+  LP_SPP_PER_ITERATION:
+    value: 128
+    units: samples
+  LP_LAUNCH_SETTINGS:
+    value: '{"/rtx/pathtracing/fireflyFilter/enabled": false}'
+    note: the firefly filter loses energy (floodlight_attribution_v1, job 17296); off here so radiance is read unclamped
+  RENDER_DENOISER:
+    value: false
+    note: the denoiser biases 128-sample frames (floodlight_attribution_v1); the fixture reads converged undenoised radiance
+  LP_ANNOTATORS:
+    value: rgb,distance_to_camera,normals,semantic_segmentation,HdrColor
+  LP_PATCH_RADIUS_FRACTION:
+    value: 0.02
+    note: patch radius about each target point as a fraction of the lamp-to-panel distance
+  LP_PROFILE_BIN_DEG:
+    value: 0.5
+    units: deg
+  LP_PROFILE_MAX_DEG:
+    value: 40.0
+    units: deg
+  LP_GAIN_TOLERANCE:
+    value: 0.03
+    note: largest relative difference between this fixture's Sun-panel gain ratio and the published certificate's
+  LP_INVERSE_SQUARE_TOLERANCE:
+    value: 0.03
+    note: largest relative spread of the on-axis intensity measured at the three ranges
+  LP_DARK_MAX_LEVEL:
+    value: 0.0001
+    note: largest mean panel level with no light at all
+  LP_CAPTURE_WORKERS:
+    value: 1
+    units: workers
+  LP_REQUIRED_MIB:
+    value: 4400
+    units: MiB
+    note: peak process VRAM of one worker, kernel plus Kit, in test job 25833 (outputs/reports/process_vram_25833.json of attempt lamp_photometry_v1__20261024T203605Z__apmc5__a99be9)
+  LP_CAPTURE_TIMEOUT_S:
+    value: 3600.0
+    units: s
+  LP_CACHE_ENABLED:
+    value: true
+  LP_FIGURE_DPI:
+    value: 150
+    units: dpi

@@ -1,0 +1,12 @@
+[core]
+reloadable = false
+order = -1000
+
+[package]
+version = "0.1.0"
+title = "Observatory Runtime Compatibility"
+description = "Source-verified adapters for the pinned native runtime"
+category = "Internal"
+
+[[python.module]]
+name = "dt_solar_observatory_bootstrap"

@@ -1,0 +1,33 @@
+# Frozen damage label ids for digital_twin/jwst_anomaly_scenes, written by tools/assemble_anomaly_scenes.py --write-label-map; ids are appended, never renumbered.
+schema: damage_label_map_v1
+background:
+  id: 0
+  name: no_damage
+damage:
+- id: 1
+  name: micrometeoroid_crater
+- id: 2
+  name: film_perforation
+- id: 3
+  name: membrane_or_panel_tear
+- id: 4
+  name: segment_figure
+- id: 5
+  name: thermal_anomaly
+- id: 6
+  name: blanket_loss
+- id: 7
+  name: leak_plume
+damage_part:
+- id: 1
+  name: patch
+- id: 2
+  name: hole_face
+- id: 3
+  name: hole_film
+- id: 4
+  name: deposit
+- id: 5
+  name: film
+- id: 6
+  name: coated

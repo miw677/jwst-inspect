@@ -1,0 +1,5 @@
+source_url: https://science.nasa.gov/mission/webb/fact-sheet/ (served via webb.nasa.gov/content/about/faqs/facts.html)
+retrieved_at_utc: 2026-08-07T06:36:23Z
+sha256: 91420afef5bbd6ed1cb4cdf3609e1f8654e01671fd2a22bf7f29e3944f1859fa
+quoted_fact: Total Payload Mass: Approx 6200 kg, including observatory, on-orbit consumables and launch vehicle adaptor.
+consumer: phase1_weeks1_2.ipynb knob JWST_OBSERVATORY_MASS_KG (G1-20 physics reconstruction)

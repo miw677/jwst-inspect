@@ -1,0 +1,34 @@
+schema: digital-twin-experiment-v1
+id: version_comparison_v1
+study: scene_reconstruction
+protocol: version_comparison_v1
+week_navigation: week_10
+inputs:
+  - role: comparison_spec
+    path: docs/reports/weekly_status/assets/<week>/<target>_comparison_spec.json
+  - role: scenes
+    path: published versions under /data/shared/assets/digital_twin/<target>_inspect_scene/versions named by the spec
+  - role: exposure
+    path: the sealed look-dev clean-room capture report the spec names
+outputs:
+  - outputs/renders/<version>/<view>__rgb.png and every annotator buffer with its sidecar
+  - outputs/usd/<version>_cleanroom.usda
+  - outputs/comparison_manifest.json
+knobs:
+  DT_COMPARE_WIDTH: frame width in pixels
+  DT_COMPARE_HEIGHT: frame height in pixels
+  DT_COMPARE_TOTAL_SPP: path-traced samples per pixel, default the look-dev total
+  DT_COMPARE_FOCAL_MM: camera focal length
+  DT_COMPARE_FILL: fraction of the half-frame the target bounds may reach
+  DT_COMPARE_WORKERS: capture owners, one per version
+serves:
+  - G1-25 and G1-05 version comparison of the Roman target
+  - G1-16 weekly status figures
+status: executed
+attempts:
+  - root: records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610
+    note: "run of record: Roman v0.2, v2 and v3 through six shared whole-target cameras, 18 of 18 views path traced at 1920x1080 and 64 samples per pixel in the clean room at the 0.0248 s exposure of look-dev record 03ca0f, three capture owners in an 8-slice grant (job 8791, 452.6 s) at 6810f8b6; sealed under records/runs/scene_reconstruction"
+  - root: records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392
+    note: "JWST v1.1 and v2 front and front three-quarter over the star map (display gain 1e5), sun intensity from 12 deg up and 8 deg right of the camera and from directly behind it, each view metered by the exposure ladder; 8 of 8 views, three capture owners in a 6-slice grant (job 8809, 2838.1 s) at a99d47fc; sealed"
+  - root: records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871
+    note: "Roman v0.2, v2 and v3, the same views and lightings; 12 of 12 views (job 8810, 2694.7 s) at a99d47fc; sealed"

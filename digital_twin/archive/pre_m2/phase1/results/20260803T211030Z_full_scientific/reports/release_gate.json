@@ -1,0 +1,179 @@
+{
+  "gate_version": 1,
+  "authority": "this file is the only input a promotion may read; a promotion script that consults any other artifact is out of policy",
+  "run_id": "20260803T211030Z_full_scientific",
+  "run_mode": "full_scientific",
+  "gpu_profile": "single",
+  "written_utc": "2026-08-03T22:07:38+00:00",
+  "written_by": "notebook",
+  "required_states": [
+    {
+      "state": "plan_baseline",
+      "required": "plan_baseline_verified",
+      "measured": "plan_baseline_verified",
+      "holds": true,
+      "decided_by": "notebook",
+      "note": "expected e8f722272b5b2faa"
+    },
+    {
+      "state": "configuration_policy",
+      "required": "configuration_policy_verified",
+      "measured": "configuration_policy_verified",
+      "holds": true,
+      "decided_by": "notebook",
+      "note": "22 ratified floors checked against the effective knobs, policy 03e99ec46395d0c3"
+    },
+    {
+      "state": "g1_01_conversion",
+      "required": "g1_01_conversion_pass",
+      "measured": "g1_01_conversion_fail",
+      "holds": false,
+      "decided_by": "notebook",
+      "note": "required maps 13/13 converted, pixel 13/13 bit-exact, 1 unresolved stage dependency after authoring"
+    },
+    {
+      "state": "scene_release_gate",
+      "required": "scene_release_gate_pass",
+      "measured": "scene_release_gate_fail",
+      "holds": false,
+      "decided_by": "notebook",
+      "note": "release profile exit 2, failing checks L01, SC01, C-secondary_support_strut, C-secondary_mirror, C-star_tracker, C-backplane"
+    },
+    {
+      "state": "scale_validation",
+      "required": "scale_validation_pass",
+      "measured": "scale_validation_pass",
+      "holds": true,
+      "decided_by": "notebook",
+      "note": "best fit 0.9985 (cluster CI 0.9946-1.0002) from plane-fit and hull landmarks, worst admissible residual 0.39%, holdout ok True"
+    },
+    {
+      "state": "frame_mapping",
+      "required": "frame_mapping_verified",
+      "measured": "frame_mapping_pending",
+      "holds": false,
+      "decided_by": "notebook",
+      "note": "machinery dual-implementation verified; V1/V2/V3 stage mapping unresolved"
+    },
+    {
+      "state": "hierarchy_instance_counts",
+      "required": "hierarchy_instance_counts_pass",
+      "measured": "hierarchy_instance_counts_pass",
+      "holds": true,
+      "decided_by": "notebook",
+      "note": "primary_mirror_segment 18, sunshield_layer 5 from material-plus-name rules, 43 exclusive transformable roots"
+    },
+    {
+      "state": "image_quality",
+      "required": "image_quality_pass",
+      "measured": "image_quality_fail",
+      "holds": false,
+      "decided_by": "notebook",
+      "note": "per-view gates: baseline False, plates False, safety view False"
+    },
+    {
+      "state": "artifact_registry_coverage",
+      "required": "artifact_registry_coverage_pass",
+      "measured": "not_evaluated_in_notebook",
+      "holds": false,
+      "decided_by": "src/package_run.py",
+      "note": "packaging has not run yet; the gate stays closed until it does"
+    },
+    {
+      "state": "mlflow",
+      "required": "mlflow_closed",
+      "measured": "not_evaluated_in_notebook",
+      "holds": false,
+      "decided_by": "src/package_run.py",
+      "note": "packaging has not run yet; the gate stays closed until it does"
+    },
+    {
+      "state": "package",
+      "required": "package_verified",
+      "measured": "not_evaluated_in_notebook",
+      "holds": false,
+      "decided_by": "src/package_run.py",
+      "note": "packaging has not run yet; the gate stays closed until it does"
+    }
+  ],
+  "release_rows": {
+    "total": 10,
+    "by_status": {
+      "pass": 4,
+      "fail": 2,
+      "pending": 3,
+      "deferred": 1
+    },
+    "blocking": [
+      {
+        "id": "W1-A",
+        "status": "pending",
+        "criterion": "access checklist per member (SSH, JupyterHub, Slurm GPU job, MLflow run)"
+      },
+      {
+        "id": "W2-A",
+        "status": "fail",
+        "criterion": "G1-01 bar: every referenced texture converted at native resolution with pixel fidelity, attribute checks, and byte-identical script regeneration (floor 1.0)"
+      },
+      {
+        "id": "W2-C",
+        "status": "deferred",
+        "criterion": "render baseline measured below 1800s with warm statistics, image quality gates, lane attribution, the isolated spp sweep with confidence intervals, and MLflow logging"
+      },
+      {
+        "id": "W2-D",
+        "status": "pending",
+        "criterion": "M1 evidence: Slurm GPU job and MLflow run per member, decision log live"
+      },
+      {
+        "id": "W2-G",
+        "status": "fail",
+        "criterion": "gold and sunshield maps bound to materials and rendered under RTX path tracing with image quality gates"
+      },
+      {
+        "id": "W2-I",
+        "status": "pending",
+        "criterion": "non-administrator reproduction drill recorded against a current-parameter run and the sharing gate staged"
+      }
+    ]
+  },
+  "hash_chain": {
+    "plan_sha256": "e8f722272b5b2faaace9eb7fe045aa01124ec2794a708c01d4b57aca485e77e6",
+    "plan_revision": 3,
+    "bar_policy_sha256": "03e99ec46395d0c3a9cd45ccb3b4d68479046327a94f281711acf7b39b268222",
+    "config_sha256": "a5aa15fa4d49245d35e3197066968039ab1c9c116715d7d8a293b880878620ee",
+    "notebook_src_sha256": "939e490f285a4a4e753cefa6fbb63c2495a207ed51f03ebc56f50c4d0afc46ae",
+    "input_manifest_sha256": "d637ddf77bebe32ba7ad40683b131cc6914fb59c08ca26fb4a11df71c93e78dd",
+    "bundle_sha256": null,
+    "final_manifest_sha256": null
+  },
+  "registry": {
+    "tree_files": 488,
+    "countable_files": 447,
+    "registered": 447,
+    "coverage_at_notebook_exit": 1.0,
+    "floor": 1.0,
+    "volatile_globs": "**/.ipynb_checkpoints/**,**/*.tmp,**/cufile.log,outputs/logs/run_*.log,outputs/reports/artifact_registry.*,checkpoints/**",
+    "unregistered_examples": [],
+    "orphan_registry_examples": [],
+    "note": "coverage is finalized by packaging, which counts the exports and its own telemetry too"
+  },
+  "metadata": {
+    "expected_phase_gap": true,
+    "expected_phase_gap_reason": "the delivered archive misses release-profile checks L01, SC01, C-secondary_support_strut, C-secondary_mirror, C-star_tracker, C-backplane, which the G1-02 rebuild owns; the state name still reads as the failure it is",
+    "informational_states": {
+      "technical_preflight": "technical_preflight_pass",
+      "validator_discrimination": "validator_discrimination_fail",
+      "scale_anisotropy": "uniform_scale_not_separable_population_underdetermines_axes",
+      "geometry_fidelity": "geometry_fidelity_shape_mismatch",
+      "class_visibility": "class_visibility_pass",
+      "label_audit": "label_audit_reviewed",
+      "hierarchy_rebuild": "hierarchy_rebuild_pending",
+      "week2": "week2_not_completed",
+      "m1": "m1_incomplete",
+      "release": "release_not_approved"
+    }
+  },
+  "release_ready": false,
+  "release_ready_reason": "the notebook never declares a release; packaging decides after the bundle verifies"
+}

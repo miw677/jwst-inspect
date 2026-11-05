@@ -1,0 +1,73 @@
+# How roman_commissioning_model_v1 reads the NASA commissioning GLB, as data: which instances each measure selects,
+# which published reference each measure is held to, and which measured axes fix the alignment. Selections name glTF
+# material families and node names exactly as the GLB carries them (the census in gltf_inventory.json lists every one);
+# no geometry is edited, so these rules only decide what is measured.
+schema: dt-commissioning-model-v1
+target: roman
+
+scene_frame:
+  boresight_axis: [-1.0, 0.0, 0.0]
+  sun_axis: [0.0, 1.0, 0.0]
+  note: the Roman body frame every earlier version uses (roman_inspect_scene v3 coordinate_frames.md and the shared comparison cameras); aperture toward -X, sun side +Y, Z up
+
+observatory_axes:
+  boresight: X
+  sun_shield_normal: Z
+  note: the technical repository's roll tables hold y2sun at 90 degrees in every row and give z2sun as the departure of x2sun from 90 degrees, so +X is the boresight and +Z faces the Sun
+
+selections:
+  primary_mirror: {materials_any: [Mirror]}
+  high_gain_antenna_dish: {materials_any: [Aged_Scratched_Metal_MAT]}
+  solar_cells: {materials_any: [SP_Cell]}
+  aperture_cover: {node_name_prefix: [handmade3, Cylinder.003]}
+  whole: {all: true}
+
+measures:
+  primary_mirror_diameter:
+    selection: primary_mirror
+    statistic: in_plane_diameter
+    reference: primary_mirror_diameter_m
+    fit: true
+  high_gain_antenna_diameter:
+    selection: high_gain_antenna_dish
+    statistic: in_plane_diameter
+    reference: high_gain_antenna_diameter_m
+    fit: true
+  solar_array_panel_size:
+    selection: solar_cells
+    statistic: panel_extents
+    reference: solar_array_sun_shield_panel_size_m
+    fit: true
+  deployed_length:
+    selection: whole
+    statistic: extent_rank_0
+    reference: observatory_deployed_length_m
+    fit: true
+  deployed_width:
+    selection: whole
+    statistic: extent_rank_1
+    reference: observatory_deployed_width_m
+    fit: false
+    note: NASA's own panel figures (six panels of 2.1 by 3 m, two fixed and four swinging up beside them) imply a deployed array span of at least three panel widths, 6.3 m, so the press-kit 4.4 m width cannot be the deployed array span; it is reported, not fitted
+
+panel_count_reference: solar_array_sun_shield_panels
+
+alignment:
+  boresight:
+    selection: primary_mirror
+    signed_toward: aperture_cover
+    note: the mirror disk normal, pointing from the mirror toward the deployable aperture cover
+  sun_normal:
+    selection: solar_cells
+    signed_from: whole
+    note: the solar-cell plane normal, pointing from the observatory centroid toward the cells
+
+deployment_indicators:
+  high_gain_antenna:
+    selection: high_gain_antenna_dish
+    clear_of: whole
+    note: the dish centroid's distance from the observatory bounds along the sun axis; a stowed dish sits inside them
+  aperture_cover:
+    selection: aperture_cover
+    beyond: primary_mirror
+    note: how far the cover reaches past the mirror along the boresight; a stowed cover lies flat on the barrel

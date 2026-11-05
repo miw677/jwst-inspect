@@ -1,0 +1,33 @@
+schema: digital-twin-experiment-v1
+id: lwir_chain_comparison_v1
+study: inspector_physics
+protocol: lwir_chain_comparison_v1
+week_navigation: week_12
+task_cards: [G1-23, G1-26]
+inputs:
+  - role: specification
+    path: interface/v2/inspector_spec_v1_1.yaml (sensors.thermal_camera)
+  - role: scene model
+    path: src/dtlib/lwir.py (session A, approved at CP3), render, camera_rays, band_radiance, sensor_frame and radiance_to_temperature
+  - role: camera model
+    path: src/dtlib/lwir_sensor.py camera_frame, NVIDIA Warp in the jwst-dt environment
+outputs:
+  - outputs/tables/{terms,gates}.csv
+  - outputs/figures/lwir_chain_comparison.png with its sidecar
+  - outputs/run_summary.json
+knobs:
+  DT_SEED, DT_RUN_MODE, DT_ATTEMPT_ROOT, DT_INSPECTOR_SPEC: seed (default 50), mode (default full), attempt root and specification path
+  DT_LWIR_COMPARE_FRAMES, DT_LWIR_COMPARE_DELTA_K, DT_LWIR_COMPARE_EMISSIVITY, DT_LWIR_COMPARE_DEFOCUS_RANGE_M, DT_LWIR_COMPARE_PLATE_HALF_SPAN: noise frames per chain (64 full, 8 test), hot half above the reference (10 K), plate emissivity (1.0), second range (5 m), plate half width over range (2)
+  DT_LWIR_COMPARE_LSF_HALF_PX, DT_LWIR_COMPARE_NOISE_MARGIN_PX, DT_LWIR_COMPARE_TGRID_SPAN_K, DT_LWIR_COMPARE_TGRID_STEP_K: line spread window (32 px), noise columns kept clear of edges (16 px), inversion grid margin (20 K) and step (0.001 K)
+  DT_LWIR_GATE_RENDER_RTOL, DT_LWIR_GATE_NETD_RTOL, DT_LWIR_GATE_MTF_ABS: gate tolerances, defaults 1e-6, 0.01 and 1e-9
+  DT_LWIR_BAND_SAMPLES, DT_LWIR_MAX_BOUNCES, DT_LWIR_RAY_OFFSET_M: session A's lwir knobs at their defaults
+status: executed
+runs_of_record:
+  - attempt: lwir_chain_comparison_v1__20261004T160103Z__apmc5__1f7a42
+    slurm_job: 10310
+    commit: 9b039d91
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/inspector_physics/lwir_chain_comparison_v1__20261004T160103Z__apmc5__1f7a42/attempt
+    note: "LWIR chain comparison behind the inspector LWIR sheet"
+source: tools/lwir_chain_comparison.py
+entrypoint: sbatch/run_lwir_chain_comparison.sbatch

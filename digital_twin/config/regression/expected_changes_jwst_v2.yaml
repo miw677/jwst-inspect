@@ -1,0 +1,14 @@
+# Expected-change annotations for the render regression suite on JWST v2 (G1-18). In v2 the gold_overcoated shader binds the
+# 18 primary segments and the secondary mirror, so the material fixture's accepted region names both classes; the v1.1
+# annotations (expected_changes_v1.yaml) stay as the record of the v1.1 golden set. A region is named by semantic class or by
+# prim path, never by pixel box; the label_drift fixture stays unannotated so the suite shows it failing.
+schema: render-regression-expected-changes-v1
+changes:
+  - arm: segment_tilt
+    reason: one primary mirror segment tilted about its own centre as an accepted geometry change
+    region:
+      prims: [/World/PrimaryMirror/Segment_00]
+  - arm: gold_roughness
+    reason: the gold_overcoated material's roughness raised as an accepted material change, on every surface that binds it
+    region:
+      classes: [primary_mirror_segment, secondary_mirror]

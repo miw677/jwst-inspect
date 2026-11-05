@@ -1,0 +1,47 @@
+{
+ "target": "inspector",
+ "root": "/World",
+ "up": [
+  0.0,
+  0.0,
+  1.0
+ ],
+ "scenes": {
+  "v2": {
+   "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_microsat_v2.usd",
+   "require_semantic_classes": 0,
+   "max_unlabelled_fraction": 1.0,
+   "annotators": "rgb,distance_to_camera"
+  },
+  "v3": {
+   "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v3/inspector_microsat_v3.usda",
+   "require_semantic_classes": 0,
+   "max_unlabelled_fraction": 1.0,
+   "annotators": "rgb,distance_to_camera"
+  }
+ },
+ "views": [
+  {
+   "name": "three_quarter",
+   "direction": [
+    1.0,
+    -0.9,
+    0.5
+   ]
+  }
+ ],
+ "labels": {
+  "v2": "inspector_microsat v2",
+  "v3": "inspector_microsat v3"
+ },
+ "lightings": [
+  {
+   "name": "cleanroom",
+   "kind": "cleanroom",
+   "exposure": {
+    "mode": "ladder"
+   }
+  }
+ ],
+ "exposure_from": "exposure ladder per render in the look-dev clean room"
+}

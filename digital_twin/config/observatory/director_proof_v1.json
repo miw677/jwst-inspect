@@ -1,0 +1,15 @@
+{
+  "schema": "observatory-director-proof-v1",
+  "purpose": "B4 Director whole-mission proof: every step presses a Director button through its widget's click callback on one live session, waits for the dispatched operation, screenshots the native window and reads the Console; the VERITAS focus is taken at the midpoint of every segment of the session's own mission archive.",
+  "steps": [
+    {"id": "reset", "press": {"label": "Reset", "category": "Scenes"}},
+    {"id": "demo_day", "press": {"label": "Demo Day", "category": "Scenes"}, "expect": {"focus": "L2"}},
+    {"id": "inspect_jwst", "press": {"label": "Inspect JWST", "category": "Scenes"}, "expect": {"encounter_status": "complete", "encounter_target": "JWST"}},
+    {"id": "inspect_roman", "press": {"label": "Inspect Roman", "category": "Scenes"}, "expect": {"encounter_status": "complete", "encounter_target": "Roman"}},
+    {"id": "photograph", "press": {"label": "Capture", "category": "Capture", "camera": "PortNavigation"}, "expect": {"photo_panel": true}},
+    {"id": "reset_to_mission", "press": {"label": "Reset", "category": "Scenes"}},
+    {"id": "veritas", "each_archive_segment": true, "seek": {"label": "Seek To Selected Day", "category": "Transport"}, "press": {"label": "Focus VERITAS H", "category": "VERITAS"}, "expect": {"focus": "VERITAS", "segment": true}},
+    {"id": "focus_l2", "press": {"label": "L2", "category": "Focus"}, "expect": {"focus": "L2"}},
+    {"id": "focus_earth_telescopes", "press": {"label": "Earth + Telescopes", "category": "Focus"}, "expect": {"focus": "EarthTelescopes"}}
+  ]
+}

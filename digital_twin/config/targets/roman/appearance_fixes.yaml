@@ -1,0 +1,10 @@
+# Appearance fixes for the Roman target, as data (see the JWST config for the program). The audit of v0.2 found no
+# coincident optical surfaces; the primary is flat-shaded across its curved face, and the blanketed bus and barrel
+# surfaces need metric UVs for their crinkle detail, and the solar array panels for their cell grid.
+schema: 1
+target: roman
+recess_m: {value: 0.002, knob: FIX_RECESS_M, basis: design_assumption}
+separations: []
+face_splits: []
+crease_deg: {value: 30.0, knob: FIX_CREASE_DEG, basis: design_assumption}
+uv_detail_kinds: [crinkle, seam, cell_grid]

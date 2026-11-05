@@ -1,0 +1,27 @@
+{
+  "schema": "observatory-planet-surfaces-v1",
+  "purpose": "Global surface mosaics that replace a NASA 3D-model texture as a body's base colour. Each mosaic is a georeferenced simple-cylindrical map in the body's own longitude convention, so the planet is drawn as the SPICE ellipsoid with equirectangular texture coordinates instead of the glTF mesh and its own UV set.",
+  "bodies": {
+    "Mercury": {
+      "url": "https://planetarymaps.usgs.gov/mosaic/Mercury_MESSENGER_MDIS_Basemap_BDR_Mosaic_Global_166m.tif",
+      "product": "MESSENGER MDIS global basemap, Basemap Reduced Data Record (BDR) mosaic, 166 m per pixel, 750 nm monochrome, USGS Astrogeology Science Center",
+      "selection": "the gap-free monochrome basemap; the low incidence angle (LOI) mosaic was the first choice for its lighter baked-in shading and failed the coverage audit with 5.36 percent no-data overall, 45.1 percent of the north 5 degree cap and 57.0 percent of the south cap; the 665 m enhanced-colour mosaic is excluded because its own description calls it false colour",
+      "license": "NASA PDS and USGS Astrogeology mosaic, public domain; credit NASA/Johns Hopkins University Applied Physics Laboratory/Carnegie Institution of Washington and USGS Astrogeology Science Center",
+      "projection": "simple cylindrical (equirectangular) on the 2,439,400 m Mercury sphere, longitude -180 to 180 east-positive from west to east, latitude 90 to -90 from north to south",
+      "sphere_radius_m": 2439400.0,
+      "sha256": "d4c0880c39d062994a6f02c0462ec6c87f60fdcc504546915e076e2cd472b1da",
+      "bytes": 4247470901,
+      "raw_relpath": "mercury/Mercury_MESSENGER_MDIS_Basemap_BDR_Mosaic_Global_166m.tif",
+      "texture": "Mercury.png",
+      "excluded": {
+        "url": "https://planetarymaps.usgs.gov/mosaic/Mercury_MESSENGER_MDIS_Basemap_LOI_Mosaic_Global_166m.tif",
+        "sha256": "8ce6dc7e57e727af8d2f07bbf7b929ba29081d15399ede7311cbc5cb2c9c398a",
+        "audit": {
+          "nodata_fraction": 0.053591,
+          "north_cap_nodata_fraction": 0.450808,
+          "south_cap_nodata_fraction": 0.570383
+        }
+      }
+    }
+  }
+}

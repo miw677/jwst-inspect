@@ -1,0 +1,75 @@
+{
+  "note": "recorded from the frozen Horizons corpus so the span arithmetic is pinned against the real tables rather than a sketch",
+  "hero_epoch": "2026-07-27 00:00",
+  "cadence_hours": 6.0,
+  "prefix_rows": 2000,
+  "tables": {
+    "sun": {
+      "file": "jwst_horizons_vectors_sun_2022-01-01_2026-12-31_6h.csv",
+      "rows": 7301,
+      "whole": {
+        "rows": 7301,
+        "first": "A.D. 2022-Jan-01 00:00:00.0000",
+        "last": "A.D. 2026-Dec-31 00:00:00.0000",
+        "first_jd": 2459580.5,
+        "last_jd": 2461405.5,
+        "nearest_row": "A.D. 2026-Jul-27 00:00:00.0000",
+        "offset_hours": 0.0,
+        "direction_to_body": [
+          -0.5496644107167479,
+          0.8353851302299464,
+          0.0008483997323704865
+        ]
+      },
+      "prefix": {
+        "rows": 2000,
+        "first": "A.D. 2022-Jan-01 00:00:00.0000",
+        "last": "A.D. 2023-May-15 18:00:00.0000",
+        "first_jd": 2459580.5,
+        "last_jd": 2460080.25,
+        "nearest_row": "A.D. 2023-May-15 18:00:00.0000",
+        "offset_hours": 28038.0,
+        "direction_to_body": [
+          0.5789838095082044,
+          0.8153389918529206,
+          0.00027693253742992307
+        ]
+      },
+      "disagreement": 1.1286482202249521
+    },
+    "earth": {
+      "file": "jwst_horizons_vectors_earth_2022-01-01_2026-12-31_6h.csv",
+      "rows": 7301,
+      "whole": {
+        "rows": 7301,
+        "first": "A.D. 2022-Jan-01 00:00:00.0000",
+        "last": "A.D. 2026-Dec-31 00:00:00.0000",
+        "first_jd": 2459580.5,
+        "last_jd": 2461405.5,
+        "nearest_row": "A.D. 2026-Jul-27 00:00:00.0000",
+        "offset_hours": 0.0,
+        "direction_to_body": [
+          -0.08068252024765545,
+          0.9932381940528272,
+          0.08347586957417835
+        ]
+      },
+      "prefix": {
+        "rows": 2000,
+        "first": "A.D. 2022-Jan-01 00:00:00.0000",
+        "last": "A.D. 2023-May-15 18:00:00.0000",
+        "first_jd": 2459580.5,
+        "last_jd": 2460080.25,
+        "nearest_row": "A.D. 2023-May-15 18:00:00.0000",
+        "offset_hours": 28038.0,
+        "direction_to_body": [
+          0.12071336363313873,
+          0.992200817520996,
+          0.031077669652673022
+        ]
+      },
+      "disagreement": 0.20139588388079416
+    }
+  },
+  "hero_epoch_jd": 2461248.5
+}

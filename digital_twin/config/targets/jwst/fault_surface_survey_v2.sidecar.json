@@ -1,0 +1,12 @@
+{
+  "generated_by": "python -m programs.fault_inject survey",
+  "stage": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda",
+  "stage_sha256": "e62838b7016d0f4e31fd7814388bcdac6945cd8f6c0e6283c6ebbb36d82b6989",
+  "classes": [
+    "thermal_blanket",
+    "sunshield_membrane",
+    "primary_mirror_segment"
+  ],
+  "table_sha256": "988e4348e1faa7a3f7502d4819ab716a079fde4f2544fd28465bdd94104a16a2",
+  "rule": "face edge is the square root of twice a face's area, the leg of the equivalent right triangle"
+}

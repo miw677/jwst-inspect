@@ -1,0 +1,35 @@
+schema: digital-twin-experiment-v1
+id: sph_c3_perforation_v1
+study: semantics_zones_anomalies
+protocol: sph_c3_perforation_v1
+week_navigation: week_10
+inputs:
+  - role: half_space_case
+    path: the sph_crater_cp1b C3 flight case named by DT_C3PERF_CASE, default c3_a20, rebuilt by tools/run_crater_case.py from the same attempts and knobs; DT_C3PERF_HALFSPACE names its finished run, whose input sha256 the uncut particles must reproduce
+  - role: material_models
+    path: the sph_materials_v1 attempt named by DT_SPH_MATERIALS_ATTEMPT, the one the half-space case read
+  - role: laboratory_and_flight_values
+    path: the damage_sources_v1 attempt named by DT_DAMAGE_SOURCES_ATTEMPT, the one the half-space case read
+  - role: facesheet_bracket
+    path: a tools/c3_perforation_sources.py directory named by DT_C3PERF_BRACKET (facesheet_bracket.csv, facts.json, quotes.csv, manifest.csv); DT_C3PERF_ROW names the row the plate is cut at
+  - role: solver
+    path: miluphcuda crater_v2 and crater_v2_restart, the builds the half-space case ran and resumed on
+outputs:
+  - outputs/runs/<case>_plate_<row>/{impact.0000,material.cfg,case_inputs.json,impact.<n>.h5,conserved_quantities.log,miluphcuda.output,segments.json,done.json}
+  - outputs/runs/<case>_plate_<row>/{plate_series.csv,plate_metrics.json,plate_section.png,plate_section.sidecar.json}
+  - logs/<case>_plate_<row>_gpu_samples.csv and logs/<case>_plate_<row>_preflight_probe.json
+knobs:
+  DT_C3PERF_CASE, DT_C3PERF_ROW, DT_C3PERF_BRACKET, DT_C3PERF_HALFSPACE: half-space case, bracket row, bracket directory and half-space run
+  DT_SPH_FRACTURE: default 0 here, as the half-space case ran
+  DT_MILUPH_BINARY_V2, DT_MILUPH_BINARY_V2_RESUME: default the crater_v2 and crater_v2_restart builds
+  DT_SPH_C3_ACROSS, DT_SPH_C3_RADIUS_MM, DT_SPH_C3_FINE_D, DT_SPH_C3_SPEED_KMS, DT_SPH_END_FRAC_RETURN, DT_SPH_DUMPS, DT_SPH_SML_FACTOR, DT_SPH_RK_PRECISION: as in sph_crater_cp1b; a change breaks the half-space match
+  DT_PLATE_REAR_BAND_DX: material more than this many fine spacings below the rear face has left it, default 2
+  DT_PLATE_VOXEL_FRAC, DT_PLATE_HOLE_BAND_T: through-hole voxel over the fine spacing, default 1, and sheet band in thicknesses about the mid-plane, default 0.5
+  DT_PLATE_DEBRIS_QUANTILES: mass quantiles of debris speed and cone angle, default 0.5,0.9
+  DT_PLATE_SECTION_HALF_DX, DT_PLATE_SECTION_DPI: cross-section slab half-width in fine spacings, default 0.6, and figure resolution, default 150
+  DT_PLATE_GPU_SAMPLE_S: per-process VRAM and device sampling cadence, default 5
+  DT_PLATE_MEASURE_RESERVE_S: time before the job limit at which the solver stops so the completed dumps are measured, default 1200
+  DT_PLATE_PROBE_S, DT_PLATE_PROBE_WARMUP_S: jwst-gpu-preflight probe window and warm-up, default 300 and 120
+status: defined_not_executed
+source: tools/run_crater_case.py
+entrypoint: sbatch/run_sph_c3_perforation_v1.sbatch

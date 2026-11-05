@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "g1_24_core_visual_full_5f8141",
+ "description": "G1-24 core visual v3 full run, job 26165: seven cells of registry v3 on jwst_anomaly_scenes v3 at four matched purposes, healthy and damaged, through the inspector camera model",
+ "attempt_root": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_core_visual_v3__20261025T220240Z__apmc5__5f8141/attempt",
+ "created_utc": "2026-10-26T02:03:11Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "g1_24_core_visual_v3": {
+    "ipynb": 0,
+    "html": 0,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "g1_24_core_visual_full_5f8141/g1_24_core_visual_v3.ipynb",
+   "stage": "g1_24_core_visual_v3",
+   "kind": "ipynb",
+   "sha256": "b299684ff54a19bc85169b26a96a6144980bc04c39d537581fef551972755342",
+   "bytes": 512596,
+   "source_sha256": "b299684ff54a19bc85169b26a96a6144980bc04c39d537581fef551972755342",
+   "run_id": "g1_24_core_visual_v3__20261025T220240Z__apmc5__5f8141",
+   "slurm_job_id": "26165",
+   "run_mode": "full"
+  },
+  {
+   "path": "g1_24_core_visual_full_5f8141/g1_24_core_visual_v3.html",
+   "stage": "g1_24_core_visual_v3",
+   "kind": "html",
+   "sha256": "32f3c9ba440ef9156c8172b7df2af4417cb994a47b2181c231911fff65706af3",
+   "bytes": 1018951,
+   "source_sha256": "32f3c9ba440ef9156c8172b7df2af4417cb994a47b2181c231911fff65706af3",
+   "run_id": "g1_24_core_visual_v3__20261025T220240Z__apmc5__5f8141",
+   "slurm_job_id": "26165",
+   "run_mode": "full"
+  },
+  {
+   "path": "g1_24_core_visual_full_5f8141/g1_24_core_visual_v3.pdf",
+   "stage": "g1_24_core_visual_v3",
+   "kind": "pdf",
+   "sha256": "0b0e0871790069426cfdc0730acc7373b53d0e369ac1167eb0ec4c4b3f4f18ca",
+   "bytes": 345679,
+   "source_sha256": "a571b7473eca19199b6283df5d62d28103f7f6c2b7b117313cfdbe8b3e068828",
+   "run_id": "g1_24_core_visual_v3__20261025T220240Z__apmc5__5f8141",
+   "slurm_job_id": "26165",
+   "run_mode": "full"
+  }
+ ]
+}

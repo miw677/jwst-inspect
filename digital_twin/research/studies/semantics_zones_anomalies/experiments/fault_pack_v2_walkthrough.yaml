@@ -1,0 +1,42 @@
+schema: digital-twin-experiment-v1
+id: fault_pack_v2_walkthrough
+study: semantics_zones_anomalies
+protocol: fault_pack_v2_walkthrough
+week_navigation: week_10
+inputs:
+  - role: pipeline
+    path: config/fault_pack_v2/pipeline.yaml (stage order, owners, checkpoints, upstream stages, start scene pin and healthy views)
+  - role: stage_cards
+    path: config/fault_pack_v2/stages/<stage>.yaml, one per stage, written by the lane that owns the stage (schema fault-pack-v2-stage-card-v1)
+  - role: preview_manifests
+    path: config/fault_pack_v2/previews/<preview>_inputs.yaml (schema fault-pack-v2-preview-inputs-v1)
+  - role: start_scene
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2 (PUBLICATION.json, PUBLICATION_MANIFEST.csv, validation renders)
+  - role: decision_log
+    path: /data/groups/digital_twin/decisions.md
+outputs:
+  - outputs/tables/{checkpoint_timeline,links,digests,progress,headlines,stage_cost,gates,walkthrough_index}.csv and reproduction_recipe_<target>.csv
+  - outputs/tables/end_differences.csv once the anomaly scenes are carded with renders
+  - outputs/figures/{flow,compute_usage}.png with sidecars, and end_<view>.png with end.sidecar.json once the anomaly scenes are carded
+  - outputs/compute.parquet and outputs/run_summary.json
+knobs:
+  DT_SEED: project seed, default 50
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+  DT_RUN_MODE: full gates completeness and sealing; test reports them, default full
+  DT_WALKTHROUGH_TARGET: target the reproduction recipe is written for, default jwst
+  DT_WALKTHROUGH_PIPELINE, DT_WALKTHROUGH_CARDS, DT_WALKTHROUGH_PREVIEWS: package-relative inputs, defaults under config/fault_pack_v2
+  DT_EXECUTIONS_ROOT: attempt roots, the allocator's default
+  DT_SHARED_ASSETS: published asset tree, default /data/shared/assets
+  DT_DECISIONS_FILE: decision log, default /data/groups/digital_twin/decisions.md
+  DT_WALKTHROUGH_FIG_COLUMNS, DT_WALKTHROUGH_DIFF_LEVEL, DT_WALKTHROUGH_DECISION_CHARS, DT_WALKTHROUGH_POLL_S, DT_EXPECTED_GPUS: display, difference threshold, sampling and device knobs
+status: executed
+runs_of_record:
+  - attempt: fault_pack_v2_walkthrough__20261005T211616Z__apmc5__0a0d0c
+    slurm_job: 10906
+    commit: 68bf4d61
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/fault_pack_v2_walkthrough__20261005T211616Z__apmc5__0a0d0c/attempt
+    proof_set: docs/notebooks/fault_pack_v2_walkthrough_full_0a0d0c
+    note: "22 stages carded, 55 runs, 155 digests with 0 mismatches (82 through the seal manifest's source digest), 7 of 7 gating checks pass"
+source: notebooks/experiments/semantics_zones_anomalies/fault_pack_v2_walkthrough.py
+entrypoint: sbatch/run_fault_pack_v2_walkthrough.sbatch

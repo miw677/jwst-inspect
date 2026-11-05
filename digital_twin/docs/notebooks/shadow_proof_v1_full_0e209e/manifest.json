@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "shadow_proof_v1_full_0e209e",
+ "description": "shadow_proof_v1 run of record: job 25873 resumed from job 25872's captures in the same attempt, SP-01 to SP-06 met; dark-fraction proof passes on both targets, resolvability fails",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/shadow_proof_v1__20261024T223943Z__apmc5__0e209e",
+ "created_utc": "2026-10-24T22:56:48Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "shadow_proof_v1": {
+    "ipynb": 70,
+    "html": 49,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "shadow_proof_v1_full_0e209e/shadow_proof_v1.ipynb",
+   "stage": "shadow_proof_v1",
+   "kind": "ipynb",
+   "sha256": "e81c134fb2c84ac8616d0a7d9b375326478395bf035438dc56703c277325f21d",
+   "bytes": 1077709,
+   "source_sha256": "3e8393e1b48fc7094632e6541b3bbbaac24253e17a64228cb7575a3a8eb30d12",
+   "run_id": "20261024T225122Z_shadow_proof_v1_full",
+   "slurm_job_id": "25873",
+   "run_mode": "full"
+  },
+  {
+   "path": "shadow_proof_v1_full_0e209e/shadow_proof_v1.html",
+   "stage": "shadow_proof_v1",
+   "kind": "html",
+   "sha256": "d3b15b9d5946c527376701660c49210b6fd8ab30f6ebdd3b4bbf7a0c507dd11c",
+   "bytes": 1579545,
+   "source_sha256": "ecb309bc6c8f4430b1bb88cd7da1354bc8a285fc7608106f78d824eaaec6fa25",
+   "run_id": "20261024T225122Z_shadow_proof_v1_full",
+   "slurm_job_id": "25873",
+   "run_mode": "full"
+  },
+  {
+   "path": "shadow_proof_v1_full_0e209e/shadow_proof_v1.pdf",
+   "stage": "shadow_proof_v1",
+   "kind": "pdf",
+   "sha256": "7df63640b8df60e9375cc3f5c69d1afb3ac2a4dc39664727cbeffe1f3f2178db",
+   "bytes": 973882,
+   "source_sha256": "07bb4e6bc60676114f28a561b895810301e531386cbbc69e98e60558ed63ea23",
+   "run_id": "20261024T225122Z_shadow_proof_v1_full",
+   "slurm_job_id": "25873",
+   "run_mode": "full"
+  }
+ ]
+}

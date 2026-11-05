@@ -1,0 +1,48 @@
+schema: digital-twin-experiment-v1
+id: inspector_v4_build_v1
+study: inspector_physics
+protocol: inspector_v4_build_v1
+week_navigation: week_15
+task_cards: [G1-03, G1-08]
+inputs:
+  - role: raw
+    path: /data/shared/raw/observatory_inputs/veritas/supplied/VERITAS_H_Full_Scene.usdz (V4_SOURCE)
+  - role: configuration
+    path: config/observatory/veritas_engineering.json, config/observatory/inspector_design_v2.json, config/observatory/inspector_materials_v2.json
+  - role: configuration
+    path: config/observatory/inspector_braking_v4.json (V4_BRAKING_DESIGN) and the encounter configuration it names
+  - role: published
+    path: /data/shared/assets/digital_twin/inspector_microsat/versions/v3 (V4_V3_PACKAGE)
+  - role: published
+    path: /data/shared/assets/digital_twin/mission_scene/versions/v3 (V4_MISSION_SCENE)
+outputs:
+  - outputs/runs/<run>/package/{inspector_microsat_v4.usdc,textures/,engineering_v4.json,build_manifest.json,geometry_v4.json,engineering_baseline_comparison.json,design/,braking_feasibility.csv,record_comparison_v3.json,REPRODUCE.json,MANIFEST.csv}
+  - outputs/runs/<run>/tables/{inputs.csv,braking_ports.csv,capacity_ladder.csv,plume_clearance.csv,braking_feasibility.csv,record_comparison.json,exterior_frames.csv,ecc.csv}
+  - outputs/runs/<run>/figures/{braking_feasibility.png,v3_v4_exterior.png,compute_usage.png} with their sidecars
+knobs:
+  V4_*: see config/experiments/inspector_v4_build_v1.yaml
+serves:
+  - the inspector v4 package, whose braking ports let the G1-03 encounters brake onto the standoff ring and the innermost legal ring on JWST v4
+status: executed
+attempts:
+  - root: records/runs/inspector_physics/inspector_v4_build_v1__20261105T005554Z__apmc5__936788
+    sealed: /data/groups/digital_twin/records/runs/inspector_physics/inspector_v4_build_v1__20261105T005554Z__apmc5__936788
+    note: "run of record, full run 20261105T010416Z_inspector_v4_build_v1_full, job 38505 at 09f280d5, acceptance green 9/9; cant 77.915 deg, worst port margin 4.990 deg at the 5 m minimum clearance on JWST v4, plume-safe outward force 20.875 mN against 6.25 mN, dry mass +0.160 kg, lamp margin 2.586 deg; ECC 0 corrected and 0 uncorrected at start and end on GPU-0663d34b; proof set docs/notebooks/inspector_v4_build_v1_full_936788"
+  - root: records/runs/inspector_physics/inspector_v4_build_v1__20261104T174331Z__apmc5__545550
+    sealed: /data/groups/digital_twin/records/runs/inspector_physics/inspector_v4_build_v1__20261104T174331Z__apmc5__545550
+    note: "full run 20261104T174339Z_inspector_v4_build_v1_full, job 38274 at 127a3f6d, acceptance green 9/9, superseded by 936788 after the notebook shape fix with the same readings; cant 77.915 deg, worst port margin 4.990 deg at the 5 m minimum clearance on JWST v4, plume-safe outward force 20.875 mN at every clearance from 60 m to 5 m against 6.25 mN, no strict plume hit, dry mass +0.160 kg"
+  - root: records/runs/inspector_physics/inspector_v4_build_v1__20261104T171813Z__apmc5__69f01e
+    sealed: /data/groups/digital_twin/records/runs/inspector_physics/inspector_v4_build_v1__20261104T171813Z__apmc5__69f01e
+    note: "full run, job 38263 at fecedf63, acceptance green 9/9 with the same readings; superseded by 545550 because it cited the retired rasterized_arm v1 gain certificate (the same gain, 3.134982)"
+  - root: records/runs/inspector_physics/inspector_v4_build_v1__20261104T170659Z__apmc5__fa5db5
+    sealed: /data/groups/digital_twin/records/runs/inspector_physics/inspector_v4_build_v1__20261104T170659Z__apmc5__fa5db5
+    note: "full run, job 38254 at f178d185, acceptance green 9/9; superseded by 69f01e because its close views sat in shadow"
+  - root: records/runs/inspector_physics/inspector_v4_build_v1__20261104T165803Z__apmc5__cac990
+    sealed: /data/groups/digital_twin/records/runs/inspector_physics/inspector_v4_build_v1__20261104T165803Z__apmc5__cac990
+    note: "first full run, job 38238 at 1eb07915, acceptance green 9/9; superseded for its close views"
+  - root: records/runs/inspector_physics/inspector_v4_build_v1__20261104T164633Z__apmc5__6fb558
+    sealed: /data/groups/digital_twin/records/runs/inspector_physics/inspector_v4_build_v1__20261104T164633Z__apmc5__6fb558
+    note: "test mode, job 38223 at 68f8079b; IV4-05 failed on the builder's richer camera records and IV4-08 on private paths in three records, both fixed at 1eb07915"
+  - root: records/runs/inspector_physics/inspector_v4_build_v1__20261104T163608Z__apmc5__cb72a4
+    sealed: /data/groups/digital_twin/records/runs/inspector_physics/inspector_v4_build_v1__20261104T163608Z__apmc5__cb72a4
+    note: "test mode, job 38208 at 70ea6d33, stopped at the capture on the missing exposure knobs, fixed at 68f8079b"

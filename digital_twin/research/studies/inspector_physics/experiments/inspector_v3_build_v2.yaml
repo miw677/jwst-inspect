@@ -1,0 +1,38 @@
+schema: digital-twin-experiment-v1
+id: inspector_v3_build_v2
+study: inspector_physics
+protocol: inspector_v3_build_v2
+week_navigation: week_14
+task_cards: [G1-23, G1-08, G1-24, G1-27]
+inputs:
+  - role: configuration
+    path: config/observatory/inspector_design_v3.json (V3_DESIGN)
+  - role: derived
+    path: payload_trade_v1 payload_selection.json (V3_SELECTION)
+  - role: sealed record
+    path: thermal_zoom_sweep_v1 selection.json (V3_ZOOM_SELECTION) and its lens facts
+  - role: configuration
+    path: config/observatory/inspector_payload_candidates_v3.yaml (V3_ZOOM_CANDIDATES), the zoom's Table 12 mass and the Boson power quote
+  - role: published
+    path: /data/shared/assets/digital_twin/inspector_microsat/versions/v2 (V3_V2_PACKAGE)
+  - role: published
+    path: /data/shared/assets/digital_twin/mission_scene/versions/v3 (V3_MISSION_SCENE)
+  - role: frozen
+    path: interface/v2/inspector_spec_v1_1.yaml, interface/v2/mission_contract_v1_3.yaml
+outputs:
+  - outputs/runs/<run>/package/{inspector_microsat_v3.usda,engineering_v3.json,payload_selection_v3.json,inspector_spec_v1_2.yaml,mission_contract_v1_4.yaml,inspector_faults_v3.yaml,design/,calibration/,MANIFEST.csv}
+  - outputs/runs/<run>/tables/{inputs.csv,cameras.csv,lens_bodies.csv,clearance.csv,beam_coverage.csv,spot_provisional.csv,spot_profile.csv,spot_final.csv,closeup_views.csv,beam_plan.csv,demonstration_frames.csv,beam_footprints.csv}
+  - outputs/runs/<run>/stages/demonstration.usda
+  - outputs/runs/<run>/figures/{v2_v3_exterior.png,v3_additions_closeups.png,v3_beam_footprints.png,v3_sensor_geometry.png,compute_usage.png} with their sidecars
+knobs:
+  V3_*: see config/experiments/inspector_v3_build_v2.yaml
+serves:
+  - the inspector v3 package with the thermal zoom thermal_zoom_sweep_v1 selected (D-apmc5-678), the vehicle damage_detection_v2 tests
+status: executed
+attempts:
+  - root: records/runs/inspector_physics/inspector_v3_build_v2__20261026T001139Z__apmc5__e6d175
+    sealed: /data/groups/digital_twin/records/runs/inspector_physics/inspector_v3_build_v2__20261026T001139Z__apmc5__e6d175
+    note: "full run 20261026T001150Z_inspector_v3_build_v2_full, acceptance green in reports/acceptance.json"
+  - root: records/runs/inspector_physics/inspector_v3_build_v2__20261025T151157Z__apmc5__afe60d
+    sealed: /data/groups/digital_twin/records/runs/inspector_physics/inspector_v3_build_v2__20261025T151157Z__apmc5__afe60d
+    note: "full run 20261025T151202Z_inspector_v3_build_v2_full, acceptance green in reports/acceptance.json"

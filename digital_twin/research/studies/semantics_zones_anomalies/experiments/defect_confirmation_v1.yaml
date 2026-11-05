@@ -1,0 +1,61 @@
+schema: digital-twin-experiment-v1
+id: defect_confirmation_v1
+study: semantics_zones_anomalies
+protocol: defect_confirmation_v1
+task_cards: [G1-24, G1-12S]
+inputs:
+  - role: release
+    path: /data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v3 (labels/damage_labels.csv, labels/detection_matrix.parquet, REPRODUCE.json)
+  - role: scene_runs
+    path: the sealed record of every scene run REPRODUCE.json names, their renders and camera-model images
+  - role: inspector
+    path: the inspector camera and footprint table config/targets/jwst/anomaly_scenes.yaml pins
+  - role: measures
+    path: src/dtlib/defect_confirm.py, on the GPU with CuPy
+outputs:
+  - outputs/tables/{captures,anomaly_verdicts,family_summary,gaps,gates}.csv and captures.parquet
+  - outputs/figures/{location_detection,verdict_matrix,capture_gallery,compute_usage}.png with sidecars
+  - outputs/compute.parquet and outputs/run_summary.json
+knobs:
+  DT_SEED, DT_ATTEMPT_ROOT, DT_CONFIRM_RELEASE, DT_CONFIRM_SCENE_CONFIG, DT_CONFIRM_PRESETS: seed, attempt root, release, scene configuration and lighting presets
+  DT_CONFIRM_TEST_ROWS: anomalies measured in test mode, default 6
+  DT_CONFIRM_WINDOW_MIN_PX, DT_CONFIRM_RING_GAP_PX, DT_CONFIRM_RING_WIDTH_PX: smallest footprint radius, default 3 px, and the noise ring's gap and width, default 4 and 24 px
+  DT_CONFIRM_DETECT_SIGMA, DT_CONFIRM_SIGMA_FLOOR_LEVELS: detection threshold over noise, default 5, and the noise floor, default the quantisation of one 8-bit level
+  DT_CONFIRM_HIT_TOL_PX, DT_CONFIRM_NORMAL_LEVEL: location tolerance, default 1.5 px, and the normals change that counts as geometry, default 1 level
+  DT_CONFIRM_CONTROL_WINDOWS, DT_CONFIRM_PATCH_CONTROLS: seeded empty and patch windows per capture, default 64 and 16
+  DT_CONFIRM_VIEWS, DT_CONFIRM_SENSOR_STOP: views read, default closeup,survey,diagnostic,glint_closeup,glint_survey, and the camera-model exposure, default ev+0
+  DT_CONFIRM_EXTENT_SIGMA, DT_CONFIRM_EXTENT_SEARCH: change over noise that joins the connected change around the peak, default 3, and the traced crop's half-width in footprint radii, default 4
+  DT_CONFIRM_GALLERY_HALF_PX: half-width of the gallery crops, default 20 px
+  DT_CONFIRM_CHECKPOINT_EVERY: captures between checkpoints, default 25
+  DT_GATE_CONFIRM_FALSE_ALARM: rate at which empty windows pass the decision rule, tolerated, default 0.01
+serves:
+  - G1-24 and G1-12S, every drawn anomaly located and its detection measured before the core fault pack states detectability (request 239, D-apmc5-680)
+status: executed
+runs_of_record:
+  - attempt: defect_confirmation_v1__20261025T203908Z__apmc5__c2da6e
+    slurm_job: 26136
+    commit: 92cf355b
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/defect_confirmation_v1__20261025T203908Z__apmc5__c2da6e/attempt
+    proof_set: docs/notebooks/defect_confirmation_full_c2da6e
+    note: "run of record, job 26136, with the containment rule and the capture gallery; 3 of 3 gates"
+  - attempt: defect_confirmation_v1__20261025T202352Z__apmc5__5a9bb2
+    slurm_job: 26128
+    commit: d82d163c
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/defect_confirmation_v1__20261025T202352Z__apmc5__5a9bb2/attempt
+    note: "failed in the gallery cell (a pandas Series' view method read as a column); its measurements match the run of record, which reran from the fixed commit"
+  - attempt: defect_confirmation_v1__20261025T200752Z__apmc5__93a828
+    slurm_job: 26124
+    commit: f73131a2
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/defect_confirmation_v1__20261025T200752Z__apmc5__93a828/attempt
+    note: "superseded: run before the containment rule, which counted replacement-patch shading streaks under five perforations as detections"
+  - attempt: defect_confirmation_v1__20261025T200530Z__apmc5__36b525
+    slurm_job: 26123
+    commit: f63d7358
+    mode: test
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/defect_confirmation_v1__20261025T200530Z__apmc5__36b525/attempt
+    note: "test-mode structural check; not a run of record"
+source: notebooks/experiments/semantics_zones_anomalies/defect_confirmation_v1.py
+entrypoint: sbatch/run_defect_confirmation_v1.sbatch

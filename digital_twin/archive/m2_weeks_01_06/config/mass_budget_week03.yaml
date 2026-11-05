@@ -1,0 +1,23 @@
+# Week 3 knowledge-state mass budget consumed by programs/physics_overlay.py.
+# At week 3 only the 18 extracted primary mirror segments carry a semantic class; every other active mesh is
+# still unlabelled until week 4 rebuilds the hierarchy. The budget therefore carries two groups: the cited
+# mirror group, and the observatory remainder by subtraction from the cited total, owning the unlabelled class.
+# The full per-element budget in mass_budget.yaml replaces this file from week 5 onward.
+schema: 1
+total_mass_kg: 6161.0
+total_uncertainty_kg: 1.0
+total_citation: "Menzel et al. 2023, PASP 135 058002, Table 4 observatory as-measured mass (NASA NTRS 20230009106); the mission fact sheet quotes 6161.4 kg at launch"
+tolerance_kg: 1.0
+groups:
+  primary_mirror:
+    mass_kg: 710.64
+    uncertainty_kg: 6.0
+    citation: "NASA JWST technical FAQ: one primary mirror segment assembly is 39.48 kg, 18 segments flown"
+    method: "18 published segment-assembly masses; the spread against the 705 kg assembled-mirror figure on the same page is carried as the uncertainty"
+    classes: [primary_mirror_segment]
+  observatory_remainder:
+    mass_kg: 5450.36
+    uncertainty_kg: 7.0
+    citation: "Menzel et al. 2023 Table 4 observatory total minus the primary_mirror group above"
+    method: "cited observatory total minus the separately cited mirror group; owns every mesh the week 3 scene has not yet classified, distributed within the group by convex-hull volume"
+    classes: [unlabelled]

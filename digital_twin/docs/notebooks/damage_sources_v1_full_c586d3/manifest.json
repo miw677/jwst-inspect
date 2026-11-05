@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "damage_sources_v1_full_c586d3",
+ "description": "damage source catalog with the Boson A008 and A006 lens facts, job 26013",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/damage_sources_v1__20261025T141654Z__apmc5__c586d3",
+ "created_utc": "2026-10-25T21:58:08Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "damage_sources_v1": {
+    "ipynb": 79,
+    "html": 79,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "damage_sources_v1_full_c586d3/damage_sources_v1.ipynb",
+   "stage": "damage_sources_v1",
+   "kind": "ipynb",
+   "sha256": "513097fc6b55f05e6388799bbb7aed84eb71d3b34c0d7998118ef6c07fbb1015",
+   "bytes": 3309720,
+   "source_sha256": "3694a0907459a2825c804e81cb0bfc219c5f6777d7ae58f20dc42c06abd7a51c",
+   "run_id": "damage_sources_v1__20261025T141654Z__apmc5__c586d3",
+   "slurm_job_id": "26013",
+   "run_mode": "full"
+  },
+  {
+   "path": "damage_sources_v1_full_c586d3/damage_sources_v1.html",
+   "stage": "damage_sources_v1",
+   "kind": "html",
+   "sha256": "97689ebc8b6fa086dfb7ce57c6b9595fe0a87e9d552be51140f7a6fa003179e2",
+   "bytes": 3721625,
+   "source_sha256": "ff7075f5d9c398259bf3176ecf1b27f4040fddf3528a6fa693459e2bfdba62f9",
+   "run_id": "damage_sources_v1__20261025T141654Z__apmc5__c586d3",
+   "slurm_job_id": "26013",
+   "run_mode": "full"
+  },
+  {
+   "path": "damage_sources_v1_full_c586d3/damage_sources_v1.pdf",
+   "stage": "damage_sources_v1",
+   "kind": "pdf",
+   "sha256": "5dcbb7e82ee982f3799917de3cb588198cfef92f09b563ed0a29116418ec3879",
+   "bytes": 2330049,
+   "source_sha256": "b6b3531fded56a7727b41760955fb46e8dae7924b45154ccb337f6dc8aa5ab9e",
+   "run_id": "damage_sources_v1__20261025T141654Z__apmc5__c586d3",
+   "slurm_job_id": "26013",
+   "run_mode": "full"
+  }
+ ]
+}

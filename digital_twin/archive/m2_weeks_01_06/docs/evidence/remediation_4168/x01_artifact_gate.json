@@ -1,0 +1,121 @@
+{
+  "schema": "x01_artifact_gate_v1",
+  "passed": true,
+  "checks": [
+    {
+      "check": "kickoff_exists",
+      "passed": true,
+      "measured": "path=/data/shared/implementation_plan_kickoff.md bytes=123985"
+    },
+    {
+      "check": "kickoff_project_exists",
+      "passed": true,
+      "measured": "path=/data/shared/project/implementation_plan_kickoff.md bytes=123985"
+    },
+    {
+      "check": "team_plan_record_exists",
+      "passed": true,
+      "measured": "path=/data/groups/digital_twin/plans/plan_revision.json bytes=532"
+    },
+    {
+      "check": "bar_policy_exists",
+      "passed": true,
+      "measured": "path=/data/groups/digital_twin/plans/bar_policy.json bytes=7914"
+    },
+    {
+      "check": "progress_exists",
+      "passed": true,
+      "measured": "path=/data/groups/digital_twin/progress_checklist.md bytes=11450"
+    },
+    {
+      "check": "decisions_exists",
+      "passed": true,
+      "measured": "path=/data/groups/digital_twin/decisions.md bytes=52620"
+    },
+    {
+      "check": "kickoff_copies_identical",
+      "passed": true,
+      "measured": "shared=6acce05d8d2ce9c373576a26cd169c4a69f3ac648d3b88950e63fd4144411113 project=6acce05d8d2ce9c373576a26cd169c4a69f3ac648d3b88950e63fd4144411113"
+    },
+    {
+      "check": "kickoff_declares_artifact_gate",
+      "passed": true,
+      "measured": "master checklist carries the X-01 artifact gate"
+    },
+    {
+      "check": "team_plan_pin",
+      "passed": true,
+      "measured": "revision=9 measured=188b71da6002c726ae0704a1fa42a98c6bd72c825acd3b99d15317a772efdd12 expected=188b71da6002c726ae0704a1fa42a98c6bd72c825acd3b99d15317a772efdd12"
+    },
+    {
+      "check": "team_plan_declares_artifact_gate",
+      "passed": true,
+      "measured": "path=/data/groups/digital_twin/plans/digital_twin_plan_rev9.md"
+    },
+    {
+      "check": "role_tables_agree",
+      "passed": true,
+      "measured": "published_roles=6 missing_from_team_plan=none"
+    },
+    {
+      "check": "bar_policy_ratified",
+      "passed": true,
+      "measured": "floors=35 authoriser=apmc5"
+    },
+    {
+      "check": "progress_closes_x01",
+      "passed": true,
+      "measured": "checked X-01 row present"
+    },
+    {
+      "check": "decision_authorises_x01",
+      "passed": true,
+      "measured": "D-118 present"
+    }
+  ],
+  "roles": [
+    "Seema Kavatkar",
+    "Swapnil Daingade",
+    "Sarthak Baral",
+    "Chenchen Shen",
+    "Michal Maciejewski",
+    "Arthur Perotti"
+  ],
+  "artifacts": {
+    "kickoff": {
+      "path": "/data/shared/implementation_plan_kickoff.md",
+      "bytes": 123985,
+      "sha256": "6acce05d8d2ce9c373576a26cd169c4a69f3ac648d3b88950e63fd4144411113"
+    },
+    "kickoff_project": {
+      "path": "/data/shared/project/implementation_plan_kickoff.md",
+      "bytes": 123985,
+      "sha256": "6acce05d8d2ce9c373576a26cd169c4a69f3ac648d3b88950e63fd4144411113"
+    },
+    "team_plan_record": {
+      "path": "/data/groups/digital_twin/plans/plan_revision.json",
+      "bytes": 532,
+      "sha256": "b8f6cba23b43f38d55b89dabd14baa6dc51ed986467317dc25ce9cfb8a889a6a"
+    },
+    "bar_policy": {
+      "path": "/data/groups/digital_twin/plans/bar_policy.json",
+      "bytes": 7914,
+      "sha256": "df5a0180efe7bc4cc73771cf132eb7dfcc7023b777e1ce9e5ea90b20c9dc854d"
+    },
+    "progress": {
+      "path": "/data/groups/digital_twin/progress_checklist.md",
+      "bytes": 11450,
+      "sha256": "71a4a3109fbbf795b96e55a684e5ee9caaa62f99818ceaac97606ec4ae97c754"
+    },
+    "decisions": {
+      "path": "/data/groups/digital_twin/decisions.md",
+      "bytes": 52620,
+      "sha256": "c325c8028ac47b971a61b0613df6669fea0a3433c6982948882734351a69617e"
+    },
+    "team_plan": {
+      "path": "/data/groups/digital_twin/plans/digital_twin_plan_rev9.md",
+      "bytes": 155424,
+      "sha256": "188b71da6002c726ae0704a1fa42a98c6bd72c825acd3b99d15317a772efdd12"
+    }
+  }
+}

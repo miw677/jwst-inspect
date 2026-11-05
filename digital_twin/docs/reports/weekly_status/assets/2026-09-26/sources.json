@@ -1,0 +1,1120 @@
+{
+ "schema": "dt-weekly-sources-v1",
+ "since": "2026-09-24",
+ "until": "2026-09-26",
+ "collected_utc": "2026-09-26T14:24:56Z",
+ "decisions_sha256": "39148ec53c215e13072cdb9c5d46b6458b475762d600cef51a6511b87f924066",
+ "git_ref": "refs/weekly/main",
+ "git_ref_commit": "8261fd51293bb7eeb273d07239125bc8e4e7688a",
+ "redaction_pattern": "(?i)\\b(api[ -]?keys?|(?:access|repository|bearer|auth\\w*) tokens?|tokens? needs? rotation|passwords?)\\b",
+ "sentences_withheld": 1,
+ "decisions": [
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-015",
+   "text": "The sealed v1.1 glare review record is retired as a reproduction target and the v1.1 glare baseline is re-certified from the published package measured in a job of its own by the release gate, recording package digest, container identity and commit; delivery owner decision after G1-11S jobs 6595, 6627 and 6636 showed the record's renders came from state no preserved input reproduces (record stage under its own 6.0.1 container still off by -0.017 stops, bus class +0.70 stops at equal pixel counts)"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-016",
+   "text": "The release gate renders every shipped frame from the packaged root and pairs the glare ratio with the certified package rendered twice in the same job (GLARE_BASELINE_PACKAGE), the repeat held inside the same tolerance and every shipped sidecar naming the packaged root; validation_renders_v1 preset stages now compose mli_and_truss_v1, bus_surface_v1 and physics_v1; the September 13 chain df5f3d shipped frames rendered without the MLI, truss, bus and topology layers its package composes"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-017",
+   "text": "GLARE_RATIO_TOL_STOPS tightens from 1.0 to 6.396e-4 stops, the largest of the three measured G1-11S tolerances of September 24 (6ace50 1.587e-4, 16ab45 6.396e-4, c9ce27 1.770e-4); the 1.0-stop bar passed a 0.57-stop change"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-018",
+   "text": "Wall-clock lost to an undetected failure: target_build_v1 df5f3d (September 13, validation 7036 s plus gate 1219 s of that chain) certified a v1.2 package with validation frames that did not describe it, undetected until the G1-11S pairing on September 24"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-019",
+   "text": "The G1-11S floor rule is corrected to max(|stratum median|, bootstrap standard error of the median over views, seed 50) per noise comparison, and GLARE_RATIO_TOL_STOPS moves from 6.396e-4 to 1.662e-3 stops, the largest corrected run tolerance (tools/derive_glare_tolerance.py over attempts 6ace50, 16ab45, c9ce27, f908e5); delivery owner decision after MO-04 missed at +6.8e-4 against 2.6e-4 while grazing-relief median standard errors were 3.0e-4 to 5.6e-4 in every run, still about 600 times tighter than the original 1.0 stop"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-020",
+   "text": "The observatory validation venv pins numpy 2.3.1 and scipy 1.17.0, the versions the isaac-sim-6.1.0 container ships (commit dbe8177); the numpy 1.26 venv could not read the container's numpy 2 pickles and lacked np.trapezoid, so the two suite lanes now run one numeric stack"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-021",
+   "text": "Inspector floodlights author one point UsdLux.SphereLight (treatAsPoint, photometric power, shaping cone) per lamp and photometric_units.json leaves point lights as authored on the 1000 m per unit world, superseding the D-356 power scale for point lights; the lamp authoring ladder (job 6663) and the design probe (job 6679) measured inverse-square falloff for this authoring on both stages while disk lights were unphysical on the kilometre stage"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-022",
+   "text": "VERITAS H v6 floodlights are sized from the navigation camera's shadow exposure at the 25 m standoff (f/1.6, half-pixel blur at the survey rate) with seven Cree XHP70.3 HI emitters, a fused-silica cover, a 22 degree cone, a radiating finned head and geometry-summed mass, and the vehicle carries their load: a 430 Wh battery of five GomSpace NanoPower BPX packs and a 92 kg hydrazine load with a 13.8 kg tank, so the mission is re-solved; the owner rejected the v5 lamps as undersized and producing no real light"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-023",
+   "text": "VERITAS H lamps start off and each lamp switched on under the proximity controller draws its electrical input from the battery in the encounter reference loop, kernel and energy validation (actuators.lamp_load_w), replacing D-375's lamp load outside the power budget; under the recorded mission lamps stay presentation only"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-024",
+   "text": "By the owner's decision the four VERITAS H axial thrusters are embedded in the arm ends and exhaust through side tailpipes with nozzles canted off the arm axis by the 30 degree plume half-angle, and the lamps stay on the arm-end cover plates, because the source axial ports exhausted straight into the lamp bases; the build refuses any thruster cone reaching a lamp or any reach of the embedded exhausts, and records the source bells' reaches (navigation cameras, wing top edges at some drive angles) as open findings"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-025",
+   "text": "The v6 mission legs run with OBS_LEG_NEWTON_ITERATIONS=40 against the documented 24 and leg_a's arrival burn ends 6 h before arrival as leg_b's does; the heavier v6 vehicle's arrival burn (48240 s) no longer fit centred on its epoch (job 6689) and leg_a's impulsive pass reached the 24-iteration cap at 2.3 km still converging (job 6693)"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-026",
+   "text": "Mission leg Newton iterations shoot their Jacobian columns and line-search trials on a spawn worker pool of single-thread workers (mission_legs.ShotPool, OBS_LEG_NEWTON_WORKERS, OBS_LEG_WORKER_THREADS) with results identical to the serial solve; job 6689 ran them serially on one core at 12.8 s per impulsive iteration against 5.4 s on six workers in job 6707, and the mission legs run on the cpu partition because they open no GPU work"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-027",
+   "text": "The MIG pin, the CUDA-UUID shim and the mig grant reader are removed from dtlib (container.py, allocation.py) and from the seven sbatch scripts that pinned DT_MIG_UUID (branch apmc5/g1-11s-measured-optics, commit fa76811); the team card runs shards only and the workstation scheduler no longer declares a mig resource, so a mig request is refused at submit"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-028",
+   "text": "By the owner's instruction the G1-21, G1-23 and G1-25 v0 drafts, the inspector contract at its published v4 identity, the telescope handoff record with receipts and the Roman discrepancy card are published for Groups 2 and 3 as /data/shared/assets/digital_twin/group1_handoff_20260924 ahead of canonical review; the frozen September 25 versions land as new files, and the superseded roman_glare_baseline_v1 request is refused under D-apmc5-016"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-029",
+   "text": "The v6 VERITAS keeps the declared 68 kg hydrazine load and 10.2 kg tank (reverting D-apmc5-022's 92 kg and 13.8 kg) and the recorded mission is not re-solved, by the owner's ruling that transfer propellant and engine are outside this project's scope; the archive plays its solved masses against the current engineering and the full suite passes on it (job 6744)"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-030",
+   "text": "The floodlights' electrical power model stays in the solver's physical engineering (physical_engineering keeps geometry_provenance.power); the lamps are a battery load the solver integrates, the live session read 0 W without it, and an exterior substitution with different lamp power is now refused"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-031",
+   "text": "Native Observatory proof sessions carry a measured GPU plan through OBS_LAUNCH_GPU_PLAN and are sized from their own recorded VRAM (session_vram.csv): the first ran as a 12-slice measurement job (job 6759, peak 9520 MiB), the next on 4 slices (job 6768, peak 8572 MiB), releasing 8 slices per session"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-032",
+   "text": "The inspector_microsat_v2 proof pins both the judgement (DT_INSPECTOR_JUDGEMENT_DIR=outputs/renders/judgement_c04) and the fixture receipt with its frame graph (DT_INSPECTOR_FIXTURES_JSON=outputs/validation/inspector_physics_c04/result.json) to the candidate_04 copies, because the attempt defaults now hold candidate_05 outputs after D-338; the r3 set from job 6777 at 356f025 replaces r2 on #58, whose FX-01, FX-02 and FG-01 rows had read the candidate_05 receipt."
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-033",
+   "text": "The inspector_microsat_v2 proof also pins its contact sheets: judgement receipts store absolute contact_sheet paths, and judgement_c04's pointed into the candidate_05 default renders/judgement, so r3 drew candidate_05's sheets. judgement_c04_r2 (job 6818) re-judges candidate_04 with the arguments the fb545e57 receipt records; every measured value and all 33 criteria equal that receipt and all 21 sheets are byte-identical to the retired candidate_04 package. The r4 set from job 6820 at efadb10 replaces r3 (follows D-apmc5-032)."
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-034",
+   "text": "GLARE_RATIO_TOL_STOPS moves from 1.662e-3 to 2.013e-3 stops, superseding D-apmc5-019: under the current per-preset capture contract the largest section 5 tolerance over the valid measurements is the four-owner point of the noise-arm owner ladder (attempt 1826ca, job 6789), beside the new run of record d16dc6 (job 6804, 1.814e-3) and the one- and two-owner points (1.236e-3, 0.934e-3), derived by tools/derive_glare_tolerance.py into glare_gate_tolerance_v2.json. f1d4c8 (job 6690, 2.447e-2) is not a floor measurement: its three repeat launches ran in a degraded state (process peak 6,124 MiB against 7,351 to 7,607 in every other launch, per-view MAD 8.5e-5 against 7e-6) that the same launches under identical cache keys at one, two and four owners never reproduced, so the owner count is not the cause and d16dc6 at four owners replaces it as the run of record. Job 6678's gate verdicts are unchanged at the new value."
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-035",
+   "text": "The telescope handoff receiving load runs with a consumer's view of the host (HANDOFF_CONSUMER_MOUNTS /data/shared plus the clone and attempt root) and classifies every dependency against the published roots (HANDOFF_ALLOWED_ROOTS) and the renderer's install in the image (HANDOFF_NATIVE_ROOTS); Roman v0.1 is handed over with result issues naming its 30 reference sites into private scratch and a relocatable Roman release with a matching flight-stages version follows no later than the October 9 G1-25 handoff; the publisher's own run had resolved the private file and written accepted receipts (run 953ed2, job 6848, acceptance 7/7)"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-036",
+   "text": "The G1-21 mission contract names the release epoch (2026-07-27 UTC, EPHEMERIS_EPOCH_UTC of each target layer) and the flight-stage replay epoch (2026-09-10 TDB) as separate quantities, adds a configuration class for chosen run settings (display epoch, replay window, ephemeris grid step, Roman scored-from date), and gives each scenario its epoch and a pending state a frozen contract refuses; the draft had called the replay display epoch the default scene epoch while the nominal scenario lights at the release epoch"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-037",
+   "text": "The v6 inspector (candidate_09) is accepted on the appearance judgement against the unchanged source adapter baseline_v2, the baseline the validation notebook and the package name and the one candidate_04 was published on; the comparison against the published v4 candidate_05 is retained and reported (34 of 35: oblique_front_left depth-edge relief 0.93 of v4, from the owner's larger smooth lamp housings and embedded axial nozzles with a 9 percent wider fitted view)"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-038",
+   "text": "G1-18 golden-set design reads a same-class instance swap at unchanged distance (REGRESSION_TIE_DEPTH_M, zero) as a tie in the label verdict and as unchanged in every image comparison with the golden view, and the full-mode anchor raises totalSpp and clampSpp to its declared count with the read-back checked (RG-08); run 45aa66 (job 6886) is the run of record at 9 of 9 and sets the four thresholds; the published v1.1 sunshield's coincident membranes go on the v2 backlog; the repeat launch swaps up to about a million instance pixels between coincident layers, so without the tie rule the noise floor measured a surface-ownership coin flip and hid a one-segment tilt, and Group 2's accumulation reset returned all-zero frames in our capture path in five probes (jobs 6868 to 6879), so it was not adopted"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-039",
+   "text": "G1-21 mission contract counts a scenario instantiable only when its input files exist and every composition arc of its USD stages stays inside the published roots (DT_PUBLISHED_ROOTS), and declares transfer pending the relocatable Roman release due 2026-10-09 with an exclusion on consumer-side transfer results; the published Roman v0.1 stage references geometry in private scratch (D-apmc5-035), so the September 25 frozen contract cannot pass with transfer until that release lands, and the G1-21 freeze either waits for it or the release moves earlier"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-040",
+   "text": "Observatory desktop sessions run on the interactive partition with any card and any slice count up to the full card; the admin partition is under the GPU plan gate, and sbatch --test-only admits the administrator's full-card sessions on interactive up to eight hours (would-be jobs 6944 and 6945) while the pre-launch QOS ceiling misread the admin QOS and was removed"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-041",
+   "text": "Correcting D-apmc5-034's account of f1d4c8: the degraded start touched 18 of its 28 launches, not only the three repeats. Each spent 120.0 to 249.4 s in the shader_warmup NVTX range against at most 9.9 s for the other 10 (the three references, the three anchors, and four more), at most 16.3 s in every d16dc6 launch and under 8 s on the ladder; it was not reproduced at one, two or four owners, and its cause is not established. Validity is now a rule in code: tools/derive_glare_tolerance.py refuses any run whose noise-arm launches are not all on record or any of which spent longer than GLARE_TOL_MAX_SHADER_WARMUP_S (60 s) in shader warmup, so a degraded reference is refused too; re-derived from the sealed copies into glare_gate_tolerance_v3.json, it admits d16dc6 and the three ladder points, refuses f1d4c8 by rule, and stays at 2.013e-3 stops. The valid-floor revision followed the run of record (job 6804, protocol digest c86bb63e) and changes none of its verdicts."
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-042",
+   "text": "The release gate rewrites every asset path in a packaged layer that names a file the package ships to that copy, and GATE-01 now also requires the packaged root to depend on nothing outside the package and the shared raw tree (RELEASE_EXTERNAL_ROOTS, RELEASE_NATIVE_MODULES), checked by dtlib.composition; Roman v0.1 passed the old sublayer-only check while two copied layers still referenced private scratch, so the relocatable Roman release roman_inspect_scene_v0_2 is rebuilt through the full chain (attempt 211a9a) on the G1-11S gate branch, whose validation stage composes the MLI, truss, bus and physics layers (D-apmc5-016), with main merged in"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-043",
+   "text": "Under the owner's instruction of 2026-09-24 15:30 to run the remaining demo work in parallel across both cards, the v6 JWST and Roman surveys re-record in the hydrated attempt native_observatory_v1__20260924T223821Z__apmc5__ece217 on the Max-Q card at the single-session operating point D-382 accepted, while the film measurement and takes hold the Workstation card alone (D-272); the JWST record ${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260924T223821Z__apmc5__ece217/outputs/validation/sweep_sizing/jwst_5f3a22b/sizing.json has the D-382 shape (NO_GO: SM median 23 against 80, ladder 8.737, 4.009, 2.893 s per frame at 1, 3, 6 sub-steps still rising at its six-sub-step ceiling, bottleneck cpu_bound on one render owner, 2680 s derived), and its clip gate is 0.23, twice the lamps-off clipped share 0.1153 on the v6 survey ring (live_lamps/71d2e2f5033449aea6d2ae556d54fc51/20260924T234834Z/receipt.json); the two surveys stay in one attempt because a publication verifies every sweep file inside its publishing attempt"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-044",
+   "text": "Under-utilization incident: Roman target_build_v1 stages labels_and_zones_v1 and physics_overlay_v1 (job 6977, attempt 211a9a) ran at sm_median 48 against the 99 their plan cited from the JWST stages probe (job 6626); the labels stage is largely host work on the 36-mesh Roman scene, so a JWST probe was the wrong basis for a Roman plan; both stages finished green, and later Roman plans cite this probe (outputs/reports/probe_6977.json) for those stages"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-045",
+   "text": "The labels and zones v2 audit accepts a renderer instance with no scene prim only as a declared exception in config/targets/jwst/label_exceptions.yaml whose pixels carry one class, never by inferred binding to a mesh, and counts a BLOCKED check as an open item that is neither a pass nor a failure; renderer instance 1619 (empty prim path, spacecraft_bus pixels only, 27 of 36 validation views of jwst_inspect_scene_v1_1) is the one declared exception and inspector_body the one optional class, and swept clearance stays blocked until an inspector and a target-frame trajectory exist. Run of record CPU job 6988, attempt labels_and_zones_v2__20260925T001259Z__apmc5__17d4f5, verdict PASS_WITH_BLOCKED; an inferred binding would have handed Group 2 and Group 3 a guessed bus mesh with no sign it was a guess."
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-sbaral-003",
+   "text": "The paired render stage guards on 9500 MiB rather than 17000; every frame it renders is 1920x1080 and a Kit render process measured 7362 MiB peak on that frame size in job 6513 and 5907 MiB in job 6332, while the 17000 figure was inherited from the throughput stage's sensor-frame derivation and guarded a frame size this stage never renders"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-046",
+   "text": "G1-24 taxonomy authored as config/targets/jwst/fault_registry.yaml (fault_registry_v1) with src/dtlib/fault_registry.py and src/programs/fault_inject.py: explicit no-fault state, severity band lower bounds taken from the frozen footprint table's resolvable size at the minimum, survey and initial clearances, visual family mli_missing implemented as seeded holeIndices override layers and sunshield_tear and c3_micrometeoroid specified for the October 2 pilot, three temporal families written as seeded commands, truth under simulator_truth and denied to deployed inputs and the Group 2 privilege register; the taxonomy is the card's September 25 deliverable and the full generated pack is the October 2 pilot"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-047",
+   "text": "G1-21, G1-23 and G1-25 frozen as new files mission_contract_v1, inspector_spec_v1 with pixel_footprint_v1, and target_adapter_schema_v1 dated 2026-09-25, v0 drafts left unaltered: the mission horizon (1800 s, sensitivity 900 to 3600 s) and the 0.2 Hz survey capture rate come from the proposed envelope in project_alignment.md section 5.1 through config/common/mission_envelope.yaml, and the 5 Hz control and attitude cadences stand as an exclusion against the proposed 10 Hz control and 1 Hz attitude; each file carries a sign-off block with requests dated 2026-09-25 and a change after freeze is a new version"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-048",
+   "text": "RaytracedLighting is selectable on the pinned Isaac Sim 6.1.0 build once the legacy real-time mode is enabled at launch, which corrects the premise of D-342: omni.hydra.rtx 1.0.4 ships persistent.rtx.modes.rt.enabled = false (with pt, rt2 and minimal true), so a RaytracedLighting request silently falls back to RealTimePathTracing with no log line and /rtx-defaults keeps the request; passing --/persistent/rtx/modes/rt/enabled=true on the Kit command line makes /rtx/rendermode read back RaytracedLighting, while setting it at runtime does not. Probe job 7024 on jwst_inspect_scene_v1_1 at 1280x720: the enabled RaytracedLighting frame differs from a RealTimePathTracing control by mean 2.66 of 255 with 27 percent of pixels changed, against 0.12 for the unflagged request that is itself RealTimePathTracing; evidence records/probes/rtx_rendermode_rt_enable_job7024 (manifest sha256 0954a167). A RaytracedLighting-to-PathTracing comparison can therefore be run once the launch contract carries the flag for that lane."
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-sbaral-004",
+   "text": "RTX Real-Time is selectable on the pinned build when /persistent/rtx/modes/rt/enabled is declared true at launch, and is silently replaced by RealTimePathTracing when the flag is absent or false; this supersedes D-342, which concluded from the setting alone that the mode was not selectable"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-sbaral-005",
+   "text": "The fast lane of the render fidelity study is RaytracedLighting with its launch flag declared by the Kit contract, and the reference stays PathTracing; the comparison keeps the fast-renderer-to-reference-renderer name because the register's two tests still do not separate the lanes, which supersedes the naming half of D-342 and leaves D-343 standing on the tests themselves"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-sbaral-006",
+   "text": "The render-mode probe refuses the moment a requested lane is not held, writing its refusal sidecar and stopping the run in about fifty seconds, because a matrix that measures a substituted lane to the end teaches the substitution only after the GPU time is spent"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-049",
+   "text": "Under D-apmc5-043 the v6 Roman survey re-records on session 2475591bfc4b4d399325045464d4f909 of attempt native_observatory_v1__20260924T223821Z__apmc5__ece217 (93b7132, Max-Q card, job 7031), whose only scene setups are Roman's, sized by outputs/validation/sweep_sizing/roman_93b7132/sizing.json with the D-382 shape (NO_GO: SM median 64 against 80 beside co-tenant jobs, ladder 10.019, 5.618, 4.830 s per frame at 1, 3, 6 sub-steps still rising at its six-sub-step ceiling, bottleneck cpu_bound on one render owner, 3551 s derived); its clip gate is 0.14, twice the lamps-off clipped share 0.0693 on the v6 Roman ring (live_lamps/2475591bfc4b4d399325045464d4f909/20260925T011854Z/receipt.json)"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-050",
+   "text": "Release gate GATE-06 gains a second basis (GLARE_UNMEASURED_FRAME_EQUIVALENCE, default on): where the configured stratified estimator finds no stratum with enough lit pairs, the verdict rests on every shipped frame equalling the in-job certified baseline's frame within that baseline's own repeat, pixel for pixel, which carries the baseline's ratio under any grouping; anything short of equality still fails. Roman v0.2 gate job 7047 found no measurable stratum because the canonical camera rig and presets are JWST-shaped and see the Roman mirror, 5.2 m inside its barrel, in 2 views lit in one preset, while its 36 shipped frames were pixel-identical to certified v0.1 rendered in the same job; Roman views that frame the mirror move to the October 9 mission-compatible target handoff (G1-25)"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-051",
+   "text": "Roman v0.2 gate job 7065 runs the 9 independent release launches at nine concurrent owners on all 32 user slices (owner direction to use the whole team card), with RELEASE_RENDER_REQUIRED_MIB 8104 instead of its 11602 default: the measured release capture peak 7367 MiB plus the 10 percent VRAM headroom, so nine owners fit 32 slices; the script run and its green-only export run as two jobs under the long-run threshold, and 7065's launch timings are the nine-owner ladder point the export job cites; 7063 (four owners, 4 of 9 launches done) was cancelled for it"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-sbaral-007",
+   "text": "Replicator's set_render_rtx_realtime() switches the live render mode to RealTimePathTracing even when RTX Real-Time is held, and the viewport engine binding restores it, so the pipeline selects a lane through the Kit contract's launch settings rather than through that helper"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-052",
+   "text": "The mission film is film_mission_v2, under five minutes by the owner's requirement (2026-09-24 19:44 PDT): film_mission_v1 waits for each live encounter to finish both survey passes and retreat, which the proximity solver bounds at about 16 simulated seconds per wall second, so one take ran about 75 minutes; v2 keeps the story, cameras and sky rule, seeks just before each mission event, plays ascent, arrivals, departures and the capture burn at 180 s/s, holds cruises and the captured coast 8 s at Coast hour/s, and shows each encounter's first 20 s of live approach without onboard photographs, which the retained B5 sequences carry; its measurement ran the film in 279.8 s over 17 chapters with verdict GO and no Console errors (R/outputs/validation/film_measure/3e1850726fac4ebb83145dd308fba5f9/)"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-053",
+   "text": "Weekly faculty reports are generated by tools/weekly_status.py from one assets/<week>/items.yaml on the owner's example layout (US Letter, Arial 10 pt with metric-identical Liberation Sans where Arial is absent, at most five pages and five figures, Assigned To on every table, team label as in the example), replacing the hand-written template; the example is the owner's reference and the items file makes tables, open items and week-over-week changes reproducible"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-054",
+   "text": "docs/reports/open_items.md, regenerated weekly from the same items.yaml, supersedes the September 20 register docs/reports/open_risk_and_issues.md and carries no Contents section by the owner's instruction, a deviation from the markdown convention for this one document; the register stays until branch sbaral/rendermode-probe, which edits it, merges"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-055",
+   "text": "roman_inspect_scene_v0_2 (request 20260925T030128Z-digital_twin-roman_inspect_scene_v0_2-6663356b) and flight_stages_v4 (request 20260925T032355Z-digital_twin-flight_stages_v4-34116f29) supersede roman_inspect_scene_v0_1 and flight_stages_v3 for every consumer, and the Roman calibration data/calibration/mission_frames_roman.json is re-derived against v0.2 (mission_frames_v1 job 7071, values equal to v0.1's); v0.2 composes from its own package and the shared raw tree only, and the September 25 consumer-view receipts (job 7091) accept G1-07 and G1-25 with no issues where the September 24 receipts found 30 Roman reference sites outside the published roots"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-056",
+   "text": "By the owner's decision (2026-09-24 20:3x PDT) the demo film is the two film_mission_v2 cuts recorded on the Workstation card at 72fc173, packaged although review_film.py failed both: the application cut (outputs/film_takes/20260925T031437Z_f7493403, 248.1 s, recording dup 1 drop 0 of 14917 frames on the earlier take and clean on this one) and the graphics cut (outputs/film_takes/20260925T032235Z_be6ac28f, 249.6 s, dup 3 drop 1 of 14963 frames), each with 0 Console errors, 0 cancellations and 0 paused samples; the review findings kept in their review.json are unplanned cuts and flicker at about 33 s where the ascent chase camera sweeps onto the sunlit Earth at 180 s/s (4 cuts and 1 flicker, then 2 and 2) and freezes of 0.57 to 0.65 s inside the live encounters"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-057",
+   "text": "Correction to D-apmc5-042: the release gate's asset-path relocation, the GATE-01 self-containment check (dtlib.composition, RELEASE_EXTERNAL_ROOTS, RELEASE_NATIVE_MODULES) and the Roman v0.2 rebuild landed on branch apmc5/g1-relocatable-roman-63 and ship in request 76, not on the G1-11S gate branch of request 63; request 63 carries none of them"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-058",
+   "text": "G1-18 embeds untied candidate frames in FP32 with TF32 off; run 3e2b03 (job 7135) is the design run of record, thresholds v2 are frozen from it, golden set v2 is published beside v1, and the pinned ResNet-50 weights are published as the knob default; the 45aa66 embedding read tied frames at reduced precision, as a request 66 review found, and a consumer should need no private cache"
+  },
+  {
+   "date": "2026-09-24",
+   "id": "D-apmc5-059",
+   "text": "The solar_system_observatory_v1 candidate verified at ede81ff (job 7130, 12 of 12; request 20260925T045624Z-digital_twin-solar_system_observatory_v1-3d364ce3) stands with the hydration fix c81d499 committed after it, rather than being rebuilt: hydrate checks only the package's source dependencies, not the consumer's source identity, and the fix is consumer code that reaches main with this workstream's request. The C2 portability proof hydrated that exact package with c81d499 into native_observatory_v1__20260925T045805Z__apmc5__d52746 and launched it to first frame with the Console clean (session 01dec82b, 0 errors, 12 warnings). A checkout of ede81ff itself cannot hydrate the package (shutil.SameFileError on the default stage); attempt 4ae393 records that failure."
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-060",
+   "text": "Weekly report requirement: every row of This Week's Milestones, Next Week's Milestones and Risk & Issue History carries its plan task ids in items.yaml cards and shows them in the Task cell, with the risk table led by a Task column; tools/weekly_status.py check and tests/test_weekly_status.py refuse a row without valid cards and init carries them forward, by the owner's instruction so an issue is never left without its task"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-061",
+   "text": "The demo film is film_mission_v3 (owner 2026-09-25 02:18 PDT): RTX real-time renderer (RealTimePathTracing, Kit's Real-Time 2.0), every viewport HUD readout on (film_layout_v2, film_layout_graphics_v2), liftoff, one full rotation around JWST and around Roman through the VERITAS H camera, the return home and the solar system under the dark-sky camera, under eight minutes on the Workstation card's 32 slices. The rotations replay the retained v6 survey passes (sequences 0acf4e52 and 57855daa) from the mission archive (survey_playback edcbd1837852: 5 s recorded intervals served beside the live target with the flown attitude) because live proximity flight tops out near 43 simulated s/s (a JWST rotation is 13725 s). The floodlight comparison runs in each deep shadow measured from the retained survey photographs, at the lamps' design exposure f/1.6, ISO 100, 0.2 s (1000 times the survey exposure, the v6 shadow proof); the floodlights are presentation over the recorded lamps-off flight, whose trajectory the lamp load does not change and whose battery does not carry it. The retired v2 cuts were path traced."
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-062",
+   "text": "Weekly report requirement: a Handoff Status table (Task with plan ids, Handoff Yes, No or Partially, Due Date, Assigned To, Notes with dependencies, what is complete or missing and the next step) follows Next Week's Milestones, one row per handoff Group 1 owes (the cross-group H-01 to H-10 it publishes and card handoffs to named recipients); tools/weekly_status.py check and tests refuse other values or missing cards, and init carries every row not yet Yes, by the owner's instruction"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-063",
+   "text": "G1-03 swept clearance runs on the v6 JWST survey encounter's 2,898,000 recorded solver steps carried into the release target frame (frame, inspector-box and solver-clearance checks in tools/encounter_trajectory_target_frame.py), with the published VERITAS inspector and the encounter's declared 5.0 m minimum surface clearance instead of the 2.57 m keep-out margin, and floodlight emitter extents counted toward the swept radius; the stricter margin and every recorded step keep the bar where the card sets it, and run 499808 (job 7222) passes 54 of 54 for the frozen label and zone contract"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-064",
+   "text": "Incident: JWST gate job 7229 was cancelled at 04:13:46 without a liveness probe; it had restarted from a preemption requeue three seconds earlier (only its start lines written, run dir 20260925T110901Z empty of results), and the check a second before showed PENDING; wall-clock lost is those 3 s, and the gate moves to the interactive tier at four owners because batch jobs 7211 and 7229 were preempted by interactive co-tenant sessions"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-065",
+   "text": "Weekly report requirement: every Handoff Status row carries a Location naming the published file or folder, or where it will be published and saying so, relative to roots stated once above the table (assets/ for /data/shared/assets/, package/ for /data/groups/digital_twin/); check and tests refuse a row without one, by the owner's instruction"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-066",
+   "text": "JWST v1.2 re-gated at the package self-containment definition in job 7234 at e9cbeb6 (clean): green 7/7 with 0 package escapes and GATE-06 at -7.44e-5 stops against 2.013e-3 (certified repeat -5.42e-5), proof set docs/notebooks/jwst_full_959e27_r3; it ran four owners on the interactive tier after two batch submissions were preempted, and its in-job probe read an SM median of 16 and p95 of 100 over a phase-alternating window, recorded NO_GO for a job under the long-run threshold; the gate result, not the probe, is what the freeze cites"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-067",
+   "text": "G1-11S matched cost at one launch owner (job 7245, attempt 3159a2): v2 detail's renderer time per frame equals v1's (2.151 s against 2.153 s for the reference and 2.144 s for its identical repeat, 1.003 of the repeat) while the 4x-sample anchor costs 1.176, so the metric sees sampling; delivered-frame time is dominated by buffer writes that vary by launch (median write_s 0.36 to 1.59 s per arm), which put the reference at 1.689 of its identical repeat, so the run's delivered-frame ratio against the reference (0.569 in its inclusion record) is write contention, not material cost; the run is admitted under the validity rule (warmup at most 2.8 s) and the adopted gate tolerance stays 2.013e-3 stops (tools/derive_glare_tolerance.py over six runs, five admitted)"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-068",
+   "text": "G1-03 clearance scope stated in the gate's own per-axis terms beside the physical distance, with the expanded boxes' reach and each zone shell's covered share, and the standoff bound gate also requires the reach inside the standoff shell; run of record labels_and_zones_v2 4c8339 (CPU job 7292, 57 of 57), published as label_zone_contract_v1_r3 and in group1_handoff_20260925_r4; review of request 78 found the stated headroom Euclidean against a per-axis margin, and recording both keeps the claim to what the gate proves"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-069",
+   "text": "G1-28 close-out evidence proof runs go to the batch partition under a measured GPU plan, two slices sized from the 4,054 MiB pid-attributed peak of measurement job 7308 on the interactive tier, not to the interactive tier itself; the interactive tier is for human sessions and measurement, and a scripted proof run carries its plan like every other stage"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-070",
+   "text": "G1-28 CE-05 records, and does not require, how many JWST packaged-root frames equal their certified frame within their own certified repeat (33 of 36 at gate run 959e27 job 7234, the other three one 8-bit level over); the JWST gate's glare verdict rests on its estimator (GATE-06, D-apmc5-066), so frame equality was never its claim, and the count is shown rather than hidden"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-071",
+   "text": "G1-11S matched-cost operating point: one launch owner on three slices of the interactive tier (job 7245), accepted with its in-job preflight NO_GO recorded (SM median 17 against 80, outputs/reports/verdict_7245.txt), because a cost compared across arms needs one owner and jwst-gpu-plan check refuses a one-worker plan for this workload on batch under the best-point rule, so a matched-cost rerun uses the interactive tier or an administrative grant; the reference's delivered-frame excess in 3159a2 is writes and other per-frame work outside the renderer together (remainder medians 1.390 against 0.109 s, outputs/analysis/cost_r2), which refines the write contention wording of D-apmc5-067"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-072",
+   "text": "Material-range endpoint layers are attempt-scoped and reused on resume, and capture-cache hits are hard-linked (RANGES_LAYER_DIR, RANGES_CACHE_LINK, opt-in Cache link); resume job 7337 re-rendered 46 endpoint launches because layers embedded the run id, and its copies filled /data/scratch to 0 bytes free at 16:22Z until 117 GB of this attempt's duplicate renders were removed"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-073",
+   "text": "Wall-clock lost to undetected failures in the G1-05 sweep: job 7337 ran 46 min to a disk-full failure, probe job 7326 hung 21 min at a Kit shutdown under a stage stall window equal to the container's 900 s window (now 2700 s), and job 7336 started in test mode from exported shell variables and was cancelled at 41 s"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-074",
+   "text": "Under-utilization incident, G1-05 resume job 7338: steady-state SM median 23 against the 100 measured on job 7293 and the 80 floor (outputs/reports/sizing_7338.json, verdict NO_GO); the resume held 12 slices for 15 min while 101 of 111 launches were cache hits and only 10 new launches (one refused retry, nine midpoint rungs) remained for four workers, and a resume with that few uncached units should be sized from its uncached launch count rather than the full plan"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-075",
+   "text": "G1-05 randomization ranges are rules, not literal bounds: roughness and the JWST sunshield normal strength log-uniform at spread 2.0 about the authored value, clipped to the shader hard range, as stated design assumptions (no measured flight roughness exists), and colour uniform over the measured n,k tables of the same element (config/targets/{jwst,roman}/material_ranges_v1.yaml, dtlib.material_ranges); the spread default is the G1-11S roughness arm factor so one endpoint carries a prior measurement"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-076",
+   "text": "G1-05 sweep narrowed three bounds with evidence (attempt 369f17, reports/endpoint_verdicts.csv, adopted_ranges_{jwst,roman}.json): JWST aluminised Kapton roughness upper 0.5 to 0.354 and MLI foil upper 0.7 to 0.495 (each clipped mirror_specular/approach over the exposure ceiling, midpoint rung passed), Roman solar-cell roughness lower 0.15 to its nominal 0.3 (endpoint and 0.212 rung refused by the release exposure probe); the specification files stay the rules and consumers apply the adopted record with material_ranges --adopted, which refuses a record measured on other specification bytes"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-077",
+   "text": "Kit shader caches are shared per capture lane and target (renderstage cache_family, a discarded warm-up per lane) and a launch over RANGES_MAX_WARMUP_S is evicted and relaunched once; per-name cold caches cost 225 to 230 s per launch in probe job 7279 and are the degraded start D-apmc5-041 found moving pixels"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-078",
+   "text": "A release exposure-probe refusal on an endpoint arm is a render-check failure of that endpoint and takes its midpoint rung, while a refusal of the nominal or the repeat still stops the run; job 7293 stopped on the Roman solar-cell lower refusal, a physical result of smoother metallic cells mirroring black space"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-079",
+   "text": "Mission contract v1.1 (interface/v2/mission_contract_v1_1.yaml) supersedes v1 for the G1-05 ranges only: the roughness row becomes randomized with proof set material_ranges_v1_full_369f17 as verification, a measured table selection row and three randomized spread quantities are added, and v1 stays frozen and valid beside it"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-080",
+   "text": "The G1-05 handoff bundle is group1_handoff_20260925_r5 built on r4 (request 20260925T165843Z-digital_twin-group1_handoff_20260925_r5-6c0a856c), not the r3 the session plan named, because a parallel close-out session had published r3 and r4 for G1-03; the branch was rebased onto the freeze head efa5923 and the pre-rebase fork tip recorded with an ours merge rather than a force push"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-081",
+   "text": "JWST v1.2 release-gate run of record, job 7234 on the interactive tier, stands as a recorded exception to D-apmc5-069: it ran before that rule was written, after two batch preemptions (D-apmc5-064, D-apmc5-066), under the long-run threshold, and its verdict is sound; a re-run on batch would re-measure the same bytes, so the next scripted proof run of the release gate goes to batch under a measured plan"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-082",
+   "text": "C2 attempts native_observatory_v1__20260925T045805Z__apmc5__d52746 and __20260925T114805Z__apmc5__37581f were hydrated with the re-key's stale seed (review 91 on request 77): each runtime/input_hash_cache.json and hydration receipt carries one wrong digest, for outputs/reference_paths.json (d52746 cached a119f95874cf against the file's 5814389aa3cb; 37581f cached 53b056bc7fe4 against 1f24fe516705), and C2 session 01dec82b wrote a119f95874cf into its workload_inputs.json. Its first frame and clean Console stand; an assembly from either attempt would refuse that dependency. Fixed in hydrate (rekey_reference_paths records the documents it rewrites) with a regression test; the portability proof is rerun on the candidate that goes out. Supplements D-apmc5-059."
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-083",
+   "text": "The Solar System Observatory demo system is handoff H-01a (G1 to G3, the foundation Group 3 extends to autonomous flight, shared with all groups), first usable Sep 25 and frozen Nov 6 with the H-01 scene seal; it keeps the H-01a id Temu Notion, the VERITAS plan and the package note already use, and is added to project_alignment.md section 7 through the Google export source (regeneration verified byte-identical before the edit), so the Google Doc needs the same row before its next export"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-084",
+   "text": "Observatory publication (owner decision 2026-09-25): request 25d63aa6 (film_mission_v3, source cd487dd) refused because it still seeds the stale outputs/reference_paths.json digest reviews 85 to 91 on request 77 flagged; the film_mission_v2 publication 3d364ce3 stays live until the rebuilt 5d5f3ed candidate with the fix is verified and approved with --replace"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-085",
+   "text": "Finding for H-01a: every Observatory package including the 5d5f3ed staging lists the withdrawn Roman v0.1 among its external references, whose layers component_subtrees.usda and primary_mirror_segments.usda reference reference_demuxed.usdc under ${DT_PRIVATE_SCRATCH}, so a Group 3 account loses part of Roman's geometry; the package moves to Roman v0.2 before a Group 3 receipt, and the C2 portability proof, run as the publisher, cannot detect it"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-086",
+   "text": "Candidate solar_system_observatory_v1_5d5f3ed (request 20260925T180550Z-digital_twin-solar_system_observatory_v1-e688e079, candidate sha256 50b48075, verification job 7356 12 of 12, proof set native_observatory_v1_full_5bd135) supersedes cd487dd (request 25d63aa6) and ede81ff (request 3d364ce3, path-traced v2 cuts), which the administrator should refuse. It was rebuilt because docs/guides/solar_system_observatory.md travels inside the package and section 7 still described film_mission_v2 (review 91 on request 77); it carries the same two film_mission_v3 cuts, canonical main dc22375 merged, and the hydration digest fix (D-apmc5-082). The graphics cut (take 20260925T104916Z_6086ab25, 382.4 s) is accepted with its review findings, as D-apmc5-056 accepted the v2 cuts' findings: the ascent chase camera over streaming terrain at about 8 fps (seven cuts above 40 MAD; the shot the owner accepted for v2), the Roman floodlights switching on (the intended change, MAD 49.7), and one 0.55 s hold with one flicker in Roman's sunlit ring. The owner chose to package these two cuts after those findings were reported (2026-09-25 04:05 PDT); the application cut (20260925T101023Z_56d9f53b) passed its review with 0 problems. Supersedes D-apmc5-059 for the candidate that stands."
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-087",
+   "text": "Wall-clock lost in the G1-05 re-execution after review 100: job 7365 ran 9 min 41 s on 3 slices with RANGES_LAYER_DIR at its default, authoring a second layer set whose bytes missed the capture cache for every endpoint launch (the attempt's cache keys come from the first run's layers, outputs/runs/20260925T131019Z_material_ranges_v1_full/usd), and was cancelled after a liveness probe; job 7367 hung 7 min after its last warm-up step completed, the step's srun an unreaped zombie and one kernel thread spinning with no output, and was cancelled on that probe before its 900 s window, which the sbatch's own preflight probe file had reset; job 7374 reran the same command clean"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-088",
+   "text": "Under-utilization finding, G1-05 re-execution job 7374 (3 slices, 9 min 10 s, acceptance green): its in-job preflight verdict is NO_GO at an SM median of 20 against the 80 floor (outputs/reports/sizing_7374.json) because the probe window opened at 240 s, after the job's only renders (two lane warm-ups) had finished, and sampled the device statistics and exports over cached renders; the plan named ordered_dependency (plan_reexec.json), the sizing record carries no bottleneck, and no cpu or io bound was measured to name one"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-089",
+   "text": "G1-05 sampler draws each parameter from its own stream keyed by the project seed, the episode id and the parameter's target.family.parameter key (dtlib.material_ranges.sample, commit 10ae423), replacing one stream per target set, so a Group 2 ablation that holds one factor still moves no other draw (review 100 on request 81); job 7374 re-issued sample_draws.csv and the adopted records from the attempt's cache with every bound and verdict unchanged, proof set material_ranges_v1_full_369f17_r2 supersedes material_ranges_v1_full_369f17 as the mission contract v1.1 verification, and bundle group1_handoff_20260925_r7 (request 20260925T182731Z-digital_twin-group1_handoff_20260925_r7-6b37cb6a) carries them"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-090",
+   "text": "Correction to D-apmc5-078: the Roman solar-cell lower refusal is a result of the release's metallic cell model, not a physical result; roman_inspect_scene_v0_2/layers/bus_surface_v1.usda renders solar_cell_silicon at metallic_constant 1, so smoother cells mirror black space away from the sun, and the narrowed lower bound is re-measured if the cell model changes (review 100 on request 81)"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-091",
+   "text": "Observatory publication e688e079 (source 5d5f3ed with the hydration digest fix, film_mission_v3) approved with --replace at 2026-09-25T18:35:57Z after job 7356 passed 12 of 12 (proof set native_observatory_v1_full_5bd135 at 924bfd9) and its hydration dry run in attempt 2f5f6b ran clean (0 dangling, 15 burns at 0.0 m/s); the film_mission_v2 publication 3d364ce3 is retired to .solar_system_observatory_v1.retired_20260925T183238Z, carrying out the owner's choice in D-apmc5-084"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-092",
+   "text": "Correction: this session froze the unreviewed September 24 weekly report (freeze.csv rows in local commit 45acafc), which blocked a later edit and a concurrent session's render; commit 332f931 removes those two rows so the report stays editable until the owner freezes it after review, and its layout-gate test is back to the unmanifested state it had before this session"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-093",
+   "text": "Weekly report requirement: render writes a notebook map (every Group 1 notebook source and executed proof set by task card, with full paths, published or on the week's notebook_branches) to assets/<week>/notebook_map.md and docs/reports/notebook_index.md from docs/reports/notebook_tasks.yaml, and check refuses an unmapped notebook and any handoff location claimed as published that does not exist, so shared assets such as the observatory stay tracked; the map is a companion document because the report is at its five-page limit"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-094",
+   "text": "Solar System Observatory Roman target repinned from the withdrawn Roman v0.1 to the relocatable Roman v0.2 in config/observatory/reconstructed_targets.json (16 layers, no dependency remap): v0.1's component_subtrees.usda and primary_mirror_segments.usda reference the geometry by 30 absolute paths in ${DT_PRIVATE_SCRATCH}, so consume_world.py and extract_spacecraft.py refused Roman for any other account (probe as nobody), while the adapter extracted from v0.2 is byte-identical to the scene of record's Roman.usdc (baa4b3f1) and the published scene, surveys and film are unchanged; alignment provenance stays with the flight_stages_v3 registration, whose values v4 carries unchanged"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-095",
+   "text": "Correction to D-apmc5-085: the published Observatory scene never composes Roman v0.1 layers (its dependency closure on hydrated attempt 2f5f6b is 3 attempt-local layers and world-readable assets, Roman being a flattened adapter copy), so publication e688e079 loses no geometry for another account; the v0.1 fault was in the consumer path, consume_world.py and extract_spacecraft.py rebuilding Roman from the adapter config pins, and D-apmc5-094 fixes it on requests 77 and 82"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-096",
+   "text": "Superseded Observatory staging packages solar_system_observatory_v1_cd487dd and _ede81ff deleted after checking no request, job or open file used them; they freed 91 MB, not the 313 GB each stated earlier, because 314 GB of their 46k files are hard links shared with attempts ece217 and c3fe99 and staging 5d5f3ed; the superseded C2 attempts 4ae393, d52746 and 37581f keep their hydration records but now carry 3998 dangling raw-input links each; receipt with per-package identity digests in attempt 47b075 outputs/validation/staging_cleanup/receipt.json"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-097",
+   "text": "Incident: component suite jobs 7405 and 7407 (14 min of 2 slices) failed on this session's harness, not the code: a copied job.sh with a global rename pointed the ocean fixtures at a missing directory, then reused job 7346's consumed fixture directory; the maintained driver prepare_suite.py under the inspector attempt's logs/veritas_controls prepares fresh fixtures, and job 7408 on c6744bf passed every lane"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-098",
+   "text": "Correction to D-apmc5-064 and D-apmc5-066: JWST gate job 7234 ran one owner, not four; its plan declared four owners on 12 slices (plan_gate_head_w4_i12.json) but RELEASE_RENDER_WORKERS stayed at its default of 1, so its nine launches ran in series as steps 7234.0 to 7234.8 ([CAPTURE MANY start] requests=9 workers=1 in proof set jwst_full_959e27_r3); the verdict is unaffected, its in-job SM median of 16 reads at least partly as one owner launching nine Kit processes in series, and the next batch run of the gate passes RELEASE_RENDER_WORKERS and RELEASE_RENDER_REQUIRED_MIB from its plan (review 107 on request 76)"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-099",
+   "text": "Incident, wall-clock lost to an unrecorded failure: flight replay job 7073 ran 10 min 11 s on 16 slices at four owners on 8 CPUs and 32 GiB and FAILED, steps 7073.0 and 7073.3 OUT_OF_MEMORY, while its steps 7073.1 and 7073.2 rendered the two sunward frames that attempt 45df58 later took from the cache; the notebook now asserts host memory per owner (FLT_REQUIRED_HOST_MIB 16384, above the 15,935 MiB peak of step 7086.1, plus FLT_KERNEL_HOST_MIB 1024) beside VRAM, and the sbatch defaults carry four owners (16 slices, 24 CPUs, 72 GiB)"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-100",
+   "text": "Flight replay operating point FLT_CAPTURE_WORKERS=4 stands on a completed run: job 7457 (attempt 6e57ff, cfbaff7, clean) rendered all four independent launches with the cache refreshed at four owners side by side in 88.8 s (84 to 89 s each, host peaks 4.9 to 5.1 GB), acceptance green 8/8, stage files byte-identical to flight_stages_v4; job 7086's two side-by-side launches took 180 and 228 s, so four owners are no slower than two on this workload, and proof set flight_epoch_replay_full_6e57ff supersedes 45df58"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-101",
+   "text": "Correction to D-apmc5-067 and D-apmc5-071: the G1-11S four-times-sample anchor never accumulated, because notebooks/experiments/materials_radiometry/measured_optics_v2.py and tools/optics_noise_ladder.py launch it without --accumulate-total, so its 512 requested samples stop at the 128-sample iteration (effective_spp 128 in all four 3159a2 anchor launches; in sealed d16dc6 the anchor sits from the reference as a second 128-sample render does, per-view ratio median 1.006 against 0.791 for a true anchor; outputs/analysis/anchor_accumulation of attempt 3159a2); 'the metric sees sampling' and 'about 0.13 s scales with samples' have no measurement behind them and are withdrawn, while v2 detail's renderer-time ratio does not depend on the anchor. Beyond request 79: the anchor term of the glare floor was a second 128-sample launch in the d16dc6 run of record, the 1826ca ladder behind the adopted 2.013e-3 stops and 3159a2, and the Roman per-view floor is zero for the same reason; the v4 derivation is not to be sealed as adopted without saying so, and the follow-up G1-11S request (accumulating anchor with an effective-samples acceptance row, Roman v0.2, one-owner run of record) carries the fix and re-derives the floor (review 111 on request 79)"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-102",
+   "text": "G1-11S cost figure: from the next run of record the inclusion record carries renderer time per frame, read per view against the repeat with a seeded bootstrap interval over views (tools/optics_cost_by_launch.py), with delivered-frame time beside it; 3159a2's inclusion record keeps its delivered-frame 0.569 until then (review 111 on request 79)"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-103",
+   "text": "G1-11S run path: a matched-cost run is a measurement under D-apmc5-069 and runs one launch owner on the interactive tier, because the live GPU plan gate refuses one owner for this workload on batch, long and admin whatever bottleneck is named and job_submit.lua exempts no grant or reservation; this covers job 7245 and its rerun, in the way D-apmc5-081 recorded job 7234, and the 'or an administrative grant' of D-apmc5-071 is withdrawn as not a path (review 111 on request 79)"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-104",
+   "text": "Telescope handoff dependency rule: inside the container step every unresolved reference is a real miss, and HANDOFF_NATIVE_MODULES exempts only a bare module file name in host-side checks; run e72c82 (job 7485) showed the container resolving bare names and a file URI into the image and leaving Base/OmniPBR.mdl unresolved, and its renders (job 7490) showed the renderer failing Base/OmniPBR.mdl with MDLC C120 exactly as it fails a private absolute path"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-105",
+   "text": "Telescope handoff host-side native rule refined: HANDOFF_NATIVE_MODULES lists module paths relative to the renderer's module search roots and an unresolved reference is exempt only when it equals one, so gltf/pbr.mdl can be listed while Base/OmniPBR.mdl stays a real miss; refines D-apmc5-104, whose bare-file-name wording would have refused a module the renderer loads below a search root"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-106",
+   "text": "Roman v0.1 (/data/shared/assets/digital_twin/roman_inspect_scene_v0_1) is not retired while Observatory publication e688e079 is live: its handoff/publication.json lists roman_inspect_scene_v0_1.usda and layers/environment_epoch.usda from the inherited flight_state_roman.json, and hydrate() refuses a package whose external dependencies are missing; both files are byte-identical to their v0.2 twins (sha256 aab580b3, 646a0bbd), so the next Observatory candidate points the inherited flight state at v0.2, and v0.1 may be retired only after that candidate replaces e688e079"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-107",
+   "text": "Flight replay renders reach FLT_RENDER_SPP: 6e57ff (job 7457) requested 256 samples and every frame read back effective_spp 128, because the launches lacked --accumulate-total; the flight requests now pass it and the notebook refuses a frame below FLT_RENDER_SPP, and run bcc677 (job 7526, 388b127) read back 256 on all four launches, rendering them at four owners side by side in 92 to 96 s each (steps 7526.0 to 7526.3, host peaks 5.11 to 5.30 GB, capture peaks 4,851 to 6,303 MiB), which refreshes D-apmc5-100's operating point; the four-owner default rests on four independent launches fitting the 16-slice, 72 GiB grant, not on a matched ladder, since job 7086's two-owner launches ran from a different cache state"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-108",
+   "text": "calibrated_environment_v1 asks CAL_RENDER_SPP 256 with only --no-exposure-probe, so its frames stop at the build's 128-sample accumulation limit: its chain runs in 959e27 (20260924T031312Z) and 211a9a (20260924T234827Z) stepped two 128-sample iterations and predate the renderer read-back, so nothing in them records the count reached; its mean-luminance gate is unlikely to move, the fix (--accumulate-total with a read-back refusal, as flight_epoch_replay now carries) rides the October 9 chain, and until then that stage's 256 reads as requested, not reached"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-109",
+   "text": "Amends D-apmc5-102: the G1-11S renderer-time cost is read at the launch level, each arm's launch of a preset against the repeat's launch of that preset, with a floor set by the envelope of the identical pair's per-launch ratios, each widened by its own view interval (tools/optics_cost_by_launch.py at 1b9e19d, OPTICS_COST_MIN_VIEWS 12), because a bootstrap over the views of one launch cannot see a shift of the whole launch; in 3159a2 the floor is 0.985 to 1.060 over three presets, and v2 detail reads 0.989 within it at 6 percent resolution, while in sealed job 6786 the identical pair's own launches set a floor of 0.707 to 1.003; the follow-up's run of record interleaves the arms' launches within each preset, adds a second identical v1 arm so one pair sets the floor and the other tests it, and reads the card through NVML memory and compute processes beside the scheduler"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-110",
+   "text": "Correction to D-apmc5-090 and D-apmc5-078: the Roman solar-cell lower refusal has no tested cause; the release authors metallic_constant 1 on the cells (roman_inspect_scene_v0_2/layers/bus_surface_v1.usda) but no run varied it, so the causal sentence is withdrawn from the G1-05 protocol and from the next handoff README, and the endpoint is decided by a render check rather than by the exposure probe (review 118 on request 81)"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-111",
+   "text": "G1-05 rule, committed before its run: an endpoint launch the release exposure probe refuses renders again with --no-exposure-probe and passes only with a lit subject on RANGES_LIVE_MIN_LIT_VIEWS (default 1) views besides its calibration view, so the pre-registered render check decides it; the nominal and repeat keep the probe, and every floor is the larger of the repeat's and a per-target anchor's accumulating RANGES_ANCHOR_SPP (default 512) samples; supersedes the endpoint half of D-apmc5-078 (review 118 on request 81)"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-112",
+   "text": "Incident, wall-clock lost to a misnamed knob: G1-05 job 7545 (attempt 369f17, b16ebb5, 12 slices at four owners) ran 13 min 33 s and was cancelled after a liveness probe (RUNNING, four capture steps live, capture log written seconds before, team card 100 percent) because it exported RANGES_LAYER_DIR where the notebook reads DT_RANGES_LAYER_DIR, so it composed endpoint layers under outputs/layers and every endpoint launch missed the cache, the D-apmc5-087 failure; it is resubmitted with DT_RANGES_LAYER_DIR"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-113",
+   "text": "Correction to D-apmc5-112: job 7545 ran 13 min 39 s by sacct (CANCELLED), not 13 min 33 s"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-114",
+   "text": "G1-05 run of record is job 7555 (attempt 369f17, b16ebb5 clean, proof set material_ranges_v1_full_369f17_r3, green MR-01 to MR-09): the Roman solar-cell roughness lower endpoint 0.15 passes its render check with the exposure probe off, so the Roman lower bound is the rule bound 0.15 and only its 64 seeded draws move; the JWST Kapton and MLI upper narrowings to 0.354 and 0.495 stand; amends D-apmc5-076 on the Roman bound"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-115",
+   "text": "Measured basis for D-apmc5-108's 'unlikely to move': bcc677 (256 effective samples) against 6e57ff (128) is a matched 128-against-256 comparison on the flight stages, and its lit sunward frames' mean HDR moved by +0.16 percent on JWST and -0.07 percent on Roman (outputs/frame_comparison_vs_6e57ff.json of attempt bcc677), against the calibration gate's 10 percent CAL_TOLERANCE and the 0.9936 ratio Roman read in 211a9a (run 20260924T234624Z); the October 9 chain with --accumulate-total and the read-back stays the proof (review 122 on request 76)"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-116",
+   "text": "Correction to D-apmc5-109: sealed job 6786's floor of 0.707 to 1.003 is a co-tenanted launch pair, not a one-owner reading; its step 6786.4 (the repeat's mirror_specular launch, 0.750) ran beside the first attempt of job 6795 (3.88 team-card slices, found with sacct -D) and every frame lists a third compute process, pid 860243 (outputs/analysis/host_load_r4_1826ca_6786 of attempt 3159a2); the two clean pairs read 0.985 and 0.966, and the host-load tool now queries sacct with -D and flags a foreign compute process per launch (review 123 on request 79)"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-117",
+   "text": "G1-27 paired_render_v1 run of record on request 75's rework: every probe and lane is a timed launch run one at a time, and with cold shader caches, the two-rung launch ladder and a third lane the run is expected past GPU_PLAN_LONG_RUN_S, where the batch gate asks for a worker ladder a one-owner timing measurement cannot have, so it runs one owner on the interactive tier with four slices as D-apmc5-103 does for matched cost, carrying its sizing record, an in-job device probe and the verdict"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-118",
+   "text": "G1-05 handoff bundle revision 9 (request 20260926T030714Z-digital_twin-group1_handoff_20260925_r9-2a260c51, manifest 6d8b04d64a2d) is the current Group 1 handoff: revision 8 with the current material-ranges protocol as its methods file, the interface README listing contract v1.1, the telescope-package receipts of job 7710 (attempt f9eb56) with the handoff validator that wrote them, and the bytecode file dropped, the materials byte for byte; revisions 7 and 8 carried the revision 5 protocol, which still gave the cause D-apmc5-110 withdrew, so tools/build_handoff_bundle.py now refuses to carry a file whose repository source changed unless it is passed again or kept with a reason (review 137 on request 81)"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-119",
+   "text": "Job 7720 (attempt paired_render_v1__20260926T025703Z__apmc5__6f16a4) cancelled by apmc5 at 17 min 10 s, live at the probe (RUNNING, six of eight probe sidecars written, newest log 2 min old, team card at 52 percent); its notebook's markdown placed a mode's first-use shader compile in the first frame, which its own first probe contradicted (Kit start 30 s, first frame 0.498 s, about 346 s in the stage load), so the run is superseded by one that times the stage load and states only what the table shows; 17 min of a three-slice grant lost, its sidecars kept in the attempt"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-120",
+   "text": "G1-03 contract name stays label_zone_contract_v1, published as revision 4 (label_zone_contract_v1_r4): the zones, classes, surfaces and clearance rule are unchanged across revisions 1 to 4, which were all published while request 78 was in review, and the frozen G1-25 adapter schema merged with request 76 cites interface/v2/label_zone_contract_v1.yaml; a change after request 78 merges is a new version"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-121",
+   "text": "The Solar System Observatory viewport draws only accepted solver and archive states: an interpolating display clock and extra chase-camera attitude modes were built on branch apmc5/observatory-motion-optimized and removed at the owner's direction (46ebe45) because they showed positions the physics never computed; performance work measures the existing views and transitions with tools/observatory/motion_benchmark.py and config/observatory/simulation_benchmark_v1.json, never the chase preset or scripted camera motion."
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-122",
+   "text": "Interactive observatory defaults on branch apmc5/observatory-motion-optimized, each A/B measured on the Max-Q card (docs/methods/observatory/interactive_performance.md): OBS_LAUNCH_CPUS 32, because on 12 the Kit main thread (about 270 threads, a spinning TBB pool) was starved in 78 ms stalls in every camera transition (13-28 frames over 50 ms against 0-4 on 32, fresh sessions); OBS_PLAY_SIMULATIONS 0, as films already had it; OBS_TRANSPORT_CARRY_S 0.5 and OBS_ENCOUNTER_CHAIN_MAX 2, because the transport dropped every frame spent waiting on the solver (live encounters 12-17 simulated s/s at a requested 60); OBS_ENCOUNTER_RECEIPT_LAG 1 in the interactive encounter runtime, with receipts written by a writer process one interval behind the answer and proven equal to synchronous receipts except created_utc and the solver pid. Same attempt, old 61ebd05 against the branch: live encounters 13.7-16.9 to 43.5-50.2 s/s, first solver state 7-8 s to 0.035 s once kernels are seeded, the four transitions after the first 22 to 2 frames over 50 ms, console errors 3 to 0. Not merged or published; the owner decides."
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-123",
+   "text": "Interactive observatory sessions keep synchronous rendering: asynchronous rendering overlaps display work but cannot collect the synchronized mounted-camera scientific frames (OBS_CAPTURE_RENDER_POLICY note), so it is not a performance option for research sessions."
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-124",
+   "text": "Run 7726 (attempt paired_render_v1__20260926T031455Z__apmc5__67addb, 42 min 10 s, PASSED) is superseded before collection because its notebook failed the repository's shape gate (OUT-020 in the finding and lane-summary cells), which the agent had not run before submission; the fix rewrote two loops and added renderer and write medians, so the run of record is job 7727's successor, attempt 471844, and the refusal proof of job 7732 stands because the probe, renderstage and the blocked-render path are unchanged since its commit ecc3372; 42 min of a three-slice grant lost"
+  },
+  {
+   "date": "2026-09-25",
+   "id": "D-apmc5-125",
+   "text": "Correction to D-apmc5-124: the run of record that supersedes job 7726 is Slurm job 7737, attempt paired_render_v1__20260926T041619Z__apmc5__471844; the entry's 'job 7727's successor' is a typing error"
+  },
+  {
+   "date": "2026-09-26",
+   "id": "D-apmc5-126",
+   "text": "G1-27 paired_render_v1 run of record is job 7746 (attempt 5f6d2a, 2e508f0 clean, proof set paired_render_v1_full_5f6d2a), on a team card with no other process: the paired difference is now the colour-channel mean dtlib.regression defines for G1-18, since the rgba buffer's constant alpha made the four-channel mean read a quarter low, and job 7737's reading of RTX Real-Time as the faster fast mode is withdrawn because its census differed between the two fast lanes; unshared, the two fast modes cost about the same (renderer time 0.150 against 0.143 s) and their writes are equal (review of request 88)"
+  }
+ ],
+ "agent_logs": [
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-24T062815-0700__apmc5__cursor__veritas-floodlights-pr61-integration.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "veritas-floodlights-pr61-integration",
+   "result": "Done: VERITAS H v6 with four full-size inspection floodlights on the arm-end cover plates, embedded axial thrusters exhausting through side tailpipes clear of every lamp, the lamp load in the power model, adapter 5303ce38 as the current pointer, and the full component suite passing on 0b9f4ff; request 61 carries the work. The recorded mission is kept as is (D-apmc5-029). Not done: the live lamp-li"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-24T111658-0700__apmc5__cursor__veritas-lamp-live-proof.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "veritas-lamp-live-proof",
+   "result": "- A saved encounter loads the v6 VERITAS live: the session superseded the older saved selection with adapter 5303ce38, and the next session restored that selection directly. - The floodlights light JWST's shadowed side: through the VERITAS camera at the lamps' design exposure the bus region is 12.1 times brighter with the four lamps on than off, 123.1 degrees from the Sun at 25.0 m. - The live ses"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-24T115454-0700__apmc5__cursor__pr58-pr63-review-fixes.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "pr58-pr63-review-fixes",
+   "result": "- **#58:** r4 (job 6820 at efadb10, green 17/17) reads candidate_04's judgement, contact sheets and fixture receipt; its contact-sheet figure is the job 6210 set's; tests 593 passed, 0 failed, 2 skipped. Pushed 1d174dd; in the reviewer queue as merge-sequence step 1. - **#63:** the owner ladder shows the owner count does not change the instrument; the run of record d16dc6 (job 6804) is green 7/7 w"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-24T132138-0700__apmc5__cursor__g1-review-responses.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-review-responses",
+   "result": "Every point of the four reviews is addressed on pushed heads with tests green and preflight clean: #64 `00ea21f`, #65 `ca52ce4`, #66 `8362ec9`, #67 `9295140`. #65's run of record is c83503 (job 6893, 7/7), taken after the inspector's v6 republication; #66's is 45aa66 (job 6886, 9/9), which detects the one-segment tilt once coincident-membrane ties are read as unchanged. The corrected bundle waits "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-24T140345-0700__apmc5__cursor__pr61-review-48-v6-publication.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "pr61-review-48-v6-publication",
+   "result": "- Review 48's blocker is fixed: main's job 6210 proof set is back byte for byte. - VERITAS H v6 is packaged and requested for publication with its own renders, judgement, fixtures, green proof set and Group 3 receiving load; the contract describes it. - The atmosphere evidence is refreshed at the current source and the glint wording corrected; the description now covers the merged VERITAS line, G1"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-24T151016-0700__apmc5__cursor__veritas-demo-v6-completion.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "veritas-demo-v6-completion",
+   "result": "The VERITAS mission demo is complete up to the two steps that belong to people. B4 passed its 15 Director steps on one session, both surveys were recorded under v6 and verified (JWST 16 of 16 components over 898 photographs, Roman 8 of 8 over 713), and the film is film_mission_v2 at under five minutes in an application cut (248.1 s) and a graphics cut (249.6 s), accepted with its review findings ("
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-24T151140-0700__apmc5__cursor__observatory-launcher-plan-gate.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "observatory-launcher-plan-gate",
+   "result": "- The desktop launcher's default path is admitted by the scheduler: interactive partition, the Max-Q display card, 12 slices, 8 hours. - Request 70 is open as a draft with the fix; request 61 was merged and the v6 inspector publication approved before this session. - Next: review and merge request 70; then point the desktop entry back at `~/jwst_inspect` after it pulls main."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-24T161418-0700__apmc5__cursor__g1-review-round-two.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-review-round-two",
+   "result": "#64 answers review 60 at `bcf38ac` (sidecar regenerated with a guard; transfer pending with a validator check; frozen statuses and missing copies). #67 follows #65's merge at `91c0fd4`. #66 carries the new main at `2d2622e`. #72 carries #65's follow-ups. All pass tests and preflight. Owner actions: refuse the three superseded bundle requests; seal attempt c83503 under records; the September 25 fro"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-24T162050-0700__apmc5__cursor__pr70-review-slice-readback.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "pr70-review-slice-readback",
+   "result": "Request 70 at 61ebd05 moves desktop sessions to the interactive partition and keeps the full choice of card and slice count; the fe32c59 ceiling that offered 0 slices on the Workstation card is gone. CI passed (job 6956), the publish preflight is clean, and the lane reports that apmc5 may merge it as administrator. Agent credentials cannot approve or merge, so the merge is the owner's. The desktop"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-24T162718-0700__apmc5__cursor__bundle-r3-and-pr70.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "bundle-r3-and-pr70",
+   "result": "The three superseded r2 requests are refused. `group1_handoff_20260924_r3` is published with the corrected mission contract (transfer pending, two of four scenarios instantiable), the v6 footprint sidecar and both validators; r2 stays unaltered. #70 is being answered by a concurrent open session and was left to it."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-24T164330-0700__apmc5__cursor__pr63-account-and-yaml-fix.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "pr63-account-and-yaml-fix",
+   "result": "- **#63:** every item of review 50's checklist addressed and pushed at e390f20; queued for the reviewer as merge-sequence stage 1. - **#73:** opened ready for review, so the reviewer can approve and merge the main fix under the new rules."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-24T170504-0700__apmc5__cursor__pr60-labels-zones-v2-finalize.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "pr60-labels-zones-v2-finalize",
+   "result": "- **#59:** approved and merged as `f1fbf95`. - **#60:** finished on cshen's branch, run on the published v1.1 scene (PASS_WITH_BLOCKED, 53 of 54 checks, clearance blocked for lack of an inspector and trajectory), approved and merged as `7a6466f`. [sentence withheld by the collect redaction rule]"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-24T171134-0700__apmc5__cursor__sep25-freeze-roman-faults-suite.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "sep25-freeze-roman-faults-suite",
+   "result": "The September 25 Group 1 freeze is delivered. Frozen G1-21, G1-23 and G1-25 files, the G1-24 fault registry with its injector, the relocatable Roman release, flight stages v4, consumer receipts accepted with no issues, and the September 25 bundle are published; the frozen mission contract instantiates all four scenarios. The freeze is in review on request 76, the regression suite on request 66, th"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-24T194740-0700__sbaral__claude-code__rendermode-flag-paired-lanes.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "rendermode-flag-paired-lanes",
+   "result": "RTX Real-Time is selectable on the pinned build when `/persistent/rtx/modes/rt/enabled` is declared true at launch; absent or false, the live branch silently reports `RealTimePathTracing` however the mode is requested and whichever binding surface is called. The administrator was right that a launch flag decides it. Two earlier conclusions of mine were wrong and are recorded rather than replaced: "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-24T195313-0700__apmc5__cursor__weekly-status-sep24-automation.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "weekly-status-sep24-automation",
+   "result": "The September 24 report exists as markdown and PDF on the example layout, 4 of 5 pages, 5 new figures from this week's runs, Assigned To on all three tables, and passes `tools/weekly_status.py check`. `docs/reports/open_items.md` lists 11 open items with files, per-person steps and closing tests, and 3 closed. The weekly chain is repeatable through `init`, `collect`, `render`, `pdf` and `check`, w"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-24T213838-0700__apmc5__cursor__pr-review-round-three.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "pr-review-round-three",
+   "result": "- **#66:** untied FP32 embedding in the notebook and the consumer check, new run of record 3e2b03 with thresholds v2, golden set v2, weights and suite validation published, documents and tests updated; 797 passed, 2 skipped at 97f9cdd (job 7143). - **#72:** URI rule; 764 passed, 2 skipped at cc8c29c (job 7143). - **#63:** sealed-copy rebase and launch completeness, re-derivation identical to v3, a"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T023655-0700__apmc5__cursor__risk-table-task-ids.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "risk-table-task-ids",
+   "result": "Every Risk & Issue History row now names its task cards (for example G1-06, G1-14 for the gate-frames issue), the report stays at 4 pages and passes `check`, and future weeks refuse a risk without a card. Committed on `apmc5/weekly-status-2026-09-24`; not frozen, pushed or requested."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T024212-0700__apmc5__cursor__weekly-report-task-requirement.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "weekly-report-task-requirement",
+   "result": "Task ids are now a standing requirement of the weekly report: next week's `init` carries them, `check` and the tests refuse any table row without them, and the README lists it among the Report Requirements. The September 24 report is regenerated at 4 pages, committed on `apmc5/weekly-status-2026-09-24`; not frozen, pushed or requested."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T030934-0700__apmc5__cursor__veritas-survey-film-realtime.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "veritas-survey-film-realtime",
+   "result": "Both film_mission_v3 cuts are recorded on the Workstation card's 32 slices on the RTX real-time renderer with every HUD readout on. The application cut is 392.4 s and passed its review; the graphics cut is 382.4 s with its listed findings. The rebuilt package solar_system_observatory_v1 (source cd487dd) passed its verification 12 of 12, is finalized, and is requested as 25d63aa6, waiting on the ad"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T033504-0700__apmc5__cursor__group1-sep25-closeout.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "group1-sep25-closeout",
+   "result": "#67 merged. #72, #79 and #80 are approved as drafts, and #79's review is answered (comment 748). #78's third review is answered: the contract states its clearance in the gate's own terms from our run of record 4c8339, published as `label_zone_contract_v1_r3`, and carried in bundle `group1_handoff_20260925_r4`, which #76 now names. #80's review is answered: the close-out run of record ef2a5a ran on"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T035749-0700__apmc5__cursor__weekly-report-handoff-table.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "weekly-report-handoff-table",
+   "result": "The September 24 report carries a Handoff Status table of nine rows (one Yes, six Partially, two No), stays at 5 pages and passes check; future reports require the table, its values and task ids, and carry unfinished handoffs forward. Committed on `apmc5/weekly-status-2026-09-24`; not frozen, pushed or requested."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T042512-0700__apmc5__cursor__handoff-table-locations.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "handoff-table-locations",
+   "result": "Every handoff row names its published file or planned destination, the table reflects the published September 25 bundle and today's merges (two Yes, six Partially, one No), the report stays at 5 pages and passes check, and future reports refuse a handoff row without a location. Committed on `apmc5/weekly-status-2026-09-24`; not frozen, pushed or requested."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T050043-0700__apmc5__cursor__g1-handoff-closeout.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-handoff-closeout",
+   "result": "All three handoff items have their Group 1 side done. H-01 and H-03 have change notices in the package and in bundle revision 5. G1-05 ranges are delivered: specifications, validator and sampler, a green full-mode sweep (MR-01 to MR-08) with three measured narrowings, proof set `material_ranges_v1_full_369f17`, mission contract v1.1, and bundle `group1_handoff_20260925_r5` published for Arturo M. "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T101958-0700__apmc5__cursor__pr77-review-hydration-guide-candidate.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "pr77-review-hydration-guide-candidate",
+   "result": "Every change the reviews asked for is in: - the hydration digest fix and its regression test; - guide section 7 for film_mission_v3; - the decision lines D-apmc5-082 and D-apmc5-086; - the archive tests without the vendor asset, and the mounted-camera hold test; - main merged; - a rebuilt candidate 5d5f3ed, verified 12 of 12 and requested as e688e079; - C2 on that candidate, with every cache diges"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T102120-0700__apmc5__cursor__g1-review-round-five.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-review-round-five",
+   "result": "- **Request 81:** it meets review 100 at `553ee4c`, with r7 published and the r2 proof set committed. It stays WIP until request 76 lands and main is merged back. - **Request 76:** it takes review 101's two smaller points at `5b32697`, and the G1-21 signing question is answered in comment 792. - **Request 78:** unchanged; it waits on the reviewer's G1-03 name. - **Requests 79 and 80:** answered th"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T102905-0700__apmc5__cursor__pr72-review-94-followups.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "pr72-review-94-followups",
+   "result": "Every author item from review 94 is in place: the September 25 03:35 log is closed and its digest is in the description, and all four logs are now received as request 72 evidence. The head is level with main, gates are green and the preflight is clean. Comment 758 asks for the full-bar review. Still with the reviewer: sealing c83503, taking WIP off and approving. This log's own receipt and digest "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T104030-0700__apmc5__cursor__observatory-shared-handoff.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "observatory-shared-handoff",
+   "result": "Handoff H-01a, the Solar System Observatory demo system (Group 1 to Group 3, the foundation Group 3 extends to autonomous flight, a shared asset for all groups), is now in the weekly report's Handoff Status table, in section 7 of `project_alignment.md` and its PDF, and in the shared Temu Notion Handoffs tracker. The package with the film_mission_v3 cuts and the hydration digest fix is published at"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T105208-0700__apmc5__cursor__observatory-shared-asset-handoff.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "observatory-shared-asset-handoff",
+   "result": "None"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T114007-0700__apmc5__cursor__notebook-map-shared-assets.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "notebook-map-shared-assets",
+   "result": "The observatory handoff (H-01a) is in the report and its shared asset is published again with the v3 film; future checks refuse any handoff location claimed as published that does not exist. Every Group 1 notebook is mapped to its task cards with full paths in `docs/reports/notebook_index.md`, regenerated each week, and check refuses an unmapped notebook. Committed f7489bc on `apmc5/weekly-status-"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T120810-0700__apmc5__cursor__observatory-roman-v02-repin.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "observatory-roman-v02-repin",
+   "result": "The Observatory's consumer path now composes Roman from the relocatable v0.2 release, so a Group 3 account can run the H-01a receiving test and re-extract Roman; this is proven as `nobody`, and the adapter it produces is byte-identical to the published one, so the live publication stands. The change is on request 77 and, for main, on draft request 82; both need non-author review. The two supersede"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T123111-0700__apmc5__cursor__publish-weekly-reports.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "publish-weekly-reports",
+   "result": "The report, open items, notebook map, week assets and tooling are on the pushed branch as draft request 83. Ruff findings under src/ and tests/ (34) are identical on canonical main. Next: a non-author approves and a maintainer merges; the publisher then materializes the files at /data/groups/digital_twin/docs/reports/."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T133222-0700__apmc5__cursor__g1-review-round-six.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-review-round-six",
+   "result": "- **Answered:** every review ask is met or named as a follow-up, and every updated request has its description and a reply. #78, #76, #80, #79, #72 and #77 got replies; #81 needed no reply because it carried no new ask. - **#72's finding:** the dependency rule now rests on real container runs. Run 00c0c1 is green on eight criteria with stage rows, lock and receipt issues identical to c83503. Its r"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T145613-0700__apmc5__codex__observatory-native-motion-optimization.md",
+   "user": "apmc5",
+   "tool": "codex",
+   "slug": "observatory-native-motion-optimization",
+   "result": "In progress. Old native sweep completed with unchanged scientific state, full-target screenshots, motion recording and drawable trace; old test allocation completed normally. Private current hydration recovered from preserved read-only JSON modes and verified reconstruction. Frozen current baseline completed the full catalog and captured actual VERITAS JWST approach before its instrumented rendere"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T153359-0700__apmc5__cursor__g1-review-round-seven.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-review-round-seven",
+   "result": "Every review of the round is answered with its fixes on the branch. #78, #76, #80 and #79 were answered earlier in the round. #81's G1-05 run of record is job 7555 (MR-01 to MR-09 green): the Roman solar-cell lower endpoint passes with the probe off, so the Roman ranges keep their rule bounds, and the floors carry a 512-sample anchor, which lowers the detected count from 29 of 29 to 25 of 30. It i"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T160609-0700__apmc5__cursor__observatory-motion-root-cause.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "observatory-motion-root-cause",
+   "result": "Measured on the same attempt, old 61ebd05 against Optimized: - Live JWST and Roman encounters at a requested 60x went from 13.7-16.9 to 43.5-50.2 simulated s/s. - The first solver state went from 7-8 s after Play to 0.035 s once kernels are seeded. - The four transitions after the first went from 22 to 2 frames over 50 ms, and their worst p99 from 78 to 37 ms. - The recorded survey runs at 150x wi"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T174350-0700__apmc5__cursor__g1-review-round-eight.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-review-round-eight",
+   "result": "Every ask of reviews 120 to 128 is answered with a commit, a run or a stated reason. #72 now renders all six dependency forms, with the three unresolved ones failing identically; #76 has taken its refusal for real; #79 states what was on the card from a per-frame census and corrects job 6786; #81 has lost its stand-in test; #77 hydrates from the published root and reaches first frame with a clean "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T185837-0700__apmc5__cursor__g1-27-rendermode-probe-rework.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-27-rendermode-probe-rework",
+   "result": "Request 88 is open as a draft at `1ae8b82` and supersedes request 75, with sbaral's commits kept. Every point of reviews 75 and 105 is answered with code, the run of record (job 7737, proof set `471844`) or the refusal run (job 7732). The finding now rests on committed proof sets: selectable with the flag, the register's tests do not name the lane, launch cost is unstable across runs, appearance r"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T191047-0700__apmc5__cursor__g1-close-out-merges.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-close-out-merges",
+   "result": "- Request 82 merged. Request 72 carries its final-head run and is ready for the full-bar review. Request 83 needs only the card owners' confirmation of `notebook_tasks.yaml`. Requests 76 and 80 wait on recipients' approvals, request 78 and each other; request 77 needs its first-frame launch from the published root."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T193541-0700__apmc5__cursor__g1-freeze-merge-resolution.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-freeze-merge-resolution",
+   "result": "- **Request 76:** merged as `a74a843`. - **Request 80:** merged as `bd895be`. - **Suites:** 945 tests on request 76 and 955 on request 80, no failures, two skips each."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T200854-0700__apmc5__cursor__g1-05-review-137.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-05-review-137",
+   "result": "- **Revision 9 published:** the methods file is the current protocol, the telescope records are those of job 7710, and the materials are byte for byte those of revision 8. - **Request 81:** ready to merge at `4570221`."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-25T202316-0700__apmc5__cursor__g1-03-contract-revision-4.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-03-contract-revision-4",
+   "result": "- **Request 78:** ready to merge at `1a24336`; the five signatures are requested in comment 975."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-26T011333-0700__sbaral__claude-code__request-88-review-and-reply.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "request-88-review-and-reply",
+   "result": "Request 75 now carries its receipt, and its description is intact after two rounds of repair by the member; the forge dropped 23 to 29 character runs from the pasted body, and two cosmetic defects remain in it. Request 88 is reviewed against its committed proof set rather than its description: every headline number checks out, our commits and credit are kept, and its one change to our stage remove"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-26T011938-0700__sbaral__claude-code__request-88-review-comment.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "request-88-review-comment",
+   "result": "Request 88 now carries our non-author review, with the checks we made against its committed proof set, the one defect its change to our stage removes, and the write-time asymmetry worth ruling out in the unshared-card rerun. It points at comment 984 on request 75 for the accepted withdrawal and the two questions owed by apmc5. Next step is the formal approval once 88 leaves draft."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-26T070951-0700__apmc5__cursor__g1-27-review-88.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-27-review-88",
+   "result": "- **Request 88:** merge-ready at `6d7800a`; request 75 closes as superseded by it."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-09-26T071524-0700__apmc5__cursor__g1-status-review-notion-sync.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-status-review-notion-sync",
+   "result": "None"
+  }
+ ],
+ "merged_requests": [
+  {
+   "request": 88,
+   "title": "G1-27 Render mode probe and paired lanes",
+   "author": "apmc5",
+   "date": "2026-09-26",
+   "commit": "8261fd51293bb7eeb273d07239125bc8e4e7688a"
+  },
+  {
+   "request": 78,
+   "title": "G1-03 Frozen label and zone contract with swept clearance",
+   "author": "apmc5",
+   "date": "2026-09-25",
+   "commit": "e615b2e96462b12da4bdc6a5399289e0a0848d8f"
+  },
+  {
+   "request": 81,
+   "title": "G1-05 Material randomization ranges",
+   "author": "apmc5",
+   "date": "2026-09-25",
+   "commit": "73cb3ad48e401b1d7a0bef3780adf041077a1342"
+  },
+  {
+   "request": 80,
+   "title": "G1-28 September 25 close-out evidence figures",
+   "author": "apmc5",
+   "date": "2026-09-25",
+   "commit": "bd895be6461d81092658fa18f9fd06c1998bcf92"
+  },
+  {
+   "request": 76,
+   "title": "G1-21 G1-23 G1-24 G1-25 September 25 freeze",
+   "author": "apmc5",
+   "date": "2026-09-25",
+   "commit": "a74a8436446b2fc577a4e0a5b3d559c13ab2dea1"
+  },
+  {
+   "request": 77,
+   "title": "G1-29 VERITAS mission demo: Director proof, v6 surveys, survey film and the Observatory package",
+   "author": "apmc5",
+   "date": "2026-09-25",
+   "commit": "c13c5f65becdacf7eece87127f61f02454fdf7db"
+  },
+  {
+   "request": 83,
+   "title": "G1-16 Group 1 weekly status September 24",
+   "author": "apmc5",
+   "date": "2026-09-25",
+   "commit": "031be7379600de6608f45a444279c81d3b5e0308"
+  },
+  {
+   "request": 72,
+   "title": "G1-29 Handoff review follow-ups",
+   "author": "apmc5",
+   "date": "2026-09-25",
+   "commit": "b14f77160b972035647f4bf57dc76852b47376f5"
+  },
+  {
+   "request": 82,
+   "title": "G1-29 Observatory Roman v0.2 pins",
+   "author": "apmc5",
+   "date": "2026-09-25",
+   "commit": "713137317dfb8d586d76f30432ef6c62fcbdd187"
+  },
+  {
+   "request": 79,
+   "title": "G1-11S Matched cost measurement",
+   "author": "apmc5",
+   "date": "2026-09-25",
+   "commit": "7ab615c280009914964903032310ca97c91f4ac7"
+  },
+  {
+   "request": 67,
+   "title": "G1-28 Group 1 evidence index and records",
+   "author": "apmc5",
+   "date": "2026-09-25",
+   "commit": "dc22375fbff7c74f7339414eee5dba4ced7b1018"
+  },
+  {
+   "request": 63,
+   "title": "G1-11S measured optics and glare gate",
+   "author": "apmc5",
+   "date": "2026-09-25",
+   "commit": "2df37b2b71ac3d04a31690b66fa7df128e1e53f0"
+  },
+  {
+   "request": 66,
+   "title": "G1-18 regression design freeze",
+   "author": "apmc5",
+   "date": "2026-09-25",
+   "commit": "49a1b119eec5a7e871a674dbbb9f1661d3837294"
+  },
+  {
+   "request": 62,
+   "title": "B1 / G2-02: two independent 1,000-frame pilot evidence",
+   "author": "cseo",
+   "date": "2026-09-24",
+   "commit": "d8296b1cc2a64c60fa4b3ab9f6f94ffe203510d7"
+  },
+  {
+   "request": 60,
+   "title": "G1-03 labels and zones v2",
+   "author": "cshen",
+   "date": "2026-09-24",
+   "commit": "7a6466f215b31ebf750068a9edafbd17fa26e8e8"
+  },
+  {
+   "request": 64,
+   "title": "G1-21, G1-23 and G1-25 contract drafts",
+   "author": "apmc5",
+   "date": "2026-09-24",
+   "commit": "6429d5b770b66f80ea107d2097f9144d85afdd26"
+  },
+  {
+   "request": 59,
+   "title": "Render the throughput run inside its notebook",
+   "author": "sbaral",
+   "date": "2026-09-24",
+   "commit": "f1fbf95b867e4d522bbe032a810854d696e8961e"
+  },
+  {
+   "request": 73,
+   "title": "Quote an observatory knob note",
+   "author": "apmc5",
+   "date": "2026-09-24",
+   "commit": "e9908f4a18e35a16ce7c568dfc4f98a21b94412f"
+  },
+  {
+   "request": 70,
+   "title": "Observatory desktop sessions on the interactive partition",
+   "author": "apmc5",
+   "date": "2026-09-24",
+   "commit": "7cc3483d01683037a4fc30d54cc4328d1c57a6f2"
+  },
+  {
+   "request": 71,
+   "title": "Allow team run folder for benchmark runs",
+   "author": "apmc5",
+   "date": "2026-09-24",
+   "commit": "24f295ea9a229aefbf01b3b9c342b5b71e7f7ade"
+  },
+  {
+   "request": 65,
+   "title": "Telescope package handoff and inspector docs",
+   "author": "apmc5",
+   "date": "2026-09-24",
+   "commit": "47fec8378bdd0350fe200ace94a50b4fe0b09cb1"
+  },
+  {
+   "request": 61,
+   "title": "Earth atmosphere, surface lighting and VERITAS H v6",
+   "author": "apmc5",
+   "date": "2026-09-24",
+   "commit": "bfe51f2f7bec4713cac8487f10f55af966089de3"
+  },
+  {
+   "request": 58,
+   "title": "Notebook shape gate for the inspector proof",
+   "author": "apmc5",
+   "date": "2026-09-24",
+   "commit": "de04dfed45351d03abe62ce8552da0440f9bc555"
+  },
+  {
+   "request": 68,
+   "title": "Detect a wedged renderer and requeue the shard to resume",
+   "author": "cseo",
+   "date": "2026-09-24",
+   "commit": "cc1de7048edfec5d0e52780ae88d8ca948506e38"
+  },
+  {
+   "request": 48,
+   "title": "RGB cannot be regenerated exactly: diagnostic, evidence and verdict",
+   "author": "cseo",
+   "date": "2026-09-24",
+   "commit": "e866652ea751b75ae9c46041056614508405abfb"
+  }
+ ],
+ "published_assets": [
+  "/data/shared/assets/digital_twin/flight_stages_v4",
+  "/data/shared/assets/digital_twin/group1_handoff_20260924",
+  "/data/shared/assets/digital_twin/group1_handoff_20260924_r2",
+  "/data/shared/assets/digital_twin/group1_handoff_20260924_r3",
+  "/data/shared/assets/digital_twin/group1_handoff_20260925",
+  "/data/shared/assets/digital_twin/group1_handoff_20260925_r10",
+  "/data/shared/assets/digital_twin/group1_handoff_20260925_r2",
+  "/data/shared/assets/digital_twin/group1_handoff_20260925_r3",
+  "/data/shared/assets/digital_twin/group1_handoff_20260925_r4",
+  "/data/shared/assets/digital_twin/group1_handoff_20260925_r5",
+  "/data/shared/assets/digital_twin/group1_handoff_20260925_r6",
+  "/data/shared/assets/digital_twin/group1_handoff_20260925_r7",
+  "/data/shared/assets/digital_twin/group1_handoff_20260925_r8",
+  "/data/shared/assets/digital_twin/group1_handoff_20260925_r9",
+  "/data/shared/assets/digital_twin/inspector_microsat_v2",
+  "/data/shared/assets/digital_twin/jwst_glare_baseline_v1_1",
+  "/data/shared/assets/digital_twin/label_zone_contract_v1",
+  "/data/shared/assets/digital_twin/label_zone_contract_v1_r2",
+  "/data/shared/assets/digital_twin/label_zone_contract_v1_r3",
+  "/data/shared/assets/digital_twin/label_zone_contract_v1_r4",
+  "/data/shared/assets/digital_twin/render_regression_golden_v1",
+  "/data/shared/assets/digital_twin/render_regression_golden_v2",
+  "/data/shared/assets/digital_twin/render_regression_suite_validation_v2",
+  "/data/shared/assets/digital_twin/resnet50_imagenet1k_v1_weights",
+  "/data/shared/assets/digital_twin/roman_inspect_scene_v0_2",
+  "/data/shared/assets/digital_twin/solar_system_observatory_v1"
+ ]
+}

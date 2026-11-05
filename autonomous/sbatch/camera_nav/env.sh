@@ -3,13 +3,15 @@
 #   CNAV_KIT   read-only input kit: iteration-2 scene and code (o2), Python extras (pydeps), detectors, recorded flights
 #   CNAV_ROOT  per-member runtime root, mounted at /root inside the container (built by setup_runtime.sh)
 #   CNAV_WORK  per-attempt work folder, mounted at /work (missions, frames, video, logs)
+#   CNAV_STUDY the archived R2P study (31 Oct 2026), read-only: missions, L1/L2 replays, analysis
 CNAV_HERE="${CNAV_HERE:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 CNAV_CODE="${CNAV_CODE:-$(cd "$CNAV_HERE/../../src/camera_nav" && pwd)}"
-CNAV_KIT="${CNAV_KIT:-/data/groups/autonomous/runs/camera-nav-kit/v1}"
+CNAV_KIT="${CNAV_KIT:-/data/groups/autonomous/runs/camera-nav-kit/v2}"
 CNAV_ROOT="${CNAV_ROOT:-$HOME/camera-nav-runtime}"
 CNAV_WORK="${CNAV_WORK:-/data/groups/autonomous/runs/camera-nav-$USER}"
 CNAV_IMAGE="${CNAV_IMAGE:-/data/shared/containers/isaac-sim-6.1.0.sqsh}"
-export CNAV_HERE CNAV_CODE CNAV_KIT CNAV_ROOT CNAV_WORK CNAV_IMAGE
+CNAV_STUDY="${CNAV_STUDY:-/data/groups/autonomous/runs/r2p-study-20261031}"
+export CNAV_HERE CNAV_CODE CNAV_KIT CNAV_ROOT CNAV_WORK CNAV_IMAGE CNAV_STUDY
 export ACCEPT_EULA=Y PRIVACY_CONSENT=Y OMNI_KIT_ACCEPT_EULA=YES
 
 # Kit cache, data and logs are host folders because the image is read-only and RTX needs a shader cache.

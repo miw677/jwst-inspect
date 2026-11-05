@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "flight_epoch_replay_full_b48372",
+ "description": "flight_stages v7 run of record b48372 (job 37877, commit bb9ab1c8): JWST v4, Roman v5 on its 90 min grid with the impulsive events of the Nov 3 solution",
+ "attempt_root": "${DT_PRIVATE_SCRATCH2}/digital_twin/executions/flight_epoch_replay__20261104T022320Z__apmc5__b48372",
+ "created_utc": "2026-11-04T02:35:56Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "flight_epoch_replay": {
+    "ipynb": 79,
+    "html": 67,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME}, ${DT_PRIVATE_SCRATCH} and ${DT_PRIVATE_SCRATCH2}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "flight_epoch_replay_full_b48372/flight_epoch_replay.ipynb",
+   "stage": "flight_epoch_replay",
+   "kind": "ipynb",
+   "sha256": "d7cd3805f0474989d412d17287ba072fa74c3bb460f857e672cc7804da3920c3",
+   "bytes": 993758,
+   "source_sha256": "84137cfa61910af9c2907c3684bc982e7db61a2d60ba3188ed74edb5f21facea",
+   "run_id": "20261104T023227Z_flight_epoch_replay_full",
+   "slurm_job_id": "37877",
+   "run_mode": "full"
+  },
+  {
+   "path": "flight_epoch_replay_full_b48372/flight_epoch_replay.html",
+   "stage": "flight_epoch_replay",
+   "kind": "html",
+   "sha256": "e61d301e99c5f4186a9d0c93fe82dd7a2852697b92d4c2befde7941e299013d7",
+   "bytes": 1523918,
+   "source_sha256": "123de74cdb13313f268cf1b744f3ff4198bf211affa013bcfc0acfd77b96de4c",
+   "run_id": "20261104T023227Z_flight_epoch_replay_full",
+   "slurm_job_id": "37877",
+   "run_mode": "full"
+  },
+  {
+   "path": "flight_epoch_replay_full_b48372/flight_epoch_replay.pdf",
+   "stage": "flight_epoch_replay",
+   "kind": "pdf",
+   "sha256": "3b5d119a89c795f819a7fd7c16bf412e99d336089925a23f1fb08f9e7cf159e9",
+   "bytes": 839488,
+   "source_sha256": "c463ea11ea024af44c4d8d1d6ad490a46f14364f9a37624a625e85cae41ed447",
+   "run_id": "20261104T023227Z_flight_epoch_replay_full",
+   "slurm_job_id": "37877",
+   "run_mode": "full"
+  }
+ ]
+}

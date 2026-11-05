@@ -1,0 +1,21 @@
+schema: digital-twin-experiment-v1
+id: calibrated_environment_v1
+study: lighting_epochs
+protocol: calibrated_environment_v1
+week_navigation: week_07
+inputs:
+  - role: ephemeris
+    path: /data/shared/raw/jwst_ephemeris
+  - role: solar_spectrum
+    path: /data/shared/raw/env_lighting/solar/tsis1_hsrs.csv
+  - role: starmaps
+    path: /data/shared/raw/env_lighting/starmaps
+outputs:
+  - interface/environment_epoch.usda
+  - interface/sun_vector_at_epoch.json
+  - interface/lighting_presets_v1.usda
+  - reports/acceptance.json
+knobs:
+  DT_TARGET: target config layer selection, default jwst
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: defined_not_executed

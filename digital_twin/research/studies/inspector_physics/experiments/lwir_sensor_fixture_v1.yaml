@@ -1,0 +1,32 @@
+schema: digital-twin-experiment-v1
+id: lwir_sensor_fixture_v1
+study: inspector_physics
+protocol: lwir_sensor_fixture_v1
+week_navigation: week_12
+task_cards: [G1-23, G1-26]
+inputs:
+  - role: specification
+    path: interface/v2/inspector_spec_v1_1.yaml (sensors.thermal_camera), whose Boson values are checked against the facts table of damage_sources_v1__20261004T032405Z__apmc5__254b67
+  - role: model
+    path: src/dtlib/lwir_sensor.py, NVIDIA Warp 1.16.0 in the jwst-dt environment
+outputs:
+  - outputs/tables/{band_radiance,mtf,lag,noise,gates}.csv
+  - outputs/figures/lwir_fixture.png with its sidecar
+  - outputs/run_summary.json
+knobs:
+  DT_SEED, DT_RUN_MODE, DT_ATTEMPT_ROOT, DT_INSPECTOR_SPEC: seed (default 50), mode (default full), attempt root and specification path
+  DT_LWIR_BAND_NODES, DT_LWIR_PSF_RADIUS_PX, DT_LWIR_INVERT_MIN_K, DT_LWIR_INVERT_MAX_K, DT_LWIR_INVERT_ITERS: band quadrature nodes, default 64; MTF kernel half width, default 4 px; inversion bracket, default 3 to 2000 K, and bisection steps, default 64
+  DT_LWIR_NETD_GRADE: NEDT grade of the model, default the grade the specification names
+  DT_LWIR_FIXTURE_TEMPS_K, DT_LWIR_FIXTURE_EMISSIVITY, DT_LWIR_FIXTURE_FRAMES, DT_LWIR_FIXTURE_STEP_K, DT_LWIR_FIXTURE_STEP_FRAMES, DT_LWIR_FIXTURE_MTF_DELTA_K, DT_LWIR_FIXTURE_GRADES: plate temperatures, default 50,100,200,300,400,500 plus the NEDT reference; grey emissivity, default 0.5; noise frames, default 64 (test 8); lag step, default 10 K over 6 frames; MTF pattern contrast, default 1 K; grades measured, default all three
+  DT_LWIR_FIXTURE_QUAD_EPSREL, DT_LWIR_FIXTURE_SERIES_TERMS: reference integration tolerance, default 1e-13, and series terms, default 400
+  DT_LWIR_GATE_BAND_RTOL, DT_LWIR_GATE_SCALE_RTOL, DT_LWIR_GATE_INVERT_ABS_K, DT_LWIR_GATE_MTF_ABS, DT_LWIR_GATE_LAG_ABS, DT_LWIR_GATE_NETD_RTOL: gate tolerances, defaults 1e-9, 1e-12, 1e-9 K, 1e-9, 1e-9 and 0.01
+status: executed
+runs_of_record:
+  - attempt: lwir_sensor_fixture_v1__20261004T155155Z__apmc5__286c16
+    slurm_job: 10303
+    commit: 8219bcfb
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/inspector_physics/lwir_sensor_fixture_v1__20261004T155155Z__apmc5__286c16/attempt
+    note: "LWIR sensor fixture behind the inspector LWIR sheet in interface/v2/inspector_spec_v1_1.yaml"
+source: tools/lwir_sensor_fixture.py
+entrypoint: sbatch/run_lwir_sensor_fixture.sbatch

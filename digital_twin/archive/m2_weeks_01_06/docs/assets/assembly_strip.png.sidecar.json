@@ -1,0 +1,50 @@
+{
+  "subject": "six frames of the assembly animation, each adding the next component subtree to the scene",
+  "figure": "assembly_strip.png",
+  "chain_job": "4025",
+  "columns": 3,
+  "cell_width_px": 1280,
+  "px": [
+    3896,
+    1550
+  ],
+  "sources": [
+    {
+      "week": "week_06",
+      "path": "/data/groups/digital_twin/runs/20260905T014622Z_week_06_full/renders/assembly/step_00_primary_mirror_segment__rgb.png",
+      "label": "step 00: 18 primary mirror segments",
+      "sha256": "1db8d89a2938506573b87dc753c156fe679d8545e919bd84d49deb8d8f07748d"
+    },
+    {
+      "week": "week_06",
+      "path": "/data/groups/digital_twin/runs/20260905T014622Z_week_06_full/renders/assembly/step_02_secondary_mirror__rgb.png",
+      "label": "step 02: secondary mirror on its struts, 73 meshes",
+      "sha256": "0018c49b411f9572592df32433462b14f0925ba1707bb4dbdfe517fed3ea9fe5"
+    },
+    {
+      "week": "week_06",
+      "path": "/data/groups/digital_twin/runs/20260905T014622Z_week_06_full/renders/assembly/step_04_sunshield_membrane__rgb.png",
+      "label": "step 04: five sunshield membranes, 406 meshes",
+      "sha256": "3191907401bf4fa4a48c880a74b5467bb54645702b6ac1a297d59eaa0b85a9aa"
+    },
+    {
+      "week": "week_06",
+      "path": "/data/groups/digital_twin/runs/20260905T014622Z_week_06_full/renders/assembly/step_08_deployment_tower__rgb.png",
+      "label": "step 08: deployment tower, 859 meshes",
+      "sha256": "c898a98866020fe325b47b5d2cc22556d749c8bb5184012e241ea8c0622d735c"
+    },
+    {
+      "week": "week_06",
+      "path": "/data/groups/digital_twin/runs/20260905T014622Z_week_06_full/renders/assembly/step_14_thermal_blanket__rgb.png",
+      "label": "step 14: thermal blankets, 1,565 meshes",
+      "sha256": "4c13edfec172b9a3ea35a2d70163378f16de5b2f9cea67d30865fadaf1c2d288"
+    },
+    {
+      "week": "week_06",
+      "path": "/data/groups/digital_twin/runs/20260905T014622Z_week_06_full/renders/assembly/final__rgb.png",
+      "label": "final: 1,600 meshes, lit and textured",
+      "sha256": "17a881ff4f3da7276affbcfe5fab4b84bafc5fb382ceefedf0c787bfeccdadc1"
+    }
+  ],
+  "built_utc": "2026-09-05T01:59:33.772487Z"
+}

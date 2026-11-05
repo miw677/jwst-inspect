@@ -1,0 +1,15 @@
+Generating SQLite file /data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/outputs/reports/nsys/cold_persistent.sqlite from /data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/outputs/reports/nsys/cold_persistent.nsys-rep
+Processing [/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/outputs/reports/nsys/cold_persistent.sqlite] with [/usr/local/cuda-13.0/nsight-systems-2025.3.2/host-linux-x64/reports/nvtx_sum.py]... 
+
+ ** NVTX Range Summary (nvtx_sum):
+
++----------+-----------------+-----------+-----------------+--------------+------------+-----------------+------------------+---------+------------------------------------------------------------------------------------------------------+
+| Time (%) | Total Time (ns) | Instances |    Avg (ns)     |   Med (ns)   |  Min (ns)  |    Max (ns)     |   StdDev (ns)    |  Style  |                                                Range                                                 |
++----------+-----------------+-----------+-----------------+--------------+------------+-----------------+------------------+---------+------------------------------------------------------------------------------------------------------+
+|    100.0 | 230,461,405,563 |       161 | 1,431,437,301.6 |     24,146.0 |     10,425 | 230,019,661,719 | 18,127,903,538.5 | PushPop | OptiX API/[0x7b475c1db790] NVIDIA RTX PRO 6000 Blackwell Workstation Edition:optixDenoiserComputeIn… |
+|      0.0 |      35,665,733 |         3 |    11,888,577.7 | 12,163,265.0 | 11,280,495 |      12,221,973 |        527,432.5 | PushPop | OptiX API/[0x7b475c1db790] NVIDIA RTX PRO 6000 Blackwell Workstation Edition:optixDenoiserCreate     |
+|      0.0 |      32,279,948 |        80 |       403,499.3 |    340,418.5 |    243,844 |       5,402,358 |        568,848.4 | PushPop | OptiX API/[0x7b475c1db790] NVIDIA RTX PRO 6000 Blackwell Workstation Edition:optixDenoiserInvoke     |
+|      0.0 |       8,742,020 |         3 |     2,914,006.7 |  2,072,969.0 |  1,990,756 |       4,678,295 |      1,528,471.4 | PushPop | OptiX API/[0x7b475c1db790] NVIDIA RTX PRO 6000 Blackwell Workstation Edition:optixDenoiserSetup      |
+|      0.0 |         329,433 |         3 |       109,811.0 |    115,493.0 |     98,307 |         115,633 |          9,963.0 | PushPop | OptiX API/[0x7b475c1db790] NVIDIA RTX PRO 6000 Blackwell Workstation Edition:optixDenoiserComputeMe… |
++----------+-----------------+-----------+-----------------+--------------+------------+-----------------+------------------+---------+------------------------------------------------------------------------------------------------------+
+

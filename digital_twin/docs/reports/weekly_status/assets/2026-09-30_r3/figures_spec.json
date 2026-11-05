@@ -1,0 +1,1355 @@
+{
+ "report": "2026-09-30_r3_group1_weekly_status",
+ "figures": [
+  {
+   "file": "f01_scene_before_after.png",
+   "role": "report",
+   "kind": "grid",
+   "caption": "JWST v1.1 against v2 and Roman v0.2 against v3 from the same camera and preset: v2 binds the measured gold mirror, v3 the fitted flight geometry and solar-cell array.",
+   "shows": {
+    "jwst": "v1_1 to v2",
+    "roman": "v0_2 to v3",
+    "preset": "mirror_specular, grazing_relief",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/mirror_specular/mirror_face_on__rgb.png",
+     "label": "JWST v1.1, mirror face-on"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/mirror_face_on__rgb.png",
+     "label": "JWST v2, mirror face-on"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/validation_renders/grazing_relief/three_quarter_upper__rgb.png",
+     "label": "Roman v0.2, upper three-quarter"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/validation_renders/grazing_relief/three_quarter_upper__rgb.png",
+     "label": "Roman v3, upper three-quarter"
+    }
+   ],
+   "columns": 2
+  },
+  {
+   "file": "f02_seven_lanes.png",
+   "role": "report",
+   "kind": "copy",
+   "caption": "One frame of the seven-lane film on JWST v2: green titles rasterize (Storm, nvdiffrast), white titles trace; nvdiffrast renders in 96.8 ms against the reference path tracer's 4.1 s.",
+   "shows": {
+    "frame": 360,
+    "lanes": 7,
+    "record": "lane_explainer_v1 228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/film/frames/frame_0360.png"
+  },
+  {
+   "file": "f03_lane_scorecard.png",
+   "role": "report",
+   "kind": "copy",
+   "caption": "Every lane on JWST v2: worst fixture edge against the 0.5 px bar, distance to the reference, dark-region agreement and seconds per view; only the green lanes rasterize.",
+   "shows": {
+    "nvdiffrast_edge_px": 0.222,
+    "storm_edge_px": 0.111,
+    "rt2_edge_px": 0.93,
+    "record": "lane_explainer_v1 228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/scorecard.png"
+  },
+  {
+   "file": "f04_microsat_v6.png",
+   "role": "report",
+   "kind": "grid",
+   "caption": "VERITAS H inspector v6: the full-size pan-tilt floodlight, embedded axial thrusters, bus optics and deployable dish, path traced in the mission light.",
+   "shows": {
+    "version": "inspector_microsat v2 (design v6)",
+    "wet_mass_kg": 144.13,
+    "floodlight_w": 91.47,
+    "cards": [
+     "G1-08"
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/front__rgb.png",
+     "label": "front"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/close_floodlight_left_top__rgb.png",
+     "label": "floodlight"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/close_thrusters_left_top__rgb.png",
+     "label": "axial thrusters"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/close_bus_optics__rgb.png",
+     "label": "bus optics"
+    }
+   ],
+   "columns": 2
+  },
+  {
+   "file": "f05_observatory_v3.png",
+   "role": "report",
+   "kind": "grid",
+   "caption": "Solar System Observatory v3 in the native Isaac Sim window: VERITAS H ascent over Earth, the JWST inspection dwell, the Roman dwell and Sun-Earth L2 (director tour, 15 of 15 steps).",
+   "shows": {
+    "steps_passed": 15,
+    "record": "native_observatory_v1 53797a",
+    "cards": [
+     "G1-29"
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/06_veritas_ascent.png",
+     "label": "VERITAS ascent",
+     "crop": [
+      0.037,
+      0.13,
+      0.69,
+      0.64
+     ]
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/08_veritas_dwell_jwst.png",
+     "label": "dwell at JWST",
+     "crop": [
+      0.037,
+      0.13,
+      0.69,
+      0.64
+     ]
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/10_veritas_dwell_roman.png",
+     "label": "dwell at Roman",
+     "crop": [
+      0.037,
+      0.13,
+      0.69,
+      0.64
+     ]
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/13_focus_l2.png",
+     "label": "Sun-Earth L2",
+     "crop": [
+      0.037,
+      0.13,
+      0.69,
+      0.64
+     ]
+    }
+   ],
+   "columns": 2
+  },
+  {
+   "file": "o_jwst_v2_mirror_face_on.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "JWST v2 look-dev, cleanroom preset: mirror face-on.",
+   "shows": {
+    "scene": "jwst_inspect_scene v2",
+    "preset": "cleanroom",
+    "record": "26d016",
+    "cards": [
+     "G1-05",
+     "G1-18"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/mirror_face_on__rgb.png"
+  },
+  {
+   "file": "o_jwst_v2_three_quarter_upper.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "JWST v2 look-dev, cleanroom preset: upper three-quarter.",
+   "shows": {
+    "scene": "jwst_inspect_scene v2",
+    "preset": "cleanroom",
+    "record": "26d016",
+    "cards": [
+     "G1-05",
+     "G1-18"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/three_quarter_upper__rgb.png"
+  },
+  {
+   "file": "o_jwst_v2_closeup_mirror_segments.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "JWST v2 look-dev, cleanroom preset: mirror segments.",
+   "shows": {
+    "scene": "jwst_inspect_scene v2",
+    "preset": "cleanroom",
+    "record": "26d016",
+    "cards": [
+     "G1-05",
+     "G1-18"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_mirror_segments__rgb.png"
+  },
+  {
+   "file": "o_jwst_v2_closeup_solar_array.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "JWST v2 look-dev, cleanroom preset: solar array.",
+   "shows": {
+    "scene": "jwst_inspect_scene v2",
+    "preset": "cleanroom",
+    "record": "26d016",
+    "cards": [
+     "G1-05",
+     "G1-18"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_solar_array__rgb.png"
+  },
+  {
+   "file": "o_jwst_v2_closeup_sunshield_sun_side.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "JWST v2 look-dev, cleanroom preset: sunshield sun side.",
+   "shows": {
+    "scene": "jwst_inspect_scene v2",
+    "preset": "cleanroom",
+    "record": "26d016",
+    "cards": [
+     "G1-05",
+     "G1-18"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_sunshield_sun_side__rgb.png"
+  },
+  {
+   "file": "o_jwst_v2_sunshield_backlit.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "JWST v2 look-dev, cleanroom preset: sunshield backlit.",
+   "shows": {
+    "scene": "jwst_inspect_scene v2",
+    "preset": "cleanroom",
+    "record": "26d016",
+    "cards": [
+     "G1-05",
+     "G1-18"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/sunshield_backlit__rgb.png"
+  },
+  {
+   "file": "o_jwst_v2_bus_detail.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "JWST v2 look-dev, cleanroom preset: bus.",
+   "shows": {
+    "scene": "jwst_inspect_scene v2",
+    "preset": "cleanroom",
+    "record": "26d016",
+    "cards": [
+     "G1-05",
+     "G1-18"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/bus_detail__rgb.png"
+  },
+  {
+   "file": "o_jwst_v2_closeup_isim.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "JWST v2 look-dev, cleanroom preset: instrument module.",
+   "shows": {
+    "scene": "jwst_inspect_scene v2",
+    "preset": "cleanroom",
+    "record": "26d016",
+    "cards": [
+     "G1-05",
+     "G1-18"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_isim__rgb.png"
+  },
+  {
+   "file": "o_jwst_v2_cleanroom_sheet.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "JWST v2 look-dev contact sheet, cleanroom preset, 25 views.",
+   "shows": {
+    "record": "26d016",
+    "cards": [
+     "G1-05"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/figures/contact_sheet_cleanroom.png"
+  },
+  {
+   "file": "o_jwst_v2_photo_beside_render.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "JWST v2: reference photograph crops beside the rendered material families in every preset.",
+   "shows": {
+    "record": "26d016",
+    "cards": [
+     "G1-05",
+     "G1-18"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/figures/photo_beside_render.png"
+  },
+  {
+   "file": "o_jwst_v2_render_montage.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "JWST v2 validation renders, montage of the release views.",
+   "shows": {
+    "record": "26d016",
+    "cards": [
+     "G1-14"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T195529Z_validation_renders_v1_full/figures/render_montage.png"
+  },
+  {
+   "file": "o_jwst_before_after_mirror_specular.png",
+   "role": "option",
+   "kind": "grid",
+   "caption": "JWST v1.1 against v2, mirror specular preset, three views.",
+   "shows": {
+    "versions": [
+     "v1_1",
+     "v2"
+    ],
+    "preset": "mirror_specular",
+    "cards": [
+     "G1-05"
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/mirror_specular/mirror_face_on__rgb.png",
+     "label": "v1.1 mirror face on"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/mirror_face_on__rgb.png",
+     "label": "v2 mirror face on"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/mirror_specular/three_quarter_upper__rgb.png",
+     "label": "v1.1 three quarter upper"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/three_quarter_upper__rgb.png",
+     "label": "v2 three quarter upper"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/mirror_specular/bus_detail__rgb.png",
+     "label": "v1.1 bus detail"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/bus_detail__rgb.png",
+     "label": "v2 bus detail"
+    }
+   ],
+   "columns": 2
+  },
+  {
+   "file": "o_jwst_before_after_grazing_relief.png",
+   "role": "option",
+   "kind": "grid",
+   "caption": "JWST v1.1 against v2, grazing relief preset, three views.",
+   "shows": {
+    "versions": [
+     "v1_1",
+     "v2"
+    ],
+    "preset": "grazing_relief",
+    "cards": [
+     "G1-05"
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/grazing_relief/mirror_face_on__rgb.png",
+     "label": "v1.1 mirror face on"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/grazing_relief/mirror_face_on__rgb.png",
+     "label": "v2 mirror face on"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/grazing_relief/three_quarter_upper__rgb.png",
+     "label": "v1.1 three quarter upper"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/grazing_relief/three_quarter_upper__rgb.png",
+     "label": "v2 three quarter upper"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/grazing_relief/bus_detail__rgb.png",
+     "label": "v1.1 bus detail"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/grazing_relief/bus_detail__rgb.png",
+     "label": "v2 bus detail"
+    }
+   ],
+   "columns": 2
+  },
+  {
+   "file": "o_jwst_before_after_sunshield_backlit.png",
+   "role": "option",
+   "kind": "grid",
+   "caption": "JWST v1.1 against v2, sunshield backlit preset, three views.",
+   "shows": {
+    "versions": [
+     "v1_1",
+     "v2"
+    ],
+    "preset": "sunshield_backlit",
+    "cards": [
+     "G1-05"
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/sunshield_backlit/mirror_face_on__rgb.png",
+     "label": "v1.1 mirror face on"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/sunshield_backlit/mirror_face_on__rgb.png",
+     "label": "v2 mirror face on"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/sunshield_backlit/three_quarter_upper__rgb.png",
+     "label": "v1.1 three quarter upper"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/sunshield_backlit/three_quarter_upper__rgb.png",
+     "label": "v2 three quarter upper"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/sunshield_backlit/bus_detail__rgb.png",
+     "label": "v1.1 bus detail"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/sunshield_backlit/bus_detail__rgb.png",
+     "label": "v2 bus detail"
+    }
+   ],
+   "columns": 2
+  },
+  {
+   "file": "o_roman_triptych_grazing_relief.png",
+   "role": "option",
+   "kind": "grid",
+   "caption": "Roman v0.2, v2 and v3, grazing relief preset, three views.",
+   "shows": {
+    "versions": [
+     "v0_2",
+     "v2",
+     "v3"
+    ],
+    "preset": "grazing_relief",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/validation_renders/grazing_relief/three_quarter_upper__rgb.png",
+     "label": "v0.2 three quarter upper"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v2/validation_renders/grazing_relief/three_quarter_upper__rgb.png",
+     "label": "v2"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/validation_renders/grazing_relief/three_quarter_upper__rgb.png",
+     "label": "v3"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/validation_renders/grazing_relief/bus_detail__rgb.png",
+     "label": "v0.2 bus detail"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v2/validation_renders/grazing_relief/bus_detail__rgb.png",
+     "label": "v2"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/validation_renders/grazing_relief/bus_detail__rgb.png",
+     "label": "v3"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/validation_renders/grazing_relief/mirror_face_on__rgb.png",
+     "label": "v0.2 mirror face on"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v2/validation_renders/grazing_relief/mirror_face_on__rgb.png",
+     "label": "v2"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/validation_renders/grazing_relief/mirror_face_on__rgb.png",
+     "label": "v3"
+    }
+   ],
+   "columns": 3
+  },
+  {
+   "file": "o_roman_triptych_mirror_specular.png",
+   "role": "option",
+   "kind": "grid",
+   "caption": "Roman v0.2, v2 and v3, mirror specular preset, three views.",
+   "shows": {
+    "versions": [
+     "v0_2",
+     "v2",
+     "v3"
+    ],
+    "preset": "mirror_specular",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/validation_renders/mirror_specular/three_quarter_upper__rgb.png",
+     "label": "v0.2 three quarter upper"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v2/validation_renders/mirror_specular/three_quarter_upper__rgb.png",
+     "label": "v2"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/validation_renders/mirror_specular/three_quarter_upper__rgb.png",
+     "label": "v3"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/validation_renders/mirror_specular/bus_detail__rgb.png",
+     "label": "v0.2 bus detail"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v2/validation_renders/mirror_specular/bus_detail__rgb.png",
+     "label": "v2"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/validation_renders/mirror_specular/bus_detail__rgb.png",
+     "label": "v3"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/validation_renders/mirror_specular/mirror_face_on__rgb.png",
+     "label": "v0.2 mirror face on"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v2/validation_renders/mirror_specular/mirror_face_on__rgb.png",
+     "label": "v2"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/validation_renders/mirror_specular/mirror_face_on__rgb.png",
+     "label": "v3"
+    }
+   ],
+   "columns": 3
+  },
+  {
+   "file": "o_roman_triptych_sunshield_backlit.png",
+   "role": "option",
+   "kind": "grid",
+   "caption": "Roman v0.2, v2 and v3, sunshield backlit preset, three views.",
+   "shows": {
+    "versions": [
+     "v0_2",
+     "v2",
+     "v3"
+    ],
+    "preset": "sunshield_backlit",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/validation_renders/sunshield_backlit/three_quarter_upper__rgb.png",
+     "label": "v0.2 three quarter upper"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v2/validation_renders/sunshield_backlit/three_quarter_upper__rgb.png",
+     "label": "v2"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/validation_renders/sunshield_backlit/three_quarter_upper__rgb.png",
+     "label": "v3"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/validation_renders/sunshield_backlit/bus_detail__rgb.png",
+     "label": "v0.2 bus detail"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v2/validation_renders/sunshield_backlit/bus_detail__rgb.png",
+     "label": "v2"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/validation_renders/sunshield_backlit/bus_detail__rgb.png",
+     "label": "v3"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/validation_renders/sunshield_backlit/mirror_face_on__rgb.png",
+     "label": "v0.2 mirror face on"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v2/validation_renders/sunshield_backlit/mirror_face_on__rgb.png",
+     "label": "v2"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/validation_renders/sunshield_backlit/mirror_face_on__rgb.png",
+     "label": "v3"
+    }
+   ],
+   "columns": 3
+  },
+  {
+   "file": "o_roman_v2_v3_sunshield_closeup.png",
+   "role": "option",
+   "kind": "grid",
+   "caption": "Roman sun-shield close-up in v2 and v3, cleanroom preset: v3 closes the joint slots and reframes the view to hold two classes.",
+   "shows": {
+    "records": [
+     "bf8882",
+     "03ca0f"
+    ],
+    "cards": [
+     "G1-25"
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__bf8882/attempt/outputs/runs/20260928T194123Z_lookdev_review_v1_full/renders/lookdev/cleanroom/sunshield_closeup__rgb.png",
+     "label": "Roman v2"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/sunshield_closeup__rgb.png",
+     "label": "Roman v3"
+    }
+   ],
+   "columns": 2
+  },
+  {
+   "file": "o_roman_v3_three_quarter_upper.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Roman v3 look-dev, cleanroom preset: upper three-quarter.",
+   "shows": {
+    "scene": "roman_inspect_scene v3",
+    "preset": "cleanroom",
+    "record": "03ca0f",
+    "cards": [
+     "G1-25"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/three_quarter_upper__rgb.png"
+  },
+  {
+   "file": "o_roman_v3_three_quarter_lower.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Roman v3 look-dev, cleanroom preset: lower three-quarter.",
+   "shows": {
+    "scene": "roman_inspect_scene v3",
+    "preset": "cleanroom",
+    "record": "03ca0f",
+    "cards": [
+     "G1-25"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/three_quarter_lower__rgb.png"
+  },
+  {
+   "file": "o_roman_v3_closeup_solar_array.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Roman v3 look-dev, cleanroom preset: solar array.",
+   "shows": {
+    "scene": "roman_inspect_scene v3",
+    "preset": "cleanroom",
+    "record": "03ca0f",
+    "cards": [
+     "G1-25"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_solar_array__rgb.png"
+  },
+  {
+   "file": "o_roman_v3_closeup_antenna.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Roman v3 look-dev, cleanroom preset: antenna.",
+   "shows": {
+    "scene": "roman_inspect_scene v3",
+    "preset": "cleanroom",
+    "record": "03ca0f",
+    "cards": [
+     "G1-25"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_antenna__rgb.png"
+  },
+  {
+   "file": "o_roman_v3_closeup_bus.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Roman v3 look-dev, cleanroom preset: bus.",
+   "shows": {
+    "scene": "roman_inspect_scene v3",
+    "preset": "cleanroom",
+    "record": "03ca0f",
+    "cards": [
+     "G1-25"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_bus__rgb.png"
+  },
+  {
+   "file": "o_roman_v3_closeup_barrel_interior.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Roman v3 look-dev, cleanroom preset: barrel interior.",
+   "shows": {
+    "scene": "roman_inspect_scene v3",
+    "preset": "cleanroom",
+    "record": "03ca0f",
+    "cards": [
+     "G1-25"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_barrel_interior__rgb.png"
+  },
+  {
+   "file": "o_roman_v3_closeup_truss.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Roman v3 look-dev, cleanroom preset: truss.",
+   "shows": {
+    "scene": "roman_inspect_scene v3",
+    "preset": "cleanroom",
+    "record": "03ca0f",
+    "cards": [
+     "G1-25"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_truss__rgb.png"
+  },
+  {
+   "file": "o_roman_v3_approach.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Roman v3 look-dev, cleanroom preset: approach.",
+   "shows": {
+    "scene": "roman_inspect_scene v3",
+    "preset": "cleanroom",
+    "record": "03ca0f",
+    "cards": [
+     "G1-25"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/approach__rgb.png"
+  },
+  {
+   "file": "o_roman_v3_cleanroom_sheet.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Roman v3 look-dev contact sheet, cleanroom preset, 21 views.",
+   "shows": {
+    "record": "03ca0f",
+    "cards": [
+     "G1-25"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/figures/contact_sheet_cleanroom.png"
+  },
+  {
+   "file": "o_roman_v3_photo_beside_render.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Roman v3: reference photograph crops beside the rendered solar-cell, MLI, composite and Kapton families in every preset.",
+   "shows": {
+    "record": "03ca0f",
+    "cards": [
+     "G1-25"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/figures/photo_beside_render.png"
+  },
+  {
+   "file": "o_roman_v3_render_montage.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Roman v3 validation renders, montage of the release views.",
+   "shows": {
+    "record": "03ca0f",
+    "cards": [
+     "G1-25"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T130622Z_validation_renders_v1_full/figures/render_montage.png"
+  },
+  {
+   "file": "o_microsat_v6_oblique_front_left.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "VERITAS H v6, mission light: oblique front left.",
+   "shows": {
+    "version": "v6",
+    "cards": [
+     "G1-08"
+    ]
+   },
+   "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/oblique_front_left__rgb.png"
+  },
+  {
+   "file": "o_microsat_v6_close_floodlight_right_top_side.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "VERITAS H v6, mission light: floodlight side.",
+   "shows": {
+    "version": "v6",
+    "cards": [
+     "G1-08"
+    ]
+   },
+   "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/close_floodlight_right_top_side__rgb.png"
+  },
+  {
+   "file": "o_microsat_v6_close_dish_mast.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "VERITAS H v6, mission light: dish mast.",
+   "shows": {
+    "version": "v6",
+    "cards": [
+     "G1-08"
+    ]
+   },
+   "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/close_dish_mast__rgb.png"
+  },
+  {
+   "file": "o_microsat_v6_close_array_right.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "VERITAS H v6, mission light: solar array.",
+   "shows": {
+    "version": "v6",
+    "cards": [
+     "G1-08"
+    ]
+   },
+   "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/close_array_right__rgb.png"
+  },
+  {
+   "file": "o_microsat_v6_top.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "VERITAS H v6, mission light: top.",
+   "shows": {
+    "version": "v6",
+    "cards": [
+     "G1-08"
+    ]
+   },
+   "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/top__rgb.png"
+  },
+  {
+   "file": "o_microsat_judgement_front.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "VERITAS H judgement sheet, front: the source baseline, v6 in mission and alternate light, and the reference image.",
+   "shows": {
+    "judge": "35 of 35",
+    "cards": [
+     "G1-08"
+    ]
+   },
+   "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/judgement/sheet_front.png"
+  },
+  {
+   "file": "o_microsat_judgement_oblique_front_left.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "VERITAS H judgement sheet, oblique front left: the source baseline, v6 in mission and alternate light, and the reference image.",
+   "shows": {
+    "judge": "35 of 35",
+    "cards": [
+     "G1-08"
+    ]
+   },
+   "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/judgement/sheet_oblique_front_left.png"
+  },
+  {
+   "file": "o_microsat_judgement_close_floodlight_left_top.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "VERITAS H judgement sheet, close floodlight left top: the source baseline, v6 in mission and alternate light, and the reference image.",
+   "shows": {
+    "judge": "35 of 35",
+    "cards": [
+     "G1-08"
+    ]
+   },
+   "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/judgement/sheet_close_floodlight_left_top.png"
+  },
+  {
+   "file": "o_observatory_v3_01_demo_day.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Solar System Observatory v3, native Isaac Sim viewport: demo day.",
+   "shows": {
+    "record": "53797a",
+    "cards": [
+     "G1-29"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/01_demo_day.png",
+   "crop": [
+    0.037,
+    0.13,
+    0.69,
+    0.64
+   ]
+  },
+  {
+   "file": "o_observatory_v3_02_inspect_jwst.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Solar System Observatory v3, native Isaac Sim viewport: inspect JWST.",
+   "shows": {
+    "record": "53797a",
+    "cards": [
+     "G1-29"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/02_inspect_jwst.png",
+   "crop": [
+    0.037,
+    0.13,
+    0.69,
+    0.64
+   ]
+  },
+  {
+   "file": "o_observatory_v3_03_inspect_roman.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Solar System Observatory v3, native Isaac Sim viewport: inspect Roman.",
+   "shows": {
+    "record": "53797a",
+    "cards": [
+     "G1-29"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/03_inspect_roman.png",
+   "crop": [
+    0.037,
+    0.13,
+    0.69,
+    0.64
+   ]
+  },
+  {
+   "file": "o_observatory_v3_07_veritas_leg_a.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Solar System Observatory v3, native Isaac Sim viewport: VERITAS leg A.",
+   "shows": {
+    "record": "53797a",
+    "cards": [
+     "G1-29"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/07_veritas_leg_a.png",
+   "crop": [
+    0.037,
+    0.13,
+    0.69,
+    0.64
+   ]
+  },
+  {
+   "file": "o_observatory_v3_12_veritas_captured_coast.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Solar System Observatory v3, native Isaac Sim viewport: captured coast.",
+   "shows": {
+    "record": "53797a",
+    "cards": [
+     "G1-29"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/12_veritas_captured_coast.png",
+   "crop": [
+    0.037,
+    0.13,
+    0.69,
+    0.64
+   ]
+  },
+  {
+   "file": "o_observatory_v3_14_focus_earth_telescopes.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Solar System Observatory v3, native Isaac Sim viewport: Earth telescopes.",
+   "shows": {
+    "record": "53797a",
+    "cards": [
+     "G1-29"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/14_focus_earth_telescopes.png",
+   "crop": [
+    0.037,
+    0.13,
+    0.69,
+    0.64
+   ]
+  },
+  {
+   "file": "o_observatory_v3_00_reset.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Solar System Observatory v3, native Isaac Sim viewport: reset.",
+   "shows": {
+    "record": "53797a",
+    "cards": [
+     "G1-29"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/00_reset.png",
+   "crop": [
+    0.037,
+    0.13,
+    0.69,
+    0.64
+   ]
+  },
+  {
+   "file": "o_observatory_v3_full_window.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Solar System Observatory v3, the full application window during the VERITAS ascent, with the mission panel and console.",
+   "shows": {
+    "record": "53797a",
+    "cards": [
+     "G1-29"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/06_veritas_ascent.png"
+  },
+  {
+   "file": "o_observatory_v3_survey_coverage.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Observatory v3 JWST survey coverage by component.",
+   "shows": {
+    "frames": 898,
+    "components": 15,
+    "record": "6afd75",
+    "cards": [
+     "G1-29"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T034542Z__apmc5__6afd75/attempt/outputs/runs/20260930T034746Z_native_observatory_v1_full/figures/survey_JWST_coverage.png"
+  },
+  {
+   "file": "o_observatory_v3_presentation_console.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Observatory v3 presentation console requirements.",
+   "shows": {
+    "record": "6afd75",
+    "cards": [
+     "G1-29"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T034542Z__apmc5__6afd75/attempt/outputs/runs/20260930T034746Z_native_observatory_v1_full/figures/presentation_console.png"
+  },
+  {
+   "file": "o_lanes_frame_0120.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Seven-lane film on JWST v2, frame 120.",
+   "shows": {
+    "frame": 120,
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/film/frames/frame_0120.png"
+  },
+  {
+   "file": "o_lanes_frame_0600.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Seven-lane film on JWST v2, frame 600.",
+   "shows": {
+    "frame": 600,
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/film/frames/frame_0600.png"
+  },
+  {
+   "file": "o_lanes_side_by_side_mirror_specular.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Every lane's display frame, difference and crops on JWST v2, mirror specular preset.",
+   "shows": {
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/side_by_side__mirror_specular__mirror_oblique.png"
+  },
+  {
+   "file": "o_lanes_side_by_side_sunshield_backlit.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Every lane's display frame, difference and crops on JWST v2, sunshield backlit preset.",
+   "shows": {
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/side_by_side__sunshield_backlit__mirror_oblique.png"
+  },
+  {
+   "file": "o_lanes_side_by_side_grazing_relief.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Every lane's display frame, difference and crops on JWST v2, grazing relief preset.",
+   "shows": {
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/side_by_side__grazing_relief__mirror_oblique.png"
+  },
+  {
+   "file": "o_lanes_buildup_steps.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "nvdiffrast building JWST v2 triangle by triangle: colour and triangle id at six steps up to 492,930 triangles.",
+   "shows": {
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/buildup_steps.png"
+  },
+  {
+   "file": "o_lanes_raster_stages.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "nvdiffrast raster stages on JWST v2.",
+   "shows": {
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/raster_stages.png"
+  },
+  {
+   "file": "o_lanes_fixture_edges.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Fixture edges per lane against the 0.5 px bar.",
+   "shows": {
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/fixture_edges.png"
+  },
+  {
+   "file": "o_lanes_trace_signatures.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "GPU trace signatures: draw calls and CUDA raster kernels against ray generation.",
+   "shows": {
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/trace_signatures.png"
+  },
+  {
+   "file": "o_lanes_pixel_window.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "One pixel window across the seven lanes.",
+   "shows": {
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/pixel_window.png"
+  },
+  {
+   "file": "o_lanes_ladders.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Reconstruction and exposure ladders per lane.",
+   "shows": {
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/ladders.png"
+  },
+  {
+   "file": "o_lanes_storm_buffers.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Hydra Storm buffers on JWST v2.",
+   "shows": {
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/storm_buffers.png"
+  },
+  {
+   "file": "o_raster_pareto_jwst_v2.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Fidelity against cost for every lane on JWST v2 (36 frames per lane).",
+   "shows": {
+    "nvdiffrast_levels": 4.14,
+    "record": "6fff88",
+    "cards": [
+     "G1-27"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/raster_tradeoff_v1__20260929T171257Z__apmc5__6fff88/attempt/outputs/runs/20260929T211522Z_raster_tradeoff_v1_full/figures/pareto.png"
+  },
+  {
+   "file": "o_raster_pareto_roman_v3.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Fidelity against cost for every lane on Roman v3.",
+   "shows": {
+    "nvdiffrast_levels": 4.27,
+    "record": "a91e2f",
+    "cards": [
+     "G1-27"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/raster_tradeoff_v1__20260929T180848Z__apmc5__a91e2f/attempt/outputs/runs/20260929T220243Z_raster_tradeoff_v1_full/figures/pareto.png"
+  },
+  {
+   "file": "o_raster_regions_jwst_v2.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Distance to the reference by region class on JWST v2.",
+   "shows": {
+    "record": "6fff88",
+    "cards": [
+     "G1-27"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/raster_tradeoff_v1__20260929T171257Z__apmc5__6fff88/attempt/outputs/runs/20260929T211522Z_raster_tradeoff_v1_full/figures/region_distances.png"
+  },
+  {
+   "file": "o_raster_regions_roman_v3.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Distance to the reference by region class on Roman v3.",
+   "shows": {
+    "record": "a91e2f",
+    "cards": [
+     "G1-27"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/raster_tradeoff_v1__20260929T180848Z__apmc5__a91e2f/attempt/outputs/runs/20260929T220243Z_raster_tradeoff_v1_full/figures/region_distances.png"
+  },
+  {
+   "file": "o_raster_verdict_gpu_share.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Raster verdict: labelled GPU time by pass class for all 28 lanes; every RTX mode resolves visibility by ray generation.",
+   "shows": {
+    "rtx_lanes_tracing": "26 of 26",
+    "record": "5db077",
+    "cards": [
+     "G1-27"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/raster_verdict_v1__20260928T205909Z__apmc5__5db077/attempt/outputs/runs/20260928T225055Z_raster_verdict_v1_full/figures/gpu_share_by_class.png"
+  },
+  {
+   "file": "o_raster_verdict_lane_grid.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Raster verdict lane grid on JWST v1.1.",
+   "shows": {
+    "record": "5db077",
+    "cards": [
+     "G1-27"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/raster_verdict_v1__20260928T205909Z__apmc5__5db077/attempt/outputs/runs/20260928T225055Z_raster_verdict_v1_full/figures/lane_grid.png"
+  },
+  {
+   "file": "o_raster_fixture_errors_jwst_v2.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "Geometry fixture errors per lane on JWST v2.",
+   "shows": {
+    "record": "e42b5e",
+    "cards": [
+     "G1-27"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_fixtures_v1__20260929T032911Z__apmc5__e42b5e/attempt/outputs/runs/20260929T033517Z_lane_fixtures_v1_full/figures/fixture_errors.png"
+  },
+  {
+   "file": "o_rtx_lane_film_poster.png",
+   "role": "option",
+   "kind": "copy",
+   "caption": "RTX lane film on JWST v2 (path tracer, Real-Time 2.0, Legacy), poster frame.",
+   "shows": {
+    "record": "96ed03",
+    "cards": [
+     "G1-27"
+    ]
+   },
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_film_v1__20260930T150744Z__apmc5__96ed03/attempt/outputs/runs/20260930T150750Z_lane_film_v1_full/film/lane_film_poster.png"
+  }
+ ]
+}

@@ -1,0 +1,30 @@
+schema: digital-twin-experiment-v1
+id: g1_24_temporal_reproduction_v1
+study: semantics_zones_anomalies
+protocol: g1_24_temporal_reproduction_v1
+task_cards: [G1-24]
+week_navigation: week_10
+inputs:
+  - role: reference_run
+    path: records/runs/semantics_zones_anomalies/g1_24_core_fault_episodes_v1__20261022T234747Z__cshen__d31689/attempt
+  - role: candidate_run
+    path: records/runs/semantics_zones_anomalies/g1_24_core_fault_episodes_v1__20261031T162606Z__cshen__025beb/attempt
+outputs:
+  - outputs/comparison/comparison.csv, one row per command, truth record and truth stream
+  - outputs/comparison/comparison.json, the census by kind and status, the differing fields and the verdict
+  - logs/compare.log
+knobs:
+  DT_TEMPORAL_COMPARE_COMMANDS, DT_TEMPORAL_COMPARE_TRUTH, DT_TEMPORAL_COMPARE_STREAMS: the globs of each kind, see tools/compare_temporal_runs.py
+  DT_TEMPORAL_ALLOWED_FIELDS: the field paths allowed to differ
+  DT_TEMPORAL_COMPARE_WORKERS, DT_TEMPORAL_COMPARE_PROGRESS_EVERY: hashing threads and progress cadence
+serves:
+  - G1-24, the same fault configuration reproduces its truth across the registry re-pin to JWST scene v4 (request 303)
+status: executed
+runs_of_record:
+  - attempt: g1_24_temporal_reproduction_v1__20261102T232745Z__apmc5__98437b
+    slurm_job: 36730
+    commit: 8b2650ee
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_temporal_reproduction_v1__20261102T232745Z__apmc5__98437b/attempt
+    note: "reproduced: 900 commands differ only in registry_sha256, 1,000 truth records only in elapsed_s and, for the 900 faulted episodes, the events' registry_sha256, and 1,158 truth streams are byte-identical"
+source: tools/compare_temporal_runs.py
+entrypoint: srun -p cpu python tools/compare_temporal_runs.py --reference <reference attempt> --candidate <candidate attempt> --out $DT_ATTEMPT_ROOT/outputs/comparison

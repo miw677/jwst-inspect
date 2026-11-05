@@ -1,0 +1,35 @@
+{
+ "schema": "benchmark-notebook-proof-set-v1",
+ "set": "b6_training_budget_full_b2de70",
+ "description": "b6_training_budget full-mode run, job 8872",
+ "attempt_root": "/data/scratch/cseo/b6_8470/final",
+ "records_read": "/data/groups/benchmark/records/b6_split_10k_1080p_8470",
+ "created_utc": "2026-10-01T00:15:26Z",
+ "collected_by": "cseo",
+ "files": [
+  {
+   "path": "b6_training_budget_full_b2de70/b6_training_budget.ipynb",
+   "kind": "ipynb",
+   "sha256": "b2de7084dc8b9b3b53309b2e48a9cc3cf4d5e83427539fc2d96c07e51ed8c14e",
+   "bytes": 628166,
+   "slurm_job_id": "8872",
+   "run_mode": "full"
+  },
+  {
+   "path": "b6_training_budget_full_b2de70/b6_training_budget.html",
+   "kind": "html",
+   "sha256": "27abd370514e5fdf6d8148b609d53a2db15f404b20286dfa8a286a60d9fa1628",
+   "bytes": 1147010,
+   "slurm_job_id": "8872",
+   "run_mode": "full"
+  },
+  {
+   "path": "b6_training_budget_full_b2de70/b6_training_budget.pdf",
+   "kind": "pdf",
+   "sha256": "d0abd7d94ea87c11488f6911db7dcf9de047b3bf4d38173743db42f58821a3c7",
+   "bytes": 2177745,
+   "slurm_job_id": "8872",
+   "run_mode": "full"
+  }
+ ]
+}

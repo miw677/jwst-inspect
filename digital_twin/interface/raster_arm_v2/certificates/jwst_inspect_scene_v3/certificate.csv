@@ -1,0 +1,4 @@
+lane,targets,worst_edge_error_px,worst_depth_error_over_bar,missing_edges,targets_at_eight_bit_ceiling,encoding,edge_floor_px,distance_floor_m,radiometric_ratio_median,backdrop_side_spread_max,verdict
+pt_mdl,90,0.01815628541703518,0.0011692557185583041,0,0,linear,0.0,0.0,3.134982130126953,7.378439161509487e-05,PASS
+nvdiffrast_preview,90,0.2222222222221717,0.001684836895776698,0,0,linear,0.0,0.0,1.0000000005149843,2.0816681711721685e-17,PASS
+nvdiffrast_preview_normals,90,0.2222222222221717,0.001684836895776698,0,0,linear,0.0,0.0,1.0000000005149843,2.0816681711721685e-17,PASS

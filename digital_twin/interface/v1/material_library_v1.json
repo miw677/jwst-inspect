@@ -1,0 +1,73 @@
+{
+  "run_id": "20260905T194650Z_week_06_full",
+  "week": "week_06",
+  "config_hash": "eab38dd6283cd4c38febf3f66e14f1166dff6462f0fb8b19e85325a50b62e7b1",
+  "schema": "material_library_v1",
+  "floor": 5,
+  "reference_nm": 550.0,
+  "materials": [
+    {
+      "material": "gold_mirror",
+      "path": "/World/Looks/MeasuredMaterials/gold_mirror",
+      "layer": "measured_materials_v1.usda",
+      "table": "Au_Johnson",
+      "reflectance": 0.791553258895874,
+      "roughness": 0.07999999821186066,
+      "mdl_module": "OmniPBR.mdl",
+      "applies_to_class": "primary_mirror_segment",
+      "surface_source": true,
+      "under_default_prim": true
+    },
+    {
+      "material": "aluminised_kapton",
+      "path": "/World/Looks/MeasuredMaterials/aluminised_kapton",
+      "layer": "measured_materials_v1.usda",
+      "table": "Al_McPeak",
+      "reflectance": 0.9156779050827026,
+      "roughness": 0.25,
+      "mdl_module": "OmniSurface.mdl",
+      "applies_to_class": "sunshield_membrane",
+      "surface_source": true,
+      "under_default_prim": true
+    },
+    {
+      "material": "mli_foil",
+      "path": "/World/Looks/MeasuredMaterials/mli_foil",
+      "layer": "mli_and_truss_v1.usda",
+      "table": "Al_McPeak",
+      "reflectance": 0.9156779050827026,
+      "roughness": 0.3499999940395355,
+      "mdl_module": "OmniPBR.mdl",
+      "applies_to_class": "thermal_blanket",
+      "surface_source": true,
+      "under_default_prim": true
+    },
+    {
+      "material": "truss_composite",
+      "path": "/World/Looks/MeasuredMaterials/truss_composite",
+      "layer": "mli_and_truss_v1.usda",
+      "table": "Al_Mathewson",
+      "reflectance": 0.913701057434082,
+      "roughness": 0.550000011920929,
+      "mdl_module": "OmniPBR.mdl",
+      "applies_to_class": "secondary_support_strut",
+      "surface_source": true,
+      "under_default_prim": true
+    },
+    {
+      "material": "bus_surface",
+      "path": "/World/Looks/MeasuredMaterials/bus_surface",
+      "layer": "bus_surface_v1.usda",
+      "table": "Al_McPeak",
+      "reflectance": 0.9156779050827026,
+      "roughness": 0.44999998807907104,
+      "mdl_module": "OmniPBR.mdl",
+      "applies_to_class": "spacecraft_bus",
+      "surface_source": true,
+      "under_default_prim": true
+    }
+  ],
+  "shading_model": "mdl_with_preview_fallback",
+  "textured_library_root": "/World/Looks/MaterialLibrary",
+  "authored_by_run": "20260905T194650Z_week_06_full"
+}

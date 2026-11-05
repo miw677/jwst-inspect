@@ -1,0 +1,105 @@
+{
+  "schema": "g2_receiving_mapping_v1",
+  "task": "G2-16",
+  "inputs": {
+    "handover": {
+      "path": "configs/g2_handover.json",
+      "sha256": "dfcf8d3fe6de09ce8a1f02032da2b6a99be90c70b95d08e9b6a776e4d9964eba"
+    },
+    "reference": {
+      "path": "interface/inspector_sensor_reference_v2.json",
+      "sha256": "5891486b38c25d288ac79bcff40d61f065368ab4a6ca1f191028b6d80be26332"
+    },
+    "legacy_reference": {
+      "path": "interface/inspector_sensor_reference_v1.json",
+      "sha256": "dd2bcfed05daa9319bdd0337603cb27a1e891e83ab7433015f6c6fdbdadf8f6c"
+    },
+    "register": {
+      "path": "interface/measurement_register_v1.yaml",
+      "sha256": "b2aceaefc41157a4db7984ddebf755d8dee72519a4fa20f5057e7fb5ffd7d105"
+    },
+    "sensor": {
+      "path": "configs/g2_sensor_configuration.json",
+      "sha256": "d197dc04086f1ba8d9852a81b4fb36cd0ee46e52f9bbb4aec9eb0cce7912dfc7"
+    },
+    "budget": {
+      "path": "docs/g2-16_uncertainty_error_budget.md",
+      "sha256": "c4691f83e318199ad469c824bab9ced78a4e964cf3ff5c1d7562db2407508c91"
+    }
+  },
+  "frame_graph": {
+    "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/frame_graph.json",
+    "sha256": "a7bc06485f9c44f8fe4a8f5355567798d52e67c7ef44ac5c25e2f8792291ab97"
+  },
+  "historical_register": {
+    "commit": "cef71d1aa374cd769c67409a5c5e664257a63e48",
+    "path": "benchmark/interface/measurement_register_v1.yaml",
+    "sha256": "af38ca8e75782ffa7a860a4a4397347e0bb7b47ba81698b38869977b6d054d09",
+    "bytes": 7327
+  },
+  "changes": [
+    {
+      "path": "/fields/pose_estimate.orientation_xyzw/coordinate_frame",
+      "before_present": true,
+      "after_present": true,
+      "before": "jwst_body to camera optical frame",
+      "after": "R_CJ: jwst_body to the declared camera optical axes, Hamilton xyzw",
+      "receiving_rule": "Specify quaternion order and direction; do not grant truth access or reverse the transform."
+    },
+    {
+      "path": "/protocol/camera_identity",
+      "before_present": false,
+      "after_present": true,
+      "before": null,
+      "after": "camera_id and camera_frame resolve through the pinned sensor reference camera_bindings",
+      "receiving_rule": "Require the published mount-to-optical-frame binding instead of inferring a camera identity."
+    },
+    {
+      "path": "/protocol/pose_transform",
+      "before_present": true,
+      "after_present": true,
+      "before": "jwst_body to camera optical frame",
+      "after": "R_CJ rotates column vectors from jwst_body J to camera C; x_C = R_CJ (x_J - p_J)",
+      "receiving_rule": "Make the existing target-to-camera transform convention explicit for column vectors."
+    },
+    {
+      "path": "/protocol/position_semantics",
+      "before_present": false,
+      "after_present": true,
+      "before": null,
+      "after": "p_J is the camera optical centre in jwst_body, not the extrinsic translation or Inspector origin",
+      "receiving_rule": "Disambiguate camera optical centre from extrinsic translation and Inspector origin."
+    },
+    {
+      "path": "/protocol/producer_output",
+      "before_present": false,
+      "after_present": true,
+      "before": null,
+      "after": "Metric camera pose, source image identity and validity; confidence/covariance may be unavailable",
+      "receiving_rule": "Require metric pose and validity; preserve unavailable uncertainty instead of manufacturing estimates."
+    },
+    {
+      "path": "/protocol/receiver_responsibility",
+      "before_present": false,
+      "after_present": true,
+      "before": null,
+      "after": "State estimation, velocity, mission context, causal age limits and body-frame conversion",
+      "receiving_rule": "Assign causal state estimation and body-frame conversion to the receiver."
+    },
+    {
+      "path": "/protocol/target_frame_binding",
+      "before_present": false,
+      "after_present": true,
+      "before": null,
+      "after": "Pin the JWST scene revision, target origin, axes and world transform; no implicit world-frame identity",
+      "receiving_rule": "Require a pinned target/world relationship; no implicit frame identity is accepted."
+    }
+  ],
+  "frame_interpretation": {
+    "matrix_input": "USD camera local axes (+X right, +Y up, -Z forward)",
+    "observation_axes": "optical (+X right, +Y down, +Z forward)",
+    "conversion": "R_BC = R_B_USD diag(1,-1,-1)",
+    "source_wording_conflict": "Published frame_graph describes the stored matrix as optical-to-body; its -Z column instead follows the declared optical_axis_body. Preserve the numeric source and report the discrepancy.",
+    "scope": "Declared metadata compatibility only; native geometry, target/world pose and physical calibration require separate evidence."
+  }
+}

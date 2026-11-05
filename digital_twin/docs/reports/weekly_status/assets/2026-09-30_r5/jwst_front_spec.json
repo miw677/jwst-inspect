@@ -1,0 +1,68 @@
+{
+ "target": "jwst",
+ "root": "/World",
+ "up": [
+  0,
+  0,
+  1
+ ],
+ "fill": 1.15,
+ "scenes": {
+  "v1_1": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/jwst_inspect_scene_v1_1.usda",
+  "v2": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda"
+ },
+ "views": [
+  {
+   "name": "front",
+   "direction_from_sidecar": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/mirror_face_on.sidecar.json"
+  },
+  {
+   "name": "front_three_quarter",
+   "direction_from_sidecar": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/mirror_face_on.sidecar.json",
+   "turn_up_deg": 15,
+   "turn_right_deg": 35
+  }
+ ],
+ "lightings": [
+  {
+   "name": "camera_sun",
+   "kind": "camera",
+   "lights": [
+    {
+     "kind": "distant",
+     "intensity_from": "/World/Environment/Sun",
+     "offset_up_deg": 12,
+     "offset_right_deg": 8
+    }
+   ],
+   "stars": {
+    "from": "/World/Environment/StarDome",
+    "display_gain": 100000.0
+   },
+   "exposure": {
+    "mode": "ladder",
+    "scope": "view"
+   }
+  },
+  {
+   "name": "camera_sun_behind",
+   "kind": "camera",
+   "lights": [
+    {
+     "kind": "distant",
+     "intensity_from": "/World/Environment/Sun",
+     "offset_up_deg": 0,
+     "offset_right_deg": 0
+    }
+   ],
+   "stars": {
+    "from": "/World/Environment/StarDome",
+    "display_gain": 100000.0
+   },
+   "exposure": {
+    "mode": "ladder",
+    "scope": "view"
+   }
+  }
+ ]
+}

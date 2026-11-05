@@ -1,0 +1,32 @@
+schema: digital-twin-experiment-v1
+id: flight_physics_validation
+study: lighting_epochs
+protocol: flight_physics_validation_v1
+week_navigation: week_07
+inputs:
+  - role: flight_stage_asset
+    path: /data/shared/assets/digital_twin/flight_stages/versions/v5
+  - role: jwst_calibration
+    path: data/calibration/mission_frames_jwst.json
+  - role: roman_calibration
+    path: data/calibration/mission_frames_roman.json
+outputs:
+  - interface/telemetry_jwst.parquet
+  - interface/telemetry_roman.parquet
+  - interface/ephemeris_roman.parquet
+  - interface/moon_states.parquet
+  - interface/planet_states.parquet
+  - interface/dual_geometry.parquet
+  - interface/gravity_residual_jwst.parquet
+  - interface/gravity_residual_roman.parquet
+  - interface/maneuver_events.csv
+  - reports/acceptance.json
+knobs:
+  DT_FLIGHT_STAGE_ROOT: the published flight-stage asset under validation, default documented at the call site
+  DT_SEAT: the warm seat used for the live readback, default documented at the call site
+  DT_RESIDUAL_FRACTION_MAX: PV-01 residual ceiling, default documented at the call site
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: executed
+attempts:
+  - root: records/runs/lighting_epochs/flight_physics_validation__20260930T172324Z__apmc5__6040fe
+    note: "run of record on flight_stages/versions/v5: job 8759 at 3e927c27, cpu partition, 9 of 9 criteria; PV-07 and PV-08 read the composed stage back from the member's own Isaac Sim session (job 8758, DT_SEAT=direct with DT_DIRECT_STATE_FILE on its session.json), the seat pool being retired; proof set docs/notebooks/flight_physics_validation_full_6040fe; sealed under records/runs/lighting_epochs"

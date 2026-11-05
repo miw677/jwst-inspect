@@ -4,7 +4,7 @@
       "name": "PT-data125-000-009-compact.tar.gz",
       "sha256": "6984773318a7bd5f193dd71883ca444d63550b23f9ae598629d9bee001eb0a33",
       "bytes": 25285404,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-data125-000-009-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-data125-000-009-compact.tar.gz",
       "verification_receipt": "data125-000-009-compact/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -12,7 +12,7 @@
       "name": "PT-data125-000-009-raw.tar.gz",
       "sha256": "3708e86e080fe8809738e215f26bf6025b9cb415bc14c8e15c5e29129f68ea5b",
       "bytes": 343668714,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-data125-000-009-raw.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-data125-000-009-raw.tar.gz",
       "verification_receipt": "data125-000-009-raw/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -20,7 +20,7 @@
       "name": "PT-data125-010-019-compact.tar.gz",
       "sha256": "62cacd1f109bcad45d266b6c968a702c1f761f6744a51ed6725f38e44b15cbb8",
       "bytes": 22005089,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-data125-010-019-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-data125-010-019-compact.tar.gz",
       "verification_receipt": "data125-010-019-compact/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -28,7 +28,7 @@
       "name": "PT-data125-010-019-raw.tar.gz",
       "sha256": "b554669c0f85c562ba443b730ad4c407876fec34909b317a739614b2d2b2d962",
       "bytes": 323784377,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-data125-010-019-raw.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-data125-010-019-raw.tar.gz",
       "verification_receipt": "data125-010-019-raw/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -36,7 +36,7 @@
       "name": "PT-data125-020-029-compact.tar.gz",
       "sha256": "2751f34ff3608f6d44fb43fcbaa209ebe4922ff530b07739f266d38f2eb0f35c",
       "bytes": 25004892,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-data125-020-029-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-data125-020-029-compact.tar.gz",
       "verification_receipt": "data125-020-029-compact/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -44,7 +44,7 @@
       "name": "PT-data125-020-029-raw.tar.gz",
       "sha256": "40973b4e0ff9ac7d0d1c226ddbb337ed622eb0618dc7a336e1c3470b043121c6",
       "bytes": 334137061,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-data125-020-029-raw.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-data125-020-029-raw.tar.gz",
       "verification_receipt": "data125-020-029-raw/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -52,7 +52,7 @@
       "name": "PT-data125-030-039-compact.tar.gz",
       "sha256": "9f06f65c6c76a28f06aa84ce26a3d75f9bd8eec9b21f1a2b780e17c0351b2bf3",
       "bytes": 22468563,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-data125-030-039-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-data125-030-039-compact.tar.gz",
       "verification_receipt": "data125-030-039-compact/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -60,7 +60,7 @@
       "name": "PT-data125-030-039-raw.tar.gz",
       "sha256": "31232c3076e5c243b1035f8c03e66e7f35cd1be153a3a93a78c1ad76f408e8be",
       "bytes": 286703846,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-data125-030-039-raw.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-data125-030-039-raw.tar.gz",
       "verification_receipt": "data125-030-039-raw/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -68,7 +68,7 @@
       "name": "PT-data125-040-049-compact.tar.gz",
       "sha256": "e8a427e476cd051009d095edb95a1d9aaa2c7e507d544e053a83a2f16d3b71d0",
       "bytes": 25932196,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-data125-040-049-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-data125-040-049-compact.tar.gz",
       "verification_receipt": "data125-040-049-compact/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -76,7 +76,7 @@
       "name": "PT-data125-040-049-raw.tar.gz",
       "sha256": "2ccdb39cd6f250a5837bd494db58d5d3bdaefef8796054de64ef0ed10ab3f69a",
       "bytes": 355557494,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-data125-040-049-raw.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-data125-040-049-raw.tar.gz",
       "verification_receipt": "data125-040-049-raw/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -84,7 +84,7 @@
       "name": "PT-data125-050-059-compact.tar.gz",
       "sha256": "77226d92f447ae5be13a4c21306338134595811bdc1cee68d81cfc001b344c40",
       "bytes": 20597762,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-data125-050-059-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-data125-050-059-compact.tar.gz",
       "verification_receipt": "data125-050-059-compact/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -92,7 +92,7 @@
       "name": "PT-data125-050-059-raw.tar.gz",
       "sha256": "1482d3d3391590502f2f579d4fdeaaa14761daef0564ee2c2d5361913160802b",
       "bytes": 342439897,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-data125-050-059-raw.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-data125-050-059-raw.tar.gz",
       "verification_receipt": "data125-050-059-raw/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -100,7 +100,7 @@
       "name": "PT-data125-060-069-compact.tar.gz",
       "sha256": "2ed0f9fdbfcae3983e2082d7e75a4a7fc0aa85470063910b1a9807a8c80c8044",
       "bytes": 25268751,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-data125-060-069-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-data125-060-069-compact.tar.gz",
       "verification_receipt": "data125-060-069-compact/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -108,7 +108,7 @@
       "name": "PT-data125-060-069-raw.tar.gz",
       "sha256": "e0a48d013540e5b5dfd3ed91f589a9eb361877d10c49a48a1d5d9af5b0818d39",
       "bytes": 363932517,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-data125-060-069-raw.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-data125-060-069-raw.tar.gz",
       "verification_receipt": "data125-060-069-raw/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -116,7 +116,7 @@
       "name": "PT-data125-070-079-compact.tar.gz",
       "sha256": "e41a5f21f2b8ac829a4db4063baecac2fdc5c2bc8c55e6f7af3f3646cfcf1f96",
       "bytes": 25856233,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-data125-070-079-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-data125-070-079-compact.tar.gz",
       "verification_receipt": "data125-070-079-compact/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -124,7 +124,7 @@
       "name": "PT-data125-070-079-raw.tar.gz",
       "sha256": "2915eb4cbd77ef3867995350c0fa4553b887e82e9aa8dba3a909b45646a47ce1",
       "bytes": 370861934,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-data125-070-079-raw.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-data125-070-079-raw.tar.gz",
       "verification_receipt": "data125-070-079-raw/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -132,7 +132,7 @@
       "name": "PT-data125-080-084-compact.tar.gz",
       "sha256": "7e261e792b828ce25f88ac37f561c027ba793543dcdcb42a3cf96e414da5d0d5",
       "bytes": 10455989,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-data125-080-084-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-data125-080-084-compact.tar.gz",
       "verification_receipt": "data125-080-084-compact/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -140,7 +140,7 @@
       "name": "PT-data125-080-084-raw.tar.gz",
       "sha256": "c1ad7276c3699f5d339dde5d869d077a3bb1e53645d6af3b14eb0beb5a635215",
       "bytes": 175914179,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-data125-080-084-raw.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-data125-080-084-raw.tar.gz",
       "verification_receipt": "data125-080-084-raw/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -148,7 +148,7 @@
       "name": "mission-data161-000-009-compact.tar.gz",
       "sha256": "cf85c3c4ede9ba277114d9793b97f1f1e9d46ee57a56eaf687a73bf118032022",
       "bytes": 46263906,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/mission-data161-000-009-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/mission-data161-000-009-compact.tar.gz",
       "verification_receipt": "mission138-000-009-compact/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -156,7 +156,7 @@
       "name": "mission-data161-000-009-raw.tar.gz",
       "sha256": "a6831ff96e767a339fc15068c6809a5f3407e285cf461d04ecb45f3679ae9abd",
       "bytes": 389332321,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/mission-data161-000-009-raw.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/mission-data161-000-009-raw.tar.gz",
       "verification_receipt": "mission138-000-009-raw/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -164,7 +164,7 @@
       "name": "mission-data161-010-019-compact.tar.gz",
       "sha256": "867cc3b0db80eb29747a8bff2ef56866a270306ff6ba8a13b113c8c9206f04e0",
       "bytes": 21834793,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/mission-data161-010-019-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/mission-data161-010-019-compact.tar.gz",
       "verification_receipt": "mission138-010-019-compact/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -172,7 +172,7 @@
       "name": "mission-data161-010-019-raw.tar.gz",
       "sha256": "f125f11560ad4dfd12d571c264592837b0e785c1e8cc9cf5e63b9c1d89ee33a1",
       "bytes": 361252025,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/mission-data161-010-019-raw.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/mission-data161-010-019-raw.tar.gz",
       "verification_receipt": "mission138-010-019-raw/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -180,7 +180,7 @@
       "name": "mission-data161-020-029-compact.tar.gz",
       "sha256": "cb898b1b81f506182de2715b3695968b2ea2b7613bd4725f02c0507a712cb4e0",
       "bytes": 17615446,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/mission-data161-020-029-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/mission-data161-020-029-compact.tar.gz",
       "verification_receipt": "mission138-020-029-compact/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -188,7 +188,7 @@
       "name": "mission-data161-020-029-raw.tar.gz",
       "sha256": "fe22f59762e090bbc3a39079ff86ced076ade668b08d90618d4bea6c3791abe0",
       "bytes": 335160493,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/mission-data161-020-029-raw.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/mission-data161-020-029-raw.tar.gz",
       "verification_receipt": "mission138-020-029-raw/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -196,7 +196,7 @@
       "name": "mission-data161-030-039-compact.tar.gz",
       "sha256": "a47a283069d47938d3b6d80eb3610f0a299cabd1ec91eae34f4175f869d893a7",
       "bytes": 23714107,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/mission-data161-030-039-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/mission-data161-030-039-compact.tar.gz",
       "verification_receipt": "mission138-030-039-compact/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -204,7 +204,7 @@
       "name": "mission-data161-030-039-raw.tar.gz",
       "sha256": "be4699108703b44a14e0122e23c1ca9e6c4b01a69364f8a344667df54a1bedcb",
       "bytes": 310162005,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/mission-data161-030-039-raw.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/mission-data161-030-039-raw.tar.gz",
       "verification_receipt": "mission138-030-039-raw/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -212,7 +212,7 @@
       "name": "mission-data161-040-049-compact.tar.gz",
       "sha256": "1ddb29d6e0322e4cfbdd7a59499c904283134260e79de6032e09ba46881d7a2a",
       "bytes": 29043665,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/mission-data161-040-049-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/mission-data161-040-049-compact.tar.gz",
       "verification_receipt": "mission138-040-049-compact/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -220,7 +220,7 @@
       "name": "mission-data161-040-049-raw.tar.gz",
       "sha256": "d5016e6436ab1645eeef66bbaae1e310488f209a9507b2c67836d0c7728c72fc",
       "bytes": 360826234,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/mission-data161-040-049-raw.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/mission-data161-040-049-raw.tar.gz",
       "verification_receipt": "mission138-040-049-raw/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -228,7 +228,7 @@
       "name": "mission-data161-050-059-compact.tar.gz",
       "sha256": "6a7beb624de5ca784bb7a653f52804deed1a583e3f1d51f835740c34f8cd0730",
       "bytes": 12441247,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/mission-data161-050-059-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/mission-data161-050-059-compact.tar.gz",
       "verification_receipt": "mission138-050-059-compact/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -236,7 +236,7 @@
       "name": "mission-data161-050-059-raw.tar.gz",
       "sha256": "df02f73223c26cd8643344c7544a0e2276a16489b75a0d89e5b2fea4e43a8ea4",
       "bytes": 335233032,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/mission-data161-050-059-raw.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/mission-data161-050-059-raw.tar.gz",
       "verification_receipt": "mission138-050-059-raw/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -244,7 +244,7 @@
       "name": "mission-data161-060-062-compact.tar.gz",
       "sha256": "2ff58553112e4befcc30463649ed8a8804b6073e203a727353c2a8f59dd27bed",
       "bytes": 6929027,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/mission-data161-060-062-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/mission-data161-060-062-compact.tar.gz",
       "verification_receipt": "mission138-060-062-compact/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -252,7 +252,7 @@
       "name": "mission-data161-060-062-raw.tar.gz",
       "sha256": "0827fc25f7e1a249e249bd61c3da2a0e9d5d64eaae810648ff025a87f5a6deb8",
       "bytes": 110290701,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/mission-data161-060-062-raw.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/mission-data161-060-062-raw.tar.gz",
       "verification_receipt": "mission138-060-062-raw/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -260,7 +260,7 @@
       "name": "MISSION139-raster-compact.tar.gz",
       "sha256": "5be58c13ecd60e3fbb0a13750a6a78c324fb660d7df8f7a4ef6b2361ffc35f82",
       "bytes": 57598777,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/MISSION139-raster-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/MISSION139-raster-compact.tar.gz",
       "verification_receipt": "mission139-raster-compact/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -268,7 +268,7 @@
       "name": "MISSION139-raster-raw.tar.gz",
       "sha256": "5dbb2fc810ced7b9c41b6806b1aa035f2d7fb07233dff34d7869b00852fb323e",
       "bytes": 1513701088,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/MISSION139-raster-raw.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/MISSION139-raster-raw.tar.gz",
       "verification_receipt": "mission139-raster-raw/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -276,7 +276,7 @@
       "name": "matched120-models-portable-source132.tar.gz",
       "sha256": "622510dbbc56960d7ef21e5d85d829449ddacba737da23d7fd934fd0755fc754",
       "bytes": 1024560819,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/matched120-models-portable-source132.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/matched120-models-portable-source132.tar.gz",
       "verification_receipt": "training132-retained/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -284,7 +284,7 @@
       "name": "original63-corrected-predictions144.tar.gz",
       "sha256": "a316d5036098497490925f9b8c08c4c98ebde7ec112877da3f08afdbe10605c4",
       "bytes": 24275932,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/original63-corrected-predictions144.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/original63-corrected-predictions144.tar.gz",
       "verification_receipt": "mission140-retained/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -292,7 +292,7 @@
       "name": "matched-FINAL-allcells-predictions171.tar.gz",
       "sha256": "993524b80d9e865e306e2a0a5c509798da127be98cd4d86cc1a87dcfc83abdc1",
       "bytes": 12968759,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/matched-FINAL-allcells-predictions171.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/matched-FINAL-allcells-predictions171.tar.gz",
       "verification_receipt": "final171-retained/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -300,7 +300,7 @@
       "name": "terminal-source-runtime172-flightpt.tar.gz",
       "sha256": "0f1c6d5d374d906ba4b904ba81600fe7426fcb60cd9a585f494f598b87413b82",
       "bytes": 446772,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/terminal-source-runtime172-flightpt.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/terminal-source-runtime172-flightpt.tar.gz",
       "verification_receipt": "terminal172-flightpt-retained/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -308,7 +308,7 @@
       "name": "terminal-source-runtime172-pt.tar.gz",
       "sha256": "2066f27604a11b07e3f974309b5d38c5970a3992036acba230301476b4fb7c01",
       "bytes": 4204360,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/terminal-source-runtime172-pt.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/terminal-source-runtime172-pt.tar.gz",
       "verification_receipt": "terminal172-pt-retained/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -316,7 +316,7 @@
       "name": "terminal-raster-runtime-execution207.tar.gz",
       "sha256": "d9ef1aa0074b5f5a49182d3f220f497743d2d6be99f19bed66186ff521344883",
       "bytes": 11039203,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/terminal-raster-runtime-execution207.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/terminal-raster-runtime-execution207.tar.gz",
       "verification_receipt": "terminal207-raster-retained/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -324,7 +324,7 @@
       "name": "training-curves193.tar.gz",
       "sha256": "42c3e8f5d1e0f37c2912c2c03c4ef5d68412247d46c296f0c33f8085b44550e8",
       "bytes": 509041,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/training-curves193.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/training-curves193.tar.gz",
       "verification_receipt": "training-curves193-retained/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -332,7 +332,7 @@
       "name": "native63-contention-and-resume165.tar.gz",
       "sha256": "09d501caf8cea4b2a8b91d1f63c40771f4a43f362d6488d540c649a33fb38fa0",
       "bytes": 136552290,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/native63-contention-and-resume165.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/native63-contention-and-resume165.tar.gz",
       "verification_receipt": "mission-migration165-retained/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -340,7 +340,7 @@
       "name": "FINAL133-pt-compact.tar.gz",
       "sha256": "f254f70648baff5e969aef35959acd5265e56da9083b0bd8fd100650a80e6652",
       "bytes": 21523730,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/FINAL133-pt-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/FINAL133-pt-compact.tar.gz",
       "verification_receipt": "final133-pt-compact/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -348,7 +348,7 @@
       "name": "FINAL133-pt-raw.tar.gz",
       "sha256": "d8397f057a1fa97762c68a514f01b9bc4850166783068598e4dd9adfdc609ce7",
       "bytes": 361620798,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/FINAL133-pt-raw.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/FINAL133-pt-raw.tar.gz",
       "verification_receipt": "final133-pt-raw/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -356,7 +356,7 @@
       "name": "FINAL133-raster-compact.tar.gz",
       "sha256": "ac6d859d9e101d7202e83d5334aed4d1a243da7c52e15b8d247dcb97caa062bf",
       "bytes": 6736070,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/FINAL133-raster-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/FINAL133-raster-compact.tar.gz",
       "verification_receipt": "final133-raster-compact/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -364,7 +364,7 @@
       "name": "FINAL133-raster-raw.tar.gz",
       "sha256": "740e812e2aef1d06bf24ad63d3334000e78236ac68148a54a07462560455de55",
       "bytes": 134782442,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/FINAL133-raster-raw.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/FINAL133-raster-raw.tar.gz",
       "verification_receipt": "final133-raster-raw/LOCAL-VERIFIED.json +OWNED-CUSTODY.json",
       "canonical_deposition": false
     },
@@ -372,7 +372,7 @@
       "name": "methodology-companion077-pt.tar.gz",
       "sha256": "972cafb27b3be725af26c08eedf211788f524519409ac34204c74d3fe8b7a076",
       "bytes": 311013,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/methodology-companion077-pt.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/methodology-companion077-pt.tar.gz",
       "verification_receipt": "RETAINED-EVIDENCE-INDEX-085.json:companion077-pt-recovery/LOCAL-VERIFIED.json",
       "canonical_deposition": false
     },
@@ -380,7 +380,7 @@
       "name": "methodology-companion077-raster.tar.gz",
       "sha256": "ac40ca4bbd7449bb1d5c1becb1131ae1c66c135e2d144b2da88973cd5752768d",
       "bytes": 55603,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/methodology-companion077-raster.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/methodology-companion077-raster.tar.gz",
       "verification_receipt": "RETAINED-EVIDENCE-INDEX-085.json:companion077-raster-recovery/LOCAL-VERIFIED.json",
       "canonical_deposition": false
     },
@@ -388,7 +388,7 @@
       "name": "raster-diagnostics014-compact.tar.gz",
       "sha256": "fcb4693968a060dd5095070230a0084c8f40d9b59f5591327d2626c3cfd4c719",
       "bytes": 23991193,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/raster-diagnostics014-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/raster-diagnostics014-compact.tar.gz",
       "verification_receipt": "RETAINED-EVIDENCE-INDEX-085.json:local-source-custody080/COMPLETE.json",
       "canonical_deposition": false
     },
@@ -396,7 +396,7 @@
       "name": "scene-controls004.tar.gz",
       "sha256": "a649864c9319a2cd744cb7293013265e6789d3f40a726e7bf5d2560e265a4371",
       "bytes": 46192709,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/scene-controls004.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/scene-controls004.tar.gz",
       "verification_receipt": "RETAINED-EVIDENCE-INDEX-085.json:local-source-custody080/COMPLETE.json",
       "canonical_deposition": false
     },
@@ -404,7 +404,7 @@
       "name": "PT-oldhigh034-all076.tar.gz",
       "sha256": "3acd13865d557c849e43677ad3aadce8ab6d3bd02de337ca7d4c414af96fcfbc",
       "bytes": 623577740,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-oldhigh034-all076.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-oldhigh034-all076.tar.gz",
       "verification_receipt": "RETAINED-EVIDENCE-INDEX-085.json:PT-oldhigh034-all-recovery076/LOCAL-VERIFIED.json",
       "canonical_deposition": false
     },
@@ -412,7 +412,7 @@
       "name": "optix-classifier072.tar.gz",
       "sha256": "878788b0e7e63c9e478682e80a6fa4f2834268747e2a045b83e4b5b654ac931f",
       "bytes": 1769244,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/optix-classifier072.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/optix-classifier072.tar.gz",
       "verification_receipt": "RETAINED-EVIDENCE-INDEX-085.json:optix-classifier-recovery075/LOCAL-VERIFIED.json",
       "canonical_deposition": false
     },
@@ -420,7 +420,7 @@
       "name": "PT-corrected055-raw076.tar.gz",
       "sha256": "9d6315f5f3e151bb79d535c4b1b25d9637cebf0c2bcb9ade2c63a36f1dff3db8",
       "bytes": 675151658,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-corrected055-raw076.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-corrected055-raw076.tar.gz",
       "verification_receipt": "RETAINED-EVIDENCE-INDEX-085.json:PT-corrected055-raw-recovery076/LOCAL-VERIFIED.json",
       "canonical_deposition": false
     },
@@ -428,7 +428,7 @@
       "name": "PT-optix-early070.tar.gz",
       "sha256": "b32d107dbe9429c0b11ee961ee758b6efec9769c8b91ad40a8b71ad71df43d73",
       "bytes": 51312313,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-optix-early070.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-optix-early070.tar.gz",
       "verification_receipt": "RETAINED-EVIDENCE-INDEX-085.json:PT-optix-early-recovery070/LOCAL-VERIFIED.json",
       "canonical_deposition": false
     },
@@ -436,7 +436,7 @@
       "name": "PT-optix-raw076.tar.gz",
       "sha256": "9b616013c89a795c5bfcbadca42d6819302ba7b52eb1e21c348e855d559aaab0",
       "bytes": 937580146,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-optix-raw076.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-optix-raw076.tar.gz",
       "verification_receipt": "RETAINED-EVIDENCE-INDEX-085.json:PT-optix-raw-recovery076/LOCAL-VERIFIED.json",
       "canonical_deposition": false
     },
@@ -444,7 +444,7 @@
       "name": "PT-optix069-compact.tar.gz",
       "sha256": "dc551c6ad12280bdf85f6573a3eacba5534ffd0fe9acab483dc327581d9c9906",
       "bytes": 86462658,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-optix069-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-optix069-compact.tar.gz",
       "verification_receipt": "RETAINED-EVIDENCE-INDEX-085.json:PT-optix-recovery074/LOCAL-VERIFIED.json",
       "canonical_deposition": false
     },
@@ -452,7 +452,7 @@
       "name": "PT-probe065-compact.tar.gz",
       "sha256": "56acbaa00f68fcc87d76de720a19b6acbb27b3cb917684166a9b53d14a5754c7",
       "bytes": 18278590,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-probe065-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-probe065-compact.tar.gz",
       "verification_receipt": "RETAINED-EVIDENCE-INDEX-085.json:PT-probe-compact-recovery065/LOCAL-VERIFIED.json",
       "canonical_deposition": false
     },
@@ -460,7 +460,7 @@
       "name": "PT-probe065-raw.tar.gz",
       "sha256": "6805deb0531cce139b4992f119dd420706c2d2500e9c947ed2b3fd9b618606ae",
       "bytes": 92299755,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-probe065-raw.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-probe065-raw.tar.gz",
       "verification_receipt": "RETAINED-EVIDENCE-INDEX-085.json:PT-probe-raw-recovery065/LOCAL-VERIFIED.json",
       "canonical_deposition": false
     },
@@ -468,7 +468,7 @@
       "name": "PT-raw041.tar.gz",
       "sha256": "491fa8c3e9a9e4d577da4b46260a08ec1df1adbc22a8557cd679eb2f3ae50272",
       "bytes": 1042476127,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-raw041.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-raw041.tar.gz",
       "verification_receipt": "RETAINED-EVIDENCE-INDEX-085.json:PT-raw-recovery046/LOCAL-VERIFIED.json",
       "canonical_deposition": false
     },
@@ -476,7 +476,7 @@
       "name": "PT-diagnostics029-compact.tar.gz",
       "sha256": "1f7cfc88f4ce7be45697f955232dba7cb9f9cce5efd5471b1ddf30587b433e64",
       "bytes": 186412619,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-diagnostics029-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-diagnostics029-compact.tar.gz",
       "verification_receipt": "RETAINED-EVIDENCE-INDEX-085.json:PT-recovery030/LOCAL-VERIFIED.json",
       "canonical_deposition": false
     },
@@ -484,7 +484,7 @@
       "name": "PT-corrected058-compact.tar.gz",
       "sha256": "fcddd42a3a129769d744f0d35de8c3978ee0f2524213874ee1547aa04349b5dc",
       "bytes": 151308224,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/PT-corrected058-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/PT-corrected058-compact.tar.gz",
       "verification_receipt": "RETAINED-EVIDENCE-INDEX-085.json:PT-recovery059/LOCAL-VERIFIED.json",
       "canonical_deposition": false
     },
@@ -492,7 +492,7 @@
       "name": "raster-corrected050-compact.tar.gz",
       "sha256": "244791da7274190b4c029173b9fb890108c5d2f5e85034455a454b8a50133b67",
       "bytes": 25430049,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/raster-corrected050-compact.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/raster-corrected050-compact.tar.gz",
       "verification_receipt": "RETAINED-EVIDENCE-INDEX-085.json:raster-corrected-compact-recovery053/LOCAL-VERIFIED.json",
       "canonical_deposition": false
     },
@@ -500,7 +500,7 @@
       "name": "raster-corrected050-raw.tar.gz",
       "sha256": "8452ff2abecc5f4f0c4a31db1a7979f3a99cd4289ac7bd80c3c9116fce62f61a",
       "bytes": 499806391,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/raster-corrected050-raw.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/raster-corrected050-raw.tar.gz",
       "verification_receipt": "RETAINED-EVIDENCE-INDEX-085.json:raster-corrected-raw-recovery053/LOCAL-VERIFIED.json",
       "canonical_deposition": false
     },
@@ -508,7 +508,7 @@
       "name": "raster-QA078.tar.gz",
       "sha256": "105ca248e68f0b2f42de0d641a75dd927d0036a468d5b43d3830ab01d97f998e",
       "bytes": 1606142,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/raster-QA078.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/raster-QA078.tar.gz",
       "verification_receipt": "RETAINED-EVIDENCE-INDEX-085.json:raster-QA078-recovery/LOCAL-VERIFIED.json",
       "canonical_deposition": false
     },
@@ -516,7 +516,7 @@
       "name": "raster-raw032.tar.gz",
       "sha256": "93d017455571e83f66cfab1cc9d73263f960d93628e89de56ec352e265671be7",
       "bytes": 499932464,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/raster-raw032.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/raster-raw032.tar.gz",
       "verification_receipt": "RETAINED-EVIDENCE-INDEX-085.json:raster-raw-recovery036/LOCAL-VERIFIED.json",
       "canonical_deposition": false
     },
@@ -524,7 +524,7 @@
       "name": "raster071-compact076.tar.gz",
       "sha256": "7be6bd3ccf52d4266910aced425e79281dd3983e35c7f3d8d50ee2508f05cd6b",
       "bytes": 79461009,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/raster071-compact076.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/raster071-compact076.tar.gz",
       "verification_receipt": "RETAINED-EVIDENCE-INDEX-085.json:raster071-compact-recovery079/LOCAL-VERIFIED.json",
       "canonical_deposition": false
     },
@@ -532,7 +532,7 @@
       "name": "raster071-raw076.tar.gz",
       "sha256": "92582ad38ca35ec8ba6e7eddc584aaa4581bbde9fb862a320c5861e155211b0d",
       "bytes": 1949522005,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/raster071-raw076.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/raster071-raw076.tar.gz",
       "verification_receipt": "RETAINED-EVIDENCE-INDEX-085.json:raster071-raw-recovery079/LOCAL-VERIFIED.json",
       "canonical_deposition": false
     },
@@ -540,7 +540,7 @@
       "name": "sampling-classifier031.tar.gz",
       "sha256": "05f6afbb215efbada995fc08d73de9900d9ec5e3cc95542a7d587f2818d529b3",
       "bytes": 2014601,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/sampling-classifier031.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/sampling-classifier031.tar.gz",
       "verification_receipt": "RETAINED-EVIDENCE-INDEX-085.json:sampling-recovery036/LOCAL-VERIFIED.json",
       "canonical_deposition": false
     },
@@ -548,7 +548,7 @@
       "name": "sampling-classifier059.tar.gz",
       "sha256": "eb4f7ca7ef8050f8dd09dc393d8a20ec42f417c6417823fa829436c9ac7012a4",
       "bytes": 1557234,
-      "owned_readonly_path": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/sampling-classifier059.tar.gz",
+      "owned_readonly_path": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/sampling-classifier059.tar.gz",
       "verification_receipt": "RETAINED-EVIDENCE-INDEX-085.json:sampling-recovery059/LOCAL-VERIFIED.json",
       "canonical_deposition": false
     }

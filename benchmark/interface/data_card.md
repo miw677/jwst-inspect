@@ -1,10 +1,15 @@
-# JWST-Inspect synthetic dataset - data card
+# JWST-Inspect synthetic dataset - historical generator data card
+
+> **Historical scope:** This card describes the earlier Generator/schema-v0 design. It is retained for that pipeline and is not an accurate description of the advanced Factory's Group 1 sample. Its feature and reproducibility statements below are historical, not new verification claims.
+>
+> For job 4943's shared 30-frame development sample, use the [Group 1 nominal integration data card](data_card_group1_nominal_30.md). Crystal's separate `chuang/g2-04-dataset-validator` branch contains the revised card for the published stub dataset `jwst_synth_v0.1`; that is also a different dataset.
+
 
 ## Summary
 
 Labeled synthetic frames of the JWST-Inspect scene rendered with NVIDIA Omniverse
 Replicator under RTX, for perception and the rasterized-to-path-traced (R2P) study.
-Generated reproducibly from a fixed seed by `src/replicator_generate.py` against the
+Generated reproducibly from a fixed seed by `src/generation/legacy/replicator_generate.py` against the
 Digital Twin scene (`/data/shared/assets/jwst_inspect_scene_v1.usd`). Schema:
 `interface/synthetic_schema_v0.json`. Classes: `groups/digital_twin/interface/semantic_labels_v0.json`.
 
@@ -30,7 +35,10 @@ exposure), material params (gold roughness), anomaly fields, and task label.
 
 Deterministic by `sha256(SEED:episode_id)`: train/val/test fractions
 `DATASET_TRAIN_FRAC` (0.7) / `DATASET_VAL_FRAC` (0.15) / remainder. Because splits
-are seed-derived, regeneration reproduces them.
+are seed-derived, regeneration reproduces them. Frozen for this release:
+`DATASET_SEED=20260627`. Below ~7 episodes this hash puts every episode in
+`train` (val/test empty, no metric to report); ~20+ episodes is needed for a
+non-degenerate val/test split.
 
 ## Reproducibility
 

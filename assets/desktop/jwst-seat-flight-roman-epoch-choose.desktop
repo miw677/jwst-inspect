@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Seat: Roman Flight Epoch (true scale) - native window, choose card and share
+Comment=Roman held at the 2026-10-01 epoch in the true-scale scene, opened on the sunward view for inspection; placement menu: native Isaac Sim window on the team card or another card the X server owns, with the slice share you pick, or queue behind the card's holder; never a stream
+Exec=bash -c "env JWST_GUI_LIVE_LOG=1 JWST_OPEN_STAGE=/data/scratch/ov-pool/demo_data/truescale_roman.usdc JWST_DEMO_PRESET=sunward_three_quarter JWST_DEMO_EXPOSURE=sunward JWST_DEMO_EPOCH='2026-10-01 00:00:00' JWST_DEMO_HOLD_EPOCH=1 /data/shared/bin/jwst-gui seat"
+Terminal=true
+Icon=applications-science
+Categories=Science;

@@ -1,0 +1,53 @@
+# Experiment layer for lookdev_review_v1; overridable with DT_<NAME>. The framing, the optical-visibility rules and the
+# photograph crops live in config/targets/<target>/lookdev.yaml; this layer holds the render and check limits.
+layer: experiment
+experiment: lookdev_review_v1
+knobs:
+  LOOKDEV_WIDTH:
+    value: 960
+    units: px
+    note: half the release frame on each axis; enough to see a hidden face, a tint or a speckle, at a quarter of the release render cost
+  LOOKDEV_HEIGHT:
+    value: 540
+    units: px
+  LOOKDEV_TOTAL_SPP:
+    value: 64
+    units: samples
+  LOOKDEV_RENDER_WORKERS:
+    value: 3
+    units: owners
+    note: one capture owner per lighting preset, the independent units the stage renders
+  LOOKDEV_RENDER_REQUIRED_MIB:
+    value: 8104
+    units: MiB
+    note: per owner; the corrected v1.3 release peaked at 7418.8 MiB per capture owner at 1920x1080 (reconstruction_comparison_v1 attempt d5d251, renders/corrected_repeat/capture_report.json), and a half-size frame needs no more
+  LOOKDEV_PLATE_REFLECTANCE:
+    value: 0.18
+    units: fraction
+    note: the neutral plate's diffuse albedo, the photographic mid grey
+  LOOKDEV_WHITE_REFLECTANCE:
+    value: 0.85
+    units: fraction
+    note: the assumed reflectance of the clean-room garments and walls each photograph crop is balanced on
+  LOOKDEV_CLEANROOM:
+    value: true
+    note: render the clean-room review preset beside the flight presets; the reference photographs were taken in a lit clean room, so it is the light a person and the colour check compare them in (D-apmc5-180)
+  LOOKDEV_CLEANROOM_RADIANCE:
+    value: 1000.0
+    units: nits
+    note: the uniform surround's radiance; its level cancels, because the preset is metered on its own plate
+  LOOKDEV_CLEANROOM_PLATE_LINEAR:
+    value: 0.18
+    units: linear
+    note: the clean-room plate is metered until the grey card reads its own reflectance, so white reads white as in a photograph balanced on its white crop
+  LOOKDEV_EVIDENCE_PRESETS:
+    value: cleanroom
+    note: the photograph colour check compares clean-room renders only; under the flight presets gold and silver mirror black space and cannot be compared with a lit-room photograph
+  LOOKDEV_FLOOR_PERCENTILE:
+    value: 10.0
+    units: percent
+    note: the lower decile of a lit glossy black crop is where it mirrors dark surroundings and only its diffuse reflectance is left
+  LOOKDEV_FLOOR_RATIO_MAX:
+    value: 1.5
+    units: ratio
+    note: allowance either way between a black family's declared reflectance and its photographed floor, for JPEG processing and the white-crop assumption

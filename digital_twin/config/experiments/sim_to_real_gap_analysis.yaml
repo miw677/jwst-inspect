@@ -1,0 +1,297 @@
+# Experiment layer for sim_to_real_gap_analysis; overridable with DT_<NAME>. Camera fit to one reference photograph,
+# then a seeded clean-room lighting search scored by ResNet-50 pooled-embedding distance to that photograph (G1-04).
+layer: experiment
+experiment: sim_to_real_gap_analysis
+knobs:
+  S2R_PHOTO:
+    value: /data/shared/raw/telescope_photos/jwst_clean_room/JWST_Full_Mirror.jpg
+    note: the reference photograph JWST_Full_Mirror.jpg from Wikimedia Commons (NASA, public domain), ingested with its source URL and retrieved-at in /data/shared/raw/manifest.csv; another photograph needs its own S2R_PHOTO_SHA256
+  S2R_PHOTO_SHA256:
+    value: 6e9fc8f530bf70c338e1c7a74c9c2e94f3f8c8f0deb74b7daf9a7109ac2e87e4
+    note: the pin the photograph is refused against before anything is fitted or rendered (S2R-01); the hash runs 0cdf07 and 47c108 recorded
+  S2R_EXPORT_SCALE:
+    value: 1.0
+    units: export px per sensor px
+    note: 1 when the photograph is a crop at the sensor's native pitch (JWST_Full_Mirror.jpg); a whole-frame downscale states its factor, so the EXIF focal-plane resolution yields the right sensor width
+  S2R_CURRENT_CSV:
+    value: /data/shared/assets/CURRENT.csv
+    note: the asset index the scene version is checked against, so the run renders the current release rather than a remembered one
+  S2R_SCENE_DELIVERABLE:
+    value: jwst_inspect_scene
+  S2R_SCENE_VERSION:
+    value: current
+    note: current renders the release the asset index names; a version id such as v2 pins that published version, which a comparison against an earlier run needs
+  S2R_SCENE_FILE:
+    value: ""
+    note: root layer inside the version folder; empty derives <deliverable>_<version>.usda, and the run refuses when the file is absent there
+  S2R_RELEASE_EXPOSURE_FILE:
+    value: lighting_exposure_v1.json
+    note: the release's calibrated exposure record inside the same version folder
+  S2R_RELEASE_PRESET:
+    value: mirror_specular
+    note: the release lighting preset the before-search baseline renders at its own validated exposure
+  S2R_RELEASE_VARIANT_PRIM:
+    value: /World/Environment
+    note: prim carrying the release lighting variant set
+  S2R_MIRROR_PRIM:
+    value: /World/PrimaryMirror
+    note: parent of the primary mirror segment subtrees whose meshes define the projected silhouette
+  S2R_MIRROR_CLASS:
+    value: primary_mirror_segment
+    note: semantic class whose rendered silhouette is scored against the photograph mask
+  S2R_HIDE_CLASSES:
+    value: sunshield_membrane,sunshield_boom,spacecraft_bus,solar_array_panel,antenna_dish,star_tracker,propulsion_component
+    note: semantic classes of the top-level components hidden in the wrapper stage, because the photograph shows the telescope element in ground test without the spacecraft element
+  S2R_HIDE_BELOW_MIRROR_CLASSES:
+    value: ""
+    note: classes that mix telescope-element and spacecraft-side parts; their direct children wholly below the primary mirror's lowest point are hidden, which matters for a photograph taken from below the mirror face (Chamber A sets thermal_blanket,deployment_tower)
+  S2R_LIGHTING_VARIANT_SET:
+    value: s2r_lighting
+    note: variant set the wrapper stage authors on /World, one variant per candidate and one for the release preset
+  S2R_GOLD_HUE_LOW:
+    value: 0.10
+    units: hue fraction
+    note: lower hue of the gold coating band in the photograph
+  S2R_GOLD_HUE_HIGH:
+    value: 0.18
+    units: hue fraction
+  S2R_GOLD_SAT_MIN:
+    value: 0.45
+    units: fraction
+  S2R_GOLD_VAL_MIN:
+    value: 0.35
+    units: fraction
+  S2R_MASK_MIN_COMPONENT_FRACTION:
+    value: 0.002
+    units: fraction of frame
+    note: gold components smaller than this are reflections and tape, not segments
+  S2R_MASK_CLOSE_RADIUS_PX:
+    value: 20
+    units: px
+    note: disk radius that bridges the support struts and secondary-mirror booms crossing the segments
+  S2R_MASK_KEEP_LARGEST:
+    value: false
+    note: keep only the largest closed silhouette; a photograph with other gold-coloured objects in frame (carts, ladders) sets it, since single segments are as small as those objects and an area floor cannot separate them
+  S2R_FIT_START_AZIMUTH_DEG:
+    value: -20,0,20
+    units: deg
+    note: multi-start azimuths about the mirror normal; the hexagonal outline is near-symmetric, so both sides are tried
+  S2R_FIT_START_ELEVATION_DEG:
+    value: -20,-5
+    units: deg
+  S2R_FIT_STEP:
+    value: 10,10,3,0.1,1.0,1.0
+    note: simplex steps for azimuth deg, elevation deg, roll deg, distance as a fraction of the initial distance, and the two look-at offsets in m
+  S2R_FIT_MAXFEV:
+    value: 600
+    units: evaluations
+  S2R_FIT_XATOL:
+    value: 0.001
+  S2R_FIT_FATOL:
+    value: 0.000001
+  S2R_MIN_RENDER_IOU:
+    value: 0.90
+    units: fraction
+    note: S2R-02 floor on the rendered primary-mirror silhouette against the photograph mask
+  S2R_WIDTH:
+    value: 0
+    units: px
+    note: 0 renders at the photograph's own width
+  S2R_HEIGHT:
+    value: 0
+    units: px
+    note: 0 renders at the photograph's own height
+  S2R_TOTAL_SPP:
+    value: 128
+    units: samples
+    note: the release validation sample count
+  S2R_TOTAL_SPP_TEST:
+    value: 16
+    units: samples
+  S2R_ANNOTATORS:
+    value: rgb,distance_to_camera,semantic_segmentation
+    note: RGB for the embedding, segmentation for the silhouette check, depth for the subject statistics
+  S2R_RENDER_WORKERS:
+    value: 1
+    units: owners
+    note: Kit owners per generation; one owner's measured device memory is the bound inside the member slice ceiling, raise only from a measured ladder
+  S2R_RENDER_REQUIRED_MIB:
+    value: 17000
+    units: MiB
+    note: per-owner budget asserted before rendering; the retained mirror_specular capture report records a 16514 MiB peak delta at 1920x1080
+  S2R_STALL_WINDOW_S:
+    value: 1800
+    units: s
+    note: a capture step ends only after its output stops for this long
+  S2R_LIGHTING_RIG:
+    value: uniform
+    note: uniform lights the clean room with the dome alone, as the photographs are evenly lit; dome_key adds one distant key light whose bounds follow
+  S2R_DOME_LOG10_INTENSITY:
+    value: 0,4
+    note: bounds of the clean-room dome intensity, log10 of the authored value
+  S2R_DOME_CCT_K:
+    value: 2700,7500
+    units: K
+  S2R_DOME_EXPOSURE:
+    value: photo_match
+    note: photo_match sets the dome intensity so the rendered mirror's median luma inside the photograph mask matches the photograph's, then searches colour temperature only, because the embedding distance is flat across intensity under the uniform rig (job 24956); search leaves the intensity to the search
+  S2R_DOME_MATCH_LADDER:
+    value: 1.5,2,2.5,3,3.5
+    note: dome log10 intensities rendered to bracket the photograph's mirror luma; widen it when the run reports the photograph outside the ladder
+  S2R_DOME_MATCH_TOLERANCE:
+    value: 0.03
+    units: fraction of photograph luma
+    note: relative luma error the confirming render must reach (S2R-07)
+  S2R_DOME_SWEEP_OFFSETS:
+    value: -0.5,-0.25,0,0.25,0.5,0.75,1
+    units: log10 intensity
+    note: offsets from the best lighting's dome intensity rendered with colour temperature, camera, exposure and measured gold held, for a visual brightness check against the photograph; skewed bright because the matched render reads dark beside the photograph; empty skips it
+  S2R_DOME_MATCH_MAX_ROUNDS:
+    value: 4
+    units: rounds
+    note: interpolate-and-confirm rounds after the ladder before the run fails loudly
+  S2R_KEY_LOG10_INTENSITY:
+    value: 1,5
+    note: bounds of the key light intensity, log10 of the authored value
+  S2R_KEY_AZIMUTH_DEG:
+    value: -180,180
+    units: deg
+    note: key direction azimuth about the up axis, measured from the mirror normal
+  S2R_KEY_ELEVATION_DEG:
+    value: -30,85
+    units: deg
+  S2R_KEY_ANGLE_DEG:
+    value: 0.53,60
+    units: deg
+    note: key angular diameter from the solar disc to a broad ceiling panel
+  S2R_KEY_CCT_K:
+    value: 2700,7500
+    units: K
+  S2R_CEM_GENERATIONS:
+    value: 12
+    units: generations
+  S2R_CEM_GENERATIONS_TEST:
+    value: 2
+    units: generations
+  S2R_CEM_POPULATION:
+    value: 16
+    units: candidates
+  S2R_CEM_POPULATION_TEST:
+    value: 4
+    units: candidates
+  S2R_CEM_ELITE_FRACTION:
+    value: 0.25
+    units: fraction
+  S2R_CEM_INIT_STD:
+    value: 0.25
+    units: unit-cube
+  S2R_CEM_MIN_STD:
+    value: 0.02
+    units: unit-cube
+  S2R_CEM_SMOOTHING:
+    value: 0.7
+    units: fraction
+    note: weight of the elite statistics in each mean and spread update
+  S2R_EMBED_PYTHON:
+    value: /data/shared/env/miniforge3/envs/jwst-base/bin/python
+    note: the torch environment programs.embed_views runs in
+  S2R_EMBED_WEIGHTS:
+    value: /data/shared/assets/digital_twin/resnet50_imagenet1k_weights/versions/v2/resnet50-0676ba61.pth
+  S2R_EMBED_WEIGHTS_SHA256:
+    value: 0676ba61b6795bbe1773cffd859882e5e297624d384b6993f7c9e683e722fb8a
+  S2R_EMBED_SHORT_SIDE:
+    value: 224
+    units: px
+    note: the ImageNet short side the weights were trained at
+  S2R_EMBED_BATCH:
+    value: 12
+    units: views
+  S2R_EMBED_PRECISION:
+    value: fp32
+  S2R_EMBED_REGION:
+    value: frame
+    note: frame embeds the whole frame; mirror masks the photograph and every render to the dilated photograph mirror mask, fills the rest with the normalisation mean and crops to the mask box, so background differences between clean room and rendered dome leave the distance
+  S2R_EMBED_MASK_DILATE_FRACTION:
+    value: 0.01
+    units: fraction of mask box short side
+    note: grows the mask so specular segment edges outside the gold hue band stay in the comparison
+  S2R_EMBED_CROP_MARGIN_FRACTION:
+    value: 0.05
+    units: fraction of mask box side
+    note: context kept around the mirror inside the crop
+  S2R_SECONDARY_PRIM:
+    value: /World/SecondaryMirror
+    note: the secondary mirror's centroid orients the fitted mirror normal toward the optics side
+  S2R_SECONDARY_PX:
+    value: 502,58
+    units: px
+    note: centre of the secondary mirror disc, read once from a 3x crop of the photograph; the outline alone left the azimuth ambiguous (test job 23091 fitted +29.8 deg with a 644 px secondary error)
+  S2R_FIT_KEYPOINT_WEIGHT:
+    value: 0
+    note: 0 fits the outline alone; the secondary mirror tower is folded in the photograph and deployed in the scene, so its image position is not a valid correspondence (member decision 2026-10-19); a positive weight applies only to a photograph of the deployed tower
+  S2R_MATERIAL_PRIM:
+    value: /World/Looks/MeasuredMaterials/gold_overcoated
+    note: the measured gold coating bound to the primary and secondary mirror classes
+  S2R_MATERIAL_VARIANT_SET:
+    value: materialModel
+    note: the material's own variant set; candidates are added to it because it outranks any variant on /World
+  S2R_MATERIAL_SHADER:
+    value: MdlSurface
+  S2R_GOLD_VALUE:
+    value: 0.5,1
+    note: bounds of the coating colour's brightest channel; measured is 1
+  S2R_GOLD_GREEN_RATIO:
+    value: 0.4,0.9
+    note: bounds of green over red; measured Au_Johnson derives 0.656
+  S2R_GOLD_BLUE_RATIO:
+    value: 0.05,0.5
+    note: bounds of blue over red; measured derives 0.222
+  S2R_GOLD_ROUGHNESS:
+    value: 0.02,0.4
+    note: bounds of OmniPBR reflection roughness; the release design range is 0.04 to 0.16 and measured is 0.08
+  S2R_GOLD_METALLIC:
+    value: 0.6,1
+  S2R_GOLD_COLOUR:
+    value: photo_match
+    note: photo_match sets the gold's green and blue ratios so the rendered mirror's mean G/R and B/R inside the photograph mask match the photograph's, then its brightness so the median mirror luma matches, and searches roughness and metallic only, because the embedding distance barely responds to hue (jobs 25218, 25221); search leaves colour to the search
+  S2R_GOLD_MATCH_LADDER:
+    value: 0,0.25,0.5,0.75,1
+    units: fraction of the ratio bounds
+    note: green and blue ratio positions rendered together to bracket the photograph's ratios; widen S2R_GOLD_GREEN_RATIO or S2R_GOLD_BLUE_RATIO when the run reports the photograph outside them
+  S2R_GOLD_MATCH_VALUE_LADDER:
+    value: 0,0.25,0.5,0.75,1
+    units: fraction of the gold value bounds
+    note: gold brightness positions rendered at the matched ratios to bracket the photograph's mirror luma
+  S2R_GOLD_MATCH_TOLERANCE:
+    value: 0.03
+    units: fraction of the photograph's ratio or luma
+    note: relative error the confirming renders must reach on G/R, B/R and luma (S2R-08); the same as the dome match tolerance
+  S2R_GOLD_MATCH_MAX_ROUNDS:
+    value: 4
+    units: rounds
+    note: interpolate-and-confirm rounds per stage after each ladder before the run fails loudly
+  S2R_COLOUR_WEIGHT:
+    value: 0
+    note: weight of the CIELAB a*b* distance between the rendered and photographed mean mirror colour in both search scores, each term divided by its value at the search's first mean candidate so 1 weights them equally there; 0 ranks by cosine alone and records the colour distance as a diagnostic
+  S2R_MAT_GENERATIONS:
+    value: 12
+    units: generations
+  S2R_MAT_GENERATIONS_TEST:
+    value: 2
+    units: generations
+  S2R_MAT_POPULATION:
+    value: 16
+    units: candidates
+  S2R_MAT_POPULATION_TEST:
+    value: 4
+    units: candidates
+  S2R_MAT_INIT_STD:
+    value: 0.15
+    units: unit-cube
+    note: narrower than the lighting search because it starts at measured values
+  S2R_LIGHTING_SOURCE_RUN:
+    value: ""
+    note: a finished full run whose lighting search is reused so only the gold search renders; set per launch, since a run path is private until sealed
+  S2R_GOLD_REFERENCE_RUN:
+    value: ""
+    note: a finished full run on another photograph whose tuned gold is rendered beside the measured gold under this run's best lighting, the held-out transfer check; set per launch, since a run path is private until sealed

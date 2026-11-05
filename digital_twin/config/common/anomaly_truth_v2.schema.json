@@ -1,0 +1,291 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "G1-12S target-agnostic family extensions of fault_truth_v1",
+  "description": "Common fields match fault_inject.py. Family requirements key on family_class so every target shares one contract. For patch replacement, hole_face_indices lists the removed source faces, source_patch_area_m2 their area and removed_area_m2 the physical opening remaining after replacement. Paths override and damaged_root resolve relative to the truth record directory.",
+  "type": "object",
+  "required": [
+    "schema",
+    "registry",
+    "registry_sha256",
+    "family",
+    "kind",
+    "severity_requested",
+    "severity_achieved",
+    "seed",
+    "target_stage",
+    "target_stage_sha256",
+    "prim",
+    "patch_attempt",
+    "hole_face_indices",
+    "faces_removed",
+    "removed_area_m2",
+    "characteristic_size_m",
+    "centroid_world_m",
+    "semantic_class",
+    "resolvable_at_ranges_m",
+    "below_resolution_at_ranges_m",
+    "truth_access",
+    "override",
+    "damaged_root",
+    "authored_utc",
+    "meters_per_unit",
+    "up_axis",
+    "variant_set",
+    "variant_selection",
+    "family_class",
+    "target"
+  ],
+  "properties": {
+    "schema": {
+      "const": "fault_truth_v1"
+    },
+    "registry": {
+      "type": "string",
+      "minLength": 1
+    },
+    "registry_sha256": {
+      "type": "string",
+      "minLength": 1
+    },
+    "family": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "type": "string",
+      "minLength": 1
+    },
+    "severity_requested": {
+      "type": "string",
+      "minLength": 1
+    },
+    "severity_achieved": {
+      "type": "string",
+      "minLength": 1
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "target_stage": {
+      "type": "string",
+      "minLength": 1
+    },
+    "target_stage_sha256": {
+      "type": "string",
+      "minLength": 1
+    },
+    "prim": {
+      "type": "string",
+      "minLength": 1
+    },
+    "patch_attempt": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "hole_face_indices": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "faces_removed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "removed_area_m2": {
+      "type": "number",
+      "minimum": 0
+    },
+    "characteristic_size_m": {
+      "type": "number",
+      "minimum": 0
+    },
+    "centroid_world_m": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "semantic_class": {
+      "type": "string",
+      "minLength": 1
+    },
+    "resolvable_at_ranges_m": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "below_resolution_at_ranges_m": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "truth_access": {
+      "type": "string",
+      "minLength": 1
+    },
+    "override": {
+      "type": "string",
+      "minLength": 1
+    },
+    "damaged_root": {
+      "type": "string",
+      "minLength": 1
+    },
+    "authored_utc": {
+      "type": "string",
+      "minLength": 1
+    },
+    "meters_per_unit": {
+      "type": "number",
+      "minimum": 0
+    },
+    "up_axis": {
+      "enum": [
+        "Y",
+        "Z"
+      ]
+    },
+    "variant_set": {
+      "type": "string",
+      "minLength": 1
+    },
+    "variant_selection": {
+      "type": "string",
+      "minLength": 1
+    },
+    "family_class": {
+      "enum": [
+        "blanket_loss",
+        "membrane_or_panel_tear",
+        "micrometeoroid_crater"
+      ]
+    },
+    "target": {
+      "type": "string",
+      "minLength": 1
+    },
+    "patch": {
+      "type": "object",
+      "required": [
+        "faces",
+        "inscribed_radius_m",
+        "required_radius_m"
+      ],
+      "properties": {
+        "faces": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "inscribed_radius_m": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "required_radius_m": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "exposed_surface": {
+      "type": "object",
+      "required": [
+        "blanket_material",
+        "different_fraction",
+        "materials",
+        "viewpoint",
+        "rule"
+      ],
+      "properties": {
+        "different_fraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "materials": {
+          "type": "object"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "family_class": {
+            "const": "micrometeoroid_crater"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "crater_diameter_m",
+          "crater_centre_world_m",
+          "relief_ratio_assumption",
+          "anomaly_prim",
+          "source_patch_area_m2",
+          "patch",
+          "damage_material"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "family_class": {
+            "const": "membrane_or_panel_tear"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "tear_length_m",
+          "tear_endpoints_world_m",
+          "tear_lift_ratio_assumption",
+          "anomaly_prim",
+          "source_patch_area_m2",
+          "patch"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "family_class": {
+            "const": "blanket_loss"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "removed_triangles_world_m",
+          "lighting_preset",
+          "exposed_surface"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "family": {
+            "const": "c3_micrometeoroid"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "source_event",
+          "segment_mapping"
+        ]
+      }
+    }
+  ]
+}

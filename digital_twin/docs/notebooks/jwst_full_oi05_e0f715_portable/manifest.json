@@ -1,0 +1,319 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "jwst_full_oi05_e0f715_portable",
+ "description": "Portable correction of the original test-mode OI-05 proof; do not confuse with the separate full-mode 286d61 evidence set",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/target_build_v1__20261003T163400Z__cshen__e0f715",
+ "created_utc": "2026-10-04T13:06:01Z",
+ "collected_by": "cshen",
+ "portable": {
+  "replacements": {
+   "calibrated_environment_v1": {
+    "ipynb": 53,
+    "html": 46,
+    "pdf": "exported from the tokenized notebook"
+   },
+   "geometry_rebuild_v1": {
+    "ipynb": 128,
+    "html": 105,
+    "pdf": "exported from the tokenized notebook"
+   },
+   "labels_and_zones_v1": {
+    "ipynb": 86,
+    "html": 73,
+    "pdf": "exported from the tokenized notebook"
+   },
+   "lookdev_review_v1": {
+    "ipynb": 85,
+    "html": 63,
+    "pdf": "exported from the tokenized notebook"
+   },
+   "measured_materials_v1": {
+    "ipynb": 81,
+    "html": 63,
+    "pdf": "exported from the tokenized notebook"
+   },
+   "physics_overlay_v1": {
+    "ipynb": 108,
+    "html": 83,
+    "pdf": "exported from the tokenized notebook"
+   },
+   "release_gate_v1": {
+    "ipynb": 175,
+    "html": 161,
+    "pdf": "exported from the tokenized notebook"
+   },
+   "validation_renders_v1": {
+    "ipynb": 282,
+    "html": 267,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "jwst_full_oi05_e0f715_portable/calibrated_environment_v1.ipynb",
+   "stage": "calibrated_environment_v1",
+   "kind": "ipynb",
+   "sha256": "1b2af5141e8b064a78ceb348b0462b2d069df1130212e5449efc01ca310f6e1e",
+   "bytes": 1036115,
+   "source_sha256": "bb29f75d59c8fc8760b3236bfcf8f5ba280bfac77a35521c504c42637e18addd",
+   "run_id": "20261003T163407Z_calibrated_environment_v1_test",
+   "slurm_job_id": "9801",
+   "run_mode": "test"
+  },
+  {
+   "path": "jwst_full_oi05_e0f715_portable/calibrated_environment_v1.html",
+   "stage": "calibrated_environment_v1",
+   "kind": "html",
+   "sha256": "6da2f8c69ea23badbd78b46f2a9c0f031e14e342fa037572a9601cc8dfb5644d",
+   "bytes": 1491638,
+   "source_sha256": "442d45cbb9673a66e4cc569fca359b2764a60d953ab8938b2f48fbbedcbb3b25",
+   "run_id": "20261003T163407Z_calibrated_environment_v1_test",
+   "slurm_job_id": "9801",
+   "run_mode": "test"
+  },
+  {
+   "path": "jwst_full_oi05_e0f715_portable/calibrated_environment_v1.pdf",
+   "stage": "calibrated_environment_v1",
+   "kind": "pdf",
+   "sha256": "01533bb2ed59ccc29c73625dda5051c475e5537295b00c6baae6277b0b8acf0a",
+   "bytes": 844766,
+   "source_sha256": "ffebc04c01190cf6505e655de74835467b90d891265a6a54ba69795abb7dcdc2",
+   "run_id": "20261003T163407Z_calibrated_environment_v1_test",
+   "slurm_job_id": "9801",
+   "run_mode": "test"
+  },
+  {
+   "path": "jwst_full_oi05_e0f715_portable/geometry_rebuild_v1.ipynb",
+   "stage": "geometry_rebuild_v1",
+   "kind": "ipynb",
+   "sha256": "413418b84ff38fbfcf0826cce62aacb06bee19f43d79e0712408f689026f3997",
+   "bytes": 2720704,
+   "source_sha256": "23934112ba5427585b5232aeef0bcc60880fb63da1fdd04c36fef52c4900cd65",
+   "run_id": "20261003T163615Z_geometry_rebuild_v1_test",
+   "slurm_job_id": "9801",
+   "run_mode": "test"
+  },
+  {
+   "path": "jwst_full_oi05_e0f715_portable/geometry_rebuild_v1.html",
+   "stage": "geometry_rebuild_v1",
+   "kind": "html",
+   "sha256": "51798b04ae12a8c9dcb356f6d1d1db55976522a27fc925226214bdb92d90b0b2",
+   "bytes": 3380971,
+   "source_sha256": "a822b37b7722d97139a94f81ae9b2bd3d72d12889255a7e134d20d1b4ff1261d",
+   "run_id": "20261003T163615Z_geometry_rebuild_v1_test",
+   "slurm_job_id": "9801",
+   "run_mode": "test"
+  },
+  {
+   "path": "jwst_full_oi05_e0f715_portable/geometry_rebuild_v1.pdf",
+   "stage": "geometry_rebuild_v1",
+   "kind": "pdf",
+   "sha256": "a16cb24296e545351ba226f5a6f627b0cfada78564e3b5bd0144fb335173ce96",
+   "bytes": 2019965,
+   "source_sha256": "d5d3bcd0ee049aa5e7f646bdc4739698ecfc568233c717ac669fc14d447fb10c",
+   "run_id": "20261003T163615Z_geometry_rebuild_v1_test",
+   "slurm_job_id": "9801",
+   "run_mode": "test"
+  },
+  {
+   "path": "jwst_full_oi05_e0f715_portable/labels_and_zones_v1.ipynb",
+   "stage": "labels_and_zones_v1",
+   "kind": "ipynb",
+   "sha256": "b3bbba35b9d9dec7f30fe045bd038c47708799dba5b649614a59e5e50c55808b",
+   "bytes": 1452029,
+   "source_sha256": "e521af33a604dd87ddb7e521ef42128d595638fdd9cc4f58327a03b3b3218dab",
+   "run_id": "20261003T164532Z_labels_and_zones_v1_test",
+   "slurm_job_id": "9801",
+   "run_mode": "test"
+  },
+  {
+   "path": "jwst_full_oi05_e0f715_portable/labels_and_zones_v1.html",
+   "stage": "labels_and_zones_v1",
+   "kind": "html",
+   "sha256": "3b8ef32f790adc25581d390580d939dc03d94aa4111824ac9178d33e4df578ac",
+   "bytes": 1946856,
+   "source_sha256": "86139b13cad984f5a8ac614380566aa178917247daaf8e72ece7e87648e72532",
+   "run_id": "20261003T164532Z_labels_and_zones_v1_test",
+   "slurm_job_id": "9801",
+   "run_mode": "test"
+  },
+  {
+   "path": "jwst_full_oi05_e0f715_portable/labels_and_zones_v1.pdf",
+   "stage": "labels_and_zones_v1",
+   "kind": "pdf",
+   "sha256": "19efc53f6294b4d21222d1cdbe6985769ea9546bc655e2202d969c8d259f6254",
+   "bytes": 1118264,
+   "source_sha256": "c7fcf073eb6b3244554a67b4fb9f903b800e72d91c6ac1d27835fdb963727eab",
+   "run_id": "20261003T164532Z_labels_and_zones_v1_test",
+   "slurm_job_id": "9801",
+   "run_mode": "test"
+  },
+  {
+   "path": "jwst_full_oi05_e0f715_portable/lookdev_review_v1.ipynb",
+   "stage": "lookdev_review_v1",
+   "kind": "ipynb",
+   "sha256": "0266f41630e168b334a66384388ec233482cd86f06da8636af18862e33cd0c82",
+   "bytes": 9177946,
+   "source_sha256": "ad8d6d98b5f9661813827a8f97e13a4cc82283cee3b8c925fab3ee6571650fc1",
+   "run_id": "20261003T171314Z_lookdev_review_v1_test",
+   "slurm_job_id": "9806",
+   "run_mode": "test"
+  },
+  {
+   "path": "jwst_full_oi05_e0f715_portable/lookdev_review_v1.html",
+   "stage": "lookdev_review_v1",
+   "kind": "html",
+   "sha256": "1eb7a08f9425067127353cf7f6f0168eee297fc398be6e2fa98d6134fd2ac783",
+   "bytes": 9636254,
+   "source_sha256": "f2fc4e32ed3d185cf1249547e162ed962a46d51678ed889268922582296cc64a",
+   "run_id": "20261003T171314Z_lookdev_review_v1_test",
+   "slurm_job_id": "9806",
+   "run_mode": "test"
+  },
+  {
+   "path": "jwst_full_oi05_e0f715_portable/lookdev_review_v1.pdf",
+   "stage": "lookdev_review_v1",
+   "kind": "pdf",
+   "sha256": "a066e014b751cc21ca12138dbbe83fc39f700ab96d37d8b9386576e9b6dfd3b5",
+   "bytes": 8264969,
+   "source_sha256": "a9b12a1e3f91829cf7b6e1126221016b85e1ecf0c01be07f3e321aa8530c19b9",
+   "run_id": "20261003T171314Z_lookdev_review_v1_test",
+   "slurm_job_id": "9806",
+   "run_mode": "test"
+  },
+  {
+   "path": "jwst_full_oi05_e0f715_portable/measured_materials_v1.ipynb",
+   "stage": "measured_materials_v1",
+   "kind": "ipynb",
+   "sha256": "bc610bd0bc37752a513c8080d7cf454a61114b2ddbe73629e0403f36db88f239",
+   "bytes": 1825834,
+   "source_sha256": "23331faaba10a2bdf5277f6aac9af15ec5bd221e3663643a8843e0cdce365c25",
+   "run_id": "20261003T164424Z_measured_materials_v1_test",
+   "slurm_job_id": "9801",
+   "run_mode": "test"
+  },
+  {
+   "path": "jwst_full_oi05_e0f715_portable/measured_materials_v1.html",
+   "stage": "measured_materials_v1",
+   "kind": "html",
+   "sha256": "a6bf717d9d28488ae93ddc35869b3dfa52ff9784ceed24672fa0b9bc4c645a14",
+   "bytes": 2415815,
+   "source_sha256": "131486907d6a86e02ac8c526e695330880f2175e70f596ada1ecb831f23accd1",
+   "run_id": "20261003T164424Z_measured_materials_v1_test",
+   "slurm_job_id": "9801",
+   "run_mode": "test"
+  },
+  {
+   "path": "jwst_full_oi05_e0f715_portable/measured_materials_v1.pdf",
+   "stage": "measured_materials_v1",
+   "kind": "pdf",
+   "sha256": "f55a22459b7996c00993b3cc41b22aaaa50629e9b631588220f6c229133831b8",
+   "bytes": 1485752,
+   "source_sha256": "5c13e83dda93cabb3280e92b82c6b3145a71a3c3e3da9c532f98ebf2b12dc886",
+   "run_id": "20261003T164424Z_measured_materials_v1_test",
+   "slurm_job_id": "9801",
+   "run_mode": "test"
+  },
+  {
+   "path": "jwst_full_oi05_e0f715_portable/physics_overlay_v1.ipynb",
+   "stage": "physics_overlay_v1",
+   "kind": "ipynb",
+   "sha256": "6f1305b2f823c8a203e808450cbc01350a95379c8f35a0cc0c278183049d23c3",
+   "bytes": 855234,
+   "source_sha256": "f14bb55d1a65c8bd1cc7fa4edd8597c4133e8debba630379063ea6e13d0c5423",
+   "run_id": "20261003T165441Z_physics_overlay_v1_test",
+   "slurm_job_id": "9801",
+   "run_mode": "test"
+  },
+  {
+   "path": "jwst_full_oi05_e0f715_portable/physics_overlay_v1.html",
+   "stage": "physics_overlay_v1",
+   "kind": "html",
+   "sha256": "7897ada3ee960f579a09cbe2239fffb7e8b5cae91abbefa6c949205230336cad",
+   "bytes": 1275551,
+   "source_sha256": "31e969302650d1181eb7c245a556d2bf3223fa9fc3420863513ec8e3a4e45782",
+   "run_id": "20261003T165441Z_physics_overlay_v1_test",
+   "slurm_job_id": "9801",
+   "run_mode": "test"
+  },
+  {
+   "path": "jwst_full_oi05_e0f715_portable/physics_overlay_v1.pdf",
+   "stage": "physics_overlay_v1",
+   "kind": "pdf",
+   "sha256": "fca0c1863c91cf4541984bc23fc70851db47634577826ef4d08ee550e082ccd6",
+   "bytes": 662786,
+   "source_sha256": "32606ceafd4f752abbe4173229d6b70467511e1a1f14e096f40a8f4c12a4af34",
+   "run_id": "20261003T165441Z_physics_overlay_v1_test",
+   "slurm_job_id": "9801",
+   "run_mode": "test"
+  },
+  {
+   "path": "jwst_full_oi05_e0f715_portable/release_gate_v1.ipynb",
+   "stage": "release_gate_v1",
+   "kind": "ipynb",
+   "sha256": "f9282cd341033d6b6c01b269036308fcb6022dcd957a2a2e2d342d6e5dcd23f1",
+   "bytes": 2660749,
+   "source_sha256": "86c313cf6d3a477b48078142deb9e092031abb5020746a3f544806d464b69caa",
+   "run_id": "20261003T192802Z_release_gate_v1_test",
+   "slurm_job_id": "9858",
+   "run_mode": "test"
+  },
+  {
+   "path": "jwst_full_oi05_e0f715_portable/release_gate_v1.html",
+   "stage": "release_gate_v1",
+   "kind": "html",
+   "sha256": "ae0e2f80f15e67ae29ae495fcc75fa8d8251f330cc8652e1ba7fea0e2d840bc9",
+   "bytes": 3511662,
+   "source_sha256": "5fd0e07ff516a1068feec50bdae5a594ce8783cca13504dbac66b46b31794dc9",
+   "run_id": "20261003T192802Z_release_gate_v1_test",
+   "slurm_job_id": "9858",
+   "run_mode": "test"
+  },
+  {
+   "path": "jwst_full_oi05_e0f715_portable/release_gate_v1.pdf",
+   "stage": "release_gate_v1",
+   "kind": "pdf",
+   "sha256": "74ea6d8376b6f1877ebe63bd0d1283339ae267764e5fdaf0bc9ca84e230a076d",
+   "bytes": 1935134,
+   "source_sha256": "6bcd36216f56b597e7ae7ff7a39927d74106aa68eb0ed012f2289b63702ccfcc",
+   "run_id": "20261003T192802Z_release_gate_v1_test",
+   "slurm_job_id": "9858",
+   "run_mode": "test"
+  },
+  {
+   "path": "jwst_full_oi05_e0f715_portable/validation_renders_v1.ipynb",
+   "stage": "validation_renders_v1",
+   "kind": "ipynb",
+   "sha256": "f6f14e0ab386f3dd8ba40e83500eaf5a9ab5ce633eac7e106e36fc6165dd7423",
+   "bytes": 3091059,
+   "source_sha256": "2bc2f93dbbbeb81710d266d9b491ac09b1ffc12fe1fdb4d00439e2c1f71f7a78",
+   "run_id": "20261003T185112Z_validation_renders_v1_test",
+   "slurm_job_id": "9845",
+   "run_mode": "test"
+  },
+  {
+   "path": "jwst_full_oi05_e0f715_portable/validation_renders_v1.html",
+   "stage": "validation_renders_v1",
+   "kind": "html",
+   "sha256": "e1cf83b7471fc5d87613f91cbe127e75a1d9012da82f098e26ab240edbb52c02",
+   "bytes": 3771571,
+   "source_sha256": "753b789703d8d3b3728ffa50cf614f04d402f5d406cff870902035808ddd8a6e",
+   "run_id": "20261003T185112Z_validation_renders_v1_test",
+   "slurm_job_id": "9845",
+   "run_mode": "test"
+  },
+  {
+   "path": "jwst_full_oi05_e0f715_portable/validation_renders_v1.pdf",
+   "stage": "validation_renders_v1",
+   "kind": "pdf",
+   "sha256": "066a54d4b236f865995919af6ab6628fe62416c4d525c31a875e32331d7007f5",
+   "bytes": 2382745,
+   "source_sha256": "7534d28bfe7490c440bc95d0fd1f7e45f55fd132ab59ea407909b49cea2ed7cf",
+   "run_id": "20261003T185112Z_validation_renders_v1_test",
+   "slurm_job_id": "9845",
+   "run_mode": "test"
+  }
+ ]
+}

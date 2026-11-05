@@ -1,0 +1,27 @@
+# Experiment layer for roman_commissioning_model_v1; overridable with DT_<NAME>.
+layer: experiment
+experiment: roman_commissioning_model_v1
+knobs:
+  ROMAN_SCALE_RULE:
+    value: median
+    note: the median of the fit references' implied scales, the convention the release gate's scale check uses (best-fit uniform scale across the undeviated references); anchor adopts the mirror alone and is always reported beside it
+  ROMAN_SCALE_TOLERANCE:
+    value: 0.05
+    units: fraction
+    note: the 5 percent dimension tolerance the release gate scores published dimensions against
+  ROMAN_NOMINAL_PITCH_DEG:
+    value: 0.0
+    units: deg
+    note: Sun on the sun-shield normal, the centre of the field-of-regard band the technical repository's roll tables imply
+  ROMAN_SVS_SAMPLES:
+    value: 24
+    note: one SVS frame every 15 degrees of the 360-degree spin
+  COMPARE_WORKERS:
+    value: 3
+    note: capture owners for the comparison stills, the orbit ladder's best measured point (worker ladder of 2026-10-10, jobs 13017 and 13037)
+  ORBIT_WORKERS:
+    value: 3
+    note: capture owners per orbit loop, the ladder's best point (1, 2, 3, 4 owners gave 290, 435, 532, 425 frames per hour on 36 frames at 1920x1080 and 64 spp, the fourth owner adding nothing once warm; jobs 13017 and 13037)
+  ORBIT_FRAMES:
+    value: 360
+    note: one frame per degree, 12 s at 30 frames per second

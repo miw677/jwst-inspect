@@ -1,0 +1,63 @@
+# Experiment layer for power_validation_v1 (G1-23, G1-27); overridable with DT_<NAME>.
+# The recorded JWST and Roman survey passes re-flown second by second with the target's shadow cast on the inspector's arrays, the v2 loads as recorded and as published, and the v3 loads with strobes and with strobes and floods.
+layer: experiment
+experiment: power_validation_v1
+knobs:
+  P3_TARGETS:
+    value: jwst,roman
+  P3_TRACE_DIR:
+    value: /data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/inspector_v3_power/directory
+    note: per-second traces written by tools/observatory/encounter_power_trace.py from the sealed JWST encounter and the Roman v3 encounter, hashed with their manifests as inputs
+  P3_STAGE_JWST:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda
+    note: the JWST release stage the mission scene v3 composes, pinned version path
+  P3_STAGE_ROMAN:
+    value: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/roman_inspect_scene_v4.usda
+    note: the Roman release stage the mission scene v3 composes, pinned version path
+  P3_ENCOUNTER_JWST:
+    value: config/observatory/encounter_jwst.json
+    note: the encounter configuration the JWST pass was flown with (battery capacity, abort floor, avionics load)
+  P3_ENCOUNTER_ROMAN:
+    value: config/observatory/encounter_roman.json
+  P3_V2_USD:
+    value: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_microsat_v2.usd
+    note: published v2 body whose SolarCell meshes are the array sample points and whose RadiatorPlate meshes are the bus radiator
+  P3_V2_ENGINEERING:
+    value: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/engineering.json
+  P3_V2_DESIGN:
+    value: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/design/inspector_design_v2.json
+  P3_SELECTION:
+    value: /data/groups/digital_twin/records/runs/inspector_physics/payload_trade_v1__20261024T213329Z__apmc5__624974/attempt/outputs/runs/20261024T213339Z_payload_trade_v1_full/reports/payload_selection.json
+    note: payload_trade_v1 full run, job 25856; its budgets set the v3 continuous loads and the strobe average
+  P3_V3_ENGINEERING:
+    value: /data/groups/digital_twin/records/runs/inspector_physics/inspector_v3_build_v1__20261024T215438Z__apmc5__23dedd/attempt/outputs/runs/20261024T215445Z_inspector_v3_build_v1_full/package/engineering_v3.json
+    note: the inspector_v3_build_v1 full run's engineering record; the batch submission sets DT_P3_V3_ENGINEERING to the finished run's path
+  P3_POINTS_PER_ARRAY:
+    value: 64
+    units: points
+    note: cell points sampled per array from the published mesh, seeded with the project seed
+  P3_COLD_ANGLE_DEG:
+    value: 90.0
+    units: deg
+    note: the lamp schedule on a pass that recorded no lamp load, the survey steps whose offset from the target is at least this far from the Sun direction
+  P3_RECONSTRUCTION_TOLERANCE:
+    value: 0.002
+    units: battery fraction
+    note: largest gap allowed between the reconstructed and recorded battery state at any step
+  P3_RADIATOR_TEMPERATURE_C:
+    value: 40.0
+    units: C
+    note: the upper operating temperature of the bus electronics, at which the radiator rejection is read
+  P3_RADIATOR_EMISSIVITY:
+    value: 0.88
+    note: a declared assumption, not a measurement; the v2 design names the plate a white perforated radiator plate (inspector_design_v2.json) without an emittance, and the heat ratio this run reports scales directly with it
+  P3_RADIATOR_VIEW_FACTOR:
+    value: 0.8
+    note: a declared assumption, the share of the plates' hemisphere that sees deep space past the arrays and booms; the heat ratio scales directly with it
+  P3_TEST_ROWS:
+    value: 2000
+    units: rows
+    note: test mode flies this many leading steps of each pass
+  P3_FIGURE_DPI:
+    value: 150
+    units: dpi

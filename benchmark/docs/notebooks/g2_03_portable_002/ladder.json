@@ -1,0 +1,49 @@
+{
+  "points": [
+    {
+      "workers": 1,
+      "queue_depth": 2,
+      "frames": 16,
+      "elapsed_s": 0.8031873060390353,
+      "checked_frames_per_s": 19.920633555459094,
+      "accepted_frames": 2,
+      "result_sha256": "be0f0bd63f3c4eb8b96805c38a23a3a71dd135a58dab217b3b87e83f62e73a04",
+      "device_pool_peak_bytes": 87093760
+    },
+    {
+      "workers": 2,
+      "queue_depth": 4,
+      "frames": 16,
+      "elapsed_s": 0.9615310349036008,
+      "checked_frames_per_s": 16.640128523364922,
+      "accepted_frames": 2,
+      "result_sha256": "be0f0bd63f3c4eb8b96805c38a23a3a71dd135a58dab217b3b87e83f62e73a04",
+      "device_pool_peak_bytes": 87093760
+    },
+    {
+      "workers": 4,
+      "queue_depth": 8,
+      "frames": 16,
+      "elapsed_s": 0.8882202690001577,
+      "checked_frames_per_s": 18.013549744829298,
+      "accepted_frames": 2,
+      "result_sha256": "be0f0bd63f3c4eb8b96805c38a23a3a71dd135a58dab217b3b87e83f62e73a04",
+      "device_pool_peak_bytes": 87093760
+    }
+  ],
+  "selected": {
+    "workers": 1,
+    "queue_depth": 2,
+    "frames": 16,
+    "elapsed_s": 0.8031873060390353,
+    "checked_frames_per_s": 19.920633555459094,
+    "accepted_frames": 2,
+    "result_sha256": "be0f0bd63f3c4eb8b96805c38a23a3a71dd135a58dab217b3b87e83f62e73a04",
+    "device_pool_peak_bytes": 87093760
+  },
+  "job_id": "7851",
+  "dataset": "/data/groups/benchmark/records/b1_pilots/pilot_1/run/dataset",
+  "source_sha256": "ea48cb83648a48f73dae7dc35462d1b1b534b712aeaa4ae2706dc8dbca657840",
+  "workload": "PNG host decode overlapped with CUDA pixel reductions; serial schema and hash validation remain CPU I/O",
+  "meaning": "Throughput of identical completed validation records, including scientifically rejected frames"
+}

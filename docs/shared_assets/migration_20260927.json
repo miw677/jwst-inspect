@@ -1,0 +1,58 @@
+{
+ "schema": "jwst-asset-migration-plan-v1",
+ "purpose": "One-time move of /data/shared/assets from flat per-revision names into one folder per deliverable with its versions inside",
+ "default_version": "v1",
+ "alias_review_by": "2026-11-06",
+ "top_level": {
+  "jwst_inspect_scene_v1_1": "digital_twin",
+  ".jwst_inspect_scene_v1_1.retired_*": "digital_twin",
+  "jwst_side_by_side_v1": "digital_twin",
+  "weeks1_6_evidence_v1": "digital_twin"
+ },
+ "explicit": [
+  {"path": "benchmarks/factory_parallelism", "group": "digital_twin", "deliverable": "factory_parallelism", "version": "v1"}
+ ],
+ "remove_if_empty": ["benchmarks"],
+ "workstation": ["desktop", "desktop-admin", "icons", "screenshots", "diagrams", "docs"],
+ "quarantine": ["jwst_scenes.zip"],
+ "drop_links": ["jwst_geometry"],
+ "side_reasons": {
+  "desktop": "workstation launcher sources read by /usr/local/sbin/jwst-install-launchers",
+  "desktop-admin": "administrator launcher sources read by /usr/local/sbin/jwst-install-launchers",
+  "icons": "launcher and application icons",
+  "screenshots": "workstation screenshots used by the Temu Notion cover and launcher docs",
+  "diagrams": "project diagrams with sidecars, read by the meeting assistant acceptance gate",
+  "docs": "copy of the shared PDF converter and stylesheet",
+  "jwst_scenes.zip": "created by root 2026-09-27 09:05 PDT with no manifest or publication record; a zip of jwst_inspect_scene_v1_1 and the jwst_geometry link",
+  "jwst_geometry": "convenience link into /data/shared/raw/jwst_geometry; nothing on canonical main or in system tools resolves it"
+ },
+ "keep_top_level": {
+  "jwst_inspect_scene_v1.usd": "Mission Brief section 6 interface name: a pointer layer whose sublayer ./jwst_inspect_scene_v1_1 resolves through the top-level alias; cited by Benchmark and Digital Twin code on canonical main",
+  "nasa-jwst-model-a.usdc": "link to the NASA JWST model in /data/shared/raw, opened by /usr/local/bin/jwst-gui, /etc/jwst/ov-pool.env and the repository README",
+  "textures": "link to the NASA model textures; the model's relative texture paths resolve beside the nasa-jwst-model-a.usdc link"
+ },
+ "adoption_notes": {
+  "jwst_inspect_scene_v1_1": "JWST inspection scene v1.1 as released on 2026-09-05; jwst_inspect_scene_v1.usd names run 20260905T194650Z_week_06_full as its publisher. Published before the custody tool, no request record; manifest computed at adoption.",
+  "weeks1_6_evidence_v1": "Weeks 1 to 6 evidence release with its own RELEASE_NOTES.md and MANIFEST.csv. Published before the custody tool, no request record; manifest computed at adoption.",
+  "benchmarks/factory_parallelism": "Synthetic-data factory parallelism benchmark figures, sidecars and results with run_manifest.json. Published before the custody tool, no request record; manifest computed at adoption.",
+  "jwst_side_by_side_v1": "NASA-delivered JWST beside the rebuild, single stage with its sidecar. Published before the custody tool, no request record; manifest computed at adoption."
+ },
+ "aliases": [
+  {"old": "jwst_inspect_scene_v1_1", "reason": "composed by current flight_stages v4 and label_zone_contract v1_r4, sha-verified by solar_system_observatory v1 hydration, cited by Benchmark code on canonical main 7f4ea34"},
+  {"old": "weeks1_6_evidence_v1", "reason": "only version of its deliverable; cited by Digital Twin code on canonical main"},
+  {"old": "digital_twin/flight_stages_v3", "reason": "composed by the USD layers of current flight_demos v2"},
+  {"old": "digital_twin/flight_stages_v4", "reason": "current; companion of current group1_handoff 20260925_r10; cited by Digital Twin code on canonical main"},
+  {"old": "digital_twin/group1_handoff_20260925_r10", "reason": "current; cited by Benchmark and Digital Twin code on canonical main"},
+  {"old": "digital_twin/inspector_microsat_v2", "reason": "current; cited by Benchmark and Digital Twin code on canonical main"},
+  {"old": "digital_twin/jwst_glare_baseline_v1_1", "reason": "current; cited by Digital Twin code on canonical main"},
+  {"old": "digital_twin/label_zone_contract_v1_r4", "reason": "current; companion of current group1_handoff 20260925_r10; cited by Digital Twin code on canonical main"},
+  {"old": "digital_twin/render_regression_golden_v2", "reason": "current; read by the validators shipped in current group1_handoff 20260925_r10"},
+  {"old": "digital_twin/render_regression_suite_validation_v2", "reason": "current; read by the validators shipped in current group1_handoff 20260925_r10"},
+  {"old": "digital_twin/resnet50_imagenet1k_v1_weights", "reason": "current; read by the validators shipped in current group1_handoff 20260925_r10"},
+  {"old": "digital_twin/roman_inspect_scene_v0_1", "reason": "retired, but its layers are sha-verified by the hydration of current solar_system_observatory v1"},
+  {"old": "digital_twin/roman_inspect_scene_v0_2", "reason": "current; composed by current flight_stages v4; cited by Benchmark code on canonical main"},
+  {"old": "digital_twin/solar_system_observatory_v1", "reason": "current H-01a path named in project_alignment section 7 and in the observatory hydrate command; cited by Digital Twin code on canonical main"},
+  {"old": "digital_twin/target_swap_benchmark_20260909", "reason": "only version of its deliverable; cited by Digital Twin code on canonical main"},
+  {"old": "digital_twin/twin_render_gallery_v1", "reason": "only version of its deliverable; cited by Digital Twin code on canonical main"}
+ ]
+}

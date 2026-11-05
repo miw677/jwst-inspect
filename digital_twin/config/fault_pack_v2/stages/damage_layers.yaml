@@ -1,0 +1,51 @@
+schema: fault-pack-v2-stage-card-v1
+stage: damage_layers
+task_card: G1-24
+owner: L6
+checkpoint:
+  id: cp4
+  decisions:
+  - D-apmc5-502
+notebook: notebooks/experiments/semantics_zones_anomalies/anomaly_scene_composer_v2.py
+entry_point: sbatch/run_anomaly_scene_composer_v2.sbatch
+target_knob: DT_TARGET
+approval:
+  state: pending
+  detail: release_directed_by_owner
+  decisions:
+  - D-apmc5-502
+  - D-apmc5-520
+  note: CP4 is an owner review; the damage layers of each family are the scene runs below, and each damage record keeps its own family approval state and gaps
+runs:
+  jwst:
+  - attempt: anomaly_scene_composer_v2__20261004T200104Z__apmc5__7da1f7
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_composer_v2__20261004T200104Z__apmc5__7da1f7/attempt
+    role: run_of_record
+    primary: true
+    note: C3-energy crater layers on Segment_13, job 10440
+    digests:
+      outputs/run_summary.json: f479a203c68f61e0de1e3b6e6d62c029ec83e2f3ce534852007ea8457e931e51
+  - attempt: anomaly_scene_perforation_v2__20261005T031244Z__apmc5__e7e77e
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_perforation_v2__20261005T031244Z__apmc5__e7e77e/attempt
+    role: run_of_record
+    notebook: notebooks/experiments/semantics_zones_anomalies/anomaly_scene_perforation_v2.py
+    note: perforation layers ids 1 to 6, job 10634
+    digests:
+      outputs/run_summary.json: 62483681bf6e5abdf428c524be70bd93c07a2c62e4afbff191e924bf062000dd
+  - attempt: anomaly_scene_tear_v1__20261004T211335Z__apmc5__0275c8
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_tear_v1__20261004T211335Z__apmc5__0275c8/attempt
+    role: run_of_record
+    notebook: notebooks/experiments/semantics_zones_anomalies/anomaly_scene_tear_v1.py
+    note: tear layers, job 10469
+    digests:
+      outputs/run_summary.json: 30ff10db6edcd6b25aed6b0e195535a7deb35c3ea716d70a55db920bfa68d1f0
+  - attempt: c3_segment_figure_v1__20261004T231617Z__apmc5__15cc0f
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/c3_segment_figure_v1__20261004T231617Z__apmc5__15cc0f/attempt
+    role: run_of_record
+    notebook: notebooks/experiments/semantics_zones_anomalies/c3_segment_figure_v1.py
+    note: C3 segment figure layer, job 10521
+    digests:
+      outputs/run_summary.json: be51d84cb39a7cf04fbdc9286e0481436beb3210e766669ba19eb5b9c6d0dc41
+gates: null
+summary: outputs/run_summary.json
+gaps: null

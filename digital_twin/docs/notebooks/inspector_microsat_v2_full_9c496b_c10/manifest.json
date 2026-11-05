@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "inspector_microsat_v2_full_9c496b_c10",
+ "description": "candidate_10: VERITAS H v6 amended in place (task-sized floodlights, 10 kg battery, wet mass 162.10 kg), notebook 17/17; observatory session job 9385; sealed record",
+ "attempt_root": "/data/groups/digital_twin/records/runs/reuse_reproduction/inspector_microsat_v2__20261002T143020Z__apmc5__9c496b/attempt",
+ "created_utc": "2026-10-09T00:28:44Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "inspector_microsat_v2": {
+    "ipynb": 0,
+    "html": 0,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "inspector_microsat_v2_full_9c496b_c10/inspector_microsat_v2.ipynb",
+   "stage": "inspector_microsat_v2",
+   "kind": "ipynb",
+   "sha256": "858bb4e1b86529cece52c24e999340fa5f508bce4a544b5f7f5b0729aa0a1a33",
+   "bytes": 4648920,
+   "source_sha256": "858bb4e1b86529cece52c24e999340fa5f508bce4a544b5f7f5b0729aa0a1a33",
+   "run_id": "20261002T144949Z_inspector_microsat_v2_full",
+   "slurm_job_id": "9385",
+   "run_mode": "full"
+  },
+  {
+   "path": "inspector_microsat_v2_full_9c496b_c10/inspector_microsat_v2.html",
+   "stage": "inspector_microsat_v2",
+   "kind": "html",
+   "sha256": "98a98bb3988619a00ec36272def08e215e50e10d0b6919f344ec071d1bd946f4",
+   "bytes": 4992827,
+   "source_sha256": "98a98bb3988619a00ec36272def08e215e50e10d0b6919f344ec071d1bd946f4",
+   "run_id": "20261002T144949Z_inspector_microsat_v2_full",
+   "slurm_job_id": "9385",
+   "run_mode": "full"
+  },
+  {
+   "path": "inspector_microsat_v2_full_9c496b_c10/inspector_microsat_v2.pdf",
+   "stage": "inspector_microsat_v2",
+   "kind": "pdf",
+   "sha256": "75681b70c76d20ef6982680ddf7b81832d1b18e3ab5871b2b61d327b8eec41c9",
+   "bytes": 3866422,
+   "source_sha256": "a8d2ef6e2eecd81cae3c0f4b5fa33fc2f336b4f368f9e695917b891d147c409e",
+   "run_id": "20261002T144949Z_inspector_microsat_v2_full",
+   "slurm_job_id": "9385",
+   "run_mode": "full"
+  }
+ ]
+}

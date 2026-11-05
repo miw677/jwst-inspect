@@ -1,0 +1,2 @@
+drop_lane,keep_lane,backend,views,mapd_levels_mean,mapd_levels_max,reference_floor_mapd_levels_mean,identical,check
+nvdiffrast_preview,nvdiffrast_preview_normals,nvdiffrast,36,0.0,0.0,0.0008299575554889435,True,bit-identical frames

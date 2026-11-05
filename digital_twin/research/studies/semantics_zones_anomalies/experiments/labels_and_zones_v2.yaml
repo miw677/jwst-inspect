@@ -1,0 +1,62 @@
+schema: digital-twin-experiment-v1
+id: labels_and_zones_v2
+study: semantics_zones_anomalies
+protocol: labels_and_zones_v2
+week_navigation: week_07
+inputs:
+  - role: release_scene
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1
+  - role: scene_components
+    path: config/targets/jwst/scene_components.yaml
+  - role: declared_exceptions
+    path: config/targets/jwst/label_exceptions.yaml
+outputs:
+  - zones_v2.usda
+  - scene_zones_v2_candidate.usda
+  - component_instances_v2.json
+  - surface_registry_v2.json
+  - mask_class_coverage.csv
+  - instance_exceptions.csv
+  - swept_clearance.csv
+  - path_scope.json
+  - clearance_controls.csv
+  - acceptance.csv
+  - reports/acceptance.json
+knobs:
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+  DT_V2_RELEASE: published release the manifest is prepared from
+  DT_V2_EXCEPTIONS: declared optional classes and renderer instance exceptions
+  DT_V2_TOL_M: numerical tolerance on geometry comparisons
+  DT_V2_BOUNDARY_OFFSET_M: offset of the inside and outside boundary fixtures
+  DT_V2_NEGATIVE_CONTROL_RATIO: closest approach of the negative control as a fraction of the keep-out radius
+  DT_V2_DISTANCE_CHUNK: trajectory points per batch of the path-to-box distance
+  DT_V2_SHELL_DIRECTIONS: seeded directions over which each zone shell's share inside the gate's expanded boxes is measured
+serves:
+  - G1-03 labels and zones frozen specification
+  - north star 5.1 semantic labels and safety regions
+status: executed
+attempts:
+  - root: records/runs/semantics_zones_anomalies/labels_and_zones_v2__20261026T181717Z__apmc5__7e52c6
+    note: "run of record for contract version 2, interface/v2/label_zone_contract_v2.yaml, full run 20261026T181718Z_labels_and_zones_v2_full, CPU job 26614 at 5e55ef7; verdict PASS, 57 of 57 gates. The batch script now reads the release and inspector by their version paths and resolves any alias, and input preparation names the release from its publication record; every output equals 10b9b7's once the release path form, attempt path, job and commit are set aside, so its trajectory manifest no longer names the legacy alias the asset gate refuses"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/labels_and_zones_v2__20261026T181519Z__apmc5__16379d
+    note: "CPU job 26613 at f41d973 stopped at input preparation: with the release given by its version path, the preparation named it by its folder (v1_1) and refused the exceptions file's jwst_inspect_scene_v1_1; fixed at 5e55ef7"
+  - root: records/runs/semantics_zones_anomalies/labels_and_zones_v2__20261026T143829Z__apmc5__10b9b7
+    note: "superseded by 7e52c6 because it read the release through its legacy top-level alias; formerly the run of record for contract version 2, interface/v2/label_zone_contract_v2.yaml, full run 20261026T143830Z_labels_and_zones_v2_full, CPU job 26541 at 98236de; verdict PASS, 57 of 57 gates. inspector_microsat v3 at its version path: 391 meshes, 33 analytic shapes by their extent corners and 8 lamp extents, radius 1.5506 m about the body origin; trajectory from the sealed v3-inspector JWST survey encounter 1503e4a6/3226fd00 (records/runs/reuse_reproduction/snapshots_2026-10-26/v3_jwst_survey_encounter_1503e4a6_3226fd00), 3,068,000 steps, frame residual 2.7e-15 m, solver clearance residual 5.1e-7 m. swept_clearance PASS on all 3,067,999 segments flown 43.34 to 83.58 m from the zone centre, outside every zone; the enclosing sphere keeps 27.40 m from every mesh box, the gate's closest approach is 21.25 m to Blanket_138 against the 6.55 m margin, its reach 26.53 m; standoff bound 8.46 m; the negative control meets 1600 mesh boxes on 2,813,591 segments as it must, the keep-out shell probe 133 on 434,310, the survey shell probe 24 on 14,387, the standoff control none. Zones, surfaces, taxonomy audit, coverage, components, fixtures, exceptions and zone layer are the 4c8339 run's byte for byte; proof set docs/notebooks/labels_and_zones_v2_full_10b9b7"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/labels_and_zones_v2__20261026T143107Z__apmc5__157bfa
+    note: "CPU job 26540 at dc9bf11 stopped in the clearance cell: inspector_microsat v3's payload cameras are analytic cylinders and cubes, which the audit refused as non-mesh geometry; meshes and shapes now share one bound, dtlib.encounter_trajectory.gprim_local_points, in the audit and the trajectory tool (98236de)"
+  - root: records/runs/semantics_zones_anomalies/labels_and_zones_v2__20260925T203915Z__apmc5__f0e113
+    note: "guard launches of tools/encounter_trajectory_target_frame.py on the real v6 encounter at fafdc3b, CPU job 7442, one input changed per launch (outputs/guard_launches.csv, logs/trajectory_<case>_7442.log): the reference passes and writes the published trajectory d73f4b20; DT_TRAJECTORY_FRAME_TOL_M=1e-15 is refused on the 3.553e-15 m frame residual and DT_TRAJECTORY_CLEARANCE_TOL_M=1e-7 on the 5.177e-7 m clearance residual, each printing detected against configured; a misspelled body prim /World/Veritas is refused as missing; the release scene passed as the inspector is refused by the box check (1,600 meshes, 18.25 m radius); jwst_inspect_scene_v1.usd passes and writes d73f4b20 too, because its only sublayer is the v1.1 release, so it is the same scene and cannot make a frame refusal; no prim inside the published inspector reaches outside the solver box in its own frame (40 prims with meshes tested, outputs/body_prim_probe.json), so a wrong body prim within it cannot trip the box check"
+  - root: records/runs/semantics_zones_anomalies/labels_and_zones_v2__20260925T130721Z__apmc5__4c8339
+    note: "run of record for the frozen contract interface/v2/label_zone_contract_v1.yaml, full run 20260925T130721Z_labels_and_zones_v2_full, CPU job 7292 at 19dcaf5; verdict PASS, 57 of 57 gates. swept_clearance PASS on all 2,897,999 segments of the v6 JWST survey trajectory, which enters no zone (43.22 to 83.31 m from the zone centre); the enclosing sphere keeps 27.41 m from every mesh box, and in the gate's per-axis terms the closest approach is 21.17 m to Blanket_138 against the 6.43 m margin, 14.74 m of headroom; the gate's expanded boxes reach 26.33 m from the centre, inside the 26.69 m standoff shell, and cover 19.1 percent of keep-out shell directions and 3.8 percent of survey shell directions; standoff_shell_clearance_bound PASS at 8.57 m against 5.0 m with the reach inside the shell; the negative control at 9.59 m meets 1600 mesh boxes on 2,724,330 segments as it must, the path pulled onto the keep-out shell meets 133 on 427,206 and onto the survey shell 16 on 10,534, recorded; the standoff control meets none; proof set docs/notebooks/labels_and_zones_v2_full_4c8339"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/labels_and_zones_v2__20260925T121013Z__apmc5__05534f
+    note: "superseded by 4c8339, whose scope states the clearance in the gate's per-axis terms with its reach and zone-shell coverage after review; formerly the run of record, full run 20260925T121016Z_labels_and_zones_v2_full, CPU job 7269 at 65a486a; verdict PASS, 57 of 57 gates. swept_clearance PASS on all 2,897,999 segments of the v6 JWST survey trajectory, whose path scope shows it enters no zone (closest approach 43.22 m from the zone centre, 28.84 m Euclidean from the nearest mesh box); standoff_shell_clearance_bound PASS at 8.57 m against 5.0 m; the negative control, the path pulled to 9.59 m from the centre, meets 1600 mesh boxes on 2,724,330 segments as it must; the standoff control on the 26.69 m shell meets none; proof set docs/notebooks/labels_and_zones_v2_full_05534f"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/labels_and_zones_v2__20260925T110545Z__apmc5__499808
+    note: "superseded by 05534f, which adds the path scope, the standoff bound and the controls after review; formerly the run of record for the frozen contract interface/v2/label_zone_contract_v1.yaml, full run 20260925T110613Z_labels_and_zones_v2_full, CPU job 7222 at b939935; verdict PASS, 54 of 54 gates, swept_clearance PASS on all 2,897,999 segments of the v6 JWST survey trajectory (2,898,000 recorded solver steps, tools/encounter_trajectory_target_frame.py) with the published VERITAS inspector (radius 1.434 m about the body origin, 387 meshes and 4 emitter extents) and the encounter's 5.0 m minimum surface clearance; proof set docs/notebooks/labels_and_zones_v2_full_499808"
+  - root: records/runs/semantics_zones_anomalies/labels_and_zones_v2__20260925T110225Z__apmc5__cf60d0
+    note: "CPU job 7216 at 994c9de stopped in the clearance cell: the published inspector's four floodlight sphere lights are boundable non-mesh prims and the audit refused them; their emitter extents now count toward the enclosing radius (b939935)"
+  - root: records/runs/semantics_zones_anomalies/labels_and_zones_v2__20260925T001259Z__apmc5__17d4f5
+    sealed: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/labels_and_zones_v2__20260925T001259Z__apmc5__17d4f5
+    note: "run of record, full run 20260925T001300Z_labels_and_zones_v2_full, CPU job 6988 at 0daf5c1; verdict PASS_WITH_BLOCKED, 53 of 54 gates pass and swept_clearance is blocked for lack of an inspector and a trajectory; 1600 target meshes, 36 of 36 views pass, renderer instance 1619 a declared spacecraft_bus exception in 27 views; proof set docs/notebooks/labels_and_zones_v2_full_17d4f5"
+  - root: records/runs/semantics_zones_anomalies/labels_and_zones_v2__20260925T001222Z__apmc5__dfbe16
+    sealed: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/labels_and_zones_v2__20260925T001222Z__apmc5__dfbe16
+    note: "CPU job 6987 at fed9b3b stopped in input preparation: the optional-class check read every prim, and the release's class registry scope /World/SemanticClasses/inspector_body carries the label with no geometry; the check now reads meshes only (0daf5c1)"

@@ -1,0 +1,14 @@
+schema: digital-twin-experiment-v1
+id: v2_assembly_candidate
+study: scene_reconstruction
+protocol: v2_assembly_v1
+week_navigation: week_07
+inputs:
+  - role: release_package
+    path: /data/shared/assets/jwst_inspect_scene_v1_1
+outputs:
+  - stage_load_report.json
+  - interface_layout_diff.csv
+knobs:
+  DT_RELEASE_PACKAGE: resolved release path pinned by the attempt record
+status: defined_not_executed

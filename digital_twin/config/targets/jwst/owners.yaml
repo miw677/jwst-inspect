@@ -1,0 +1,19 @@
+# Who owns a finding when the release gate leaves one open, taken from the responsibility table in the frozen
+# plan rather than assigned here. An open item without a named owner and a date is a wish, so the gate refuses
+# to record one; this file is what lets it name an owner without a person's name being a literal in source.
+#
+# The area names match the eight acceptance dimensions plus the two rebuild bars, so a failed dimension maps to
+# an owner without anyone deciding on the day.
+
+areas:
+  load: {owner: Swapnil Daingade, role: OpenUSD automation}
+  hierarchy: {owner: Swapnil Daingade, role: OpenUSD automation}
+  labels: {owner: Chenchen Shen, role: semantics}
+  frames: {owner: Chenchen Shen, role: semantics and frames documentation}
+  safety_zones: {owner: Chenchen Shen, role: semantics}
+  materials_resolve: {owner: Michal Maciejewski, role: materials and environment}
+  render_completes: {owner: Sarthak Baral, role: render operations}
+  manifest_complete: {owner: Seema Kavatkar, role: validation tooling and packaging}
+  lighting: {owner: Michal Maciejewski, role: materials and environment}
+  scale: {owner: Seema Kavatkar, role: validation tooling}
+  working_lod: {owner: Arthur Perotti, role: delivery owner and decision authority}

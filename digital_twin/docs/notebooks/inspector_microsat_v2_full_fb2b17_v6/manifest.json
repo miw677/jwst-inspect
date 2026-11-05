@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "inspector_microsat_v2_full_fb2b17_v6",
+ "description": "candidate_09: VERITAS H v6 with full-size floodlights, embedded axial thrusters and side exhausts, engineering v6; job 6867",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/inspector_microsat_v2__20260921T212136Z__apmc5__fb2b17",
+ "created_utc": "2026-09-24T21:38:09Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "inspector_microsat_v2_full_fb2b17_v6/inspector_microsat_v2.ipynb",
+   "stage": "inspector_microsat_v2",
+   "kind": "ipynb",
+   "sha256": "6f46ac4764cee6d1d8ac860187b8ceac2dab9c3716953a4b896243cda69d2684",
+   "bytes": 4538121,
+   "run_id": "20260924T213746Z_inspector_microsat_v2_full",
+   "slurm_job_id": "6867",
+   "run_mode": "full",
+   "source_sha256": "a8306d06254b48a8cba3f04c0ed697d2e410aab5d857be25020b34c285624c1b"
+  },
+  {
+   "path": "inspector_microsat_v2_full_fb2b17_v6/inspector_microsat_v2.html",
+   "stage": "inspector_microsat_v2",
+   "kind": "html",
+   "sha256": "dfcc9dc837bae1112276be998960bc858fa2f8dcff44749af06ce0f437afd6d1",
+   "bytes": 4881446,
+   "run_id": "20260924T213746Z_inspector_microsat_v2_full",
+   "slurm_job_id": "6867",
+   "run_mode": "full",
+   "source_sha256": "77e45c9feab3bfdaf99ea774101a5fea6b19549f99c6a6ad5a159042e252e61a"
+  },
+  {
+   "path": "inspector_microsat_v2_full_fb2b17_v6/inspector_microsat_v2.pdf",
+   "stage": "inspector_microsat_v2",
+   "kind": "pdf",
+   "sha256": "dc4927ac7eb955b274db59eb8571554d674c70d5b39a5c6b8b197b5a3b2174f8",
+   "bytes": 3779916,
+   "run_id": "20260924T213746Z_inspector_microsat_v2_full",
+   "slurm_job_id": "6867",
+   "run_mode": "full",
+   "source_sha256": "1271b7263e39dcc8bf62efd5a52a5348b866331a8cf1d84f1a09a6bff87bbf95"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "inspector_microsat_v2": {
+    "ipynb": 126,
+    "html": 103,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

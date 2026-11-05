@@ -1,0 +1,81 @@
+schema_version: 1-draft
+generated_utc: '2026-08-02T00:19:39+00:00'
+generator: phase1_weeks1_2.ipynb run 20260802T001303Z_full
+source_stage:
+  path: usd_files/scene_check_model_a.usda
+  semantics_layer: usd_files/semantics_model_a.usda
+measured_envelope_units: 17.0842
+rule: every zone dimension is an environment knob at scene assembly time; these values
+  derive from the measured envelope times the documented ratios and await the zone
+  design review
+citation: keep-out margin over the measured target envelope; standoff and abort bands
+  after the NASA Seeker and Mini AERCam inspection standoff heritage (inspector_refs
+  corpus) pending the zone design review
+zones:
+- zone_prim: KeepOutZone
+  v1_class: keep_out_zone
+  dimension: radius
+  value: 20.501
+  units: stage units (authored metersPerUnit 1.0; physical conversion via the section
+    8.5 best-fit scale)
+  derivation: envelope x (1 + ZONE_KEEP_OUT_MARGIN_FRAC 0.2)
+  proposed_env_knob: JWST_SCENE_ZONE_KEEP_OUT_ZONE_RADIUS
+  provenance: authored prim /World/SafetyZones/KeepOutZone in semantics_model_a.usda;
+    envelope 17.08 units measured from the model A assembly; keep-out margin over
+    the measured target envelope; standoff and abort bands after the NASA Seeker and
+    Mini AERCam inspection standoff heritage (inspector_refs corpus) pending the zone
+    design review
+- zone_prim: StandoffShell
+  v1_class: standoff_shell
+  dimension: radius
+  value: 34.168
+  units: stage units (authored metersPerUnit 1.0; physical conversion via the section
+    8.5 best-fit scale)
+  derivation: envelope x ZONE_STANDOFF_FRAC 2.0
+  proposed_env_knob: JWST_SCENE_ZONE_STANDOFF_SHELL_RADIUS
+  provenance: authored prim /World/SafetyZones/StandoffShell in semantics_model_a.usda;
+    envelope 17.08 units measured from the model A assembly; keep-out margin over
+    the measured target envelope; standoff and abort bands after the NASA Seeker and
+    Mini AERCam inspection standoff heritage (inspector_refs corpus) pending the zone
+    design review
+- zone_prim: AbortBoundary
+  v1_class: abort_boundary
+  dimension: radius
+  value: 68.337
+  units: stage units (authored metersPerUnit 1.0; physical conversion via the section
+    8.5 best-fit scale)
+  derivation: envelope x ZONE_STANDOFF_FRAC 2.0 x ZONE_ABORT_FRAC 2.0
+  proposed_env_knob: JWST_SCENE_ZONE_ABORT_BOUNDARY_RADIUS
+  provenance: authored prim /World/SafetyZones/AbortBoundary in semantics_model_a.usda;
+    envelope 17.08 units measured from the model A assembly; keep-out margin over
+    the measured target envelope; standoff and abort bands after the NASA Seeker and
+    Mini AERCam inspection standoff heritage (inspector_refs corpus) pending the zone
+    design review
+- zone_prim: ApproachCorridor
+  v1_class: approach_corridor
+  dimension: radius
+  value: 3.417
+  units: stage units (authored metersPerUnit 1.0; physical conversion via the section
+    8.5 best-fit scale)
+  derivation: standoff x ZONE_CORRIDOR_REACH_FRAC 1.5 (reach), envelope x ZONE_KEEP_OUT_MARGIN_FRAC
+    (radius)
+  proposed_env_knob: JWST_SCENE_ZONE_APPROACH_CORRIDOR_RADIUS
+  provenance: authored prim /World/SafetyZones/ApproachCorridor in semantics_model_a.usda;
+    envelope 17.08 units measured from the model A assembly; keep-out margin over
+    the measured target envelope; standoff and abort bands after the NASA Seeker and
+    Mini AERCam inspection standoff heritage (inspector_refs corpus) pending the zone
+    design review
+- zone_prim: ApproachCorridor
+  v1_class: approach_corridor
+  dimension: height
+  value: 51.253
+  units: stage units (authored metersPerUnit 1.0; physical conversion via the section
+    8.5 best-fit scale)
+  derivation: standoff x ZONE_CORRIDOR_REACH_FRAC 1.5 (reach), envelope x ZONE_KEEP_OUT_MARGIN_FRAC
+    (radius)
+  proposed_env_knob: JWST_SCENE_ZONE_APPROACH_CORRIDOR_HEIGHT
+  provenance: authored prim /World/SafetyZones/ApproachCorridor in semantics_model_a.usda;
+    envelope 17.08 units measured from the model A assembly; keep-out margin over
+    the measured target envelope; standoff and abort bands after the NASA Seeker and
+    Mini AERCam inspection standoff heritage (inspector_refs corpus) pending the zone
+    design review

@@ -1,0 +1,76 @@
+# G2-19 Damage Taxonomy, Severity, and Observability Benchmark
+# Owner: Yaimara Gonzalez Pineiro
+# Status: Draft skeleton pending G1-24 taxonomy handoff
+
+schema_version: "1.0-draft"
+task: "G2-19"
+owner: "Yaimara Gonzalez Pineiro"
+status: "draft_pending_g1_24"
+
+references:
+  g1_scene: "jwst_inspect_scene_v1_1"
+  g1_semantic_contract: "semantic_labels_v1"
+  g1_fault_source: "G1-24"
+  g2_measurement_register: "benchmark/interface/measurement_register_v1.yaml"
+  g2_observation_contract: "benchmark/interface/observation_contract_v1.json"
+
+interface_mapping:
+  ground_truth: "simulator_truth.damage_labels"
+  prediction: "damage_estimates.damage_type"
+  taxonomy_version: "damage_estimates.taxonomy_version"
+
+
+anomalies:
+  # Each entry defines one damage_type compatible with G2-16.
+  # Required fields for each future anomaly:
+  # - damage_type
+  # - display_name
+  # - anomaly_family
+  # - affected_components
+  # - group2_mask
+  # - physical_definition
+  # - severity
+  # - observability
+  # - exclusions
+  # - provenance
+  # - g1_fault_id
+  # - status
+
+ []
+
+
+
+severity:
+  status: "pending_g1_24"
+  levels: []
+
+observability:
+  status: "draft"
+  states:
+    - observable
+    - below_resolution
+    - occluded
+    - unknown
+
+controls:
+  healthy_matched_controls_required: true
+  confounders: []
+
+g1_24_mapping:
+  status: "pending_handoff"
+  mappings: []
+
+pilot_evidence:
+  positive_examples: []
+  negative_examples: []
+  masks: []
+  visibility_evidence: []
+  limitations: []
+
+open_items:
+  - "Receive and reconcile G1-24 taxonomy."
+  - "Confirm G1 fault IDs and physical definitions."
+  - "Define severity levels from supported physical parameters."
+  - "Define observability conditions by modality, range, view, resolution, and occlusion."
+  - "Map G1 truth records to simulator_truth.damage_labels."
+  - "Review historical synthetic_schema_v0 anomaly classes for retain/rename/split/retire decisions."

@@ -1,0 +1,28 @@
+{
+  "schema": "observatory-earth-layers-v1",
+  "purpose": "Sourced whole-Earth appearance layers beside the Blue Marble Next Generation surface: a cloud fraction composite for a cloud shell and the Black Marble night-light composite for tile emission. Both are NASA Earth Observatory products in the public domain; neither is a measurement at the simulation epoch and both are labelled as reference appearance in the telemetry.",
+  "layers": {
+    "clouds": {
+      "url": "https://eoimages.gsfc.nasa.gov/images/imagerecords/57000/57747/cloud_combined_8192.tif",
+      "role": "Blue Marble cloud cover composite, equirectangular, grayscale cloud fraction",
+      "product": "NASA Earth Observatory Blue Marble: Clouds (image record 57747), MODIS cloud fraction composite",
+      "license": "NASA Earth Observatory imagery, public domain, attribution requested",
+      "projection": "equirectangular, longitude -180 to 180 west to east, latitude 90 to -90 north to south",
+      "sha256": "d137775d8966ab8d443fd5126dc6e7ad72072bc1ed50555c5818d221735daf0f",
+      "texture": "Earth_clouds.png",
+      "retrieved_at": "2026-09-21T00:28:43.057944+00:00",
+      "bytes": 35870468
+    },
+    "night_lights": {
+      "url": "https://eoimages.gsfc.nasa.gov/images/imagerecords/144000/144898/BlackMarble_2016_3km.jpg",
+      "role": "Black Marble 2016 night lights composite, equirectangular, 3 km",
+      "product": "NASA Earth Observatory Black Marble 2016 (image record 144898), Suomi NPP VIIRS day-night band composite",
+      "license": "NASA Earth Observatory imagery, public domain, attribution requested",
+      "projection": "equirectangular, longitude -180 to 180 west to east, latitude 90 to -90 north to south",
+      "sha256": "230aac448ae68c358be433dd518888cccb3a85ccf66f7b44326441c324ad6725",
+      "texture": "Earth_night.jpg",
+      "retrieved_at": "2026-09-21T00:29:06.734125+00:00",
+      "bytes": 8106233
+    }
+  }
+}

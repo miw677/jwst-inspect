@@ -1,0 +1,49 @@
+# Experiment layer for flight_clip_export_v1; overridable with DT_<NAME>.
+layer: experiment
+experiment: flight_clip_export_v1
+knobs:
+  CLIP_FLIGHT_STAGE:
+    value: /data/shared/assets/digital_twin/flight_stages/versions/v6/flight_stage_jwst.usda
+    note: the published time-sampled replay stage carrying the mounted cameras
+  CLIP_CAMERA:
+    value: /World/Spacecraft/JWST/State/Cameras/ChaseCam
+    note: the state-fixed chase camera authored by the flight-stage builder
+  CLIP_FRAMES:
+    value: 48
+    note: captured frames per clip
+  CLIP_FRAMES_TEST:
+    value: 8
+  CLIP_START_TIMECODE:
+    value: 0.0
+  CLIP_TIMECODE_STRIDE:
+    value: 1.0
+    note: replay time codes advanced per captured frame; one code is one authored six-hour sample
+  CLIP_WIDTH:
+    value: 1280
+    units: px
+  CLIP_HEIGHT:
+    value: 720
+    units: px
+  CLIP_RT_SUBFRAMES:
+    value: 32
+    units: subframes
+    note: path-traced accumulation per captured frame
+  CLIP_WRITER:
+    value: auto
+    note: auto probes the Cosmos writer and falls back to the basic writer, recording the live choice
+  CLIP_FPS:
+    value: 12
+    units: 1/s
+    note: assembled video rate; the true epoch spacing rides in the metadata frame map
+  CLIP_REQUIRED_MIB:
+    value: 11602
+    units: MiB
+    note: the budget the render session asserts; matches the measured render baseline requirement
+  CLIP_TIMEOUT_S:
+    value: 7200.0
+    units: s
+    note: container step deadline the runner requires, sized for a cold shader cache with headroom
+  CLIP_MIN_MOTION:
+    value: 1.0e-04
+    units: fraction
+    note: minimum mean absolute frame-to-frame luminance difference, as a fraction of the mean luminance, proving the replay actually moves

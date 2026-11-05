@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Pilot the Microsat
+Comment=Open the native inspector flight simulator
+Exec=/usr/bin/env JWST_GUI_TRANSPORT=local JWST_GUI_PICK_GPU=1 /usr/local/bin/jwst-gui pilot
+Icon=/data/shared/assets/_workstation/icons/pilot.png
+Terminal=true
+Categories=Science;
+StartupNotify=false

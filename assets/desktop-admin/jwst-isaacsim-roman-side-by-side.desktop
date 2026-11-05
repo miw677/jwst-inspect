@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Isaac Sim - Roman Side By Side
+Comment=NASA-delivered Roman model beside our rebuild from raw data, in native Isaac Sim
+Exec=/usr/bin/env JWST_GUI_TRANSPORT=local JWST_GUI_PICK_GPU=1 JWST_OPEN_STAGE=/data/shared/assets/digital_twin/roman_side_by_side/current/roman_side_by_side_v1.usda /usr/local/bin/jwst-gui isaac
+Icon=/data/shared/assets/_workstation/icons/isaacsim.png
+Terminal=true
+Categories=Science;
+StartupNotify=false

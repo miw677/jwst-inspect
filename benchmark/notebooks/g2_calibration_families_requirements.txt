@@ -1,0 +1,2 @@
+-r g2_18_portable_requirements.txt
+PyYAML==6.0.3

@@ -1,0 +1,2137 @@
+{
+ "schema": "dt-weekly-sources-v1",
+ "since": "2026-10-01",
+ "until": "2026-10-08",
+ "collected_utc": "2026-10-08T19:19:20Z",
+ "decisions_sha256": "c404892c0573c0243920aaee6d582c19aee33429516549daf35325a7ef710bf9",
+ "git_ref": "refs/weekly/main",
+ "git_ref_commit": "b666c8359d11f3e5e389cc989ed6de0fdb67e702",
+ "redaction_pattern": "(?i)\\b(api[ -]?keys?|(?:access|repository|bearer|auth\\w*) tokens?|tokens? needs? rotation|passwords?)\\b",
+ "sentences_withheld": 0,
+ "private_folders_tokenized": 34,
+ "decisions": [
+  {
+   "date": "2026-10-01",
+   "id": "D-apmc5-279",
+   "text": "Agent merged #139 (merge commit 28fd96bb) with the administrator's own GitTemu credential at apmc5's explicit instruction after the forge refused agent credentials; merge lane allows the administrator, preflight clean on the merge preview, gates passed job 9184"
+  },
+  {
+   "date": "2026-10-01",
+   "id": "D-apmc5-280",
+   "text": "Agent merged #140 with the administrator's credential under the delegation given for #139; preflight on the merge preview reported only two untracked __pycache__ files in the published root, accepted for retirement as regenerable bytecode"
+  },
+  {
+   "date": "2026-10-01",
+   "id": "D-apmc5-281",
+   "text": "The administrator amends solar_system_observatory v3, jwst_inspect_scene v2, roman_inspect_scene v3 and inspector_microsat v2 in place under /data/shared/assets instead of publishing new versions, with the observatory code carried inside v3/package and every manifest, pin and hash cache resealed after each change; these versions should not have shipped with the defects found on 2026-10-01 and the demo must run from one shared, reproducible launcher path with no home or scratch dependency"
+  },
+  {
+   "date": "2026-10-01",
+   "id": "D-apmc5-282",
+   "text": "Orbit paths render as scene ribbon meshes (OBS_OVERLAY_PATH_BACKEND=usd_curves) in the v3 package, replacing the debug-draw line batch: one camera-facing ribbon mesh per reference frame and growth class, placed by one transform per frame about a fixed anchor, re-faced only past OBS_ORBIT_REFACE_FRACTION 0.05, open ends drawn by a per-frame tip mesh, stride decimation (OBS_ORBIT_USD_MAX_POINTS 4096), width defaults 3 and 4 px, emission level OBS_ORBIT_DISPLAY_LEVEL 0.00065 from a ladder; the batch was rebuilt from a per-frame screen projection and flickered, the scene ribbons measured 0 flips over orbit, focus and coast day/s (inplace_repair/evidence/orbit_paths_flips_anchor.json)"
+  },
+  {
+   "date": "2026-10-01",
+   "id": "D-apmc5-283",
+   "text": "Observatory v3 keeps fp32 render targets (OBS_FP32_RENDER_TARGETS=1) against the plan line that dropped them, because D-294 measured fp16 targets clamping the HMI photosphere to a flat disc; a body-scale Sun focus now applies a white-light solar filter (OBS_SOLAR_FILTER_DENSITY=4.0, ladder 3.5 to 5.5 in inplace_repair/evidence/solar_filter_ladder.jsonl) and path tracing (OBS_SUN_RENDERER, 78 fps on 6 slices) so the limb law shows (planet gate limb over centre 0.81), restoring the previous renderer and daylight exposure when focus leaves the Sun; the Sun view is the one place the realtime renderer cannot show the data"
+  },
+  {
+   "date": "2026-10-01",
+   "id": "D-apmc5-284",
+   "text": "Observatory v3 payload amendments go through package/tools/observatory/amend_payload.py (attempt products staged, relocation and digests reversed to payload bytes, refused on private, attempt-local, missing or mismatched pointers) and reseal_publication.py --refresh-attempts now rebinds digests in relocated copies as hydration does; WP6 published the HMI surface, planet meshes, rings, Earth and Moon textures and heights, current-key root tiles and the rebuilt stage to all 22 hydrated attempts; amending a publication must keep every member's attempt rebuildable"
+  },
+  {
+   "date": "2026-10-01",
+   "id": "D-apmc5-285",
+   "text": "VERITAS H floodlights redesigned for the inspection task in the observatory package and payload: 0.31 m heads (1.35 scale of the 0.2 m head, the largest that keeps the vehicle inside its declared envelope (2.0 left it by 6.5 cm) and adds no plume impingement finding) with nineteen XHP70.3 HI emitters at 248 W each, intensity margin 2.28 against floodlight_requirement where the seven-LED head gave 0.84, thermal margin 1.25, articulation and plume checks passed; the battery follows the parameter_basis_v6 rule to 20 packs (1720 Wh, parameter_basis_v7); wet mass 144.1 to 162.1 kg; Inspect Roman and Inspect JWST fly approach and survey without abort; the survey speed stays 0.02 m/s per the plan's kept envelope; inspector_microsat v2 (Group 3's package) is not yet amended"
+  },
+  {
+   "date": "2026-10-01",
+   "id": "D-apmc5-286",
+   "text": "Encounter solver frames are written whole (encounter_worker.write_frame loops on partial writes): an unbuffered pipe accepted part of a 127 KB response and the ignored remainder left Kit and the solver both waiting forever (session af22b502, survey frozen at 600x); terrain tiles accept links into /data/shared/assets whose bytes match their manifest, because the reseal refresh links payload outputs and the tile cache refused them and halted the launch (session 8d19b56b)"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-287",
+   "text": "Earth cloud shell models clear sky as cutout opacity (coverage) instead of specular transmission, atmosphere shell 4d0b3c12c83a40af published in place in solar_system_observatory v3; a transmissive clear sky took the direct sun from the land and sea under the shell in RTX Real-Time 2.0 and the path tracer despite doNotCastShadows, measured against EPIC 2025-10-09 14:40:56 UTC"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-288",
+   "text": "VERITAS H v6 updated in place in inspector_microsat/versions/v2 (owner choice, no new version) with the task-sized floodlights of D-apmc5-285: candidate_10 from the package builder (identical to observatory adapter 0d7a80a6), wet mass 162.10 kg from 144.13 and principal inertia 28.39/47.78/70.69 kg m2, judge 35/35, notebook 17/17, fixtures rank 6, Group 3 receiving load 0 composition errors; the supplied VERITAS package moved to /data/shared/raw/observatory_inputs/veritas/supplied so the rebuild reads no home or scratch path; Group 3 runs pinning inspector_spec.yaml e498af83 must re-pin"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-289",
+   "text": "G1-24 fault registry moves to schema fault_registry_v2 and Roman v3 gets its own registry (config/targets/roman/fault_registry.yaml); every family names a cross-target family_class, a site selector by semantic class and material family, and its capture preset, so one code path builds the pack on any telescope; the owner asked that what we build for JWST is benchmarked on Roman (PR 141 takeover)"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-290",
+   "text": "G1-24 sample budget frozen by Group 1 in both registries: one seeded variant and four matched pairs (close-up, reference, occlusion control, below resolution) per visual family and band, 100 paired episodes per temporal family and band over the 1800 s mission horizon; card G1-24 and D-apmc5-133 put the freeze with us, Group 2 files issues against the published version"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-291",
+   "text": "Encounter integrators (src/observatory/encounter.py and encounter_kernel.py) carry an inactive-by-default fault hook (per-nozzle thrust scale and extra avionics power inside a window); the guard replays retained JWST and Roman intervals with zero difference and bit-identical histories with the hook off, so paired episodes differ only by the commanded fault"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-292",
+   "text": "A G1-12S blanket loss is kept only when the reference camera, through at least half its removed faces, would meet a surface other than the same blanket material or open space; measurement job 9433 showed a moderate JWST loss on Blanket_079 exposing only deeper folds of the same Kapton blanket, an instance change with no RGB contrast"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-293",
+   "text": "Three canonical-main tests fail before this work (test_mission_contract::test_draft_validates_with_no_problems and two test_frozen_contracts cases) because the inspector sheet digest changed with the in-place VERITAS amendment of D-apmc5-288; recorded, not fixed here, since it is outside cards G1-12S and G1-24"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-294",
+   "text": "G1-22 October 2 joint fixtures delivered as dynamics_reference_v1 built on frame_reference/v1, superseding request 145; 145 restated frame_reference/v1's frame graph with a wrong inspector mass, mount, centre of mass, V3 axis and TDB formula and a hand-typed error budget, and carried no reference run"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-295",
+   "text": "the relative-dynamics reference models differential radiation pressure as the inspector cannonball minus the target's acceleration measured from its own Horizons track per window; omitting it scores 0.214 m and a target cannonball 0.118 m at 30 minutes against the 0.10 m G3 target (sealed run f2328d control_scores.csv)"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-sbaral-018",
+   "text": "prefix_regate_v1 decides OI-02 on composition alone, the stage that rendered a package's frames against its root both rendered today, and reports pipeline drift separately; the first rule, shipped frames against today's root, failed its natural control in test-mode job 9408 (sealed v1.2, rendered from its own root, sat 4 to 13 times the floor), decided before two of the three presets were seen"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-sbaral-019",
+   "text": "prefix_regate_v1 takes its floor as the largest of two repeat launches and drops the anchor; one repeat let near-threshold classes flip between identical runs 9467 and 9475, the anchor's floor measured sampling error and hid every composition difference, and two repeats held every frame and class verdict across both runs while still detecting the bus at 38 to 158 times the floor"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-296",
+   "text": "A G1-12S blanket loss also requires the reference camera to meet each counted removed face first: in job 9480 (attempt 642386) the removed faces of Blanket_097 lay on an inner layer about 1.4 mm behind the outer layer, which a 5 mm seed-depth tolerance accepted, so the close-up mask was empty; amends D-apmc5-292"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-297",
+   "text": "G1-24 pack record seals without outputs/fault_pack/visual and outputs/fault_pack/temporal/episodes, which are byte copies of the six G1-12S variant records and the episode record sealed beside it; PACK_MANIFEST.csv carries every file's sha256 and REPRODUCE.json cites those records, so the 12.5 GB copy is not stored twice on a data volume at 95 percent"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-298",
+   "text": "G1-24 pack job 9526 memory lowered from 48 to 23 GiB while pending, sized from the 21.07 GiB peak RSS sacct measured for the identical run 9523 (it peaked at 18.3 GiB); the 48 GiB request was a guess and would have waited for about 3.5 hours behind 23.5 GB free"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-299",
+   "text": "Full suite on apmc5/g1-24-fault-pack after merging canonical main: nine failures (test_encounter_trajectory, two test_frozen_contracts, three test_inspector_spec, test_labels_and_zones_v2, test_material_ranges, test_mission_contract) fail identically on canonical main 989ab5c6 and are inherited, superseding the count in D-apmc5-293; the evidence index drift this branch caused was fixed by rebuilding it"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-300",
+   "text": "Fault pack v1 (request 148, publication request 20261002T221037Z-digital_twin-fault_pack-v1-ec7e84a7) retracted by the owner and its findings withdrawn: the damage was not physical (a 0.25 m crater disc where the JWST C3 strike of 7 to 26 J left about 14 mm; slit tears on 25 to 50 micron Kapton E with no perforation mechanics or rip-stop arrest; severity bands set by camera resolvability). v1 runs stay unsealed in scratch; fault pack v2 rebuilds every family from NASA flight, test and environment data on GPU physics codes with owner review at each checkpoint"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-301",
+   "text": "Scope addition for G1-24/G1-12S fault pack v2: a separate published asset digital_twin/jwst_anomaly_scenes v1 for Group 2, with one full JWST v2 scene per anomaly type (mirror crater, sunshield perforation, sunshield tear, MLI damage, thermal spot, leak plume where physical) and one combined multi-anomaly scene, each a versioned damage layer over the pinned jwst_inspect_scene v2 with truth, masks, cameras, path-traced renders and REPRODUCE.json; requested by the owner so Group 2 can run its own detection tests on complete scenes, published only after the CP5b review"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-302",
+   "text": "CP0 approved by the owner (damage_sources_v1 attempt 632ce5, job 9545: 25 sources, 87 of 87 facts, 9 reference images); Roman's operating-orbit meteoroid environment uses JWST's Sun-Earth L2 halo trajectory as a stated proxy until Roman's L2 ephemeris is published, because Horizons covers Roman (launched 2026-08-30) only to 2026-10-26"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-303",
+   "text": "MEM 3 stays an owner action: it is a NASA web application behind a Launchpad login with no token API, and no NASA credential exists in the project .env (variable names checked, values not read); CP1 and the crater physics do not wait on it, and the impact-rate gate runs when the MEM 3 outputs are placed in raw"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-304",
+   "text": "Stopped the miluphcuda Nakamura port check (job 9550) at t=3.10 of 50 us after 30 min; measured rate projects about 35 h at 100% utilization of the admin card the CP1 crater runs need; build verification moves to an in-code planar-impact Hugoniot test and a short upstream analytic case (probe: runs/nakamura_9550/termination_probe.txt)"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-305",
+   "text": "Pinned miluphcuda 2bb081c2168108ff82ab12ae859c4375b610b0e9 (GPL-3.0, tarball sha256 c29a49e4) built for sm_120 with CUDA 13.0, libconfig 1.7.3 and hdf5 1.14.4 from conda-forge, via tools/build_miluphcuda.sh; SPH crater code of fault pack v2"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-306",
+   "text": "SPH material models come from LASL Shock Hugoniot Data points re-read with Tesseract 5.5.3 and validated against their own jump conditions, anchored piecewise fits, LLNL/Steinberg/Corning/NASA constants; Steinberg UCRL-MA-106439 is not used because LLNL forbids its electronic posting (attempt sph_materials_v1 055a1d, 21 of 21 gates)"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-307",
+   "text": "Patched the pinned miluphcuda solid energy term (config/damage/miluphcuda/energy_sign.patch, 4 lines): it added the pairwise stress work with the momentum equation's sign, so compression cooled the material; planar Be test before the patch lost 33 percent of the energy with negative internal energy, after it conserved total energy to 1e-4 and matched Rankine-Hugoniot P and up within 1 percent; to be reported upstream"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-308",
+   "text": "SPH crater runs use rk2_adaptive precision 1e-1 (Courant-limited steps): on the 50 nm latex case it matches 1e-2 within 0.3 percent in crater depth, equal level diameter and coating diameter, 1 to 3 percent in oxide tension diameters, conserves energy to 5e-4 and runs 4.4 times faster; 1e-2 matched 1e-3 to under 10 nm in positions at 120 ps (dev/smoke_q1,q2,q3)"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-309",
+   "text": "Run one miluphcuda process per GPU and treat a second process on the same card as gap filling only; two concurrent crater runs on the admin card delivered 2.64 Mparticle-steps/s against 2.85 and 2.33 solo (${DT_PRIVATE_SCRATCH}/g1_24_fault_pack_v2/runs/miluph_concurrency_ladder.csv), so extra slices or workers on one card add no throughput"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-310",
+   "text": "Incident: job 9610 (CP1 notebook) was cancelled by the interactive partition's 1 h DefaultTime at 98.1 percent of the 35 nm crater run, because it was submitted without --time; every long CP1 submission now passes an explicit --time with headroom and the crater runner resumes from its last dump"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-311",
+   "text": "Pin SPARTA release 24Sep2025 (commit 4e6b30b005ad, tarball sha256 6a77ec8210ac, GPL-2.0, research use) built with its bundled Kokkos 4.6.2 CUDA backend for sm_120 on CUDA 13.0 with two patches in config/damage/sparta: basename_filters (upstream source filters matched the full path, so any build path containing 'pack' dropped every KOKKOS source) and kokkos_cuda13 (CUDA 13 changed cudaGraphAddDependencies, cudaMemAdvise and cudaMemPrefetchAsync); binary sha256 16cc6363268f6bf7, circle example on GPU agrees with the shipped CPU log within sampling noise (dev/sparta_circle/circle_gpu_vs_cpu_reference.csv)"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-312",
+   "text": "Pin NVIDIA Warp 1.16.0 as installed in the shared jwst-dt environment for the peridynamics tear and radiative-conductive thermal solvers; smoke on the admin card gave exact SAXPY and a correct mesh ray query at sm_120 (dev/warp_smoke.py)"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-313",
+   "text": "Cancelled the CP1b C3 run (job 9663, 6 min in, alive at 100 percent) and the pending 25 nm and C3-bracket jobs because their time limits were sized from the CP1 per-particle rate; the graded crater_v2 build measures 0.27 steps/s on 5.84M particles (runs/cp1b_cp1b-c3_9663.log), so the C3 case needs about 3.7 h and the 25 nm case about 4 h, longer than their limits and than the window before the 02:00 reservation"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-314",
+   "text": "On the owner's approval the CP1b 25 nm and C3 runs (jobs 9671 and 9672) run inside the jwst-zwork-oct3 reservation from 02:00 to 08:00; the C3 pressure bracket follows after 08:00"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-315",
+   "text": "CP1b method on the owner's approval: targets on graded hemispherical shells about the impact point (latitude rings, seeded random phases, exact shell volumes), a 10 um test domain with a 50, 35 and 25 nm ladder, a C3 impactor 20 particles across, and the crater_v2 miluphcuda build (per-particle smoothing lengths held at their file values, strength_v2.patch); the CP1 lattice imprinted a four-fold rim, ran out of domain, and resolved the C3 impactor with 8 particles"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-316",
+   "text": "Beryllium strength follows Steinberg strain hardening to Ymax (OSTI 1129991 p31: Y0 0.33, Ymax 1.23 GPa, beta 81, n 0.22) and its tension is cut off at the 0.852 GPa mean Romanchenko-Stepanov spall strength of the same report (p14, four tests 0.81 to 0.90 GPa); without a cutoff the Mie-Grueneisen tables let expanded Be reach -160 GPa and the step collapsed to 1e-15 s; the unitless printed pressure derivative is applied per Mbar only in a labelled bracket"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-317",
+   "text": "The planar verification compares the longitudinal stress p - S_zz with the LASL Hugoniot, which is a shock-stress relation; the mean pressure sits two thirds of the flow stress below it (test attempt 47a69a: 16.90 GPa stress and 16.57 GPa pressure against 16.87 GPa)"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-318",
+   "text": "Cancelled and resubmitted the CP1b 50 nm, 35 nm and 35 nm bracket runs (jobs 9674 to 9676, alive, 20 min each lost) because limits sized from a solo per-particle rate could not hold them on shared cards with a shrinking step (measured progress 1.1e-4 to 1.9e-4 per s); resubmitted with limits ending before the 02:00 reservation; the 25 nm reservation job 9671 was cancelled because at the measured rates it needs about 10 h"
+  },
+  {
+   "date": "2026-10-02",
+   "id": "D-apmc5-319",
+   "text": "G1-24 crater cases longer than one scheduler window resume from their last complete dump through the crater_v2_restart miluphcuda variant (restart_extremes.patch keeps the running extremes and fixes the doubled dump index); a resumed test-mode copy matched the unbroken run within 3.2e-5, and the 25 nm case is split across the jwst-zwork-oct3 window this way"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-320",
+   "text": "G1-24 wall-clock lost: the 25 nm CP1b case (jobs 9690, 9691) failed at 02:28 and 05:30 on a Courant step collapse in the latex ejecta plume (dt 9.7e-17 s at t=6.413e-10 s, also reached unbroken in job 9689) and went unseen until 07:07 because the monitor stopped after confirming the 02:00 start; about 4.2 h of admin-card time was lost, and later chains get a monitor that runs to their terminal state"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-321",
+   "text": "G1-24 CP1b reruns its test ladder in attempt b96d3b on crater_v3 (strength_v3.patch adds a no_tension flag): the latex projectile, already strengthless in sph_materials_v1, now carries no tension, because with its table tension the expanding plume formed particle pairs (closest 1.8e-11 m against h 7e-8 m) whose collapse stopped the 25 nm run at t=6.413e-10 s; attempt edc52c is kept as the reference that measures the rule, and its C3 runs, which have no strengthless material, are reused by byte-identical inputs"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-sbaral-020",
+   "text": "prefix_regate_v1 job 9522 is not its proof run though it passed green: the scheduler preempted it six times and its seventh start resumed 12 of 33 arms from the attempt cache, so the executed notebook did not render them; the stage now consults no capture cache, so a requeued run renders every arm itself"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-322",
+   "text": "Gallery check job 9768 (attempt twin_render_gallery_v1 fb21f8) hit its 1 h limit at 5 of 6 Roman v3 views, losing about 27 min of a 3-slice grant; the limit was sized from the September gallery's 79 s capture time, which excluded per-view exposure metering (the JWST v2 subject took 1971.6 s at 1024 spp), and Roman re-runs alone in job 9799 with a 1.5 h limit sized from the measured 5.5 min per view"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-sbaral-021",
+   "text": "prefix_regate_v1 job 9788 rendered all 33 arms in one start and passed 7 of 7, and is still not the proof run: its frozen G1-18 cross-check ran on zero packages because eligibility compared a composition identity with a root-file hash; eligibility now uses the golden set's composition and the stage raises if an in-scope composition matches and nothing is checked; 72 min of card time repeated"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-sbaral-022",
+   "text": "OI-02 re-gate (G1-06, G1-14), job 9809, proof set docs/notebooks/prefix_regate_v1_full_4d57ce: of 11 packages certified by pre-fix gate code, the six sealed jwst_inspect_scene_v1_2 copies ship frames rendered from their own intact root and describe it; jwst_inspect_scene v1_1 and its three replaced siblings do not, their frames having been rendered from a week 5 stage that lacks bus_surface_v1.usda (spacecraft_bus 91 to 5,095 times the repeat floor in all 24 bus-in-view frames per package); roman_inspect_scene v0_1 cannot be rendered by a member, two arcs of its root resolving into private scratch; all five flagged packages are already superseded, so no version increment is owed, and the impact list is 36 citing files"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-sbaral-023",
+   "text": "prefix_regate_v1 gains a class rule (protocol 5.3): a class is claimed of a package only when it exceeds the detection ratio in every decidable frame it appears in, with REGATE_CLAIM_MIN_FRAMES 2, and REGATE_REPEATS goes from 2 to 4; three full runs agreed on the composition difference to a median 1.3 percent while the two-repeat floor moved 15 percent, and the prediction (bus, propulsion_component, solar_array_panel in every v1.1 package) is written before the four-repeat run"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-sbaral-024",
+   "text": "OI-02 class claims (job 9833, four repeats, proof set docs/notebooks/prefix_regate_v1_full_4b5a81): the written prediction held, spacecraft_bus, propulsion_component and solar_array_panel differ in every decidable frame of all four v1.1 packages; it was not exact, star_tracker also met the rule in three packages on two frames each where one frame was expected; unclassified_structure and every other class are mixed and unclaimed; package verdicts unchanged"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-323",
+   "text": "Git Temu private-path hard gate installed (gitemu_private_paths.py, first step of gitemu-ci/gates and in pre-receive on every push to main, administrators included): any added or changed file naming /home/<account> or /data/scratch/<account>, and any added or changed symlink or submodule, refuses the change; owner rule that every published file is reproducible by any member, request 155"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-324",
+   "text": "Seal tool relinks copied symlinks inside the record or refuses the seal; 17 links in 11 sealed reuse_reproduction records repaired in place with a repairs entry in seal.json, because every target was already sealed in the same record; root cause of the leak that broke cshen's preflight on request 153"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-325",
+   "text": "Proof sets are always collected portable (tokenized notebook and HTML, PDF exported again, source_sha256 kept), and jwst-publish-preflight no longer stats through symlinks; request 153's set made portable on apmc5/oi05-portable-proof for cshen to fast-forward"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-326",
+   "text": "G1-24 CP1b approved by the owner (attempt sph_crater_cp1b__20261003T145851Z__apmc5__b96d3b, 28 of 30 gates); the crater ladder starts"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-327",
+   "text": "G1-24 the crater ladder's diameter resolution gate uses the ray-measured edge radius (544, 579, 635 nm at 50, 35, 25 nm), and the level-crossing diameter stays a reported metric, because the crossing is ill-conditioned where the profile runs just below the original surface (owner decision at CP1b)"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-328",
+   "text": "G1-24 oxide and gold spall strengths are sourced before the coating-loss calibration, because the coating-displacement diameter moved 75% from 35 to 25 nm with unbounded coating tension (owner decision at CP1b)"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-root-001",
+   "text": "Coating spall sources are catalog v3 (attempt damage_sources_v1__20261003T224421Z__apmc5__f58641): gold 2.0 +/- 0.3 GPa from OSTI 1171643 and the glass 1-2 GPa laser-shock bracket from the Crossref abstract of doi:10.1111/ijag.12200, with Rosenberg 1985 for the loss of glass spall strength above the elastic limit; the de Resseguier 2014 cryogenic gold value is a gap because IOP serves a bot check and HAL holds a notice only, and the fetcher now refuses a non-PDF payload; attempts 516058 (bot check saved as PDF) and 2b71ed (dash parsed into the range) are kept as records"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-329",
+   "text": "G1-24 coating spall sources are catalog v3 (attempt damage_sources_v1__20261003T224421Z__apmc5__f58641): gold 2.0 +/- 0.3 GPa from OSTI 1171643, the glass 1-2 GPa laser-shock bracket from the Crossref abstract of doi:10.1111/ijag.12200, and Rosenberg 1985 for glass losing spall strength above its elastic limit; the cryogenic gold value of de Resseguier 2014 is a gap (IOP serves a bot check, HAL holds a notice); this entry supersedes D-root-001, which the sandbox minted under the root identity for apmc5"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-330",
+   "text": "G1-24 materials catalog v2 (attempt sph_materials_v1__20261003T232418Z__apmc5__9eea4d, 31 of 31 gates) adds LASL polyimide as the Kapton film with the 287 MPa ambient Kapton E failure stress of NTRS 20020001036 Table 8, 304 steel for the Kent projectiles, and Pyrex as the analogue of the Neish-Kibe soda-lime beads with a two-break Hugoniot; the perforation runs use these, and attempts 592ef2, 384abb and bbc8bd are kept as records of the parser and fit fixes"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-331",
+   "text": "Group 1 tracked baseline cleaned of private folder names (request 156): 88 proof sets tokenized with source_sha256 kept, 48 sealed attempt roots cite their records, STPSF and Cosmos3-Nano defaults read their shared copies, phase 1 Nsight report and SQLite export leave the tracked archive (kept byte-identical in the milestone execution record); owner order that every published file is reproducible by any member"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-332",
+   "text": "Weeks 1 to 6 milestone links broken by relocation_001 repointed at the records' own sealed copies, recorded as closure_001_addenda/relocation_002 with the closure manifest and seal unchanged; the private-path gate now judges Git LFS content from the forge store, which holds 22 of the 427 LFS objects main names"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-333",
+   "text": "apmc5's relocated run folders and replays (42 entries) moved from /data/shared/admin/scratch-relocated to /data/cold, checksum-verified, scratch links repointed; the space returns to /data only when the 36 zdata/jwst snapshots from 2026-09-26 to 2026-10-02 that still hold it are released, an owner decision"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-334",
+   "text": "G1-24 sunshield tears are modelled with Warp bond-based peridynamics (attempt pd_tear_v1__20261004T010512Z__apmc5__5c4f4e, 9 of 9 gates): tear energy G = 2F/t from the DuPont Kapton HN Elmendorf tear as the Kapton E proxy, temperature extremes bracketed by the NGST initial-tear ratios, rip-stops as doubled-thickness strips of unsourced width swept over 1, 2 and 4 cm, and arrest tested with a snag at the design tension because a far-field overload tears dynamically and branches through the strips"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-335",
+   "text": "Fault pack v2 runs as parallel lanes L1 to L6 beside session A's critical path: a checkpoint gates consumption of its results and its own production run, not code, sources, probes or test mode of other stages; lanes work in their own worktrees because queued jobs read the main checkout at start; the free slices on both cards would otherwise sit idle while the crater and perforation cases run"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-336",
+   "text": "Target swap for fault pack v2 means shared environment model, physics codes and gates with host, material stack and geometry from config/targets/<target>/damage_profile.yaml; a family without a sourced host on a target is recorded not applicable, never stood in for by the JWST analogue; JWST inputs must regenerate byte for byte before the physics modules are rewired; the Roman registry's sunshield_tear on rigid solar array panels is a v1-style mapping to replace"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-337",
+   "text": "Plan section 6c scene finding withdrawn: the pinned jwst_inspect_scene v2 carries all five sunshield membranes (Sunshield Layer_000, Layer_002, Layer_004 and SunshieldDetail Edge_000, Edge_001), Layer_001 and Layer_003 being the Si-coated sun-side copies of layers 1 and 2 two millimetres sunward; measured layer-to-layer gaps are 1.10 to 1.61 in (median) at the centre and 8.82 to 9.92 in at the edges, inside NASA's 'an inch or two at the center and around 10 inches at the edges', so the thermal and debris models use the scene as built and DP-FP-1 reduces to the in-plane extent (19.996 m against 21.197 m); the earlier gaps of 0.2, 12.8, 0.2 and 10.8 cm paired each layer with its own coating copy"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-338",
+   "text": "Perforation references judge only the range their own measurements cover, at their own stated uncertainty: Neish-Kibe equation 3 (7.92 percent) for the glass-bead ladder, and Kent's directly measured holes (hole = projectile within 1 to 2 percent over f/d 1/8 to 1/80) for projectile-to-film ratios of 8 to 80; Neish and Kibe state equation 3 is not valid outside their data and shape its large-ratio tail with a dummy point at (101, 100), so at ratio 8 Kent is the more accurate reference and the SPH hole of 1.32 projectile diameters is a model shortfall to diagnose, not a reference conflict"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-339",
+   "text": "Sunshield thermal model v1 revised before its run of record: the scene is used as built (its gaps lie inside NASA's spacing statement) and the NASA-spacing restacks are dropped, because they move films through the fixed bus at the core and produced a layer-5 patch at 1.065 times the bus temperature; the telescope side becomes a second boundary between the sky and TFAWS 2023's 55 K ceiling with emittance between VDA and black, because at layer 5's 30 K edge a body under 55 K is not negligible; a shaded-patch physical-bound gate is added; the bracket gate rule itself is unchanged"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-340",
+   "text": "Grun 1985 with the TM-4527 speed distribution fails the JWST impact-rate gate: 5.10 predicted against 25 observed above 1 J over 0.8405 years on 25.44 m2 (exact 95 percent interval 16.18 to 36.90, P 2.4e-10; attempt impact_environment_v1__20261004T024442Z__apmc5__54e0ba, job 10073); registries v3 severity waits for the owner's MEM 3 outputs and Grun stays a cross-check"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-341",
+   "text": "MEM 3 dropped by the owner because it needs a manual upload: the impact environment becomes the Grun 1985 mass spectrum with TM-4527 speeds for its shape, normalised to one JWST flight count (Moorhead 2023, 6 impacts in the first 6 months) and gated on held-out flight evidence (the later counts, 25 over the Rigby window and about 39 in 17 months, and Moorhead's largest-impact energy of 20 J with 95 percent range 3 to 340 J); the rate gate thereby tests stationarity and spectrum shape, not an independent absolute flux, which the pack states; Roman takes the same normalised L2 flux on its own exposed area under D-apmc5-302; supersedes the MEM 3 owner action of D-apmc5-303"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-342",
+   "text": "MLI damage v1 gate failed (job 10094, attempt mli_damage_v1__20261004T025316Z__apmc5__2b1d65): the pre-declared constant fragmentation law is refuted by the held-out Bay 5 layers 3 to 8 (p below 1e-4 on features, sizes and through-hole/crater split; 0.89 features predicted against 40), and the thickness-scaled law, added after a smoke glimpse of layer 3, passes totals, sizes and depth but fails the through-hole/crater split (p below 1e-4) and predicts 1.46 full-stack perforations per Bay 5 record; MLI damage stays out of the pack, and JWST and Roman blanket hosts are not applicable until their construction is sourced"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-343",
+   "text": "DP-FP-3 owner choice: MLI v2 proceeds with the thickness-scaled fragmentation law fixed in advance plus a crater-formation rule, judged by leave-one-layer-out over the Bay 5 layers with the test declared before any v2 prediction is seen; v1's failed gate stays in the record (D-apmc5-342)"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-344",
+   "text": "DP-FP-2 owner choice: the Roman crater uses LASL fused quartz as a recorded stand-in for ULE, because no public ULE shock Hugoniot or spall strength was found; Corning ULE elastic values and density are reported beside it, and the stand-in is judged by the 8 J Heliospace ULE test and named in every Roman crater truth record"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-345",
+   "text": "Owner opens both RTX PRO 6000 cards to the fault pack v2 lanes when needed (admin card through shard:admin as well as the team card); lanes still size by measured plan and record the co-tenant slowdown they cause session A's miluphcuda cases, since a slice reserves memory and not SMs"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-346",
+   "text": "Anomaly-scene labels carry both the coating-loss and the relief footprint in truth, and the observable flag of each capture comes from the contrast measured in that capture, never from a nominal footprint size; an unresolved footprint is never an observable positive for an image-only claim (G1-12S)"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-347",
+   "text": "Damage materials in fault pack v2 renders use layered MDL built from measured optical constants with angle-dependent reflectance; per-class OmniPBR from normal-incidence colour, as in anomaly_scene_composer_v1 test mode, is not accepted for CP4, because grazing-angle glare is the R2P quantity under test"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-348",
+   "text": "DP-FP-1 decided: the JWST anomaly scenes pin jwst_inspect_scene versions/v2 and record its sunshield in-plane extent of 19.996 m against NASA's 21.197 m as a model deviation in every scene truth record; the layer spacing is inside NASA's statement (D-apmc5-337)"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-349",
+   "text": "The inspector gains a separately configured LWIR camera, the Teledyne FLIR Boson 640 (8 to 14 um, 640 by 512, 12 um pitch, NETD under 40 mK at f/1.0, from sources_targets_v1), drafted as interface/v2/inspector_spec_v1_1 with change notices to Groups 2 and 3; G1-23 allows a separately configured thermal capability, and v1 stays frozen and valid"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-350",
+   "text": "Flight-normalised Grun environment (job 10152, attempt impact_environment_v1__20261004T040039Z__apmc5__353906): with k = 2.04 (0.75 to 4.44) fitted to Moorhead's 6 first-months impacts at 1.03 J, the energy-shape gate passes (20 J at the 0.243 quantile of the largest of 39) but both stationarity gates fail (Rigby 25 against 10.1 expected, p 5.4e-5; months 7 to 17 hold 33 against 11.0, p 6.6e-8; first-months share 6 of 39 against 13.8, p 0.0052); Moorhead reads the later count as a factor-of-2 revision in detection threshold (0.48 J), at which the remainder gives p 0.043, so the record is not one constant rate at one fixed threshold"
+  },
+  {
+   "date": "2026-10-03",
+   "id": "D-apmc5-351",
+   "text": "Impact environment severity is set by the Grun spectrum with TM-4527 speeds normalised to Moorhead's full 17-month record (39 impacts at his to-date detection threshold of 0.48 J), following Moorhead's own threshold reading; the absolute rate is stated as fitted to the flight record, the largest-impact energy stays the held-out shape gate, and the first-months under-count is reported as a detection-completeness finding (D-apmc5-350)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-cshen-005",
+   "text": "Full-mode OI-05 validation complete; attempt target_build_v1__20261004T014221Z__cshen__286d61 ran full mode across all eight stages, validation acceptance was 6/6 with 12/12 validation renders and exposures, and GATE-05 passed with 10/10 frames and a passing episode. Release gate overall was 6 PASS and 2 FAIL: GATE-04 was not staged before merge/publication, GATE-08 owner approval was not set. Portable 24-file proof sets with manifests are docs/notebooks/jwst_full_oi05_286d61 and docs/notebooks/jwst_full_oi05_e0f715_portable. Issue #154 and final candidate preflight are clean; private-path blockers were corrected and prospective-merge CI passed job 10224. The request update will not claim publication or look-dev-owner approval."
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-352",
+   "text": "Inspector fault replays apply operator commands from the encounter event log, and healthy replay against the recorded states becomes a gate; the Roman divergence came from an unreplayed four-lamp switch-off (inspector_faults_v2 attempt 061b9f)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-353",
+   "text": "src/observatory/encounter.py gains a body-force fault input on its own branch (apmc5/fp2-encounter-hook) so leaks fly closed loop; accepted only with the healthy JWST replay still identical to its recording"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-354",
+   "text": "Leak force uses the NIST real-gas sound speed of the leaking gas in both the temporal and leak lanes; the ideal-gas reproduction of Starling's 50 uN stays as the check of that paper's own arithmetic, and the 14 to 17 percent difference is carried as leak-force model uncertainty"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-355",
+   "text": "The inspector star tracker is modelled on the Ball CT-60x family (CT-602 exclusion, CT-601 field, acquisition and rate) with its boresight chosen by minimax over the targets, and enters interface/v2/inspector_spec_v1_1 with the LWIR camera; the published inspector carries no tracker"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-356",
+   "text": "attitude_estimate_bias leaves the temporal families, because no source supports a persistent step bias and Lagadec reports no persistent false quaternions; the PCoE held-out test becomes leave-one-cell-out over every usable cell instead of a 7-cell split"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-357",
+   "text": "MLI v2 (pre-registration 18d1366f) fails its pre-registered pooled leave-one-layer-out gate: pooled p 0.0 (deviance 250.1 against a replica 95th percentile of 101.3), folds 2, 3 and 4 failing (p 0.0, 0.00315, 0.00215), while the held-out depth-8 and no-full-perforation gates pass (p 0.230, P(none) 0.416); equation 1 on cumulative thickness puts the crater and through-hole boundary too shallow (layer 2 craters 69.3 expected against 14); attempt mli_damage_v2__20261004T073529Z__apmc5__b34919, job 10193"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-358",
+   "text": "Impact environment of record: Grun spectrum with TM-4527 speeds normalised to Moorhead's 39 impacts in 17 months above 0.48 J, k 2.161 (1.537 to 2.954); the held-out largest-impact gate passes (20 J at the 0.52 quantile, P in 3 to 340 J 0.979); once-per-1, 10 and 100-year energies JWST 10.2, 69.3, 433 J and Roman 2.2, 16.7, 110 J (proxy k); attempt impact_environment_v1__20261004T042713Z__apmc5__5a9592, job 10166"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-359",
+   "text": "Roman materials set sph_materials_roman_v1 passes 38 of 38 gates (job 10155, attempt sph_materials_v1__20261004T035655Z__apmc5__3daed6); the silver Hugoniot fit gives C0 3.270 km/s and S 1.547 against the published 3.21 and 1.62, each about 3 sigma off in opposite directions while Us stays within 1.5 percent and the LASL table within 0.17 percent, accepted as parameter correlation over the fitted range; the identity check compares each target with its own materials attempt and stays 29 of 29 (job 10162)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-360",
+   "text": "Lane jobs do not share a card with a running session A case: a leak DSMC worker beside session A's perforation case cut its accepted rate 2.0, 3.2 and 4.1 times at 1, 2 and 3 workers (worker_ladder.csv, job 10148), while one worker alone on the admin card ran 2.81 times faster at 99 percent median SM (job 10175)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-361",
+   "text": "Leak plume bracket staged: the 1 mm case runs alone on the idle admin card (about 5.9 GPU-hours, 1 worker, 2 slices, measured plan) and the 4 mm case is re-judged against a sourced rarefied-orifice reference, because at throat Knudsen 0.18 it lies outside the continuum Ashkenas-Sherman relation; the 0.25 mm case (about 23.7 GPU-hours) is decided after"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-362",
+   "text": "CP3 healthy sunshield model is the Warp Monte Carlo solver (dtlib.thermal_mc, attempt 35cc9d, 14 of 16 gates) rather than the published 1D stack (dtlib.thermal): on the same traced sunlight with sourced coatings the 1D stack gives layer 1 at 296 to 318 K or 714 to 767 K depending on the single end-face emittance it must share between the Si sun face and the VDA cold face, no vent fraction reaches 383 K, and one temperature per layer cannot be scored against NASA's layer maxima and minima (dev/stack_compare/out/stack_vs_warp.csv); dtlib.thermal stays the G1-26 two-node transient model"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-363",
+   "text": "MLI review: v1 and v2 fail on the model, not the code (equation 1 at 312.5 um, 2.3 g/cm3, 5 km/s gives 599.6 um against Neish-Kibe's ~600 um); v2 applied the single-wall combined-thickness limit that its own source says MLI does not follow (it behaves as a bumper), and both versions carry one shrinking diameter at fixed speed while Bay 5 below layer 1 behaves as a depth-dependent chain (each through-hole leaves one next-layer feature: 19 to 21, 9 to 10, 3 to 3, 3 to 3, 1 to 2, 1 to 1) and layer 1's 121 through-holes leave only 33 layer-2 features; MLI v3 is outer-layer physics (Neish-Kibe and the Bay 5 Table 2 petal equations) plus an empirical depth-chain for the inner layers, pre-registered and stated as cross-validation on already-seen data, labelled valid for HST-like Al-FEP over thin-Kapton construction; scenes carry blanket loss until JWST and Roman construction is sourced"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-364",
+   "text": "LWIR frames come from the thermal solver's temperature and emissivity maps through the Warp sensor model (dtlib.lwir_sensor), not from Isaac Sim's PtSelfIllumination AOV, which is float16 and quantises 8 to 14 um band radiance near 303 K in 36 mK steps against a 43.5 mK NETD (probe job 10249); the AOV serves geometry and visibility only; NETD is modelled at the Boson industrial acceptance limit scaled by (f/#)^2 over transmission, fixture job 10241 measuring 43.490 against 43.478 mK"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-365",
+   "text": "Inspector LWIR camera: Boson 640 with the A032 lens (f/1.00, 14 mm, 0.857 mrad IFOV, chosen as the finest IFOV in focus at the 25 m survey), refocused near 8 m so that 5 to 25 m stays within a 2-pixel (24 um) circle of confusion by the thin-lens depth-of-field relation (hyperfocal f^2/(N c) about 8.2 m; focus window about 6.2 to 12.9 m); the 2-pixel tolerance is a design assumption and the defocus blur is modelled per range in the sensor model"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-366",
+   "text": "GMRES outer-iteration cap of the thermal solve raised from 200 to 1000 (DT_THERMAL_GMRES_MAXITER default, commit after 687a837c); job 10252 stopped the patch-0.125 ladder solve at the cap at relative residual 1.04e-12 against the accepted 1e-12 while still converging, a point that converged in jobs 10142 and 10250; the tolerance is unchanged, converged solves stop where they did, and about 1.5 minutes of GPU time were lost"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-367",
+   "text": "CP2 perforation approved by the owner with the Kent against Neish-Kibe conflict carried as a named gap (refinement run c29e53, job 10232, 21 of 22 gates; Kent 1.393 against 1.000 with projectile strength, film strength and resolution ruled out)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-368",
+   "text": "CP3 hot spot (section 7 of sunshield_thermal_v1, attempt 3f9a3f) and LWIR frame approved by the owner; the healthy layer 5 cold side (25.4 K and 4.4 K below NASA) is to be closed first by sourcing the blanket and deployed tower temperatures that the model now leaves infrared-transparent"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-369",
+   "text": "Leak plume validation: the Ashkenas-Sherman near-axis density and angular gates do not apply to these leaks, because rotation freezes out in the expansion (1 mm far-field Trot/T 6.7, Kn* 0.045, job 10235; 4 mm Kn* 0.18), while the 1/R^2 far-field slope and mass balance pass at both sizes; Ho and Graur 2014 is closed behind a bot check and stays unverified; lane L4 searches open sources (NTRS, arXiv) for a rarefied-orifice reference, and if none exists the pack ships leaks as dynamics plus the validated far-field column density with the near-axis shape marked unvalidated; 0.25 mm waits"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-370",
+   "text": "One LWIR model for the pack: the scene part (band radiance with specular reflections traced in Warp, from session A's dtlib/lwir.py, approved at CP3 by D-apmc5-368) feeds the camera part (lane L7's dtlib/lwir_sensor.py: lens-matched MTF, 8 ms lag, defocus, NETD scaled by (f/#)^2 over transmission, with session A's column and row noise folded in), configured from interface/v2/inspector_spec_v1_1; the two are merged when L7 returns so no frame is produced by two camera models"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-371",
+   "text": "Sunshield thermal model adopts the sourced core profile (commit 7a17c5ce, run of record 1c0ee1, job 10270): the deployed tower and the telescope-side blanket radiate at a temperature linear in distance from the tower base from each case's bus temperature to the OTIS 2019 primary mirror goals (32 to 59 K) over the tower length, emittance from Sheldahl 100XC black Kapton (0.82) to a black body, and the telescope-side boundary takes the OTIS goals (19 to 59 K) in place of the sky to TFAWS 55 K bound; layer 5's minimum is now inside the bracket (31.9 to 44.5 K against 36 K) and its maximum stays 28.9 K short (141.6 to 192.1 K against 221 K), a named gap pending the hub and rim temperatures and NASA's end-of-life coating values"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-372",
+   "text": "CP3 approved by the owner with the layer 5 maximum (141.6 to 192.1 K against NASA's 221 K, run 1c0ee1) carried as a named gap: the warm hub and rim inside the stack at the core are not resolved and no citable hub, rim or end-of-life coating value was found"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-373",
+   "text": "Owner runs the 25 nm crater coating calibration point: cal_dx25nm_ox1.00, 1.50 and 2.00 in ladder attempt 9553e4, in sequence on 7 admin slices (16332 MiB measured at 3.26M particles; one case saturates the card per runs/miluph_concurrency_ladder.csv), four 3 h segments per case, about 8.6 h per case from the 35 nm cost (sizing record runs/ladder_25nm_sizing.json)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-374",
+   "text": "Correction to D-apmc5-354: the carried leak-force model uncertainty from the R-236fa real-gas against ideal-gas sound speed is 3.1 to 13.8 percent over Starling's -15 to 40 C bracket (NIST real over ideal 0.969 to 0.862), not 14 to 17 percent, and about 0.1 percent for the inspector's nitrogen; the real-gas Starling gate is a consistency check, not independent evidence, because its tolerance carries that gap (inspector_faults_v2 attempt d56200, job 10299, 22 of 22 gates)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-375",
+   "text": "Crater ladder convergence gate compares the finest spacing with the next spacing up (the CP1b resolution rule), with every neighbouring pair tabulated in convergence_pairs.csv; fixed in commit 2e735e4e before the 25 nm cases land so the rule cannot follow their numbers, and unchanged for the existing 50 and 35 nm result"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-376",
+   "text": "Pack LWIR camera chain is lwir_sensor.camera_frame applied to lwir.render radiance (lane L7 commits 8219bcfb to 539bee66; fixture 20 of 20 job 10303, comparison 11 of 11 job 10310, attempt lwir_chain_comparison_v1__20261004T160103Z__apmc5__1f7a42); against session A's lwir.sensor_frame the comparison finds a circular FFT border wrap (hot border plate read 311.41 K against 313.15 K), a 300 K default reference that sets the band slope 2.8 percent low against the datasheet's 303.15 K, and a diffraction MTF of 0.28 at Nyquist against the catalogued lens 0.42, so the CP3-approved LWIR frame (D-apmc5-368) is regenerated through camera_frame at merge; column and row noise come per frame from flir_boson_datasheet netd_mk; the star tracker block is merged into inspector_spec_v1_1 (G-ST-01 closed)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-377",
+   "text": "Crater and film physics read every target input through damage_profile with the target from DT_TARGET (lane L1 commits df431e8a, 6439a680; identity v5 30 of 30 including session A's CP2 c29e53 inputs byte for byte, job 10308; literal check clean); the first Roman 8 J crater (job 10312, attempt sph_crater_cp1b__20261004T160149Z__apmc5__a5a8b7, styrolux stand-in projectile at the environment median 1.0 g/cm3 and 18.36 km/s) gives 0.81 mm crater and 1.38 mm yielded damage against the 14.11 mm Heliospace measurement, because the crater build carries no brittle fracture; the owner chose to add Grady-Kipp fracture for fused silica from the sourced Corning 7940 Weibull modulus, strength and toughness, rerun the 8 J case and check resolution"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-378",
+   "text": "Leak family for the pack is inspector dynamics plus far-field column density: no open source verifies near-axis density, angular shape or rotational freeze-out for N2 jets at throat Knudsen 0.045 and 0.18 (Marrone 1966 covers P0 d of 15 to 480 Torr mm only, Danilatos is argon), so those stay unvalidated; Sharipov and Seleznev 1998 (verified, job 10332) shows the ideal sonic inlet overstates N2 orifice discharge, so reservoir pressure runs 1.21 to 1.29 times the imposed value and is reported as a bracket; the jet plan of job 10235 was mis-sized from a coarse-stage probe (measured 940 s against 21,450 s planned, about 0.26 GPU-hours per 1 mm case), and SPARTA plans are sized per stage from log.sparta from now on (lane L4 commits 65fdf84b, eab681ca)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-379",
+   "text": "MLI v3 (pre-registration 72f4e16b, commit ea1999ba, full job 10340, attempt mli_damage_v3__20261004T163200Z__apmc5__1fc7ba) passes 11 of 12 pre-registered gates as cross-validation on already-seen Bay 5 data: the formula check (599.93 against 600 um), one feature per through-hole, every leave-one-layer-out fold (p 0.79, 0.79, 0.60, pooled 0.92), depth and no full perforation; it fails G3, P(kappa > 0) 0.916 against 0.95, so attenuation of the continuation probability with depth is not established and the chain is reported as an empirical fit for HST-like Al-FEP over thin Kapton only; MLI modelling stops here, because no JWST or Roman blanket construction is sourced and the scenes carry blanket loss (D-apmc5-363)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-380",
+   "text": "Anomaly-scene composer v2 (lane L6 commits b12c08e1 to 5425160e, job 10327, attempt anomaly_scene_composer_v2__20261004T162301Z__apmc5__19c13a): damage materials are df::measured_curve_factor over GGX from the oblique Fresnel solution of measured n,k, matching RTX within 0.0015 reflectance, but CP4 acceptance waits on the delaminated-coating red channel reading exactly 1.0 at every angle in both curve and render, a likely clamp or normalisation; the relief filter stays off because the rendered rim ripple (51.6 um, 3.3 dx) locks to neither the SPH shells nor the map cells and the filter removes up to 0.97 mm of relief; exposure confounder is plus and minus 1 stop around 5 ms as a design assumption; coating loss and range are unobservable at every view, relief is observable at 5 m under glare only"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-381",
+   "text": "Fault registry v3 for JWST and Roman is generated (tools/build_fault_registry_v3.py from config/damage/fault_registry_v3_basis.yaml, lane L8 commit 6d3319c3 on apmc5/fp2-integration) from the damage profiles, impact_severity_v3, temporal_faults_v2 and inspector_spec_v1_1, with impact-driven families banded by impact energy at once per 1, 10 and 100 years and families without an impact path declaring a gap; the v2 registries stay frozen for the v1 pack; the merge rehearsal of lanes L1, L2, L3 and L7 onto session A's head 2e735e4e conflicted only in research/registry.yaml (unions) and kept identity 30 of 30 (job 10333); open are 19 literal hits (tm4527 in impact_env.py, one inspector-sheet key) and the 3 pre-existing inspector_spec v1 test failures of D-apmc5-293"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-382",
+   "text": "Leak plume v2 run of record is leak_plume_v2__20261004T164527Z__apmc5__0b0bdf (job 10355, lane L4 commits b9e6313a to 1a210644): 12 of 12 validated gates pass at 1 and 4 mm (flight force 0.157 and 0.167, far-field slope deviation 0.0073 and 0.0265, mass balance at most 0.0058); the far-field column at the Starling rate on the largest camera line is 5.89e15 molecules/m2 at 1 mm (band -3.6 to +3.8 percent) and 6.81e15 at 4 mm (-7.9 to +8.6 percent), cited with the 1 to 4 mm spread; near-axis density, angular shape and freeze-out stay reported and ungated; the inlet reservoir bracket is 1.16 to 1.29 times the imposed pressure; 0.25 mm is estimated at about 0.35 GPU-hours by level-matched stage rates (2.93 ceiling) and needs a probe of grid levels 5 and 6 before it is sized"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-383",
+   "text": "Owner adds a walkthrough notebook (fault_pack_v2_walkthrough, plan section 7a) to fault pack v2: one central notebook from the pinned JWST v2 scene to the combined anomaly scene that links and verifies every stage's executed notebook and run record without rerunning them, with flow, progress, results and a target-swap recipe; stage cards per lane keep files disjoint"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-384",
+   "text": "Registry v3 leak mapping corrected (apmc5/fp2-integration): leak_plume_v2 (job 10355) models the inspector's own cold-gas jet, so it is evidence for the temporal family cold_gas_seal_leak on every target, not for the target-hosted leak_plume family, which has no target-side plume run on JWST or Roman and keeps its gap; registries rebuilt with 0 problems, --check clean, 13 of 13 v3 tests"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-sbaral-025",
+   "text": "prefix_regate_v1 takes in the review of job 9833 (protocol 5.4): sealed candidates are placed by what their frames were rendered from, by bytes, because an attempt's commit is where it was allocated and the six v1.2 copies were rendered from their packaged roots; class claims carry 8-bit levels; a knock-in arm, a nearest-render test, a leave-one-out null and a drift-free frozen check are added and decide no verdict; the impact search covers the shared trees and the three group roots"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-385",
+   "text": "Damage-class MDL curves use reflectance averaged over each Rec.709 band instead of clipped colorimetric RGB, because gold under 25 nm SiO2 is outside the Rec.709 gamut and clipping held red at 1.0 at every angle (unclipped 1.048 at 0 deg); the delaminated-coating red channel now runs 0.892 at normal incidence to 1.0 at grazing and every class matches RTX within 0.0018 when scored against the independent characteristic-matrix reference dtlib.abeles_ref (lane L6 commits ea14df94 to a9e6a577, job 10385, attempt anomaly_scene_composer_v2__20261004T174545Z__apmc5__3c2114); the rim ripple is not produced by the mesh writer or the pixel footprint, so it sits in the relief itself and is tested for numerical origin by SPH resolution convergence before CP4"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-386",
+   "text": "Sunshield perforation scene v1 (lane L9 commits af1bebd3 to 432a6731, job 10407, attempt anomaly_scene_perforation_v1__20261004T182115Z__apmc5__5a81b1, isolation pass): one 1-year-band draw (12.58 J at 69.8 km/s, 214 um) gives a 380 um hole that is below resolution at 5 and 25 m, an occluded layer-2 deposit, no range change and an LWIR contrast of 0.0072 K against a 0.375 K threshold; method decisions: perforation severity is reported as a distribution over each recurrence band's impactor population, not one draw, because at the band's median speed the same energy gives about a 2.5 times larger projectile; the hole is cut through both layer-1 meshes, the film and its Si-coated copy 1.76 mm sunward, because they are one physical film; holes from speeds outside the CP2 range (5 km/s) are labelled extrapolated; LWIR observability is judged against the NETD measured on the frame surround at scene temperature; the camera line-of-sight test covers the host film; a Kit close killed after a MEASURED report is accepted as capture_suite specifies"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-387",
+   "text": "The 0.25 mm leak jet is deferred to a quiet card: the stage probe (job 10395, attempt leak_plume_v2__20261004T172010Z__apmc5__5c8639) re-estimates it at 9.0 GPU-hours under today's team-card load (6 to 8 co-tenant processes) and 0.74 GPU-hours calibrated to job 10355's conditions, its peak VRAM of 5954 MiB needs 3 slices, and at 12:05 both large cards were at 100 percent (session A's ladder with 10 queued cases on the admin card); it runs only after a fresh 1 mm calibration shows load near job 10355's; SPARTA output is now line-buffered so the stall guard sees live progress (commit f68971f2)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-388",
+   "text": "Crater relief below 2.0 times the SPH smoothing length is numerical and is low-passed in the relief writer (DT_RELIEF_CUTOFF_H default 2.0, auto-applied when the scene ripple lies below the derived edge; lane L6 commits c6a63522, 9ea6a27d; job 10424, attempt anomaly_scene_composer_v2__20261004T191935Z__apmc5__841f32): in the CP1b test crater the content below 2.02 h of the 35 nm run changed by 20 to 39 percent at 25 nm, beyond the 22.1 percent rim-height change, while the 2.0 to 2.9 h band agreed within 3.4 percent and a 234 to 240 nm feature holds in metres; the edge rests on the one converged pair (35 and 25 nm; the 50 and 35 nm pair never converged) and is known to one band step (0.84 h); on C3 the filter changes depth by -1.07 percent (CP1b limit 3.81 percent) and rim height by -3.62 percent, keeping the 2.4 h component at about 62 percent"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-389",
+   "text": "CP4 crater held for revision: the C3 crater (job 10440) measures depth/diameter 0.90 and inherits the CP1b C3 wavefront overprediction (1839 nm against 169 nm flight); its shape is checked against a sourced depth-to-diameter reference and the C3 wavefront before CP4 is approved; owner chose revise over approve-with-caveat"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-390",
+   "text": "CP2 tear approved by the owner for scene production; the tear-scene lane may render its production run"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-391",
+   "text": "Roman crater adopts the crater_frag miluphcuda build (sha256 5f1300b2, commit 162ff637 on apmc5/fp2-target-swap) for profiles flagging grady_kipp, with damage acting on deviatoric stress as upstream nakamura sets it; JWST resolves to no fracture and identity stays 30 of 30 (job 10348)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-392",
+   "text": "Roman Weibull flaw parameters derive from the Corning 7940 fit in nasa_iss_silica table 1 (m 11, sigma 95 MPa) with the stressed volume an unsourced named gap bracketed 1e-9 to 1e-6 m3, flaws assigned per particle from its own Poisson process seeded from 50; ULE remains a 7940 stand-in gap"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-393",
+   "text": "Grady-Kipp fracture reproduces 0.22 to 0.29 of the 14.11 mm Heliospace damage diameter as fully damaged and 0.57 to 0.78 as any damage across the stressed-volume bracket and resolutions (jobs 10343, 10389, 10350, 10392), so fracture alone does not close the Roman gap; the recorded 58 to 83 GPa peak tension is unexplained and blocks use of these results until diagnosed"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-394",
+   "text": "About 45 min of GPU job time lost to cancelling jobs 10350 (12-across case at 16 percent) and 10354 (at 2 percent) whose projected wall time exceeded the 3 h interactive limit, each after a logged liveness probe; job 10344 failed from shell variables leaking into the job, not a code fault"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-395",
+   "text": "Owner adds preview scenes to fault pack v2 (plan section 6d): provisional JWST scenes rebuilt from current findings at each milestone (P1 approved crater, perforation, tear and hot spot; P2 after the 25 nm calibration; P3 mission-age crater population after the energy ladder; P4 rehearsal before CP5b), reviewed in chat for realism; previews may read results whose checkpoint is open, labelled provisional, and are never published, cited or packed"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-396",
+   "text": "Perforation scenes cut the layer-1 film hole on the camera line through the face hole (DT_PERF_THROUGH_CUT=camera_line, commit 82953b2e on apmc5/fp2-perf-scene) because the Si copy and the film are one physical film and a stack-normal cut cannot be seen through at 18 to 24 degree elevation; the cut holds only for views on that line, a named gap"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-397",
+   "text": "Matched-pair measurement requires only replacement-mesh pixels to keep the host semantic class; pixels seen through a hole are reported separately with their classes (commit 42305ef6)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-398",
+   "text": "Perforation severity is reported per recurrence band as a seeded distribution (job 10446, attempt anomaly_scene_perforation_v2 bab3a8, test mode): every draw lies outside CP2 in speed (12 to 69 km/s against 4.89 to 5.0), film thickness (50 um against 12.5 to 25) and incidence (oblique against 0 degrees), so CP2 must be extended before any perforation number is cited outside test content"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-399",
+   "text": "46 min of wall clock lost to job 10427, which failed on the semantic-class guard when through-hole pixels saw a thermal blanket; fixed by commit 42305ef6 and rerun as job 10446 COMPLETED"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-400",
+   "text": "Keep the noisy-minus-noise-free surround NETD estimator for perforation LWIR verdicts; uniform-scene recovery is within 0.18 percent of the slope-scaled datasheet NETD and every saved frame's residual referred to 303.15 K is 0.0495 to 0.0504 K against 0.0485 K expected (lwir_noise_audit_v1 attempt 3239d3, job 10463, commits a0277f62 9b152690 728e1635 on apmc5/fp2-lwir-noise)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-401",
+   "text": "Reject a flat datasheet 0.0435 K LWIR threshold; NETD in kelvin scales with the band-radiance slope at scene temperature (0.193 K at 205 K), and the flat value would flip only the 100-year p90 closeup on a non-physical basis"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-402",
+   "text": "Tear scene test run (job 10449, attempt anomaly_scene_tear_v1 da7e92, commits 641c40fb to c529b9a4 on apmc5/fp2-tear-scene): the 10 cm recorded tear (7.7 um opening) and the tear arrested at the 2 cm strip (28.9 cm, 21.3 um) are unresolved in every capture and channel at 5 m and 25 m; the opening is read from the nearest node rows outside the broken-bond band because the arrested crack wanders up to 8.75 mm off the slit plane; CP2 tear approval (D-apmc5-390) now lifts the pending label for the production run"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-403",
+   "text": "In the tear scene the coated copy's 1.99 mm sunward offset blocks every view through a micrometre opening (0 of 310 and 0 of 905 rays), so see-through is reported both through both meshes and through the film alone, the latter as an upper bound"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-404",
+   "text": "CP4 crater depth/diameter 0.90 lies inside the sourced Be band 0.74 to 0.95 (Pyrex into hot-pressed Be at 7.2 to 7.9 km/s, NTRS 19650024237 Table V, sha256 7ce97858) but is unconverged in diameter and lateral time (c3_a20, 20 across; lab-scale spacing gate failed at 0.464; rim diameter still rising 9.2 percent at the reflection-limited end time); CP4 hold (D-apmc5-389) stays until a 30-across, larger-domain C3 run settles the diameter"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-405",
+   "text": "The C3 wavefront gap (1839 against 169 nm) is a measurement-model mismatch, not crater shape: a bowl sized to the sourced Be penetration formula still gives 1214 to 1677 nm (check_20261004T210145Z, commit 4495f272 on apmc5/fp2-crater-shape); the C3 check is re-scoped to compare a modelled wavefront-sensing measurement and is marked not comparable until that model is sourced"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-406",
+   "text": "NTRS 19650024237 (Be) and NTRS 19940030901 (P/Dc 0.56 for glass into Al at 5 to 7 km/s, sha256 59b2fa9e) go into the next damage source catalog version, and the penetration-formula depth plus the Be ratio band become a CP1b gate; CP1b model revision order is strengthless projectile above the sourced 6 km/s melt speed, then Be fracture and spall, then thermal softening"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-407",
+   "text": "The C3 crater convergence ladder (c3_a30 and a larger domain, gated on bowl diameter, rim diameter and rim height) runs from this session rather than session A, sized from a measured probe and a jwst-gpu-plan batch plan on a card session A is not using; owner choice"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-408",
+   "text": "Roman crater adopts crater_frag_v2 (sha256 f29cd94a, commit 49cc1e70 on apmc5/fp2-target-swap, build job 10458), crater_frag plus carried_pressure_min.patch so p_min under FRAGMENTATION is the pressure the stress carries; dynamics bitwise identical to crater_frag on a8 v0.5 e0.3 (job 10459 against 10343); supersedes the binary named in D-apmc5-391"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-409",
+   "text": "Roman a8 mid-k fracture case on crater_frag_v2 (job 10459, attempt sph_crater_cp1b b28773): carried peak tension 16.63 GPa from 33 of 480287 near-impact surface particles in the first dumps (8.52 GPa among full-neighbour particles), p99.99 6.26 GPa; D = 1 diameter 3.485 mm and any damage 9.425 mm against 14.11 mm Heliospace unchanged, so the diameter gap stands; JWST identity 30 of 30 (job 10460, dp_identity_v7)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-410",
+   "text": "Resolves D-apmc5-393: the 58 to 83 GPa crater_frag peak tension is the undamaged EOS pressure p_min records for fully damaged, expanded particles (2073 particles all fully damaged, density to 0.351 of initial, largest carried damaged pressure 0.28 GPa in job 10343); miluphcuda applies damage to tensile pressure in stress.cu as upstream intends, so the cause is the metric, not the build flags, flaw assignment or physics"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-411",
+   "text": "Fracture metrics report the carried-tension p99.99 and the count of particles above the no-fracture peak beside the max, because the max is a 33-particle near-impact surface tail; owner choice"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-412",
+   "text": "The three other Roman fracture cases are re-measured on crater_frag_v2 only when the next Roman physics change forces reruns, because their diameters cannot change and only tension numbers would; owner choice"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-413",
+   "text": "Before any Roman model change, source what the 14.11 mm Heliospace damage figure measures (spall, radial cracks or coating loss) and compare like with like against the D = 1 and any-damage diameters; owner choice"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-414",
+   "text": "25 nm crater calibration runs on both cards instead of in sequence on one (supersedes the ordering in D-apmc5-373, owner request): cal_dx25nm_ox1.50 moved to the team card (jobs 10475 to 10478, shard:user:7, admin QOS) while cal_dx25nm_ox1.00 continues on the admin card, then cal_dx25nm_ox2.00 follows it there (10293 repointed to afterany:10288; queued admin segments 10289 to 10292 cancelled before they started); one case per card because two cases on one card gave 2.64 against 2.85 Mparticle-steps/s (runs/miluph_concurrency_ladder.csv); a first team-card submission (10471 to 10474) failed in 2 s on a test-mode variable left in the submitting shell, before any case started"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-415",
+   "text": "G-LWIR-17 closed for the modelled terms: Boson Table 13 column and row limits are temporal noise components drawn per frame, kept at 0.014 K industrial as upper bounds; datasheet 102-2013-40 p134 heading Temporal NEDT and Chrzanowski 2025 Table 3 and Eq. 12 (p11), lane catalog sources_lwir_fpn_v1 (commit cf0a6982 on apmc5/fp2-lwir-fpn)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-416",
+   "text": "Keep column and row terms in perforation LWIR thresholds (factor 1.1158 over temporal only); no verdict changes against temporal-only (0 of 12, lwir_noise_audit_v1 attempt 3239d3, job 10463)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-417",
+   "text": "Open gap G-LWIR-18: residual fixed column, row and pixel noise after flat-field correction and its growth over the 300 s FFC period are unsourced; not modelled until Haefner and Burks 2023 or a blackbody 3-D noise measurement supplies a magnitude"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-418",
+   "text": "G-LWIR-16 is wrong: Boson datasheet p134 publishes consumer column and row limits of 21 mK that the netd_mk extraction dropped; fix in the next inspector spec revision"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-419",
+   "text": "No C3 convergence probe or ladder submitted on 2026-10-04 at 14:30: session A ladder jobs hold both the admin card (10286 running, 6 chained) and the user card (10475 running from 14:16, 10476 to 10478 chained), and the C3 ladder must not share a card with them; gates are committed (5464642d on apmc5/fp2-c3-converge) and a guarded probe script is prepared"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-420",
+   "text": "c3_a20 (crater_v2 build, sha256 19dcad53) stays the 20-across C3 reference because crater_v3 adds only a no_tension setting absent from the C3 material file and a restart patch; the probe verifies the C3 inputs byte for byte before the ladder relies on it; under the new late gates c3_a20 passes depth (0.05 percent) and bowl diameter (0.78 percent) and fails rim diameter (5.29 percent) and rim height (6.04 percent)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-421",
+   "text": "C3 shape gates reuse the depth gate's 3-dump window and 0.01 tolerance and the existing resolution tolerance for both resolution and domain comparisons; ladder dumps stay at 20 per run because 60 dumps of the 32M-particle run would exceed the 743 GB free on scratch"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-422",
+   "text": "The C3 convergence probe and ladder may share the user card with session A's ladder jobs (owner choice; 32 slices on the card, session A holds 7 and the tear production 4), lifting the no-sharing rule for this lane only; the admin card stays session A's"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-423",
+   "text": "The CP1b C3 check compares a sampled, mode-corrected model with flight rather than the raw segment RMS of the height map: flight WSS OPD products on MAST report piston-removed RMS on a 256 by 256 grid (26.13 mm pitch derived from segment area and pixel count) after the six correctable segment modes; commit 02102b88 on apmc5/fp2-c3-wfs, outputs check_20261004T212757Z"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-424",
+   "text": "The flight C3 hit is a segment-scale change (141.5 nm after the six correctable modes, 1474 of 1972 C3 pixels above 3 sigma of the 11.7 nm noise), so a half-space SPH crater cannot be validated against 169 or 178 nm: on the flight grid c3_a20 reports at most 22.5 nm and the Be-formula bowl-only upper case 80.5 nm; the CP1b C3 wavefront row is a comparison against a different phenomenon, not a crater failure"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-425",
+   "text": "The CP1b C3 analytic gate uses the equation (1) depth band from per-test NTRS 19650024237 Table V coefficients at normal incidence and the 0.74 to 0.95 depth/diameter band; c3_a20 fails on depth (1.169 mm against 0.898 to 1.097 mm, 1.16 to 1.21 times the mean) and passes on depth/diameter (0.904), with equation (1) extrapolated from Pyrex at 7.2 to 7.9 km/s to fused silica at 20 km/s"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-426",
+   "text": "Before deciding whether the C3 fault models a segment-scale figure change, source what the flight C3 change is (location on the segment, structure involved, mechanism) from the public WSS OPD maps and papers; the C3 scene shows the pit only until then; owner choice"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-427",
+   "text": "Tear scene full run (job 10469, attempt anomaly_scene_tear_v1 0275c8, commit bcb7618c on apmc5/fp2-tear-scene) under CP2 approval D-apmc5-390: the 10 cm recorded and 28.9 cm arrested tears are unresolved in every capture of all three presets, three views and five image channels, and match test job 10449 row for row"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-428",
+   "text": "Tear scene full and test modes render the same three presets at the same resolution and spp, because the pinned scene publishes only grazing_relief, mirror_specular and sunshield_backlit"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-429",
+   "text": "Tear scene LWIR channel is a named gap: the lane has no scene thermal model, so camera_frame cannot be fed"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-430",
+   "text": "The tear healthy-torn difference figure is extended to every rendered preset before sealing, in the same rerun that seals the scene, rather than replacing run of record 0275c8 now"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-431",
+   "text": "The Heliospace 14.11 mm is an undefined damage diameter (private communication cited in arXiv 2512.10915 p28): no projectile, speed, angle, thickness, feature or method is given, so it stays a reference, not a calibration target, until the test is defined"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-432",
+   "text": "Across the six Roman 8 J fracture runs the pit (0.13 to 0.20 of 14.11 mm), spall (0.07) and fully damaged surface (0.22 to 0.29) stay well short and only the any-damage envelope approaches it (0.57 to 0.88); helio_compare_v1 attempt 443905, job 10486, commit dfe489a5 on apmc5/fp2-helio-compare"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-433",
+   "text": "No change to the Roman stressed volume or flaw count: three decades of stressed volume move the fully damaged diameter by 0.9 mm and the 6-flaw run by 0.09 mm, so the open levers are the unstated test feature, projectile and speed"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-434",
+   "text": "Any-damage diameters from Roman runs whose stress wave reached the 12 mm domain edge (the 2.02 us e0.5 runs) are boundary-limited and not cited against 14.11 mm"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-435",
+   "text": "The Roman crater validates against public hypervelocity tests on ULE or fused silica with stated conditions (crater, spall and crack diameters); the Heliospace 14.11 mm stays a reference and the owner contacts Heliospace separately for its test definition; owner choice"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-436",
+   "text": "Fault pack v2 integration merged eight lanes (scenes, perforation, LWIR noise, LWIR line noise, tear, Roman fracture, crater shape, C3 wavefront) into apmc5/fp2-integration at 11679f47, leaving out the still-running c3-converge, c3-segment and helio-compare lanes; identity 30 of 30 (job 10492, dp_identity_v8), literal leak 0, target adapter 11 of 11, no new private paths"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-437",
+   "text": "Roman fault_registry_v3 regenerated on integration (11679f47) because the target-swap fracture block changed roman/damage_profile.yaml after the registry pin; the only changes are the profile hash and the mirror_crater gap count 9 to 10 (effective_volume)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-438",
+   "text": "damage_layer.displaced_disc and write_damage_layer carry both the ripple keywords (mesh_cell_fraction, map_order) and the perforation keywords (cut_radius_m, subtree_name), passed by keyword; the merged file must pass a real render before any pull request"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-439",
+   "text": "The C3 flight change is a whiffletree-load figure change, not a crater: Menzel 2023 (NTRS 20230009106 p39, sha256 6f775256) attributes it to a micrometeoroid that penetrated the Be PMSA and struck the whiffletree behind it; flight WSS differences show a persistent bump of about 1 um wavefront, sigma about 0.17 m, centred 0.36 m from the segment centre toward the mirror centre, on top of power, coma and astigmatism (maps_20261004T221313Z, commits 7db87581 and 0e08daaf on apmc5/fp2-c3-segment)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-440",
+   "text": "A C3 fault that models the flight change imposes the measured flight figure map rather than a structural FE response, because facesheet and rib thickness, flexure layout, whiffle geometry and the damage state are not public"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-441",
+   "text": "The C3 post-hit reference becomes WSS product R2022052701-NRCA3_FP1-0 instead of O2022052501-NRCA3_FP1-59, which disagrees with every later sensing by 96 nm at the bump; the 141.5 nm after six modes in D-apmc5-424 becomes 171.8 nm"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-442",
+   "text": "WSS product R2023050804-NRCA3_FP1-1 was observed 2022-07-08 per its DATE-OBS header; references reading its name as a 2023 date are corrected"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-443",
+   "text": "C3 is re-scoped from a semi-infinite Be half-space crater to facesheet perforation into an open-back pocket, with facesheet thickness bracketed from public sources (Stahl 2010 and Cohen 2015: 59 mm substrate, 13.8 kg/m2 areal density), plus the measured flight figure map as the segment-scale effect; the half-space C3 convergence ladder is stopped because it can never show the penetration Menzel 2023 p39 reports; owner choice"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-444",
+   "text": "C3 half-space ladder probes and runs 10487 (FAILED, out of GPU memory at 18.8M particles beside session A on the user card), 10490 (CANCELLED after a liveness probe), 10500 (FAILED, case list split by --export) and 10502 (preempted then CANCELLED) ended under D-apmc5-443; 23 min 5 s of GPU job time lost"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-445",
+   "text": "C3 SPH memory and speed from probe 10490 (c3_a20_r15mm, 9.21M particles): 4,947 bytes per particle peak VRAM and 1.468e-11 simulated seconds per wall second on a shared card, which projected 43 h for that case; these numbers size the C3 facesheet perforation runs"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-446",
+   "text": "The merged damage_layer.py is proven on integration: composer v2 test (job 10503, attempt b19ec9) crater and ripple-matrix layers byte-identical to lane 841f32 and run of record 7da1f7 and cp4_cross_section byte-identical to 7da1f7; perforation v2 test (job 10499, attempt 5009fd) all 18 layers and hole, through-view and LWIR tables byte-identical to bab3a8; all verdicts identical; remaining differences are path-tracing run-to-run noise of the same size in healthy frames"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-447",
+   "text": "Composer v1 and v2 take their crater material lists from the damage profile (commit 35914756 on apmc5/fp2-integration) because the profile lane removed sph_crater.TEST_MATERIALS and C3_MATERIALS; the JWST profile gives the same lists; v1 is not yet rerun"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-448",
+   "text": "On integration the composer reads sources attempt damage_sources_v1 254b67 instead of 632ce5, because profile-driven crater inputs need osti_gold_spall_2013.spall_gpa; 254b67 holds all 87 of 632ce5's facts unchanged"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-449",
+   "text": "Four fault pack experiments registered on integration (commit 3cbfa64a): perforation v1, perforation v2 and tear v1 as defined_not_executed per their yamls, lwir_noise_audit_v1 as executed (job 10463); the yamls of executed experiments must gain status and run_of_record so the registry can follow them"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-450",
+   "text": "C3 segment figure imposed as post-correction WSS OPD R2023050804-NRCA3_FP1-1 (observed 2022-07-08) minus pre-hit R2022052301-NRCA3_FP1-57 with rigid body removed and the strut shadow filled biharmonically (up to 44 nm WFE disagreement with a second method, a named gap); this is the state the inspector would see after mirror commanding (commits b391ed25, 1d2df794, 04bfabd3 on apmc5/fp2-c3-figure)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-451",
+   "text": "WSS OPD sign +1 (positive means the surface moved toward the secondary) and surface height = OPD/(2 cos theta), per stpsf opds.py at 87dcc78e and poppy at 5e76d377; the code-level source is carried as a residual gap with the opposite sign as the alternative, and the verdict does not depend on the sign"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-452",
+   "text": "The C3 pupil-to-segment map follows the entrance-pupil V2/V3 axes without rotation, registered to the scene segment edges by an apothem ratio of 1.027, with a measured clocking residual of +0.25 degrees"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-453",
+   "text": "damage_layer gains an opt-in edge_rule map_to_boundary for segment-scale maps because the crater edge ramp would invent edge slopes several times the measured ones; craters keep the default"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-454",
+   "text": "The exact C3 glint geometry under mirror_specular is blocked by the sunshield and thermal blanket at 5 m and 25 m, so the nearest clear views at 18 and 28 degrees off specular replace it with the offset recorded"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-455",
+   "text": "The C3 segment-scale figure change (82 nm rms surface, 674 nm peak-to-valley, 3.83 urad peak slope) is not observable to the inspector at 5 m and 25 m under mirror_specular and grazing_relief in RGB, camera model and range (test job 10515, attempt c3_segment_figure_v1 350a52): its slope deflects a ray by 7.7 urad against a 215.6 urad pixel"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-456",
+   "text": "Provenance defect: attempt 350a52 records commit b391ed25 at allocation while job 10515 ran 04bfabd3; the full-mode run of record must be allocated at its run commit"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-457",
+   "text": "C3 crater coating loss in preview P2 and the anomaly scenes is shown as a range between two pre-declared rules, the calibrated 25 nm latex run's coating-loss to crater-edge ratio and Heaney's measured damage-to-pit ratio of the profiled iron crater (3.0), each applied to the C3 SPH crater, with truth carrying both; fixed before the 25 nm calibration lands"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-458",
+   "text": "Plan corrected (owner): 14.11 mm is the damage diameter of Heliospace's 8 J test on a ULE glass blank (arXiv 2512.10915, private communication), not a JWST C3 measurement; the JWST C3 gate is the segment wavefront rise from 56 to 280 nm rms (Rigby et al. 2023), and 14.11 mm gates only the Roman ULE crater"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-459",
+   "text": "Held-out iron comparison prepared now (owner): an iron case at the Heaney population-mean size is built and its cost measured with a short probe, then a speed ladder and spacing are proposed; the bracket-miss outcome of the 25 nm calibration is decided after all three cases land"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-460",
+   "text": "graded_boundaries clamps the last shell to the domain radius, so the final shell can be a thin sliver holding many particles (2.2 to 7.5 percent of the approved latex and C3 targets, 12.3 of 23.3 million in a 50 nm iron target); the approved CP1b and ladder geometries stay as run, sph_crater.py is not edited while the 25 nm chains rebuild particles from it each segment, and new cases merge a sliver thinner than half its neighbour, first in the iron probe only and as an opt-in in sph_crater after the chains end"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-461",
+   "text": "The anomaly executor refuses a checkout that differs from attempt.json source.commit or is dirty, and records the executed commit (commit 063974bc on apmc5/fp2-c3-figure); attempt 350a52 (job 10515) recorded b391ed25 but ran 04bfabd3, so its provenance is defective and it is superseded"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-462",
+   "text": "c3_segment_figure_v1 run of record is attempt 15cc0f, job 10521, commit 063974bc, full mode, three presets of scene v2 at 2464x2056 and 128 spp; not observable on RGB, camera EV -1/0/+1 or range in all 12 preset and view rows at 5 m and 25 m; verdict unchanged from test mode"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-463",
+   "text": "The 0.25 mm leak jet stays deferred at 16:46: both large cards carry co-tenants (session A ladders on admin and user, plus perforation, scene and glass jobs on user), the condition D-apmc5-387 set for a 9.0 GPU-hour estimate"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-464",
+   "text": "This session extends CP2 perforation to the perforation severity draw range (12 to 69 km/s, 50 um film, oblique incidence) sized from a probe on the user card, rather than session A; owner choice"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-465",
+   "text": "Experiment yamls of perforation v2, tear v1 and lwir_noise_audit_v1 record status executed with run_of_record and test_runs by attempt id (commit 514a7fe2 on apmc5/fp2-integration); the registry follows; the attempts-list schema is not used because it carries private scratch roots and these attempts are unsealed"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-466",
+   "text": "Composer v1 test on integration (job 10520, attempt 705d7c, sources 254b67) reproduces lane run 10137 (attempt 43cc06): damage layer, masks, scenes, isolation and swap byte-identical and all six verdicts identical; damaged-frame render metrics differ in 1 to 1.7 percent of pixels with identical capture inputs, not yet proven to be renderer run-to-run variation"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-467",
+   "text": "The Kit close guard for capture_suite is a CPU and I/O stall window in a Kit-free parent (DT_KIT_CLOSE_STALL_S default 45 s, above the 43.4 s longest complete close in job 10499) that exits 0 when Kit is killed after a complete unchanged report (commit abd7afee); proven by jobs 10528 (forced kill, steps COMPLETED 0:0) and 10532 (closes 35.0 and 32.0 s with counters advancing); other Kit programs keep the fixed guard"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-468",
+   "text": "Perforation v2 integration job 10499 steps 2, 4, 5 and 6 FAILED because the fixed 45 s close limit killed live Kit closes on a crowded shared card (device up to 93,958 MiB against 58,180 MiB in lane job 10446); every report was complete before the kill; a rerun on integration replaces those steps"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-469",
+   "text": "REPRODUCE.json for composer scenes pins only the CP1b attempt, not the sources and materials attempts; a gap to close before sealing"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-470",
+   "text": "sph_perforation_v2 probe job 10543 ended FAILED 127 after 22 min: the probe script launched the main case in a command substitution so wait could not reap it, and the case stopped at 1.49 percent; the 1, 2, 3 worker ladder windows completed first and stand, and the launcher now keeps solvers as children"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-471",
+   "text": "C3 crater re-scoped from the c3_a20 Be half-space to facesheet perforation into an open-back pocket as sph_c3_perforation_v1 (commit 349e5514 on apmc5/fp2-c3-perforation): the half-space particles are cut at z = -t with everything else unchanged and the input digest verified against c3_a20 (5bc3024416f7)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-472",
+   "text": "JWST PMSA facesheet bracket is 1.7 mm (AMSD heritage, Coyle tutorial) to 2.55 mm (Mitsui Seiki 2.5 plus or minus 0.05 mm), stated value 2.489 mm (Axsys machining spec, Cutting Tool Engineering, before polishing); no public source states the post-polish flight thickness, and the 13.8 kg/m2 budget only caps it at 7.46 mm; the thickness sources are trade press"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-473",
+   "text": "C3 perforation is judged by the single-wall multipliers t = 1.8, 2.2 and 3.0 times the half-space depth (Christiansen TP-2003-210788 p42 to 43) plus beryllium's own detached rear spall at t/P = 2.54 (NTRS 19650024237 target 2); at 2.489 mm perforation needs 11.6 to 17.1 J, so the hydrocode 7 J does not perforate and Menzel's penetration either needs at least about 12 J or is rear spall reaching the whiffletree (about 4 to 9 J)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-474",
+   "text": "sph_c3_perforation_v1 reads damage_sources_v1 b0d41c instead of 632ce5 because the current profile needs osti_gold_spall_2013.spall_gpa (job 10510 FAILED in 9 s without it); b0d41c resolves the identical C3 scenario"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-475",
+   "text": "C3 perforation probe job 10511 (1.7 mm, 4.31M particles) was stopped by its own script at 9,598 s of a 3 h bound (sacct FAILED 15:0, deliberate) at 191 ns of the 763 ns run: no perforation yet, 9.8 ug of rear-face Be moving at 881 m/s median; 9.17 s per step on a shared power-capped card and 21,254 MiB peak per process, 3.7 GiB over the 6-slice convention"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-476",
+   "text": "The C3 facesheet perforation bracket (1.7 mm resume, 2.489 mm, 2.55 mm) runs on the admin card as the administrator account, with the cases run concurrently when a measured worker comparison shows it is faster end to end; owner choice"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-477",
+   "text": "sph_perforation_v2 EOS: sph_materials_v1 rebuilt with DT_EOS_ETA_CAP=1.0 and DT_EOS_E_MAX_JKG=3e9 (attempt c96da0, 31 of 31 gates) because the 0.65 cap put film Hugoniot states above about 16 km/s outside the table; the tables now hold film to 54.8 and projectile to 45.8 km/s, and the 72 km/s points remain outside"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-478",
+   "text": "sph_perforation_v2 projectile: Styrolux (1046 kg/m3) stands in for the draws' 1000 kg/m3 meteoroid because no catalog solid matches the density"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-479",
+   "text": "sph_perforation_v2 regime: every draw lies beyond the polyimide shock fit (particle velocity 4.69 km/s, reached from 10.2 km/s impact) and above the 65 GPa top of public polyimide data (Ozaki 2003), where polyimide melts or decomposes (Sandia OSTI 5658829 p17, LANL OSTI 1924421 p15) and the Hugoniot-table EOS has no phase change; results are extrapolations until a high-pressure EOS is sourced"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-480",
+   "text": "sph_perforation_v2 high-speed check: no public polymer-film hole data exists with projectile larger than film above 7 km/s; NTRS 19710010457 confounds speed with size; the check is the punch-regime statement plus the Kent agreement"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-481",
+   "text": "sph_perforation_v2 small ladder is job 10550 (long partition, 3 user slices, 3 workers, 12 cases cheapest first, commits 50cb54ee to 9f029f15 on apmc5/fp2-cp2-extend, attempt 6f9c48); job 10548 cancelled after 52 s for a comma-split case list; one worker is 12 percent of the GPU because adaptive step control holds the timestep about 15 times below the Courant limit"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-482",
+   "text": "The probe-script wall-clock entry appended by the CP2 extension agent through the helper is kept as written: it breaks the session rule that only the coordinator writes decisions, but its content is accurate and a wall-clock loss line is required"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-483",
+   "text": "CP2 extension: the 12-case small ladder (job 10550) keeps running while a high-pressure polyimide EOS with phase change is sourced; the mid and 47:1 cases wait for that EOS; owner choice"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-484",
+   "text": "CP2 extension: the two 47:1 cases (15.0M particles, about 72 GB per worker) are to be shrunk by a solver change such as adaptive resolution, adopted only once proven to converge against the uniform-resolution result; owner choice"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-485",
+   "text": "CP2 extension ladder job 10550 cancelled at 18:45 while pending after a preemption (no live work; five cases finished at 10.9 and 20.5 km/s stay as trend evidence) because its projected 1.6 to 351 h wall time breaks the owner's 16-hour budget for the remaining fault pack plan"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-486",
+   "text": "Fault pack v2 remaining work is capped at 16 hours from 18:45 on 2026-10-04 (owner): no new physics campaigns; the anomaly scenes, pack v2, walkthrough, reviews and PR are built from results already gated or approved, and anything that cannot finish in the window ships as a named gap"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-487",
+   "text": "Stopped under the 16-hour cap (owner): the C3 facesheet perforation bracket (job 10555 and its lane), the high-pressure polymer EOS sourcing, the ULE and fused-silica Roman validation, the 0.25 mm leak jet and the 47:1 perforation solver change; their partial results stay in their attempts as evidence"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-488",
+   "text": "The crater family ships at the C3 energy only (c3_a20 front crater plus the flight figure map, with rim non-convergence and unmodelled facesheet penetration as named gaps); session A's crater-energy ladder is not used in this window and no mission-age crater population is built (owner)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-489",
+   "text": "Roman in this window is the damage profile and rebuild recipe only, with not-applicable rows; no Roman anomaly scenes are rendered (owner)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-490",
+   "text": "C3 facesheet bracket job 10555 cancelled under D-apmc5-487 after a liveness probe (RUNNING, last heartbeat 184.9 ns, 5 dumps); 2.24 admin slice-hours used; no perforation at 190.9 ns; the 1-worker point on the admin card measured 3.886 s per step against 9.17 s on the shared user card"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-491",
+   "text": "Roman glass validation stopped under D-apmc5-487 (jobs 10493, 10494, 10495, 10534, 10535 cancelled after liveness probes, 10533 COMPLETED; 13.25 slice-hours; commits a1a6cb00 and 6f86395a on apmc5/fp2-ule-validate): against Salem NASA/TM-20230017129 shot 07575 the fracture model's damage is too narrow (full-damage lateral extent 0.17 to 0.23 of the test, surface damage diameter 0.19 to 0.49) and too deep (any-damage depth 3.8 to 4.1 times) across the whole stressed-volume bracket, so tuning that volume cannot fix it; the Roman crater ships as not validated"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-492",
+   "text": "Polymer EOS stopped at sourcing under D-apmc5-487 (commit 09090961 on apmc5/fp2-polymer-eos, no job run): the committed polyimide shock fit under-predicts Takamatsu 2003 by 22 percent at particle velocity 15.3 km/s, Kapton above 56 GPa stays numerically unsourced, and McCoy (OSTI 1714353) CH data valid to 2 TPa is the best source for the Styrolux projectile; perforation draws above CP2 stay extrapolated"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-493",
+   "text": "Merged fp2-c3-segment, fp2-c3-figure, fp2-helio-compare and fp2-c3-converge into apmc5/fp2-integration at e70c5938; registry resolved as a union (60 unique ids); identity v9 30 of 30 (job 10536); literal leak 0; no new private paths"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-494",
+   "text": "Composer damaged-frame differences of 1 to 2 percent of pixels at about 1 level of 255 are renderer run-to-run variation: integration runs 10520, 10528 and 10532 differ from each other by 0.95 to 1.93 percent on identical capture inputs, against 0.96 to 2.04 percent from lane run 10137; distance and instance segmentation are identical"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-495",
+   "text": "Perforation v2 on integration (job 10537, attempt a03962, commit e70c5938) reproduces lane bab3a8: damage layers, masks and LWIR files byte-identical and all observability verdicts identical; steps 4 and 5 FAILED only because hung Kit closes were killed by hand after liveness probes (about 36 min of close time lost)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-496",
+   "text": "The Kit close supervisor counts read-only polling as progress, so a hung close (Kit's not-responding check firing, nothing written) never trips DT_KIT_CLOSE_STALL_S; it is fixed to measure writes and the hang signal before any further production render"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-497",
+   "text": "Fault pack v2 critical path (owner, 19:00): the single deliverable is the combined jwst_anomaly_scenes v1 scene over the pinned JWST v2 by 10:00 PT on 2026-10-05, with a first look at 21:30 including a whole-observatory view with sites marked, full mode overnight on both cards, review at 06:30 and fixes until 09:30; pack v2, walkthrough, CP6, PR and the Roman recipe move after 10:00 and only if the scene is accepted; plan section 0 rewritten"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-498",
+   "text": "Session A's 25 nm calibration stopped at 19:10 under D-apmc5-488 and the critical path, after liveness probes (job 10294 RUNNING, progress 0.868, 18 dumps, log 6 s old, GPU-6fef62e5 100 percent; job 10476 RUNNING, progress 0.437, 9 dumps, log 3 s old, GPU-0663d34b 100 percent); queued dependents 10295, 10296, 10477, 10478, the ladder rerun 10526, the card refresh 10527 and the iron probe 10531 cancelled first; both cases resume from their dumps if ever needed; GPU time used since 18:45, when they should have stopped: about 25 min on each card"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-499",
+   "text": "Lane stage cards (commit a413f9ec on apmc5/fp2-stagecards from session A's a4a08764): target swap and environment use the existing pipeline stages target_profiles and impact_environment; the scene lanes are appended as new stages crater_scene, c3_figure, perforation_scene, tear_scene and combined_scene without changing existing stages; 86 of 86 recorded digests verify across 29 runs"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-500",
+   "text": "Walkthrough test job 10577 (attempt 85222f) failed in section 9.2 with KeyError elapsed_s because the scene lanes' gpu_cost.csv records render_s and launch_elapsed_s; the walkthrough's approved status means cited decisions are present, not owner approval, so it must read each card's approval.state; both are fixed before the walkthrough run of record"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-501",
+   "text": "Before publication: every scene REPRODUCE.json still names a private scratch path and must cite sealed records; perforation scenes need a full-mode run; impact_environment_v1 run of record 5a9592 was allocated on a dirty checkout and needs a clean rerun; no decision approves CP5 or names inspector_faults_v2 d56200 the run of record"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-502",
+   "text": "Group 1's deliverable is the scene, not detection (owner, 19:11): Group 1 builds a realistic JWST scene with many damages of every type at true-scale sizes from below any camera's resolution to visible at long range, Group 2 generates data from it and Group 3 chooses cameras, zoom and distances and inspects it; observability measurement and detection metrics leave the critical path, damage is never scaled up for visibility, and validation renders check realism only (plan section 0)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-503",
+   "text": "Session A owns the 10:00 scene delivery end to end (owner, 19:16): the combined composer at ec42ac1c runs from worktree fp2-delivery (branch apmc5/fp2-delivery) in two full-mode variants, 50th-percentile draws on the admin card (job 10591, attempt 2cc7de) and 90th-percentile draws on the team card (job 10592, attempt b39665), each composing the C3 crater (7da1f7), three perforations (a03962), the tear (0275c8) and the C3 figure map (15cc0f); hot spots come from CP3 attempt 3f9a3f because the perforation layers embed it (the approved CP3 run of record 1c0ee1 differs, a named gap); first submissions 10588 and 10589 stopped on that input guard within a minute"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-504",
+   "text": "Night run set for jwst_anomaly_scenes v1: combined p50 (10591, 2cc7de) and p90 (10592, b39665); new-site perforations ids 21 to 26 (10601, f72dfb) and tear ids 23 and 24 (10602, 9a9cb8); microcrater composer with id 2 as the single member at f610aece (10604, 9db9a5; 10597 failed because composer v2 holds one member); combined all-draws (10605, fd214a) and maximum-variety (10606, a06e84) scenes chained on them; more sites and both crater scales give Group 2 and Group 3 range-dependent targets without new physics"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-505",
+   "text": "Scene jobs request 24 to 32 GB host memory instead of 64 GB; sstat measured 5.4 to 12.9 GB peak per step on 10591, 10592, 10601, 10602 and 10604 while 64 GB requests held 384 GB of the 449 GB node and left 10613 waiting on memory with GPU slices free"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-506",
+   "text": "Combined scenes union generated MDL modules when headers match and every shared material is identical (commit 0673e9ea, fp2-delivery-c); 10605 failed because the C3 crater module (9 materials) and the microcrater module (7, a subset) share materials/damage_classes_v2.mdl; the copy gate now checks every source module's materials are verbatim in the scene, refusing any clash; all-draws 10618 (cbbab4) and maximum 10619 (b1f9d6) replace 10605 and 10606"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-507",
+   "text": "Crater records 3 and 4 copy the C3-energy and micrometre-scale crater physics onto seeded sites on any primary mirror segment (commit 103a7cee, DT_COMPOSER_MEMBER_ID picks the single composer member); jobs 10624 (63581a) and 10625 (6467c8); flagship combined scene 10629 (b46d7d) chains on them with four craters, twelve perforation draws, two tear sites and the segment figure, so Group 3 meets mirror damage on more than the flight C3 segment"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-508",
+   "text": "Cancelled 10635 (attempt 354b63, live, 1:48 elapsed) as a duplicate of 10634 (attempt e7e77e): the full-mode perforation singles were submitted twice from one command; 10634 is the run of record"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-509",
+   "text": "Delivered combined scenes draw perforations from full-mode source runs (10634 e7e77e ids 1 to 6, 10638 105e8c ids 21 to 26) so their records drop the 'source run is test mode' gap: flagship 10639 (15ebaa), p50 10640 (3c9b59) and p90 10641 (ccf522) replace 10629; all-draws 10618 (cbbab4, live) cancelled as a subset of the flagship on test-mode sources; maximum 10619 (b1f9d6) kept as the fallback"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-510",
+   "text": "Record 3's seeded draw landed on Segment_13 face 1, 0.4 m from record 1, not on another segment as D-apmc5-507 intended (record 4 landed on Segment_05); record 5, a further unconstrained C3-energy crater (commit 067927a9, job 10656, attempt 030795), and flagship 10657 (5b2985, replacing 10639) carry it, so the visible crater appears beyond the C3 segment if its draw allows"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-511",
+   "text": "Correction to D-apmc5-505: the job memory limit covers the notebook kernel and its concurrent container step, and sstat mid-run samples missed the post-render peak (10591 kernel 20.6 GB beside a 14.8 GB step; 10619 kernel 33.5 GB beside 29 GB); 10619 was OOM-killed at 21:02 after 64 min at 32 GB, an incident; p50 and p90 rebuilds raised to 64 GB, flagship 10657 to 128 GB, and the maximum scene resumed from its cached launches as 10691 at 96 GB (worktree fp2-delivery-e at 0673e9ea)"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-512",
+   "text": "Memory sized from accounting peaks across concurrent steps: p50 and p90 rebuilds 48 GB (10591 peak 35.4 GB), flagship 10700 192 GB (resumed maximum scene 10691 kernel at 81 GB in observability and rising); admin card idle at 21:23 to 21:32 because scene jobs run single-threaded CPU phases (kernel near 120% CPU, node 87% idle), answered by three parallel site jobs 10697, 10698, 10699"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-513",
+   "text": "Cancelled 10691 (maximum-scene resume, live in observability, kernel 86 GB with 50 GB transparent huge pages): NumPy madvises huge pages and with defrag=madvise every fault compacts directly; node memory pressure full avg10 20.9 percent, 198 compaction stalls a second, 93 percent failing, and capture writes 42 to 69 s a view against 0.7 s at 19:30; queued scene jobs get NUMPY_MADVISE_HUGEPAGE=0"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-514",
+   "text": "Added sites for the flagship: C3-energy craters records 6 and 7 landed on Segment_06 and Segment_01 (jobs 10697 eb3b45, 10698 2d9489, commit 74ae5e97) and tear ids 25 and 26 on sunshield Layer_000 (10699, 8837f9); flagship 10715 (b9b85a) composes 7 craters on 5 segments, 12 perforation draws, 3 tear sites and the segment figure, all sources in full mode"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-515",
+   "text": "Flagship 10715 (b9b85a) OOM-killed at 23:31 after all 346 views rendered: kernel 157.5 GB beside a 31.5 GB step against 192 GB, entering the LWIR section; resumed from its four cached launches as 10774 at 300 GB on the admin card (node 329 GB unallocated); the renders were not lost, the post-render phases repeat"
+  },
+  {
+   "date": "2026-10-04",
+   "id": "D-apmc5-516",
+   "text": "LWIR supersampling capped at DT_COMBINED_LWIR_MAX_SAMPLES_PER_SIDE=256 (commit 4b9c2e99): the 2.3 um crater needs 7438 samples per side at 5 m and 37187 at 25 m (up to 1.4e9 rays per pixel), the cause of the 10619, 10715 and 10774 kernel OOMs; passed scenes used at most 134, so their results are unchanged; a capped footprint is recorded as sampling_capped, never measured; flagship of record 10780 (35e4d9) renders afresh, 10781 (2b0174) reuses 10715's renders by hard link under the notebook's digest-checked cache as a fast check and fallback"
+  },
+  {
+   "date": "2026-10-05",
+   "id": "D-apmc5-517",
+   "text": "Flagship of record moved from the team card to the idle admin card: 10780 (live, 42 min, healthy Sun-side 60/109) shared the 250 W Max-Q team card with csiu 10630 and yliu 10752 at 16.7 s a view; resumed into the same attempt 35e4d9 as 10788 on the admin card, reusing the stamped healthy mirror launch"
+  },
+  {
+   "date": "2026-10-05",
+   "id": "D-apmc5-518",
+   "text": "Candidate request 20261005T073609Z-digital_twin-jwst_anomaly_scenes-v1_rc1-a3fc9146 filed for jwst_anomaly_scenes v1_rc1 (26 scenes, 55 records, 5.07 GB, 1407 files) for owner approval; the flagship is 2b0174 (job 10781, renders reused by digest from 10715) because the clean re-render 10788 runs on the admin card at its 150 W power cap (SW power cap active, 667 of 3090 MHz) and may need a resume; 10788 continues as verification"
+  },
+  {
+   "date": "2026-10-05",
+   "id": "D-apmc5-519",
+   "text": "Candidate v1_rc2 (request 20261005T085422Z-digital_twin-jwst_anomaly_scenes-v1_rc2-46f33a75) supersedes v1_rc1 with the clean flagship run 35e4d9 (job 10788); against 2b0174, 381 of 384 scene files are byte-identical (REPRODUCE, manifest and truth values differ), 82 of 346 RGB buffers are byte-identical across the two runs and cards, and observability verdicts agree 315 of 315, LWIR 38 of 38 and channels 1468 of 1469 (A0501 camera_ev+1 relief closeup at the 2 px threshold, 1 against 2 contrast pixels): path-traced renders are not bit-reproducible here and threshold labels carry render-noise uncertainty"
+  },
+  {
+   "date": "2026-10-05",
+   "id": "D-apmc5-520",
+   "text": "jwst_anomaly_scenes v1 release: the owner directed on 2026-10-05 that request 148 carry fault pack v2 with the anomaly scenes and that the scenes publish to /data/shared/assets as digital_twin/jwst_anomaly_scenes v1 from sealed records and a canonical-main commit; the CP5b review is enacted by the owner's approval of the asset request, and every damage record keeps its own family approval state and gaps"
+  },
+  {
+   "date": "2026-10-05",
+   "id": "D-apmc5-521",
+   "text": "impact_environment_v1 clean rerun a1bf8d (job 10866, clean checkout at 5687b080) reproduces 5a9592 with 21 of 21 science outputs byte-identical, only the attempt and job provenance and the timing table differing; this closes the dirty-checkout item of D-apmc5-501, a1bf8d becomes the run of record and 5a9592 stays cited as the run the perforation scenes consumed"
+  },
+  {
+   "date": "2026-10-05",
+   "id": "D-apmc5-522",
+   "text": "Request 148 drops the retracted fault pack v1 proof sets (six g1_12s_anomaly_variants_v2 sets, g1_24_fault_episodes_v1 and g1_24_fault_pack_v1) from its tree so no v1 run is published as evidence; the v1 code stays as the base the v3 registries extend and its experiments are marked retracted"
+  },
+  {
+   "date": "2026-10-05",
+   "id": "D-apmc5-523",
+   "text": "Fault pack v2 notebooks pass the shape gate before merge: 227 findings in 17 notebooks fixed with progress bars on top-level work loops, before and after report lines, a dtlib.run.file_age_s cache-age helper, keyword entry_point recipes and per-section README templates; no computation changed, so every run of record stays bound to the commit it executed"
+  },
+  {
+   "date": "2026-10-05",
+   "id": "D-sbaral-026",
+   "text": "Wall-clock lost to an avoidable failure: prefix_regate_v1 job 10383 rendered all 57 arms in 2 h 21 min and then failed in the impact search, which mistook one Permission denied reported by both find and grep for an unknown error; the search block had never been executed end to end, and it also read 4.3 GB of hit files into memory; fixed in 75c277dd, and a changed stage now passes test mode end to end before any full run"
+  },
+  {
+   "date": "2026-10-05",
+   "id": "D-apmc5-524",
+   "text": "Fault pack v2 publication held and jwst_anomaly_scenes v1 publishes alone after merge; the sealed scene records keep only RGB PNGs and sidecars of their renders, the pack reduces 2,599 render buffers (24.0 GB) that stay in scratch, the records pool had 15.9 GB free, and the rerun from sealed records cb0155 (job 10892) found no pairs, so e9d130 stays the pack run of record"
+  },
+  {
+   "date": "2026-10-05",
+   "id": "D-apmc5-525",
+   "text": "Stage-card digests verify through the seal manifest: a sealed file whose private paths the seal rewrote matches its recorded digest through source_sha256 only while it still hashes to the manifest's sealed digest; walkthrough 0a0d0c (job 10906) verifies 155 of 155, 82 through the manifest"
+  },
+  {
+   "date": "2026-10-05",
+   "id": "D-apmc5-526",
+   "text": "The superseded, stopped and test runs the fault pack v2 stage cards cite (8 attempts and the Roman glass validation snapshot) are sealed with the runs of record, so a teammate's walkthrough resolves every linked run from records"
+  },
+  {
+   "date": "2026-10-05",
+   "id": "D-apmc5-527",
+   "text": "inspector_spec_v1_1 re-pins the Group 2 measurement register to b2aceaef (e50590a6, 2026-09-25) from af38ca8e (cef71d1a); validating against the current register gives 0 problems, every record field present with the same model access"
+  },
+  {
+   "date": "2026-10-05",
+   "id": "D-apmc5-528",
+   "text": "Whole-telescope LWIR and the detection matrix render the flagship under both LWIR rules and refuse a release unless the run-of-record rule reproduces every recorded window (38 of 38 at 0.0 K, job 10965); leaf-rule numbers are labelled as in no run of record, because run 35e4d9 ran at 4b9c2e99 before the leaf rule of e6cfdb50"
+  },
+  {
+   "date": "2026-10-05",
+   "id": "D-apmc5-529",
+   "text": "digital-twin-demo DTD_JOB_TIME default 08:00:00 to 03:00:00; the GPU plan gate exempts interactive jobs only up to GPU_PLAN_INTERACTIVE_AFTER_S, so the 8-hour request was refused for every option and the 3-hour session ran as job 10971"
+  },
+  {
+   "date": "2026-10-05",
+   "id": "D-apmc5-530",
+   "text": "digital-twin-demo lists jwst_anomaly_scenes as jwst-anomalies and is reinstalled only once that deliverable has a current version, because resolve_options fails the whole menu on an unresolvable deliverable"
+  },
+  {
+   "date": "2026-10-06",
+   "id": "D-sbaral-027",
+   "text": "OI-02 run of record is job 11300 (proof set docs/notebooks/prefix_regate_v1_full_41aa32, 63 arms, 10 of 10): of 11 candidates by attempt commit, six sealed v1.2 copies were rendered from their own packaged root by bytes and so are not pre-fix for the render; v1.1 and its three replaced siblings do not describe their root and Roman v0_1 is unrenderable by a member; adding bus_surface_v1.usda to the upstream stage brings the largest difference from 44.4 to 0.18 8-bit levels and passes the frozen check on 24 of 24 views, a residual both knock-in launches share remaining in 11 of 36 frames; shipped frames sit nearer the upstream render in 192 of 196 placements; a repeat scored as an upstream arm is flagged in 41 of 3,905 class rows and makes no class claim; 478 files cite the flagged packages across the shared trees and group roots"
+  },
+  {
+   "date": "2026-10-06",
+   "id": "D-sbaral-028",
+   "text": "The knock-in residual of OI-02 job 11300 is the render-time lighting switch, not composition: the v1.1 root composes to the same 7,190 prims, order and values as the knock-in copy in all three presets; rendered with its preset authored in a wrapper the root sits within launch noise of the knock-in (0.022 8-bit levels against 0.021 to 0.023 between repeats) and 0.176 from the root switched at render time, the same size, view and class as the residual; 64 settle updates instead of 8 leave it unchanged; the root's default preset is mirror_specular, the one preset with no residual (diagnostic jobs 11400 and 11413, outside the instrument)"
+  },
+  {
+   "date": "2026-10-06",
+   "id": "D-sbaral-029",
+   "text": "prefix_regate_v1 root arms open in their preset from a wrapper that sublayers the packaged root unchanged (protocol 5.5), and the run of record becomes job 11451 (proof set docs/notebooks/prefix_regate_v1_full_2fbea1, 72 arms, 11 of 11): the knock-in copy now matches the root in 144 of 144 frames with no class row above the detection ratio and at most 0.027 8-bit levels where the upstream stage sits 44.4 away, so bus_surface_v1.usda is the whole composition difference; the root switched at render time sits up to 0.178 levels from the root opened in its preset in the two non-default presets (161 of 655 class rows flagged) and none of 327 in the default; verdicts unchanged, and exactly the three predicted classes are claimed in all four v1.1 packages"
+  },
+  {
+   "date": "2026-10-06",
+   "id": "D-sbaral-030",
+   "text": "Withdrawn: the statement in comments 1832 and 1842 on request 152 that frames shipped by release_gate_v1 for non-default presets would carry the render-time lighting switch effect; it was inferred from the mechanism, and two diagnostics do not support it: the sealed v1.2 frames sit nearer the root opened in its preset (13 of 13 and 34 of 44 class rows where the switch exceeds 3 times the floor), and on the current v2 the effect touches 15 of 234 class rows and the shipped frames cannot be placed (job 11526)"
+  },
+  {
+   "date": "2026-10-06",
+   "id": "D-sdaingade-001",
+   "text": "release gate check for UsdPreviewSurface normal inputs; enforces OI-16 so only valid tangent-space normal maps are accepted"
+  },
+  {
+   "date": "2026-10-07",
+   "id": "D-sbaral-031",
+   "text": "acceptance_report gains --custody-files: package-relative files a publisher wrote after the gate are set aside from manifest coverage only when named and present; without it the script fails manifest_complete on the published jwst_inspect_scene v2 (PUBLICATION.json and PUBLICATION_MANIFEST.csv are unlisted) and on its sealed copy (42 files rewritten by the seal), so no retained copy of the package the gate certified could be judged again"
+  },
+  {
+   "date": "2026-10-07",
+   "id": "D-sbaral-032",
+   "text": "G1-06 gains a separately named fault_truth check (src/programs/fault_truth_check.py): a published anomaly scene passes when its truth document keeps truth only under simulator_truth.damage_labels with its access rule stated, its labelled stage passes the release's own overlay check, and the stage a sensor renders carries no semantics:labels:damage, damage_part or anomaly; all 26 scenes of jwst_anomaly_scenes v1 pass; the anomaly: and damage: attributes those rendered stages do carry (1,101 across 29 stages) are reported and not judged, since no annotator reads them and whether they count as truth is the G1-24 owner's rule"
+  },
+  {
+   "date": "2026-10-07",
+   "id": "D-sbaral-033",
+   "text": "G1-06 gains a separately named target_adapter check (src/programs/target_adapter_check.py) with a shared report row (src/dtlib/gaterows.py): a target layer passes when the newest adapter schema is frozen, the layer names its own target, declares every required key, carries no unclassified key, every file its required keys locate is present, its disclosure resolves, and its shape bars are stated and are the counts the release's scene contract requires; both JWST against scene v2 and Roman against v3 pass; a directory a target does not ship is reported, not judged, because Roman truthfully ships no source images"
+  },
+  {
+   "date": "2026-10-07",
+   "id": "D-sbaral-034",
+   "text": "G1-06 mission-frames check reads four statements about a release (its frames document against its stage, the mission-frame calibration's pinned root digest, the published G1-22 frame graph, the frozen mission contract); the contract row is judged, so JWST v2 and Roman v3 fail it because mission_contract_v1_1 still names v1_1 and v0_2"
+  },
+  {
+   "date": "2026-10-07",
+   "id": "D-sbaral-035",
+   "text": "G1-06 telemetry-schema check judges the inspector measurement specification the mission contract names (frozen, sensor statements, truth separation, Group 2 register pin and agreement, own validator); the named frozen inspector_spec_v1 fails it because the register and the extended sheet both changed after the freeze, and the draft v1_1 fails only on not being frozen"
+  },
+  {
+   "date": "2026-10-07",
+   "id": "D-sbaral-036",
+   "text": "G1-06 provenance check judges manifest provenance statements, that each stated source is a run with upstream sources in the raw corpus or a run with its commit, composition escapes, and filesystem paths outside the declared roots (published inputs, container store, group sealed records; DT_GATE_DECLARED_ROOTS); scene v2 and Roman v3 pass, v1_1 and v0_2 fail only on undeclared paths"
+  },
+  {
+   "date": "2026-10-07",
+   "id": "D-sbaral-037",
+   "text": "G1-06 named checks are a required criterion GATE-09 of release_gate_v1, judged on the staged version after provenance is rewritten; the mission-contract row compares release roots by bytes so a staged copy can pass; until mission_contract and inspector_spec are refrozen on the current releases the gate is red on GATE-09 for scene v2 and Roman v3"
+  },
+  {
+   "date": "2026-10-07",
+   "id": "D-apmc5-531",
+   "text": "Gallery fill is authored by capture_suite as a presentation layer that sublayers the subject stage and is opened in its place, not defined in memory after the open (request 153); job 12128 left the in-memory dome unlit, bottom view black over 30 ladder points, while job 12138 matched the layer-fill baseline fb21f8 exposure and pixels on all six views"
+  },
+  {
+   "date": "2026-10-08",
+   "id": "D-cshen-006",
+   "text": "Read the peer review and confirmed PR #153 merged on 2026-10-07. The published review-fix commits address legacy sidecar compatibility, real-sidecar fixtures, declared Sun preset matching, merge markers, and duplicate gallery fill. The remaining review item is a separately named mission-lighting acceptance check, explicitly left as an author/G1-06 owner gate-design choice; no source changes made pending that decision."
+  }
+ ],
+ "agent_logs": [
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-01T004321-0700__apmc5__cursor__demo-pr-review-seal-warm.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "demo-pr-review-seal-warm",
+   "result": "Request #139 is reviewed and ready for the administrator's merge: one review finding (policy account fallback) fixed in 4cfeb8c0, preflight clean, gates passed, evidence sealed, Findings and Conclusion written. Stage options now end through Kit's own quit with zero errors through shutdown, and a second launch names any live session. Not done: the observatory warm per account (needs the published r"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-01T012140-0700__apmc5__cursor__director-controls-operable-at-launch.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "director-controls-operable-at-launch",
+   "result": "On the #140 candidate every one of the 167 Director controls is operable from the first frame and every formerly disabled control pressed so far completes with zero console errors through a clean quit; #139 is merged and published, so a plain launch already opens without the two adapter errors (139 of 167 operable). Next: #140 WIP off, gates, merge and publish, then `sudo digital-twin-demo --prepa"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-01T153013-0700__apmc5__cursor__chromium-apparmor-read.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "chromium-apparmor-read",
+   "result": "Desktop snap Chromium can complete HTTPS again. The open tab reloads onto the Cursor sign-in page. The on-disk AppArmor cache already matched the good compile. A future `snapd` profile reload that ignores the AppArmor 4.0 ABI can put the old binary back; reapply with `apparmor_parser --skip-cache -r /var/lib/snapd/apparmor/profiles/snap.chromium.chromium`."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-01T192955-0700__apmc5__cursor__observatory-demo-inplace-repair.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "observatory-demo-inplace-repair",
+   "result": "WP1 verified live (year, seek, day, reference, dynamics, reset, Coast week/s crossing 2026 to 2027 in 0.29 s, zero console errors). WP2: solid ribbons, 0 flips. WP3: epoch clock. WP4: Manual control, flight commands under the encounter, automatic lamps and exposures, Physics Tasks bar gone at launch, and the survey deadlock fixed (a partial pipe write left Kit and the solver each waiting on the ot"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-02T080248-0700__sbaral__claude-code__oi-02-pre-fix-regate.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "oi-02-pre-fix-regate",
+   "result": "Stopped partway at a session limit, with the work committed at `40277f14` and pushed to the fork. The instrument (`dtlib.regate`, 15 tests), protocol, experiment record, config and stage exist and pass their gates. The inventory is proven: 11 pre-fix packages in 4 compositions, Roman v0.1 unrenderable from its own bytes, six sealed v1.2 copies never published, and the Sep 13 chain `df5f3d` not sea"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-02T105127-0700__apmc5__cursor__g1-24-fault-pack.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-24-fault-pack",
+   "result": "Finished on our side. G1-12S visual families and the G1-24 October 2 pilot ran in full on JWST v2 and Roman v3, eight proof sets are committed, proof images and videos are in the pack, `digital_twin/fault_pack` v1 is requested, and draft request 148 carries Findings and Conclusion with request 141 marked superseded. Remaining steps belong to the owner, in order: run admin/01_seal_runs.sh and admin"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-02T111313-0700__apmc5__cursor__g1-22-dynamics-reference-fixtures.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-22-dynamics-reference-fixtures",
+   "result": "The G1-22 October 2 joint fixtures exist and are proven: run of record f2328d (job 9452) is green on all ten criteria, reproduces job 9446 measurement for measurement, is sealed under root custody, and its executed proof set, consumer guide and H-02 notice are on request 147, whose CI is green. The finding for G3-05 is that differential radiation pressure against the target's measured acceleration"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-02T115521-0700__apmc5__cursor__full-stack-inspection-benchmark.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "full-stack-inspection-benchmark",
+   "result": "Phase 0 is complete: the private package copy exists and is verified, its baseline gates are recorded, the three studies are registered, and the training stack is chosen from a real probe. Phase 1 core is built. The dynamics trace caught a real defect: Isaac Lab's inertia write left PhysX with zero inertia, so no PhysX flight had rotated; fixed with a verified direct write. A residual 3.5 percent "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-02T132858-0700__sbaral__claude-code__oi-02-regate-rule-and-ladder.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "oi-02-regate-rule-and-ladder",
+   "result": "Stopped at session end with the full proof run in flight. Job 9522 went RUNNING at 2026-10-02T21:43:03Z on two workers, full mode, from clean commit `374a416b`, attempt `prefix_regate_v1__20261002T214302Z__sbaral__7a1a0b`, batch log `${DT_PRIVATE_SCRATCH}/logs/dt_prefix_regate_v1_9522.log`; its outcome was not observed in this session. The decision rule was revised twice, each forced by a control "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-02T155631-0700__apmc5__cursor__physically-grounded-fault-pack.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "physically-grounded-fault-pack",
+   "result": "Fault pack v1 is withdrawn. CP0 was approved. CP1 is complete and stopped for the owner's review. CP1b is complete and stopped for the owner's review. The run of record is attempt sph_crater_cp1b__20261003T145851Z__apmc5__b96d3b: notebook job 9920, 33 of 33 cells, 28 of 30 gates, proof set docs/notebooks/sph_crater_cp1b_full_b96d3b (commit 1aff4ce4, pushed). - **Lattice imprint gone:** rim-crest f"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-03T074437-0700__apmc5__cursor__oi05-open-items-refresh.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "oi05-open-items-refresh",
+   "result": "The October 3 open items are regenerated with every item checked against canonical main f6c4ef8d, member forks, decisions through D-apmc5-320 and the sealed records; OI-05 now names the untracked gallery code in apmc5 scratch and orders the steps (Arthur pushes the scripts, Chenchen adds the schema, Seema adds GATE-09 and moves the gallery fill, Arthur re-runs on Oct 7, Seema audits). The snapshot"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-03T074643-0700__cshen__ssh__oi-05-render-category.md",
+   "user": "cshen",
+   "tool": "ssh",
+   "slug": "oi-05-render-category",
+   "result": "None"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-03T080716-0700__apmc5__cursor__gallery-scripts-readiness.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "gallery-scripts-readiness",
+   "result": "The two scripts are complete and shareable: they run end to end in an allocated attempt on stages every member can compose (gallery 12 of 12 views on JWST v2 and Roman v3, side-by-side 2 of 2 on the JWST stage), pass ruff, portability and their eight new tests, and leave the suite exactly as canonical main has it. They are on `apmc5/g1-04-gallery-scripts` (8d4773b7) on the apmc5 fork for Seema. Th"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-03T085623-0700__sbaral__claude-code__oi-02-proof-run-uncached.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "oi-02-proof-run-uncached",
+   "result": "OI-02's measurement is finished and pushed. Job 9809 is the run of record: 11 pre-fix packages, 6 describe their root, 4 do not (the v1.1 family, frames rendered without the bus surface layer), 1 is unrenderable by a member (Roman v0.1). All five flagged packages are already superseded. Jobs 9522 and 9788 passed green and were both rejected as proof (D-sbaral-020, D-sbaral-021). Not done: the atte"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-03T110058-0700__apmc5__cursor__gallery-tools-request.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "gallery-tools-request",
+   "result": "Request 151 is merged and published: the gallery and side-by-side tools, their specs, tests, protocol, experiment record, guide section and evidence rows are on canonical main at d9c16bd5 and materialized at /data/groups/digital_twin, citing the sealed run fb21f8. OI-05 still needs Chenchen's `render_category` schema, Seema's GATE-09 and gallery preset, and the October 7 v2 rebuild. The rehearsal "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-03T112723-0700__sbaral__claude-code__oi-02-secondary-classes.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "oi-02-secondary-classes",
+   "result": "Finished. Job 9833 (four repeats, 51 arms, one start, none cached, 8 of 8) confirms the written prediction: `spacecraft_bus`, `propulsion_component` and `solar_array_panel` differ in every decidable frame of all four v1.1 packages. The prediction of exactly three was not exact: `star_tracker` also met the rule in three packages on two frames each. Every other class is mixed and unclaimed. Package "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-03T131613-0700__cshen__ssh__oi05-preflight-tool-followup.md",
+   "user": "cshen",
+   "tool": "ssh",
+   "slug": "oi05-preflight-tool-followup",
+   "result": "None"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-03T140722-0700__apmc5__cursor__preflight-symlink-permission.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "preflight-symlink-permission",
+   "result": "Cause found: the preflight stats every path under the group root, including the preserved `records/` entry, with `Path.is_file()` before testing `is_symlink()`; 17 sealed symlinks point into apmc5's private scratch, which apmc5 can follow and cshen cannot, so her run raises PermissionError. A tested fix is staged; request 153's candidate is clean under it. Next: the administrator installs the fix,"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-03T141619-0700__apmc5__cursor__private-path-hard-gate.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "private-path-hard-gate",
+   "result": "Done. Request 155 merged and published (bd640c69); the gate and fixed preflight are installed; the 17 private links are repaired. Request 153 passes the gate once cshen fast-forwards to 3cf999c5 (steps in her request's comment); its proof set records run_mode test, which she still owes as a full run. Open: 699 files on main still name a private folder (cleanup), and 27 broken links in the weeks 1 "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-03T145418-0700__apmc5__cursor__private-path-baseline-cleanup.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "private-path-baseline-cleanup",
+   "result": "Done for Group 1. Request 156 removes every private folder name from `digital_twin/` on main, passes its gates, and waits for its WIP to come off and a merge; the agent API cannot take a draft out of WIP. The milestone record has 0 broken links. The gate judges LFS content. 42 relocated run folders (548 GB on disk) now live on the cold pool, but `/data` still shows 83 GB free because 36 `zdata/jws"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-03T150213-0700__apmc5__cursor__tmux-auto-enter.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "tmux-auto-enter",
+   "result": "The three lines that were sitting unsent have run. Fault pack v1 is `refused`. The damage-physics raw copy finished with `[raw copy] done: 25 files` and every listed sha256 matched. The milestone repair finished with `done links=27 broken_left=0`. The `dtfs` panes were already at bare prompts. Future sessions load `~/.cursor/rules/tmux-auto-enter.mdc`. `jwst-agent-term stage` was already an alias "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-03T152637-0700__cshen__ssh__oi05-full-run-recheck.md",
+   "user": "cshen",
+   "tool": "ssh",
+   "slug": "oi05-full-run-recheck",
+   "result": "None"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-03T182351-0700__apmc5__cursor__fault-pack-parallel-plan.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "fault-pack-parallel-plan",
+   "result": "- **L1, done (branch apmc5/fp2-target-swap, commits 1f246066, f505aa9d, e8af380f):** - **Catalog:** the run of record is job 10047, attempt ${DT_PRIVATE_SCRATCH}/digital_twin/executions/damage_sources_v1__20261004T023106Z__apmc5__ccf40f (174 of 174 facts, 52 sources); the test run was job 10019, attempt 3bcbf6. - **Identity:** the check passed 29 of 29 (job 10052, ${DT_PRIVATE_SCRATCH}/digital_twi"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T101503-0700__sbaral__claude-code__oi-02-private-path-compliance.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "oi-02-private-path-compliance",
+   "result": "Request 152's branch is level with main and names no private folder in any file it adds or changes. No measurement changed. Forge gates on c7f094a9 to be read after push."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T102515-0700__sbaral__claude-code__oi-02-adversarial-review.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "oi-02-adversarial-review",
+   "result": "Review findings, all hand-run and not yet in the instrument. (1) Exposure is identical across arms. (2) The repeat floor is about 0.005 of an 8-bit level, so multiples of it overstate small effects; the bus difference is 0.002 to 44.4 levels, median 7.5. (3) Shipped bus pixels are nearer the upstream render than the root render in 20 of 21 frames where the composition difference exceeds one level."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T102914-0700__sbaral__claude-code__oi-02-review-fold-in.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "oi-02-review-fold-in",
+   "result": "Finished. Job 11300 is the run of record with the review folded in: package verdicts unchanged (6 describe, 4 do not, 1 unrenderable); the six describing packages were rendered from their own packaged root by bytes, so five of the eleven candidates are pre-fix for the render. Knock-in: largest difference from the root falls from 44.4 to 0.18 8-bit levels and the frozen check passes it on 24 of 24 "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T135004-0700__apmc5__cursor__fp2-crater-shape-check.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "fp2-crater-shape-check",
+   "result": "- Sourced bands: beryllium with Pyrex, crater depth over crater diameter 0.74 to 0.95 (mean 0.85, six normal shots, depth from the original surface, crater inside a brittle front-surface spall zone); ductile aluminium P/Dc 0.56 (glass, 5 to 7 km/s) and 0.574 to 0.589 (LDEF, 13 to 22 km/s); one iron crater on the Au/Be mirror coupon, pit depth over pit diameter 0.59, over damage diameter 0.20. - CP"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T135139-0700__apmc5__cursor__crater-fracture-tension-fix.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "crater-fracture-tension-fix",
+   "result": "The 58 GPa peak of job 10343 is the undamaged EOS tension of fully damaged particles. With crater_frag_v2 the rerun (job 10459) is bitwise identical in x, v, rho, p and damage at the last dump, and the substrate peak tension the stress actually carried is 16.63 GPa, with p99.99 6.26 GPa and 33 of 480287 particles above 6.6 GPa: surface particles within 0.35 mm of impact during the first two dumps,"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T135910-0700__apmc5__cursor__lwir-surround-noise-audit.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "lwir-surround-noise-audit",
+   "result": "The excess of the measured surround noise over 0.0435 K is sensor noise, not scene structure or a code fault. Two sensor effects account for it: the column and row terms (0.0485 K all terms at 303.15 K) and the band-radiance slope at the scene temperature (0.040 K at 326 K to 0.193 K at 205 K on a uniform scene). With the run's estimator kept, no LWIR verdict changes; 100-year p50 closeup at 5 m ("
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T140959-0700__apmc5__cursor__fp2-tear-scene-full-run.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "fp2-tear-scene-full-run",
+   "result": "The tear scene's CP2 label now carries the owner approval (bcb7618c), and every truth record's run of record names pd_tear_v1 attempt 5c4f4e, job 9987, D-apmc5-334 and D-apmc5-390. Full-mode job 10469 completed with reproduction and isolation PASS. Every capture in all three presets (grazing_relief, mirror_specular, sunshield_backlit), across three views and five image channels, is unresolved for "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T141315-0700__apmc5__cursor__fp2-c3-wfs-measurement-model.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "fp2-c3-wfs-measurement-model",
+   "result": "The flight C3 change at the May 2022 hit is segment-wide: after the six correctable modes it is 141.5 nm RMS with 1474 of 1972 C3 pixels above three times the other segments' 11.7 nm sensing-difference noise, and 71.3 nm remains after 37 modes. On the flight 256-pixel grid (26.1 mm pitch) the c3_a20 crater falls in one pixel and reports 22.5 nm after mode removal (4.1 to 11.0 nm with the outer rin"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T141615-0700__apmc5__cursor__lwir-column-row-noise-verdict.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "lwir-column-row-noise-verdict",
+   "result": "G-LWIR-17 is answered for the term the model uses: the 0.014 K column and row values are temporal noise limits and are correctly drawn per frame, so the 11.58 percent threshold rise is warranted and flips no verdict. A residual fixed column, row and pixel pattern within the 300 s FFC interval exists qualitatively (Chrzanowski p17; Boson+ raw record p3) but has no sourced magnitude; it stays a name"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T141657-0700__apmc5__cursor__c3-crater-shape-convergence-ladder.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "c3-crater-shape-convergence-ladder",
+   "result": "Gates and ladder entrypoint committed (5464642d). Stopped before the probe: no card is free of session A jobs. Next: when a card holds no ladder job, allocate a probe attempt and submit `probe_c3.sh`, then size and submit the ladder from its measurements."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T142930-0700__apmc5__cursor__heliospace-damage-like-compare.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "heliospace-damage-like-compare",
+   "result": "The source states only \"an 8 J impact test on a ULE mirror blank resulted in a damage diameter of 14.11 mm (Joe Pitman, Heliospace, private comm.)\" (p28). It gives no projectile, speed, angle, blank thickness, facesheet or core, feature, or measurement method, and no pit, depth, spall or crack values. The paper carries the value as the Peterson \"typical crater diameter\" Dmm (p10) under laws assumi"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T144233-0700__apmc5__cursor__c3-convergence-probe-ladder.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "c3-convergence-probe-ladder",
+   "result": "Probe 1 (10487) FAILED after 8:28: c3_a20 inputs verified byte for byte (input sha 5bc3024416f7), then c3_a30 (18,828,729 particles) died in cudaMalloc at integration start with 56,308 MiB held by our process and 16,332 MiB by session A's ladder process on the same card. Probe 2 (10490) on c3_a20_r15mm: 9,206,194 particles, peak VRAM 44,480 MiB (4,947 B per particle), 11.8 s per step attempt, 1.46"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T144332-0700__apmc5__cursor__fp2-c3-segment-change.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "fp2-c3-segment-change",
+   "result": "The flight C3 change is a compact, persistent bump plus broad low-order bending, not a crater. On the 2022-05-27 sensing the bump fits a Gaussian of 1096 nm OPD amplitude and 0.174 m sigma, centred 0.359 m from the segment centre on the side toward the primary-mirror centre and 0.070 m from the strut shadow, with 0.21 of its volume on unreported pixels; adding it to the 6 correctable modes takes t"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T144425-0700__apmc5__cursor__fp2-integration-lane-merge.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "fp2-integration-lane-merge",
+   "result": "apmc5/fp2-integration holds all eight lanes plus the Roman registry regeneration; every requested check passes. Open items: anomaly_scene_perforation_v1/v2, anomaly_scene_tear_v1 and lwir_noise_audit_v1 lack registry entries; the merged damage_layer.py has been compiled and imported but not exercised by a real render; tear_scene.py and damage_layer.py fall outside the literal-check module globs. N"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T144941-0700__apmc5__cursor__ule-validation-sph-fracture.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "ule-validation-sph-fracture",
+   "result": "Stopped partway by D-apmc5-487. Only shot 07575 was measured, at V_eff 1e-9, 3.162e-8 and 1e-6 m3. Across the whole bracket the model damage is too narrow and too deep: D>0 depth ratio 3.80 to 4.09, D=1 lateral diameter ratio 0.17 to 0.23, D>0 surface diameter 0.19 to 0.49; only the farthest D>0 lateral speck (0.83 to 1.04) reaches the test diameter. The stressed-volume bracket does not close the "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T151049-0700__apmc5__cursor__fp2-integration-damage-layer-proof.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "fp2-integration-damage-layer-proof",
+   "result": "- Registry: four entries committed at 3cbfa64a; ids unique across studies, weeks, milestones and experiments; tests/test_layout_gates.py passes. - Composer v2 on integration needed two fixes before it could run: the sources attempt (254b67 for 632ce5) and the profile-driven material lists (35914756). Composer v1 carries the same fix and has not been rerun. - Crater: damage_A0001.usda (sha256 aba8b"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T152413-0700__apmc5__cursor__c3-segment-figure-layer.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "c3-segment-figure-layer",
+   "result": "The C3 flight figure change is in the fault pack as an isolated displacement layer on Segment_13 (test content, not published), and a test-mode run measured it not observable at 5 m and 25 m under mirror_specular and grazing_relief in rendered RGB, the camera model at -1, 0 and +1 stops, and range; LWIR is not supported for this family. Next: the full-mode run (all three presets) for the executed-"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T152420-0700__apmc5__cursor__fp2-c3-perforation-facesheet.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "fp2-c3-perforation-facesheet",
+   "result": "- **Bracket:** stated machined facesheet 2.489 mm (Cutting Tool Engineering) and 2.5 +/- 0.05 mm (Engineering Subcontractor); AMSD heritage face plate 1.7 mm (Coyle tutorial); mass ceiling 7.46 mm from 13.8 kg/m2 and 1.85 g/cm3; the post-polish flight value and the rib share are unsourced. - **Estimate:** at 2.489 mm, perforation by the 1.8 P criterion needs 11.6 J (SPH anchor) to 16.3-17.1 J (Be "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T160854-0700__apmc5__cursor__fp2-status-composer-shutdown.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "fp2-status-composer-shutdown",
+   "result": "Commits 514a7fe2 (Experiment status) and abd7afee (Kit close stall window) on apmc5/fp2-integration, not pushed. Composer v1 on integration (job 10520 COMPLETED) reproduces lane job 10137: all 20 layer, mask, scene, isolation and swap files byte-identical, all six observability verdicts identical; differences are REPRODUCE commit, attempt and run record, authored timestamps, a new through_hole_pix"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T161509-0700__apmc5__cursor__c3-figure-full-run.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "c3-figure-full-run",
+   "result": "The provenance defect is fixed at its source and proven both ways on real runs: the refusal fired against attempt 350a52 (b391ed25 recorded, 063974bc checked out), and the pass path ran in job 10521. Job 10521 COMPLETED (exit 0:0, wall 00:28:31; capture steps 10521.0 at 00:10:45 and 10521.1 at 00:12:18) at 2464x2056 and 128 spp across all three presets. The C3 figure change is unobservable on ever"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T165335-0700__apmc5__cursor__sph-perforation-severity-extension.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "sph-perforation-severity-extension",
+   "result": "Material validity is established with sources: every draw shocks film and projectile past the highest measured LASL particle velocity, past the 65 GPa top of the public polyimide data from about 11 km/s, and into the melt or decomposition regime above about 30 GPa; the 72 km/s points exceed both rebuilt tables. A 20-case covering ladder exists; oblique impact is implemented and the 45 degree launc"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T165548-0700__apmc5__cursor__fp2-integration-merge-checks.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "fp2-integration-merge-checks",
+   "result": "- **Merges:** aa8b874a (C3 change maps), bf3a3a24 (C3 figure layer, registry union), c0ed2177 (Heliospace comparison), e70c5938 (C3 shape gates). Nothing pushed. - **Checks:** py_compile 9 of 9; jwst-nb check 2 of 2 with 0 warnings; pytest layout gates, target adapter schema and fault registry v3: 36 passed; literals 0 violations; registry v3 --check rc 0 (roman problems 0); private paths 182 base"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T183302-0700__apmc5__cursor__c3-perforation-admin-ladder-production.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "c3-perforation-admin-ladder-production",
+   "result": "Job 10555 was live at the probe (output written seconds earlier, device at 100 percent) and was cancelled; sacct confirms CANCELLED+ after 00:16:48 on 8 admin slices. Job 10554 completed in under a second. The 1.7 mm ladder copy reached 184.9 ns, short of probe dump 5 (190.9 ns) and of job 10511 (197.8 ns); the case had not perforated (probe dump 5: hole 0.0000 mm, 9.80e-9 kg of beryllium past the"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T184759-0700__apmc5__cursor__polymer-high-pressure-eos.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "polymer-high-pressure-eos",
+   "result": "Stopped partway on owner cancellation. Sources and facts committed in 09090961; no EOS table built or validated. Best data: polyimide (fluorinated, rho0 1.50) one Takamatsu point at 589 GPa plus a foam point at 5.8 TPa, Kapton 80 to 600 GPa from the Katagiri abstract with no numbers; polystyrene CH 25 McCoy shots 106 to 1039 GPa with Us = 2.991 + 1.311 up stated valid to 2000 GPa. Unsourced: numer"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T185624-0700__apmc5__cursor__fp2-stagecards-lane-cards.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "fp2-stagecards-lane-cards",
+   "result": "Eleven new cards and five pipeline registrations committed at a413f9ec on apmc5/fp2-stagecards (not pushed). Walkthrough test job 10577 FAILED in section 9.2 with KeyError elapsed_s: scene lanes write gpu_cost.csv with render_s and launch_elapsed_s, not elapsed_s. Sections 2 to 7 and 9.1 completed. Next step: session A's walkthrough reads the scene cost columns (or cards name their cost column), t"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T190027-0700__apmc5__cursor__anomaly-scene-combined-v1.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "anomaly-scene-combined-v1",
+   "result": "In progress."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T190214-0700__apmc5__cursor__kit-close-hang-merge-a.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "kit-close-hang-merge-a",
+   "result": "Kit close supervisor now trips on a hung close and still exits 0 after a complete unchanged report; proven on real Kit (jobs 10574 normal, 10575 forced hang). Session A's walkthrough merged at d57b0c18 with all checks green. Not proven: a natural long close with a 60 s semaphore wait under the new window; the next production render exercises it and its receipt records max_idle_s. LWIR regeneration"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T190623-0700__apmc5__cursor__fault-pack-v2-notebook.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "fault-pack-v2-notebook",
+   "result": "The fault pack v2 notebook, stage map, experiment, protocol, sbatch and registry entries are committed on apmc5/fp2-pack-v2 (1cad9222, 52ab9151; not pushed). Test mode passed end to end inside a two-slice interactive allocation (job 10584). The full run of record is not yet possible: the combined scene attempt is pending on apmc5/fp2-combined, the perforation scene bab3a8 is a test-mode run whose "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-04T191149-0700__apmc5__cursor__fp2-walkthrough-closeout.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "fp2-walkthrough-closeout",
+   "result": "Both D-apmc5-498 defects fixed and committed separately; test mode completes end to end (job 10587). Full mode still fails on 5 missing cards and 17 unsealed primary runs; the checklist is in the session report. Not pushed or published."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-05T072816-0700__apmc5__cursor__isaac-anomaly-scene-launcher.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "isaac-anomaly-scene-launcher",
+   "result": "The desktop now has Isaac Sim - JWST Anomaly Scenes; a real launch opened the flagship scene in a native window on display :2 on the team card (session left running for the owner). The source folder is hashed by the pending candidate request, so nothing should be saved over it."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-05T075513-0700__apmc5__cursor__fault-pack-v2-pr-delivery.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "fault-pack-v2-pr-delivery",
+   "result": "Request 148 carries fault pack v2 and the jwst_anomaly_scenes v1 release with every run sealed, every link verified, and the release validated from the sealed records. Open: the owner runs the second seal (tmux agent-shared:fp2-seal2), approves and merges 148, and closes 141; after merge the release is assembled from the merged commit and requested; fault_pack v2 waits for 24.0 GB of record space;"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-05T100443-0700__apmc5__cursor__pause-gpu-jobs-restart.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "pause-gpu-jobs-restart",
+   "result": "Jobs 10842 (`g1-v2-w2-10k`, yliu) and 10891 (`dt-regate`, sbaral) are pending and held. Their GPU processes were gone on the next sample. Release after the restart with `scontrol release 10842 10891`. Job 10842's batch script sets `FACTORY_RESUME_RUN_ID` when a run directory already exists, so the release continues completed frame chunks. Job 10891's batch script removes the in-progress notebook a"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-05T135903-0700__mmaciejewski__claude-code__g1-26-resolving-grid-rerun.md",
+   "user": "mmaciejewski",
+   "tool": "claude-code",
+   "slug": "g1-26-resolving-grid-rerun",
+   "result": "- **Reproduced under mmaciejewski.** Job 10905 reproduces run 7a6ab9 on the resolving grid. `transient_departure.csv`, `cold_run_trajectory.csv` and `channels.csv` are byte-identical, and `convergence.csv` differs only in `integrator_s`. At the 1 s step the transient-window departure is 2.99e-4 of the bar 0.01. The bar holds to 16 s and is missed at 64 s. - **Job 10904 failure unexplained:** the c"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-05T150532-0700__apmc5__cursor__lwir-overview-launcher-merge.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "lwir-overview-launcher-merge",
+   "result": "The release now carries a whole-telescope healthy-versus-damaged comparison in visible and LWIR under both LWIR rules, the inspector LWIR camera's own whole-telescope frames and a detection matrix, all reproduced from the sealed records with the run-of-record rule validated exactly. LWIR shows the tears from the Sun side at survey and whole-telescope range under the leaf rule; the perforation hot "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-05T161040-0700__apmc5__cursor__pr148-main-update.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "pr148-main-update",
+   "result": "PR 148 contains current canonical main at head bf1620ed, its tests fail only main's own failures, and its gates are green. The runbook's step 0 is fixed and every step now names bf1620ed; the owner runs it from tmux window agent-shared:pr148-runbook. The release assembled at 4965ae50 differs from this head only by the merged `autonomous/` files, which the assembler does not read; step 4 assembles "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-05T162132-0700__apmc5__cursor__pr148-runbook-all-steps.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "pr148-runbook-all-steps",
+   "result": "The owner's one-command run of steps 2 to 7 is staged in tmux socket /tmp/tmux-1000/jwst-agent, window agent-shared:3 pr148-all. PR 148 is already merged; the remaining steps close 141, assemble the release from be51c7be, request, approve, refuse rc1 and rc2, and reinstall the launcher."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-05T163032-0700__apmc5__cursor__g1-24-evidence-after-publish.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-24-evidence-after-publish",
+   "result": "Every step of the owner's runbook and the second seal completed and verified against the forge, the published asset tree, the materialized root, the installed launcher and the sealed records. Draft request 159 marks the two now-existing evidence items present; the owner reviews and merges it."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-06T074811-0700__sbaral__claude-code__oi-02-record-completeness.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "oi-02-record-completeness",
+   "result": "The branch is pushed at ddc81776, level with canonical main, with a clean tree. It carries the instrument, tests, stage, protocol with its four recorded deviations, knobs, launcher, three proof sets and an experiment record that now names every full run and every probe, test-mode and ladder run since Oct 2. Decisions D-sbaral-013 to D-sbaral-027 are in the group decision log and seven session logs"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-06T080215-0700__sbaral__claude-code__oi-02-evidence-attachment.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "oi-02-evidence-attachment",
+   "result": "Request 152 is open for review (WIP removed by Sarthak), mergeable, with no merge lane covering it, so a maintainer merges. The branch at dab344d7 now attaches the OI-02 result to the G1-06 and G1-14 evidence, which OI-02 asks for and the request had not done. Forge gates on dab344d7 to be read after push."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-06T081528-0700__sbaral__claude-code__oi-02-knockin-residual-cause.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "oi-02-knockin-residual-cause",
+   "result": "Cause found, by a diagnostic outside the committed instrument. The knock-in copy and the root compose the same scene. With the denoiser on (job 11413), largest per-class differences in 8-bit levels: root with preset authored against the knock-in 0.0218; between two launches of one arm 0.0212 to 0.0231; root with preset authored against root switched at render time 0.1763; knock-in against root swi"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-06T083636-0700__sbaral__claude-code__oi-02-root-opens-in-preset.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "oi-02-root-opens-in-preset",
+   "result": "Finished. Job 11451 is the run of record. Knock-in against root: 144 of 144 frames match, 0 class rows above the detection ratio, largest difference 0.027 8-bit levels against 44.4 for the upstream stage. Switch effect: up to 0.178 levels and 161 of 655 class rows flagged in the two non-default presets, 0 of 327 in the default. Null: 7 of 3,893 class rows and 3 of 432 frames flagged, no class clai"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-06T111633-0700__sbaral__claude-code__oi-02-gate-switch-check.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "oi-02-gate-switch-check",
+   "result": "A hand-run check, outside the instrument. The inference in comments 1832 and 1842 is not supported for the one fixed-gate package these renders can test. Where the switch moves a class by more than 3 times the floor, the v1.2 frames the gate shipped on Sep 25 sit nearer the root opened in its preset than the root switched at render time: grazing_relief 13 of 13 rows, sunshield_backlit 34 of 44; wh"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-06T113129-0700__sbaral__claude-code__oi-02-gate-switch-v2-test.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "oi-02-gate-switch-v2-test",
+   "result": "Finished. On the current published v2 the switch at render time moves a class by more than 3 times the floor in 15 of 234 class rows (1 in grazing_relief, 14 in sunshield_backlit), up to 0.18 8-bit levels; in those rows the shipped frame is nearer the switched render in 6 of 15, which decides nothing because the shipped frames sit further from either render (median 0.03 levels) than the switch mov"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-06T155135-0700__sdaingade__antigravity__g1-09-scene-v2-assembly.md",
+   "user": "sdaingade",
+   "tool": "antigravity",
+   "slug": "g1-09-scene-v2-assembly",
+   "result": "- Successfully assembled JWST-Inspect Scene Release v2 baseline candidate with full hierarchy preservation, integrated inspector microsat at standoff, and configurable variant sets (target: jwst/roman, scenario: healthy/c3/tear/mli/flagship, lighting: mirror_specular/grazing_relief/sunshield_backlit). - Closed open item OI-16 and advanced OI-11 to candidate verification."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-07T103713-0700__sbaral__claude-code__g1-06-rejecting-fixtures.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-06-rejecting-fixtures",
+   "result": "Stopped partway, by design: the first slice of the card, in draft request 167, forge gates green at 53fcb5f6. With the publisher's two records set aside, the published scene v2 passes 8 of 8; each fixture fails exactly one dimension: an unlabelled mesh fails `labels`; a changed up axis, unit or default prim, or an absent frames document, fails `frames`; a blanked provenance field adds exactly the "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-07T104245-0700__sbaral__claude-code__g1-06-mission-lighting-overlap.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-06-mission-lighting-overlap",
+   "result": "Stopped before building, with a finding. Request 153 (cshen, open, mergeable) adds `render_category`, `gallery_fill_intensity`, `variant` and `view_exposure_override` to the required fields of every `capture_sidecar_v2` sidecar. The published scene v2 sidecars are `capture_sidecar_v2` and carry none of the three new fields, so under request 153 the acceptance script fails `render_completes` on the"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-07T104907-0700__sbaral__claude-code__g1-06-fault-truth-check.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-06-fault-truth-check",
+   "result": "Second slice of the card, pushed at 7d1ebd4a on request 167. The fault-truth check passes all 26 published anomaly scenes. Its fixtures fail the row they target and no other: truth labels authored on the rendered stage fail `rendered_stage`, one label of any of the three kinds being enough; truth also placed under a field the registry denies to consumers fails `document` and blocks the labelled-st"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-07T110832-0700__sbaral__claude-code__g1-06-target-adapter-check.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-06-target-adapter-check",
+   "result": "Third slice of the card, pushed at fe7fa588 on request 167. Both real targets pass. Fixtures fail the row they target and no other: a dropped required key fails `required_keys`; an unclassified key fails `classified_keys`; a layer naming the other target fails `identity`; a located file moved away fails `named_files`; JWST's shape bars placed in Roman's layer fail `contract_agreement` against the "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-07T112326-0700__sbaral__claude-code__g1-06-mission-frames-check.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-06-mission-frames-check",
+   "result": "None"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-07T113903-0700__sbaral__claude-code__g1-06-remaining-named-checks.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-06-remaining-named-checks",
+   "result": "Built and pushed (head `ab831ada`): three named checks, one runner, and rejecting fixtures for each row; the gate tests pass. On the published releases: scene v2 passes target adapter, fault truth (113 lines over the anomaly set) and provenance, and fails telemetry schema and mission frames; Roman v3 passes target adapter and provenance, fails the same two, and has no anomaly set, so fault truth i"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-07T114527-0700__sbaral__claude-code__g1-06-named-checks-gate-wiring.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-06-named-checks-gate-wiring",
+   "result": "The gate now requires the named checks. On the published releases the runner gives scene v2 three of five and Roman v3 two of four judged, failing telemetry schema and mission frames in both, so GATE-09 would be red on either until the mission contract names the current releases and the measurement specification is refrozen on the current register. Request 167 describes all of it and stays a draft"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-07T115618-0700__sbaral__claude-code__g1-06-gate-test-mode-run.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-06-gate-test-mode-run",
+   "result": "Not finished: the release gate's new section has still not executed. Job 12122 failed in 4 min 9 s because `run_pipeline.sbatch` does not set the shared browser path and the PDF export found no browser. Job 12124 ran five stages green and stopped at look-dev, whose two capture owners need 16,208 MiB against the 11,720 MiB that four slices grant. Job 12129 ran look-dev green in 793 s and stopped in"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-07T121658-0700__apmc5__cursor__review-prs-152-153-159.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "review-prs-152-153-159",
+   "result": "- **Request 153** is fixed in place and verified on the real renderer. The review finding that the published v2 could no longer be judged is closed; a further defect found in review, a gallery fill that lit nothing, is fixed and proven against the Oct 3 baseline. - **Request 152** is fixed in place. A silent layer-name collision in the re-gate walk is now recorded. The collision survey also found "
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-07T131207-0700__sbaral__claude-code__g1-06-gate-test-mode-resume.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-06-gate-test-mode-resume",
+   "result": "Not finished. Job 12142 ran validation renders to the end in 2,641 s with the reduced report set (one profiler report exported) and the stage was not green: criterion REN-04 failed with 3 of 3 views rendered, sidecars complete and 2 of 3 views inside the exposure band, the other five criteria passing. The launcher does not continue past a stage that is not green, so the release gate did not run an"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-07T140839-0700__sbaral__claude-code__g1-06-validation-stage-blockers-comment.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-06-validation-stage-blockers-comment",
+   "result": "The comment is posted. Request 167 stays a draft at `18b862a0` with forge gates green; GATE-09 has no executed run. Next: wait for a reply on the profiler regression and on where the launcher fixes belong, then run the chain for the proof run."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-08T053249-0700__sbaral__claude-code__g1-06-merge-main-into-167.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-06-merge-main-into-167",
+   "result": "The branch contains canonical main, including requests 152 and 153, and is 0 commits behind it with no conflict. The nine named test files pass (119 tests), including main's render-category tests and the published scene v2 control with the custody files set aside under main's new sidecar rule; the wider selection passes (207 tests). The notebook has 0 structure warnings. The forge still reports th"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-08T053944-0700__sbaral__claude-code__g1-06-request-167-description-refresh.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-06-request-167-description-refresh",
+   "result": "The description now says the branch contains main, that mission lighting came with request 153, that the proof run is blocked for the reasons in comment 1994, that the test command passes 119 tests at the merged head, and that the frozen-contracts test fails two tests in files this branch does not change, one of them for the same reason the telemetry-schema check reports. The request stays a draft"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-08T054419-0700__sbaral__claude-code__g1-06-split-request-167.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-06-split-request-167",
+   "result": "Request 168 is open as a draft at `3943977c` with the fixtures, the five programs and the runner; request 167 is the wiring-only draft and each names the other. The tests pass on the split branch (97), and the evidence was re-run at its head with the same results as before: scene v2 three of five named checks, Roman v3 two of four judged, the two earlier releases failing provenance on undeclared p"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-08T094046-0700__sbaral__claude-code__g1-06-gate-rerun-note.md",
+   "user": "sbaral",
+   "tool": "claude-code",
+   "slug": "g1-06-gate-rerun-note",
+   "result": "The request now records why its gate check is stuck on pending and asks for a re-run. Still a draft. Next: check the gate after a reply, then the member removes the WIP prefix."
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-08T105410-0700__cshen__ssh__pr153-peer-review-followup.md",
+   "user": "cshen",
+   "tool": "ssh",
+   "slug": "pr153-peer-review-followup",
+   "result": "None"
+  },
+  {
+   "path": "/data/groups/digital_twin/agent_logs/2026-10-08T114116-0700__apmc5__cursor__g1-weekly-status-oct08.md",
+   "user": "apmc5",
+   "tool": "cursor",
+   "slug": "g1-weekly-status-oct08",
+   "result": "The October 8 Group 1 report is built, checked and in request 169 with 5 report figures, 72 options and 12 videos centred on JWST anomaly scenes v1 and fault pack v2; open items, notebook index, issue register, plan and handoffs are updated, and Temu Notion carries the status of all 29 Group 1 cards, the Group 1 handoffs and an October 8 status section. Next: the merge of request 169, then the wee"
+  }
+ ],
+ "merged_requests": [
+  {
+   "request": 166,
+   "title": "Group 3 autonomous sync main e0b4d3a",
+   "author": "jwei",
+   "date": "2026-10-06",
+   "commit": "d2010a20e254ce122f20fc8189077f9c66d701a6"
+  },
+  {
+   "request": 161,
+   "title": "Revert PR #158",
+   "author": "hzhang",
+   "date": "2026-10-05",
+   "commit": "461c90e30890c353ac602dad4fde0523e3bca936"
+  },
+  {
+   "request": 160,
+   "title": "Canonical root cleanup and shared documentation refresh",
+   "author": "apmc5",
+   "date": "2026-10-05",
+   "commit": "ee9cf3dd390e8691693cb677d65a9a2ad729111c"
+  },
+  {
+   "request": 156,
+   "title": "G1-28 G1-06 Private paths cleanup",
+   "author": "apmc5",
+   "date": "2026-10-05",
+   "commit": "6622370fdf70bdf3ec497a28d2b190151deb6a6a"
+  },
+  {
+   "request": 148,
+   "title": "G1-24 G1-12S Fault pack v2 and JWST anomaly scenes v1",
+   "author": "apmc5",
+   "date": "2026-10-05",
+   "commit": "be51c7bed163d164458b371560f99d8f4d569ffc"
+  },
+  {
+   "request": 158,
+   "title": "Copy jwst_code from GitLab BC_V2 30019d1",
+   "author": "hzhang",
+   "date": "2026-10-05",
+   "commit": "7a340f33fc5d8f6fef9baa0297fc17a10a936901"
+  },
+  {
+   "request": 155,
+   "title": "G1-28 G1-06 No private folders in published trees",
+   "author": "apmc5",
+   "date": "2026-10-03",
+   "commit": "bd640c695e3594f058912cff11f06706680fa5b8"
+  },
+  {
+   "request": 149,
+   "title": "G2-04 G2-17 G2-26 Deliver scene-v1 development MVP",
+   "author": "chuang",
+   "date": "2026-10-03",
+   "commit": "ac0ac6023ff275a9be2952c7c860f9aa6c66c4c7"
+  },
+  {
+   "request": 151,
+   "title": "G1-04 G1-14 Gallery tools from pinned specs",
+   "author": "apmc5",
+   "date": "2026-10-03",
+   "commit": "d9c16bd5ef7d2e8ae03d2d2116e8ba406e353df3"
+  },
+  {
+   "request": 138,
+   "title": "B5 10K production candidate evidence",
+   "author": "yliu",
+   "date": "2026-10-02",
+   "commit": "f6c4ef8daa548a5dece02890e1f74bd662813792"
+  },
+  {
+   "request": 114,
+   "title": "G2-06 Record B6 development split acceptance",
+   "author": "chuang",
+   "date": "2026-10-02",
+   "commit": "6db1c81e8a2fb04c2242d3f4db04e974294f0acb"
+  },
+  {
+   "request": 87,
+   "title": "G2-19 anomaly specification",
+   "author": "csiu",
+   "date": "2026-10-02",
+   "commit": "96d1f69015c9569b0c65570746d0960eed28d658"
+  },
+  {
+   "request": 85,
+   "title": "G2-16 handover checks and G2-18 temporal loader",
+   "author": "csiu",
+   "date": "2026-10-02",
+   "commit": "638b02343313b3aa2c19f8536bf68d17b4acf009"
+  },
+  {
+   "request": 91,
+   "title": "G2-15 Historical notebook retention review",
+   "author": "csiu",
+   "date": "2026-10-02",
+   "commit": "73766ea837607d495ea50057d9b15ecf1de33495"
+  },
+  {
+   "request": 147,
+   "title": "G1-22 Dynamics reference fixtures",
+   "author": "apmc5",
+   "date": "2026-10-02",
+   "commit": "2769c6e5c2b6be4001dfaa3f089019130b8becb6"
+  },
+  {
+   "request": 146,
+   "title": "G1-29 Observatory in-place repair",
+   "author": "apmc5",
+   "date": "2026-10-02",
+   "commit": "989ab5c6b7fb396ecded8b5320f70f7e8dfe04dd"
+  },
+  {
+   "request": 94,
+   "title": "B6: training budget, exact resume, group2 taxonomy and the three-seed curve on the 10k 1080p run (development results)",
+   "author": "cseo",
+   "date": "2026-10-01",
+   "commit": "ff783dc54127622383ab3b5c3268a9d23e35439a"
+  },
+  {
+   "request": 140,
+   "title": "G1-29 Director controls operable at launch",
+   "author": "apmc5",
+   "date": "2026-10-01",
+   "commit": "229419be57fbb445d6d43c8e12e681c61fed81f3"
+  },
+  {
+   "request": 139,
+   "title": "G1-29 Observatory demo transport, layout and console fixes",
+   "author": "apmc5",
+   "date": "2026-10-01",
+   "commit": "28fd96bbbf84707c83b7c0a291b4df75d37718cb"
+  },
+  {
+   "request": 112,
+   "title": "G1-26 Lumped thermal model selection",
+   "author": "mmaciejewski",
+   "date": "2026-10-01",
+   "commit": "06af3b95499e7a567cf60631de1ad01d60e66722"
+  }
+ ],
+ "published_assets": [
+  "/data/shared/assets/digital_twin/inspector_microsat",
+  "/data/shared/assets/digital_twin/inspector_microsat_v2",
+  "/data/shared/assets/digital_twin/jwst_anomaly_scenes",
+  "/data/shared/assets/digital_twin/solar_system_observatory"
+ ]
+}

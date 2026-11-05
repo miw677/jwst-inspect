@@ -1,0 +1,24 @@
+# Run outputs and large generated trees (regenerate locally)
+runs/
+bundles/
+releases/candidate/
+releases/approved/
+outputs/
+backup/
+__pycache__/
+*.pyc
+.cufile.log
+cufile.log
+.ipynb_checkpoints/
+.DS_Store
+
+# Executed / exported notebook products at the folder root (rebuild from the
+# notebook); anchored so curated copies under results/ stay trackable.
+/phase1_weeks1_2.html
+/phase1_weeks1_2.pdf
+*.nbconvert.ipynb
+
+# Local caches and machine-specific noise
+.cache/
+*.sqsh
+enroot-*/

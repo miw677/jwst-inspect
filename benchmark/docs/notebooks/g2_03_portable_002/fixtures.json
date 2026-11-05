@@ -1,0 +1,497 @@
+{
+  "schema": "g2-03-fixture-gate-v1",
+  "noise": {
+    "status": "pass",
+    "checks": {
+      "standardized_mean": true,
+      "standardized_variance": true,
+      "gaussian_cdf": true,
+      "dropout_coverage": true
+    },
+    "valid_count": 186673,
+    "eligible_count": 196608,
+    "standardized_mean": 0.0020704485853671713,
+    "standardized_variance": 0.9987760553327737,
+    "gaussian_cdf_distance": 0.0017591755682636045,
+    "dropout_fraction": 0.05053202311197913,
+    "bounds": {
+      "mean_abs": 0.006997556975915526,
+      "variance": [
+        0.98803180935245,
+        1.012039809441238
+      ],
+      "cdf": 0.0042313830489852525,
+      "dropout_abs": 0.0041230870375888375
+    },
+    "confidence": 0.99,
+    "method": "Normal mean, Laurent-Massart chi-square variance, DKW CDF and Hoeffding dropout; Bonferroni family-wise coverage",
+    "preset": {
+      "source_kind": "synthetic_proxy",
+      "intended_use": "sensor software residual and missing-return validation",
+      "units": "metre",
+      "depth_convention": "radial_range",
+      "sigma_m": 0.01,
+      "bias_m": 0.0,
+      "dropout_probability": 0.05,
+      "minimum_range_m": 0.1,
+      "maximum_range_m": 100.0,
+      "seed": 50,
+      "confidence": 0.99,
+      "rationale": "Configured Gaussian and Bernoulli engineering proxy; not a calibrated or certified flight instrument"
+    }
+  },
+  "exposure": {
+    "exposure_low": 101.52046881781683,
+    "exposure_high": 151.55653720431857
+  },
+  "status": "pass",
+  "metrics": [
+    {
+      "fixture": "plane",
+      "check": "foreground_pixels",
+      "value": 196608.0,
+      "limit": 0.0,
+      "passed": true
+    },
+    {
+      "fixture": "plane",
+      "check": "invalid_foreground_returns",
+      "value": 0.0,
+      "limit": 0.0,
+      "passed": true
+    },
+    {
+      "fixture": "plane",
+      "check": "unexplained_background_returns",
+      "value": 0.0,
+      "limit": 0.0,
+      "passed": true
+    },
+    {
+      "fixture": "plane",
+      "check": "radial_error_over_budget",
+      "value": 0.0002518475466330497,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "fixture": "plane",
+      "check": "axial_error_over_budget",
+      "value": 0.00019073486328125,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "fixture": "plane",
+      "check": "radial_axial_relation",
+      "value": 1.451173365918379e-07,
+      "limit": 0.001,
+      "passed": true
+    },
+    {
+      "fixture": "plane",
+      "check": "box_count",
+      "value": 1.0,
+      "limit": 0.0,
+      "passed": true
+    },
+    {
+      "fixture": "plane",
+      "check": "mask_box_edge_error_px",
+      "value": 0.0,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "fixture": "plane",
+      "check": "camera_resolution",
+      "value": 1.0,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "fixture": "plane",
+      "check": "world_to_camera_error",
+      "value": 0.0,
+      "limit": 1e-06,
+      "passed": true
+    },
+    {
+      "fixture": "plane",
+      "check": "camera_calibration_error",
+      "value": 0.0,
+      "limit": 1e-06,
+      "passed": true
+    },
+    {
+      "fixture": "sphere",
+      "check": "foreground_pixels",
+      "value": 214452.0,
+      "limit": 0.0,
+      "passed": true
+    },
+    {
+      "fixture": "sphere",
+      "check": "invalid_foreground_returns",
+      "value": 0.0,
+      "limit": 0.0,
+      "passed": true
+    },
+    {
+      "fixture": "sphere",
+      "check": "unexplained_background_returns",
+      "value": 0.0,
+      "limit": 0.0,
+      "passed": true
+    },
+    {
+      "fixture": "sphere",
+      "check": "radial_error_over_budget",
+      "value": 0.06303906812308953,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "fixture": "sphere",
+      "check": "axial_error_over_budget",
+      "value": 0.06309358262863535,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "fixture": "sphere",
+      "check": "radial_axial_relation",
+      "value": 1.7654664130617448e-07,
+      "limit": 0.001,
+      "passed": true
+    },
+    {
+      "fixture": "sphere",
+      "check": "box_count",
+      "value": 1.0,
+      "limit": 0.0,
+      "passed": true
+    },
+    {
+      "fixture": "sphere",
+      "check": "mask_box_edge_error_px",
+      "value": 0.0,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "fixture": "sphere",
+      "check": "camera_resolution",
+      "value": 1.0,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "fixture": "sphere",
+      "check": "world_to_camera_error",
+      "value": 0.0,
+      "limit": 1e-06,
+      "passed": true
+    },
+    {
+      "fixture": "sphere",
+      "check": "camera_calibration_error",
+      "value": 0.0,
+      "limit": 1e-06,
+      "passed": true
+    },
+    {
+      "fixture": "checkerboard",
+      "check": "foreground_pixels",
+      "value": 196608.0,
+      "limit": 0.0,
+      "passed": true
+    },
+    {
+      "fixture": "checkerboard",
+      "check": "invalid_foreground_returns",
+      "value": 0.0,
+      "limit": 0.0,
+      "passed": true
+    },
+    {
+      "fixture": "checkerboard",
+      "check": "unexplained_background_returns",
+      "value": 0.0,
+      "limit": 0.0,
+      "passed": true
+    },
+    {
+      "fixture": "checkerboard",
+      "check": "radial_error_over_budget",
+      "value": 0.0002518475466330497,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "fixture": "checkerboard",
+      "check": "axial_error_over_budget",
+      "value": 0.00019073486328125,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "fixture": "checkerboard",
+      "check": "radial_axial_relation",
+      "value": 1.451173365918379e-07,
+      "limit": 0.001,
+      "passed": true
+    },
+    {
+      "fixture": "checkerboard",
+      "check": "box_count",
+      "value": 1.0,
+      "limit": 0.0,
+      "passed": true
+    },
+    {
+      "fixture": "checkerboard",
+      "check": "mask_box_edge_error_px",
+      "value": 0.0,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "fixture": "checkerboard",
+      "check": "camera_resolution",
+      "value": 1.0,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "fixture": "checkerboard",
+      "check": "world_to_camera_error",
+      "value": 0.0,
+      "limit": 1e-06,
+      "passed": true
+    },
+    {
+      "fixture": "checkerboard",
+      "check": "camera_calibration_error",
+      "value": 0.0,
+      "limit": 1e-06,
+      "passed": true
+    },
+    {
+      "fixture": "checkerboard",
+      "check": "observed_corner_reprojection_rmse_px",
+      "value": 0.28924922378250656,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "fixture": "translated",
+      "check": "foreground_pixels",
+      "value": 196608.0,
+      "limit": 0.0,
+      "passed": true
+    },
+    {
+      "fixture": "translated",
+      "check": "invalid_foreground_returns",
+      "value": 0.0,
+      "limit": 0.0,
+      "passed": true
+    },
+    {
+      "fixture": "translated",
+      "check": "unexplained_background_returns",
+      "value": 0.0,
+      "limit": 0.0,
+      "passed": true
+    },
+    {
+      "fixture": "translated",
+      "check": "radial_error_over_budget",
+      "value": 0.000266095460975895,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "fixture": "translated",
+      "check": "axial_error_over_budget",
+      "value": 0.00019073486328125,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "fixture": "translated",
+      "check": "radial_axial_relation",
+      "value": 1.451173365918379e-07,
+      "limit": 0.001,
+      "passed": true
+    },
+    {
+      "fixture": "translated",
+      "check": "box_count",
+      "value": 1.0,
+      "limit": 0.0,
+      "passed": true
+    },
+    {
+      "fixture": "translated",
+      "check": "mask_box_edge_error_px",
+      "value": 0.0,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "fixture": "translated",
+      "check": "camera_resolution",
+      "value": 1.0,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "fixture": "translated",
+      "check": "world_to_camera_error",
+      "value": 0.0,
+      "limit": 1e-06,
+      "passed": true
+    },
+    {
+      "fixture": "translated",
+      "check": "camera_calibration_error",
+      "value": 0.0,
+      "limit": 1e-06,
+      "passed": true
+    },
+    {
+      "fixture": "translated",
+      "check": "observed_corner_reprojection_rmse_px",
+      "value": 0.24903520375029625,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "fixture": "exposure",
+      "check": "brightness_increase",
+      "value": 50.03606838650174,
+      "limit": 0.0,
+      "passed": true
+    },
+    {
+      "fixture": "clipped",
+      "check": "valid_returns",
+      "value": 0.0,
+      "limit": 0.0,
+      "passed": true
+    },
+    {
+      "fixture": "noise",
+      "check": "distribution_checks",
+      "value": 4.0,
+      "limit": 4.0,
+      "passed": true
+    }
+  ],
+  "failures": [],
+  "elapsed_s": 0.6742803800152615,
+  "job_id": "7855",
+  "preset": {
+    "width": 1920,
+    "height": 1080,
+    "seed": 50,
+    "distance_m": 10.0,
+    "sphere_radius_m": 2.0,
+    "sphere_segments": 256,
+    "square_m": 0.5,
+    "board_rows": 6,
+    "board_cols": 8,
+    "focal_mm": 24.0,
+    "aperture_mm": 36.0,
+    "near_m": 0.1,
+    "far_m": 100.0,
+    "subframes": 16,
+    "light_intensity": 1000.0,
+    "depth_convention": "radial_range_m",
+    "camera_convention": "USD camera looks along -Z with +Y up; pixel edges origin top left",
+    "source_kind": "simulated_physics",
+    "intended_use": "analytic fixture labels, not flight sensor observations",
+    "cases": {
+      "plane": {
+        "object": "plane",
+        "translation": [
+          0,
+          0,
+          0
+        ],
+        "near_m": 0.1,
+        "exposure_time": 0.019999999552965164
+      },
+      "sphere": {
+        "object": "sphere",
+        "translation": [
+          0,
+          0,
+          0
+        ],
+        "near_m": 0.1,
+        "exposure_time": 0.019999999552965164
+      },
+      "checkerboard": {
+        "object": "checkerboard",
+        "translation": [
+          0,
+          0,
+          0
+        ],
+        "near_m": 0.1,
+        "exposure_time": 0.019999999552965164
+      },
+      "translated": {
+        "object": "checkerboard",
+        "translation": [
+          0.5,
+          0.25,
+          0
+        ],
+        "near_m": 0.1,
+        "exposure_time": 0.019999999552965164
+      },
+      "clipped": {
+        "object": "plane",
+        "translation": [
+          0,
+          0,
+          0
+        ],
+        "near_m": 11.0,
+        "exposure_time": 0.019999999552965164
+      },
+      "exposure_low": {
+        "object": "checkerboard",
+        "translation": [
+          0,
+          0,
+          0
+        ],
+        "near_m": 0.1,
+        "exposure_time": 0.009999999776482582
+      },
+      "exposure_high": {
+        "object": "checkerboard",
+        "translation": [
+          0,
+          0,
+          0
+        ],
+        "near_m": 0.1,
+        "exposure_time": 0.03999999910593033
+      }
+    },
+    "exposure_setting": "/rtx/post/tonemap/exposureTime"
+  },
+  "thresholds": {
+    "depth_abs_m": 0.001,
+    "depth_rel": 0.001,
+    "reprojection_px": 0.5,
+    "edge_margin_px": 2
+  },
+  "scope": "Rendered analytic geometry, camera, exposure, clipping and synthetic noise proxy; full batch acceptance is separate"
+}

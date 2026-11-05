@@ -1,0 +1,19 @@
+{
+  "segment": "C3",
+  "prim_path": "/World/PrimaryMirror/Segment_13/Geom",
+  "source_name": "James_Webb_Space_Telescope_mirror3b",
+  "provenance": "Flight position derived by programs/segment_frame.py from config/targets/jwst/primary_mirror_flight_layout.json: the scene's V frame follows the JDox definition, and Segment_13 sits on the C ring at -59.83 deg, the C3 position of JDox Figure 1. segment:sourcePath verifies the mirror3b model part.",
+  "verified_stage": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda",
+  "flight_identity_verified": true,
+  "flight_layout": "config/targets/jwst/primary_mirror_flight_layout.json",
+  "derivation": {
+    "program": "src/programs/segment_frame.py",
+    "ring": "C",
+    "radius_m": 2.2826,
+    "angle_deg": -59.83,
+    "nearest_position_miss_deg": 0.17,
+    "all_segments_unique": true,
+    "wing_cross_check": "the source model's wing1 holds the segments placed at B2, C2, B3 and wing2 those placed at B5, C5, B6, as JDox describes"
+  },
+  "residual_assumption": "the NASA 3D model reproduces flight handedness; a mirrored export would place C3 at the C4 position"
+}

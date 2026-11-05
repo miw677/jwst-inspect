@@ -1,0 +1,44 @@
+schema: digital-twin-experiment-v1
+id: mission_scene_consumer_v1
+study: reuse_reproduction
+protocol: mission_scene_consumer_v1
+week_navigation: week_12
+task_cards: [G1-09, G1-25]
+inputs:
+  - role: published
+    path: /data/shared/assets/digital_twin/mission_scene/versions/v2 (run of record 4f40a4); the default is versions/v3 from request 194, through DT_MISSION_PACKAGE
+  - role: configuration
+    path: config/experiments/mission_scene_consumer_v1.yaml
+outputs:
+  - outputs/runs/<run>/tables/{integration_recheck.csv,telemetry.csv,launches.csv,replay.csv,roman_rig.csv}
+  - outputs/runs/<run>/renders/<target>/ with sidecars and labels
+  - outputs/runs/<run>/figures/{replay.png,operator_views.png} with their sidecars
+  - outputs/runs/<run>/reports/acceptance.json
+knobs:
+  MISSION_PACKAGE, MISSION_TARGETS, MISSION_SCENARIO, MISSION_LIGHTING, MISSION_ARC_FRAMES, MISSION_RENDER_SPP: see config/experiments/mission_scene_consumer_v1.yaml
+status: executed
+runs_of_record:
+  - attempt: mission_scene_consumer_v1__20261009T055433Z__apmc5__4f40a4
+    slurm_job: 12607
+    commit: 074cc39f
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261009T055433Z__apmc5__4f40a4/attempt
+    note: "MC-01 to MC-06 green: 8 of 8 combinations, 5 path-traced launches, pose gap 1.08e-14 m, median depth 22.9 to 23.0 m on JWST and 7.6 to 10.5 m on Roman inside the keep-out band, 1 m per scene unit on every capture, Roman rig 3 mirror views (docs/findings/mission_scene_v2_finding.md section 6)"
+  - attempt: mission_scene_consumer_v1__20261012T002427Z__apmc5__ff26ed
+    slurm_job: 13584
+    commit: acf4a8a8
+    mode: full
+    package: /data/shared/assets/digital_twin/mission_scene/versions/v3
+    sealed_record: /data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261012T002427Z__apmc5__ff26ed/attempt
+    proof_set: docs/notebooks/mission_scene_consumer_v1_full_ff26ed
+    note: "mission scene v3: MC-01 to MC-06 green, 8 of 8 combinations, 5 of 5 launches MEASURED, pose gap 1.08e-14 m, median depth 22.9 to 23.0 m on JWST and 8.13 to 8.15 m on Roman v4 inside the keep-out band, 1 m per scene unit, Roman v4 rig 12 views with 3 mirror views (mirror share 0.038 to 0.060); Roman arc exposure 2.0 s from the V004 32 s bracket, Roman operator 0.25 s at a 1.35 backoff (docs/findings/mission_scene_v3_finding.md section 5)"
+superseded_runs:
+  - attempt: mission_scene_consumer_v1__20261009T035029Z__apmc5__726b3d
+    slurm_job: 12579
+    note: "passed MC-01 to MC-05 while its session roots carried no stage metadata, so Kit read the scene at 0.01 m per unit (D-apmc5-543)"
+  - attempt: mission_scene_consumer_v1__20261011T234620Z__apmc5__335a13
+    slurm_job: 13572
+    note: "mission scene v3, FAILED MC-02 on the Roman operator view: subject median 0.0165 at the common 2 s ceiling; the camera sat 1.87 m behind an inspector whose 1.689 m bound filled the field"
+  - attempt: mission_scene_consumer_v1__20261012T000618Z__apmc5__7856e5
+    slurm_job: 13578
+    note: "mission scene v3 with the per-target bracket, FAILED MC-02 on the same view: median 0.0173 at a 32 s ceiling and falling with each ladder step whatever the exposure, which showed the frame was unlit geometry rather than an exposure shortfall"

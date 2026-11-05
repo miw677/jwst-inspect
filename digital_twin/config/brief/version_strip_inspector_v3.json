@@ -1,0 +1,83 @@
+{
+ "target": "inspector",
+ "root": "/World",
+ "up": [
+  0.0,
+  0.0,
+  1.0
+ ],
+ "scenes": {
+  "v3": {
+   "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v3/inspector_microsat_v3.usda",
+   "require_semantic_classes": 0,
+   "max_unlabelled_fraction": 1.0,
+   "annotators": "rgb,distance_to_camera"
+  }
+ },
+ "views": [
+  {
+   "name": "front",
+   "direction": [
+    0.45,
+    1.0,
+    0.35
+   ]
+  },
+  {
+   "name": "back",
+   "direction": [
+    -0.45,
+    -1.0,
+    0.35
+   ]
+  }
+ ],
+ "labels": {
+  "v3": "Current inspection payload"
+ },
+ "lightings": [
+  {
+   "name": "camera_dark",
+   "kind": "camera",
+   "lights": [
+    {
+     "kind": "distant",
+     "intensity": 132100.0,
+     "offset_up_deg": 25.0,
+     "offset_right_deg": 35.0
+    },
+    {
+     "kind": "distant",
+     "intensity": 39630.0,
+     "offset_up_deg": 10.0,
+     "offset_right_deg": -55.0
+    },
+    {
+     "kind": "distant",
+     "intensity": 66050.0,
+     "offset_up_deg": 40.0,
+     "offset_right_deg": 165.0
+    }
+   ],
+   "exposure": {
+    "mode": "ladder",
+    "scope": "view"
+   },
+   "environment": {
+    "intensity_scale": 19815.0,
+    "colour": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "visible_in_primary_ray": false
+   }
+  }
+ ],
+ "exposure_from": "exposure ladder per render under a key, a fill and a rim light that travel with the camera, with a uniform environment hidden from the camera, over a plain black background; the driver sets DT_EXPOSURE_TARGET_MEDIAN and DT_EXPOSURE_CLIPPED_MAX on the subject for print",
+ "framing": "surface",
+ "view_labels": {
+  "front": "Front: sensor face (+Y)",
+  "back": "Back"
+ }
+}

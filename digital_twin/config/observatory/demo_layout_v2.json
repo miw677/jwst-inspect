@@ -1,0 +1,11 @@
+{
+  "schema": "observatory-film-layout-v1",
+  "purpose": "Live demonstration cut of observatory v7: the viewport carries the scene with every HUD readout on; the right column holds the Sensor Wall (every inspector sensor live, with telemetry and performance) docked above the Director's buttons, so the sensors sit beside the controls and never float over the scene; the Director scrolls for its sections; the Console is a short bottom strip filtered to warnings and errors.",
+  "viewport": "Viewport",
+  "console": {"window": "Console", "dock": "bottom", "fraction": 0.12, "minimum_level": "warn"},
+  "hidden_windows": ["Content", "Stage", "Layer", "Render Settings", "Property", "Robot Inspector", "Semantics Schema Editor", "Physics Debug"],
+  "director": {"dock": "right", "fraction": 0.42, "require_no_scroll": false},
+  "sensor_wall": {"dock": "top", "fraction": 0.58},
+  "hud": {"renderFPS": true, "deviceMemory": true, "processMemory": true, "renderResolution": true, "renderProgress": true, "cameraSpeed": true},
+  "settle_frames": 3
+}

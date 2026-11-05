@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "inspector_v3_build_v2_full_afe60d",
+ "description": "inspector v3 build with the thermal zoom, job 26025",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/inspector_v3_build_v2__20261025T151157Z__apmc5__afe60d",
+ "created_utc": "2026-10-25T21:58:24Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "inspector_v3_build_v2": {
+    "ipynb": 80,
+    "html": 76,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "inspector_v3_build_v2_full_afe60d/inspector_v3_build_v2.ipynb",
+   "stage": "inspector_v3_build_v2",
+   "kind": "ipynb",
+   "sha256": "7dc3ee7f8b04c4d4e45e4d257ec7dcd9f3f996a4f3545b65d62aabee55717d06",
+   "bytes": 4010056,
+   "source_sha256": "34d5362b9b9624952e2a93e1dc9733f991143716555180a86fea98c0d6d4958c",
+   "run_id": "20261025T151202Z_inspector_v3_build_v2_full",
+   "slurm_job_id": "26025",
+   "run_mode": "full"
+  },
+  {
+   "path": "inspector_v3_build_v2_full_afe60d/inspector_v3_build_v2.html",
+   "stage": "inspector_v3_build_v2",
+   "kind": "html",
+   "sha256": "ef66b4edacb8ace0645514f9ada43703058b233ea66d4d8c5e75b606ded35e19",
+   "bytes": 4728059,
+   "source_sha256": "3ad44a2771a0a94904a989a92dc7c376e933237e36d53b33235b8f2cb605c705",
+   "run_id": "20261025T151202Z_inspector_v3_build_v2_full",
+   "slurm_job_id": "26025",
+   "run_mode": "full"
+  },
+  {
+   "path": "inspector_v3_build_v2_full_afe60d/inspector_v3_build_v2.pdf",
+   "stage": "inspector_v3_build_v2",
+   "kind": "pdf",
+   "sha256": "87cfa2d7061eb4bac80409c9f0b612613419d2e5d6d706fa5e692569bc5e806c",
+   "bytes": 3332125,
+   "source_sha256": "faab1475c67873a3e909f222e6dc18b3482c92fded048ca089106be48c295c18",
+   "run_id": "20261025T151202Z_inspector_v3_build_v2_full",
+   "slurm_job_id": "26025",
+   "run_mode": "full"
+  }
+ ]
+}

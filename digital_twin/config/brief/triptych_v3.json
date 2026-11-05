@@ -1,0 +1,603 @@
+{
+ "schema": "brief-triptych-v3",
+ "note": "JWST against its v4 twin (frill and centre wrap black all round); the owner's review photographs of JWST and Roman added, each row the photograph, NASA's original model and our newest twin from one fitted camera; the 2021 mirror-wings and the stowed Kennedy rows retired",
+ "targets": {
+  "jwst": {
+   "reconstruction": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/jwst_inspect_scene_v4.usda",
+   "original": "/data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc",
+   "root": "/World",
+   "mirror_pattern": "/PrimaryMirror/Segment_",
+   "mirror_class": "primary_mirror_segment",
+   "secondary_class": "secondary_mirror"
+  },
+  "roman": {
+   "reconstruction": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/roman_inspect_scene_v5.usda",
+   "original": "/data/shared/raw/roman_geometry/nasa-roman-model-a.usdc",
+   "root": "/World",
+   "up": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "silhouette_classes": [
+    "aperture_cover",
+    "optical_barrel",
+    "support_truss",
+    "spacecraft_bus",
+    "instrument_module",
+    "wide_field_instrument",
+    "coronagraph",
+    "star_tracker",
+    "propulsion_component",
+    "unclassified_structure",
+    "secondary_support_strut",
+    "secondary_mirror",
+    "primary_mirror"
+   ],
+   "light_classes": [
+    "spacecraft_bus"
+   ]
+  }
+ },
+ "photos": {
+  "jwst_chamber_a_2017": {
+   "target": "jwst",
+   "photo": "/data/shared/raw/telescope_photos/jwst_clean_room/Webb_Telescope_Emerges_from_Chamber_A.jpg",
+   "sha256": "d68771dde3fbb3e115cb4069776944f97db8ce46ad682347970a19c06fe7a63b",
+   "secondary_px": [
+    2845,
+    620
+   ],
+   "secondary_px_note": "centre of the secondary mirror assembly at the top of the support struts, seen from behind from the crane above, read on the full-resolution photograph",
+   "mask": {
+    "anchor_px": [
+     2500,
+     2300
+    ]
+   },
+   "mask_note": "the camera looks down the optical axis from above the chamber door, so the whole deployed primary outline is in frame with only the support struts and the aft optics in front of it; the subject grows from a segment beside the central opening",
+   "configuration": {
+    "keep_classes": [
+     "primary_mirror_segment",
+     "secondary_mirror",
+     "secondary_support_strut",
+     "mirror_backplane_support",
+     "isim_enclosure",
+     "stray_light_baffle"
+    ],
+    "mixed_classes": [
+     "thermal_blanket"
+    ],
+    "note": "the photograph shows OTIS, the optical telescope element with its instrument module, after its cryogenic test in December 2017 and before the spacecraft element and sunshield were joined, so both renders show only those components; thermal blankets stay where they lie inside the kept components' bounds"
+   },
+   "occluder_classes": [
+    "secondary_support_strut",
+    "stray_light_baffle"
+   ],
+   "occluder_note": "the struts and the aft optics baffle stand in front of the primary in every frontal view; the twin projects its own and both silhouettes are scored off them",
+   "fit_starts": {
+    "azimuth_deg": [
+     -0.5
+    ],
+    "elevation_deg": [
+     -36.4
+    ],
+    "roll_deg": [
+     0.2
+    ]
+   },
+   "resample_factors": [
+    0.83,
+    1.0
+   ],
+   "seed_factor": 0.83,
+   "fit_starts_note": "JWST v4 differs from v3 only in material bindings (the derivation's gate), so the pose fitted against v3 in the sponsor_brief_v2 attempt (azimuth -0.5, elevation -36.4, roll 0.2 degrees at resample factor 0.83, visible IoU 0.938) seeds the search, which still runs its coarse and fine passes and both factors against v4"
+  },
+  "jwst_upright_owner": {
+   "target": "jwst",
+   "photo": "/data/shared/raw/telescope_photos/owner_review_20261028/jwst_mirror_upright_sunshield_foreground.png",
+   "sha256": "7aeb23535a1ad5667b1369381c8312d14e54beb4c5600f7bca3ada746c7cd407",
+   "lens": {
+    "focal_mm": 24.0,
+    "horizontal_aperture_mm": 36.0
+   },
+   "lens_note": "the owner's copy carries no EXIF, so a nominal full-frame 24 mm lens is named and the resample ladder spans 14 mm to 96 mm equivalent; the fit keeps the field of view that best matches the photographed outline and keypoints",
+   "resample_factors": [
+    0.6,
+    0.8,
+    1.0,
+    1.25,
+    1.6,
+    2.0,
+    2.5,
+    3.2,
+    4.0
+   ],
+   "keypoints": [
+    {
+     "class": "secondary_mirror",
+     "px": [
+      230,
+      93
+     ]
+    }
+   ],
+   "keypoints_note": "read on the photograph: the gold secondary mirror at the top of the tripod; the aft optics baffle is not a keypoint, because the twin's baffle class centre is the centroid of its meshes behind the primary and pinning it tilts the fitted pose",
+   "mask": {
+    "anchor_px": [
+     231,
+     440
+    ],
+    "keep_fraction": 0.05,
+    "reach": 3.0
+   },
+   "mask_note": "the support struts cut the primary into a centre column and two wings; the subject grows from the bottom centre segment, the largest piece, and reach 3.0 with keep fraction 0.05 keeps both wings; the gold secondary disc is dropped by the secondary keypoint",
+   "dont_care_px": [
+    [
+     [
+      0,
+      486
+     ],
+     [
+      452,
+      486
+     ],
+     [
+      452,
+      678
+     ],
+     [
+      0,
+      678
+     ]
+    ],
+    [
+     [
+      150,
+      0
+     ],
+     [
+      335,
+      0
+     ],
+     [
+      335,
+      62
+     ],
+     [
+      150,
+      62
+     ]
+    ],
+    [
+     [
+      280,
+      0
+     ],
+     [
+      350,
+      0
+     ],
+     [
+      350,
+      150
+     ],
+     [
+      280,
+      150
+     ]
+    ],
+    [
+     [
+      400,
+      270
+     ],
+     [
+      452,
+      270
+     ],
+     [
+      452,
+      340
+     ],
+     [
+      400,
+      340
+     ]
+    ]
+   ],
+   "dont_care_note": "the deployed sunshield in the foreground, which is gold too, the crane hook and girders above the mirror, and a yellow rail at the right; the sunshield is rendered in every panel but its outline is not scored",
+   "occluder_classes": [
+    "secondary_support_strut",
+    "stray_light_baffle",
+    "sunshield_membrane",
+    "sunshield_boom"
+   ],
+   "fit_starts": {
+    "azimuth_deg": [
+     -30,
+     0,
+     30
+    ],
+    "elevation_deg": [
+     -20,
+     0,
+     20
+    ],
+    "roll_deg": [
+     0
+    ]
+   },
+   "configuration_note": "the complete observatory with its primary and sunshield deployed, so every component of both models is shown",
+   "seed_factor": 2.0,
+   "fit_starts_note": "the camera stands on the sunshield deck below the mirror's centre, nearly face on",
+   "render_width": 1920,
+   "render_width_note": "the owner's copy is under 1100 px wide, so the renders are made at 1920 px rather than at an upscale to the still width",
+   "occluder_note": "the support struts and the aft optics baffle stand in front of the primary, and from this camera the twin's deployed sunshield and its booms stand in front of the lowest segments, where the photographed sunshield lies lower; the twin projects its own and both outlines are scored off them"
+  },
+  "jwst_northrop_owner": {
+   "target": "jwst",
+   "photo": "/data/shared/raw/telescope_photos/owner_review_20261028/jwst_mirror_sunshield_booms_northrop.jpg",
+   "sha256": "6253146d470d2d4a82ddeaca0d1e4afc489c4a4374e55ea04013c5c6e9ac6f30",
+   "lens": {
+    "focal_mm": 24.0,
+    "horizontal_aperture_mm": 36.0
+   },
+   "lens_note": "the owner's copy carries no EXIF, so a nominal full-frame 24 mm lens is named and the resample ladder spans 14 mm to 96 mm equivalent; the fit keeps the field of view that best matches the photographed outline and keypoints",
+   "resample_factors": [
+    0.6,
+    0.8,
+    1.0,
+    1.25,
+    1.6,
+    2.0,
+    2.5,
+    3.2,
+    4.0
+   ],
+   "keypoints": [
+    {
+     "class": "secondary_mirror",
+     "px": [
+      522,
+      20
+     ]
+    }
+   ],
+   "keypoints_note": "read on the photograph: the gold secondary mirror where the tripod meets at the top; the aft optics baffle is not a keypoint, because the twin's baffle class centre is the centroid of its meshes behind the primary and pinning it tilts the fitted pose",
+   "mask": {
+    "anchor_px": [
+     450,
+     300
+    ],
+    "keep_fraction": 0.05,
+    "reach": 2.5
+   },
+   "mask_note": "the subject grows from a lower-left segment of the primary; the two support struts cut the primary into a centre column and two wings, and reach 2.5 with keep fraction 0.05 keeps all three pieces",
+   "dont_care_px": [
+    [
+     [
+      0,
+      386
+     ],
+     [
+      1024,
+      386
+     ],
+     [
+      1024,
+      682
+     ],
+     [
+      0,
+      682
+     ]
+    ],
+    [
+     [
+      565,
+      0
+     ],
+     [
+      645,
+      0
+     ],
+     [
+      645,
+      80
+     ],
+     [
+      565,
+      80
+     ]
+    ]
+   ],
+   "dont_care_note": "the deployed sunshield and its yellow access rails in the foreground and the yellow crane girder at the top right",
+   "occluder_classes": [
+    "secondary_support_strut",
+    "stray_light_baffle",
+    "sunshield_membrane",
+    "sunshield_boom"
+   ],
+   "fit_starts": {
+    "azimuth_deg": [
+     -30,
+     0,
+     30
+    ],
+    "elevation_deg": [
+     -15,
+     10,
+     35
+    ],
+    "roll_deg": [
+     0
+    ]
+   },
+   "configuration_note": "the complete observatory at Northrop Grumman with its primary, sunshield and booms deployed, so every component of both models is shown",
+   "seed_factor": 1.25,
+   "fit_starts_note": "the camera stands above the sunshield in front of the mirror, nearly face on",
+   "render_width": 1920,
+   "render_width_note": "the owner's copy is under 1100 px wide, so the renders are made at 1920 px rather than at an upscale to the still width",
+   "occluder_note": "the support struts and the aft optics baffle stand in front of the primary, and from this camera the twin's deployed sunshield and its booms stand in front of the lowest segments, where the photographed sunshield lies lower; the twin projects its own and both outlines are scored off them"
+  },
+  "roman_top_cover_owner": {
+   "target": "roman",
+   "photo": "/data/shared/raw/telescope_photos/owner_review_20261028/roman_top_aperture_cover.png",
+   "sha256": "175bc3b763025a647ffb33c3c8ef886c38d6c51fb38dc61ead07c0804e377a47",
+   "lens": {
+    "focal_mm": 24.0,
+    "horizontal_aperture_mm": 36.0
+   },
+   "lens_note": "the owner's copy carries no EXIF, so a nominal full-frame 24 mm lens is named and the resample ladder spans 14 mm to 96 mm equivalent; the fit keeps the field of view that best matches the photographed outline and keypoints",
+   "resample_factors": [
+    0.6,
+    0.8,
+    1.0,
+    1.25,
+    1.6,
+    2.0,
+    2.5,
+    3.2,
+    4.0
+   ],
+   "keypoints": [
+    {
+     "class": "aperture_cover",
+     "px": [
+      238,
+      109
+     ]
+    },
+    {
+     "class": "spacecraft_bus",
+     "px": [
+      240,
+      492
+     ]
+    }
+   ],
+   "keypoints_note": "read on the photograph: the centre of the deployed black aperture cover at the top, and the centre of the spacecraft bus ring at the bottom",
+   "mask": {
+    "kind": "value",
+    "anchor_px": [
+     234,
+     117
+    ],
+    "val_max": 0.62,
+    "sat_max": 0.35
+   },
+   "mask_note": "the black cover and the sun shield's black back read dark against the white hall and its window wall; the subject grows from the cover",
+   "dont_care_px": [
+    [
+     [
+      0,
+      215
+     ],
+     [
+      114,
+      215
+     ],
+     [
+      114,
+      480
+     ],
+     [
+      0,
+      480
+     ]
+    ],
+    [
+     [
+      30,
+      350
+     ],
+     [
+      150,
+      350
+     ],
+     [
+      150,
+      570
+     ],
+     [
+      30,
+      570
+     ]
+    ],
+    [
+     [
+      345,
+      440
+     ],
+     [
+      456,
+      440
+     ],
+     [
+      456,
+      590
+     ],
+     [
+      345,
+      590
+     ]
+    ],
+    [
+     [
+      200,
+      520
+     ],
+     [
+      275,
+      520
+     ],
+     [
+      275,
+      640
+     ],
+     [
+      200,
+      640
+     ]
+    ],
+    [
+     [
+      0,
+      585
+     ],
+     [
+      480,
+      585
+     ],
+     [
+      480,
+      640
+     ],
+     [
+      0,
+      640
+     ]
+    ]
+   ],
+   "dont_care_note": "the work platform on the left, the two scissor lifts with their crews, the lift in front of the bus and the barriers on the floor",
+   "silhouette_classes": [
+    "aperture_cover",
+    "optical_barrel",
+    "support_truss",
+    "spacecraft_bus",
+    "instrument_module",
+    "wide_field_instrument",
+    "coronagraph",
+    "star_tracker",
+    "propulsion_component",
+    "unclassified_structure",
+    "secondary_support_strut",
+    "secondary_mirror",
+    "primary_mirror",
+    "solar_array_sunshield"
+   ],
+   "fit_starts": {
+    "azimuth_deg": [
+     -135,
+     -90,
+     -45,
+     0,
+     45,
+     90,
+     135,
+     180
+    ],
+    "elevation_deg": [
+     20,
+     40,
+     60
+    ],
+    "roll_deg": [
+     0
+    ]
+   },
+   "configuration_note": "the complete observatory with its aperture cover and sun shield deployed, as both models are built",
+   "seed_factor": 1.0,
+   "fit_starts_note": "the camera looks down on the observatory from a gallery above it",
+   "render_width": 1920,
+   "render_width_note": "the owner's copy is under 1100 px wide, so the renders are made at 1920 px rather than at an upscale to the still width",
+   "min_iou": 0.75,
+   "min_iou_note": "the cover and the sun shield are separated from the white hall by value, and the window grid behind the cover and the lifts at the base cut the photographed outline into ragged edges and holes that the rendered outline cannot follow; the camera fit placed the twin with a visible IoU of 0.933, and the rendered overlap of 0.788 is bounded by the mask rather than the pose"
+  }
+ },
+ "declined": {
+  "roman_tilted_owner": {
+   "photo": "/data/shared/raw/telescope_photos/owner_review_20261028/roman_tilted_rotation_fixture.png",
+   "sha256": "dc3e59037cca0801d8b0b6469df4ea22146c5fc6f3f250daef3f822cd9b67831",
+   "reason": "the stowed observatory on its rotation fixture reads value 0.52 to 0.69 against a fixture at 0.69 and a floor at 0.53, so neither a value nor a colour mask separates its outline from the fixture, and the folded solar array panel hides much of the barrel; the camera fit reached a visible IoU of 0.466 and the photograph is not shown"
+  },
+  "roman_sun_shield_owner": {
+   "photo": "/data/shared/raw/telescope_photos/owner_review_20261028/roman_solar_array_sun_shield_deployed.jpg",
+   "sha256": "136b2a4cfac665b7a1132e4f9dda0c5d4582d35bf92a6341ba60a3fde9197655",
+   "reason": "the camera fit from below the deployed sun shield reached a visible IoU of 0.724, and the render from that camera an IoU of 0.137 against the photographed outline, so the twin is not shown at the photograph's scale and angle; the row is withheld until the fit places the camera"
+  },
+  "jwst_frontal_2016_30108124923": {
+   "photo": "/data/shared/raw/telescope_photos/jwst_clean_room/James_Webb_Space_Telescope_Mirrors_Will_Piece_Together_Cosmic_Puzzles_30108124923.jpg",
+   "sha256": "313a63f70e89009580640c0cf249b73eec7ef42a62859a6d7c72744d065c0f0d",
+   "reason": "the owner's photographs of the upright mirror and of the mirror above the deployed sunshield replace this frontal NASA view; it was the weakest JWST row, its render overlapping the photographed outline at an IoU of 0.710"
+  },
+  "roman_upright_goddard_owner": {
+   "photo": "/data/shared/raw/telescope_photos/owner_review_20261028/roman_upright_goddard_solar_panel.png",
+   "sha256": "71106643ff9676d9279bcb8f742e9330d16716aa23033b4eff18b615d9610b50",
+   "reason": "Roman stands stowed with its sun shield folded across the barrel and its cover closed, which the twin cannot stow; with those, the hall wall, the lift and the floor excluded, the scored outline has no background inside its bounds, so the fit cannot fix the scale and places a camera that shows the barrel several times larger than photographed while still scoring 0.90 on the remaining pixels; the row is withheld"
+  }
+ },
+ "lighting": {
+  "kind": "camera",
+  "lights": [
+   {
+    "kind": "distant",
+    "intensity_from": "/World/Environment/Sun",
+    "offset_up_deg": 25.0,
+    "offset_right_deg": 35.0,
+    "angle_deg": 4.0
+   },
+   {
+    "kind": "distant",
+    "intensity_from": "/World/Environment/Sun",
+    "intensity_scale": 0.35,
+    "offset_up_deg": 10.0,
+    "offset_right_deg": -55.0,
+    "angle_deg": 4.0
+   },
+   {
+    "kind": "distant",
+    "intensity_from": "/World/Environment/Sun",
+    "intensity_scale": 0.5,
+    "offset_up_deg": 40.0,
+    "offset_right_deg": 165.0,
+    "angle_deg": 4.0
+   },
+   {
+    "kind": "distant",
+    "intensity_from": "/World/Environment/Sun",
+    "intensity_scale": 2.0,
+    "offset_up_deg": 0.0,
+    "offset_right_deg": 0.0,
+    "angle_deg": 48.0,
+    "diffuse": 0.0
+   }
+  ],
+  "environment": {
+   "intensity_from": "/World/Environment/Sun",
+   "intensity_scale": 0.15,
+   "colour": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "visible_in_primary_ray": false
+  }
+ },
+ "lighting_note": "NASA's model and the twin are lit alike by white lights that travel with the fitted camera, a key, a fill and a rim at 4 degrees as in the exploded views, with a uniform environment the camera does not see, and exposed on the twin's subject with NASA's model at the same exposure; nothing is fitted to a photograph's colour or brightness, which had tinted the JWST rows by the gold that fills their lab photographs. The lab's own lamps are stood in for by a light on the camera axis that only mirrors reflect (no diffuse response), 48 degrees wide to cover the reflections of a primary whose normals spread about 12 degrees, so a face-on gold mirror shows its reflection as it does under the lab lights",
+ "render_knobs": {
+  "EXPOSURE_TARGET_MEDIAN": 0.24,
+  "EXPOSURE_CLIPPED_MAX": 0.04
+ }
+}

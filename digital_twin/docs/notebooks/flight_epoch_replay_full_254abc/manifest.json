@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "flight_epoch_replay_full_254abc",
+ "description": "flight_epoch_replay green run producing flight_stages_v3: tenths-of-unit camera intrinsics, hull-clearance boresight camera, Roman arc to 2026-10-12",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/flight_epoch_replay__20260916T143620Z__apmc5__254abc",
+ "created_utc": "2026-09-16T16:33:44Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "flight_epoch_replay_full_254abc/flight_epoch_replay.ipynb",
+   "stage": "flight_epoch_replay",
+   "kind": "ipynb",
+   "sha256": "86607b727bc5da81c154d6a2f2dcfd79cce16165676d2bf2e345681a17a63ccb",
+   "bytes": 875468,
+   "run_id": "20260916T144526Z_flight_epoch_replay_full",
+   "slurm_job_id": "5037",
+   "run_mode": "full",
+   "source_sha256": "a1954128cd1c0730395ee85e5cf22cca3a47c1d5a2c6dd17033923eb85543139"
+  },
+  {
+   "path": "flight_epoch_replay_full_254abc/flight_epoch_replay.html",
+   "stage": "flight_epoch_replay",
+   "kind": "html",
+   "sha256": "bcd84dc5a7160e069a4fa378bb7f5f7f34b617cbc06aafd5bc4b41973dc63de9",
+   "bytes": 1360887,
+   "run_id": "20260916T144526Z_flight_epoch_replay_full",
+   "slurm_job_id": "5037",
+   "run_mode": "full",
+   "source_sha256": "e92ed6a1d508d8bcb4349c29428bc907d94d84ad2b25911cd391165231930a83"
+  },
+  {
+   "path": "flight_epoch_replay_full_254abc/flight_epoch_replay.pdf",
+   "stage": "flight_epoch_replay",
+   "kind": "pdf",
+   "sha256": "145bbc791d0397a33691fdaea44013b23194e56181c8aa9e5a289663a583a0ad",
+   "bytes": 748986,
+   "run_id": "20260916T144526Z_flight_epoch_replay_full",
+   "slurm_job_id": "5037",
+   "run_mode": "full",
+   "source_sha256": "e2227692ef9dc3cbbcbd37f3f58980d8af7a91baf8516201f43c00a594d54e0a"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "flight_epoch_replay": {
+    "ipynb": 67,
+    "html": 56,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

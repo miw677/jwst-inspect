@@ -68,7 +68,7 @@ def test_submit_and_reconnect_same_personal_cpu_api(scheduler, monkeypatch, caps
     """Verify submit and reconnect same personal cpu api."""
     monkeypatch.setenv("SLURM_JOB_ID", "old-cpu-job")
     monkeypatch.setenv("SBATCH_PARTITION", "wrong")
-    monkeypatch.setenv("INSPECTION_ROOT", "/home/hzhang/stale-checkout/autonomous/src/jwst_code")
+    monkeypatch.setenv("INSPECTION_ROOT", "/tmp/jwst-test/stale-checkout/autonomous/src/jwst_code")
     a = session.ensure_session(scheduler.project, scheduler.root, execute=scheduler.execute, timeout=4)
     b = session.ensure_session(scheduler.project, scheduler.root, execute=scheduler.execute, timeout=4)
     assert a == b

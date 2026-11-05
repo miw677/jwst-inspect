@@ -1,0 +1,128 @@
+# Experiment layer for geometry_rebuild_v1; overridable with DT_<NAME>. Carried forward from the frozen weeks 1 to 6 configs (decision D-155).
+layer: experiment
+experiment: geometry_rebuild_v1
+knobs:
+  MANIFEST_SPOT_CHECK:
+    value: 12
+    units: files
+    note: how many manifest rows are re-hashed to prove the corpus still matches its recorded sha256
+  MANIFEST_SPOT_CHECK_TEST:
+    value: 3
+    units: files
+  RAW_IMPORT_REQUIRED_MIB:
+    value: 11602
+    units: MiB
+    note: the converter runs inside the same Kit application as a capture, so the budget follows the measured week 2 baseline family and stays overridable
+  RAW_IMPORT_TIMEOUT_S:
+    value: 1800
+    units: s
+  RAW_IGNORE_ANIMATIONS:
+    value: true
+    note: the telescope is static; animation import is skipped and the skip is recorded in the converter context
+  RAW_IGNORE_CAMERA:
+    value: true
+    note: source cameras are export helpers; the canonical rig is the only camera authority
+  RAW_IGNORE_LIGHT:
+    value: false
+    note: import whatever lights the source carries so the report can state what the raw asset does and does not bring
+  RAW_USE_METER_AS_WORLD_UNIT:
+    value: true
+    note: glTF declares meters, so the output stage declares meters; the wrapper measures the result rather than trusting this flag
+  RAW_CREATE_WORLD_ROOT:
+    value: true
+    note: gives the converted stage a /World default prim a referencing wrapper can rely on
+  RAW_MERGE_ALL_MESHES:
+    value: false
+    note: the mesh inventory is the reconstruction evidence; collapsing it would destroy the per-component comparison
+  RAW_ALIGN_SCALE:
+    value: true
+    note: scale the raw import so its measured bounding radius matches the reference envelope; the fitted factor is reported next to the unit-implied one
+  RAW_ALIGN_TOLERANCE:
+    value: 0.01
+    units: fraction
+    note: allowed relative difference between the aligned bounding radius and the reference radius; a wrapper outside this is a failed alignment, not a warning
+  RAW_LIGHT_INTENSITY:
+    value: 318.31
+    note: matches the intensity measured on the delivered stage's own SphereLight so the first-look pair starts from a comparable illumination scale; week 3 replaces this with the TSIS-1 derived value
+  RAW_LIGHT_ANGLE_DEG:
+    value: 0.53
+    units: deg
+    note: the solar angular diameter at 1 AU, the shaping angle of the authored distant light
+  FIRSTLOOK_WIDTH:
+    value: 960
+    units: px
+  FIRSTLOOK_HEIGHT:
+    value: 540
+    units: px
+  FIRSTLOOK_TOTAL_SPP:
+    value: 32
+    units: samples
+    note: deliberately low; the first look proves the telescope is on screen from every rig camera, not that the image has converged
+  FIRSTLOOK_VIEW_NAMES:
+    value: ''
+    note: empty renders every view in the canonical rig; a comma list selects named views
+  FIRSTLOOK_REQUIRED_MIB:
+    value: 11602
+    units: MiB
+    note: same baseline family as the import; first-look frames are smaller than the week 2 baseline so this is an upper bound
+  FIRSTLOOK_TIMEOUT_S:
+    value: 3600
+    units: s
+  SEGMENT_SPAN_TOLERANCE:
+    value: 0.05
+    units: fraction
+    note: fractional tolerance on the derived point-to-point span when selecting segment plates
+  SEGMENT_MAX_THINNESS:
+    value: 0.35
+    units: ratio
+    note: thinnest axis over longest axis above which a part is not a plate
+  LOD_TARGET_RATIOS:
+    value: 0.1,0.25,0.5
+    units: fraction
+    note: quadric-edge-collapse target face ratios for the release level-of-detail overlays, coarse to fine
+  LOD_TARGET_RATIOS_TEST:
+    value: 0.1,0.5
+    units: fraction
+  LOD_MIN_FACES:
+    value: 8
+    units: faces
+    note: the triangle floor below which a mesh is left at full resolution instead of collapsed into a degenerate sliver
+  GEOMETRY_METRICS_SAMPLES:
+    value: 200000
+    units: points
+    note: area-weighted surface samples per direction of every comparison
+  GEOMETRY_METRICS_SAMPLES_TEST:
+    value: 20000
+    units: points
+  GEOMETRY_TOLERANCES_M:
+    value: 0.005,0.02,0.05
+    units: m
+    note: physical tolerances the F-score is reported at
+    millimetre to sunshield-wrinkle scale: null
+  GEOMETRY_MAX_DISTANCE_FACTOR:
+    value: 4.0
+    units: ratio
+    note: query radius as a multiple of the measured envelope radius; a sample with no surface inside it fails the stage
+  GEOMETRY_METRICS_REQUIRED_MIB:
+    value: 2048
+    units: MiB
+    note: budget asserted before the warp BVHs behind the heatmap are built on the allocation device
+  GEOMETRY_CHAMFER_CEILING_M:
+    value: 0.02
+    units: m
+    note: acceptance ceiling on the rebuilt-versus-reference chamfer distance
+  SCALE_TOLERANCE:
+    value: 0.05
+    units: fraction
+    note: how far a measured extent may sit from its published dimension before the scale claim fails
+  GEOMETRY_HEATMAP_CEILING_M:
+    value: 0.05
+    units: m
+    note: the shared colour-scale ceiling of the heatmap panels; distances above it saturate and are reported as an over-ceiling fraction
+  GEOMETRY_HEATMAP_SAMPLES:
+    value: 200000
+    units: points
+    note: area-weighted surface samples painted per geometry-error heatmap panel
+  GEOMETRY_HEATMAP_SAMPLES_TEST:
+    value: 20000
+    units: points

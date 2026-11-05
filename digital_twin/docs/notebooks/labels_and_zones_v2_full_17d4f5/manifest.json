@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "labels_and_zones_v2_full_17d4f5",
+ "description": "G1-03 labels and zones v2 audit of jwst_inspect_scene_v1_1, attempt labels_and_zones_v2__20260925T001259Z__apmc5__17d4f5, Slurm job 6988, verdict PASS_WITH_BLOCKED (swept_clearance blocked: no inspector or trajectory in the release)",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/labels_and_zones_v2__20260925T001259Z__apmc5__17d4f5",
+ "created_utc": "2026-09-25T00:14:42Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "labels_and_zones_v2_full_17d4f5/labels_and_zones_v2.ipynb",
+   "stage": "labels_and_zones_v2",
+   "kind": "ipynb",
+   "sha256": "8f41450893d9ed4f54203a801fe1c3cc2d9d2f86fe7a3d8c545e005409b4e4bd",
+   "bytes": 499785,
+   "run_id": "20260925T001300Z_labels_and_zones_v2_full",
+   "slurm_job_id": "6988",
+   "run_mode": "full",
+   "source_sha256": "6f9616016bad86a11a92e862d0ecaad83481a298c3b4bf191d1defa603d12114"
+  },
+  {
+   "path": "labels_and_zones_v2_full_17d4f5/labels_and_zones_v2.html",
+   "stage": "labels_and_zones_v2",
+   "kind": "html",
+   "sha256": "cb73f70769b090185436c868e9b432281de3b0da3499307fe3d8147c908d0419",
+   "bytes": 861092,
+   "run_id": "20260925T001300Z_labels_and_zones_v2_full",
+   "slurm_job_id": "6988",
+   "run_mode": "full",
+   "source_sha256": "8ccc489dcc238635393e8b3496e229664b5a045e85cb706d3ddd162141ca180f"
+  },
+  {
+   "path": "labels_and_zones_v2_full_17d4f5/labels_and_zones_v2.pdf",
+   "stage": "labels_and_zones_v2",
+   "kind": "pdf",
+   "sha256": "0699427910b6d2b670961d5803d2a451cd8a69f0ed1386664c35942e9e94e8ab",
+   "bytes": 393994,
+   "run_id": "20260925T001300Z_labels_and_zones_v2_full",
+   "slurm_job_id": "6988",
+   "run_mode": "full",
+   "source_sha256": "c78639fc3720ff533203259113f510e4a4e23612a712a915f9b6f14a110fe033"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "labels_and_zones_v2": {
+    "ipynb": 58,
+    "html": 58,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

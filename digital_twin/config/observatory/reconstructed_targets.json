@@ -1,0 +1,480 @@
+{
+  "schema": "observatory-reconstructed-targets-v1",
+  "output_root": "/GeometryAlignment",
+  "asset_child": "Asset",
+  "meters_per_unit": 1.0,
+  "up_axis": "Z",
+  "targets": [
+    {
+      "name": "JWST",
+      "source": {
+        "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/jwst_inspect_scene_v4.usda",
+        "bytes": 868,
+        "sha256": "e62838b7016d0f4e31fd7814388bcdac6945cd8f6c0e6283c6ebbb36d82b6989"
+      },
+      "source_root": "/World",
+      "layers": [
+        {
+          "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/jwst_inspect_scene_v4.usda",
+          "bytes": 868,
+          "sha256": "e62838b7016d0f4e31fd7814388bcdac6945cd8f6c0e6283c6ebbb36d82b6989"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/layers/appearance_fixes_v1.usdc",
+          "bytes": 2109492,
+          "sha256": "017ee3ea6ffe03c908af5caaabcbea8923c596149b6de9c0d35f261b9097ecac"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/layers/bus_surface_v1.usda",
+          "bytes": 13232,
+          "sha256": "fe49b15891c1af93d86f2c1d15fa1470ce22bd00e6aad3f9c3b49c6e6a181456"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/layers/component_subtrees.usda",
+          "bytes": 3155546,
+          "sha256": "8738bb72b8fb8813d48cf629074fd6dec37980f2790a576e8f36c70b3e7d0b72"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/layers/environment_epoch.usda",
+          "bytes": 1609,
+          "sha256": "646a0bbdb66f8aba21c9f18b218a7b4e7ca666bf0226bd81cdd6c98abee380a1"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/layers/lighting_presets_v1.usda",
+          "bytes": 2942,
+          "sha256": "5853acf110fad71dff18b2065239382df12aece60edf4a5bf661b89614cf8b86"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/layers/material_library_v1.usda",
+          "bytes": 90113,
+          "sha256": "873fba090b1863a9b61ae99a4b26d74cb04287b94ecb90df4f64d21876435bea"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/layers/measured_materials_v1.usda",
+          "bytes": 14766,
+          "sha256": "a69de19c9a7030f41b4f16f3ceccb47d9466b49eff6ce82bf101d232db4e9109"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/layers/mli_and_truss_v1.usda",
+          "bytes": 25628,
+          "sha256": "cdf3b24e89b0c9859998f595b0fa682d46e097bc41184deccc496b01bc01c536"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/layers/physics_v1.usda",
+          "bytes": 1394275,
+          "sha256": "7d4a4485e47e07ef3c22f9fdbefff2907c8c341d23376b3ed9f4f6c2b30be91d"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/layers/primary_mirror_segments.usda",
+          "bytes": 40351,
+          "sha256": "a90ba6550194f4d296f5098ef30051100bd33ef574b2a5678e37247aef74b631"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/layers/residual_labels.usda",
+          "bytes": 11,
+          "sha256": "ba1eaae89b7297bd260a682faef79e5faa0607d713f644eaa004be83b8f20d49"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/layers/scene_compose_v1.usda",
+          "bytes": 2104094,
+          "sha256": "b063d890f50f51b1222411421edd2c33dca4aec2a7fee90933552b4df63279e8"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/layers/semantics_and_zones.usda",
+          "bytes": 7136,
+          "sha256": "efbd937a84e566bd3f37dd4bc048d7f7408eef1c20670dd5e644673727828d65"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/layers/topology_repairs.usdc",
+          "bytes": 16983696,
+          "sha256": "42e868702999a1b7d9ccbd8df38a2333419d12524dbe41788eda4dcf6560e7df"
+        },
+        {
+          "path": "/data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc",
+          "bytes": 26412791,
+          "sha256": "2ef613a2213de7b26a12a6e36ff80e536b4c096fa03d85ceae7e0755f04faf65"
+        }
+      ],
+      "dependency_remaps": [],
+      "release_metadata": [
+        {
+          "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/asset_manifest.csv",
+          "bytes": 247320,
+          "sha256": "e906e27f4d6a479f4482ab449bb4d12a5184fc3b2b50610b18f350f550752d99"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/coordinate_frames.md",
+          "bytes": 2816,
+          "sha256": "fde26614ea29fcef6dc6bd12e952455946e0faa9edc92bc1a1be8ecf8383ae5c"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/semantic_labels_v1.json",
+          "bytes": 5336,
+          "sha256": "fc3036297f27dbb1f296f066fff8175b9b3dbb0a2cbc2ab73b7c2f8decf5d352"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/acceptance_report.json",
+          "bytes": 8628,
+          "sha256": "2fed1c89f2f95c6a525dbee6a83ff2ebdb7e51439638d78946bbc2fc62f3ee50"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/scene_contract_v1.yaml",
+          "bytes": 1935,
+          "sha256": "52ce05d82193b3b4d4b2e24cb1a7c3ca125d24a52358686d91571f100a646c09"
+        }
+      ],
+      "alignment": {
+        "source_layer": {
+          "path": "/data/shared/assets/digital_twin/flight_stages/versions/v6/flight_stage_jwst.usda",
+          "bytes": 1395863,
+          "sha256": "a5d1c0f359116b10b18e68018d98accf0c62cbb78d88e63a7e9a5894405d4767"
+        },
+        "source_prim": "/World/Spacecraft/JWST/State/GeometryAlignment",
+        "attributes": [
+          {
+            "name": "alignment:boresightAsset",
+            "type": "double3",
+            "custom": true,
+            "variability": "varying",
+            "value": [
+              0.9999999992298083,
+              -3.0132706340646528e-05,
+              2.5147633387056266e-05
+            ]
+          },
+          {
+            "name": "alignment:calibrationRun",
+            "type": "string",
+            "custom": true,
+            "variability": "varying",
+            "value": "{'experiment': 'mission_frames_v1', 'attempt': 'mission_frames_v1__20261026T200857Z__apmc5__89b6be', 'run_id': '20261026T201208Z_mission_frames_v1_full', 'code_commit': '61dca0d9b1f6a998b400b91eb9c1e7dfa09fc4b5', 'config_hash': '5580e7202667f0baeb21f37ca68e13edf997d4c62e7c96e646b17061a0321118'}"
+          },
+          {
+            "name": "alignment:centerM",
+            "type": "double3",
+            "custom": true,
+            "variability": "varying",
+            "value": [
+              -0.004874011394523228,
+              0.010704873868601384,
+              4.696615136671132
+            ]
+          },
+          {
+            "name": "alignment:massKg",
+            "type": "double",
+            "custom": true,
+            "variability": "varying",
+            "value": 6160.999945316034
+          },
+          {
+            "name": "alignment:method",
+            "type": "string",
+            "custom": true,
+            "variability": "varying",
+            "value": "mission_frames_v1"
+          },
+          {
+            "name": "alignment:sunwardAsset",
+            "type": "double3",
+            "custom": true,
+            "variability": "varying",
+            "value": [
+              -0.1988606741355402,
+              0.0022479304195874845,
+              -0.9800251930900487
+            ]
+          },
+          {
+            "name": "xformOp:orient",
+            "type": "quatd",
+            "custom": false,
+            "variability": "varying",
+            "value": [
+              0.7071152216987164,
+              -0.0008194462384581099,
+              -0.7070974152768265,
+              -0.0007981595508819823
+            ]
+          },
+          {
+            "name": "xformOp:translate",
+            "type": "double3",
+            "custom": false,
+            "variability": "varying",
+            "value": [
+              0.004874011394523228,
+              -0.010704873868601384,
+              -4.696615136671132
+            ]
+          },
+          {
+            "name": "xformOpOrder",
+            "type": "token[]",
+            "custom": false,
+            "variability": "uniform",
+            "value": [
+              "xformOp:orient",
+              "xformOp:translate"
+            ]
+          }
+        ]
+      },
+      "inactive_asset_prims": [
+        {
+          "path": "Environment",
+          "source": "/data/shared/assets/digital_twin/flight_stages/versions/v6/flight_stage_jwst.usda",
+          "reason": "The observatory owns celestial illumination and sky."
+        },
+        {
+          "path": "PhysicsScene",
+          "source": "/data/shared/assets/digital_twin/flight_stages/versions/v6/flight_stage_jwst.usda",
+          "reason": "The observatory owns its physics scene and degree-of-freedom assignments."
+        }
+      ]
+    },
+    {
+      "name": "Roman",
+      "source": {
+        "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/roman_inspect_scene_v5.usda",
+        "bytes": 1117,
+        "sha256": "da12c1363d88eee5411b31dcd93bd6de48f7c0fb2f4ebe3bc5f0d91d8c0f5a25"
+      },
+      "source_root": "/World",
+      "layers": [
+        {
+          "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/layers/appearance_fixes_v1.usdc",
+          "bytes": 625980,
+          "sha256": "72a2f34847c6937f91a07cfe1a886499606b4887b88f07671b12aaee67932620"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/layers/bus_surface_v1.usda",
+          "bytes": 10367,
+          "sha256": "a24a794b27c215af087c6a2cb584270c4f5b063d81f2dd6bd05b5ef0aab4f75c"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/layers/component_subtrees.usdc",
+          "bytes": 10035,
+          "sha256": "5e11c381b2868c6b19cae32fd91a86bd5f16917c57aaf42112ee4fca1c22d508"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/layers/environment_epoch.usda",
+          "bytes": 1609,
+          "sha256": "646a0bbdb66f8aba21c9f18b218a7b4e7ca666bf0226bd81cdd6c98abee380a1"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/layers/lighting_presets_v1.usda",
+          "bytes": 2942,
+          "sha256": "5853acf110fad71dff18b2065239382df12aece60edf4a5bf661b89614cf8b86"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/layers/material_library_v1.usda",
+          "bytes": 23006,
+          "sha256": "894d85cadc90323f28949722398fcb54ac33dca213207d4338da61940e08d2ad"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/layers/measured_materials_v1.usda",
+          "bytes": 3705,
+          "sha256": "9b3ad157b278b2ad6500035364eef30764d4a2bce75d1199eb72fd985d3030d2"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/layers/mli_and_truss_v1.usda",
+          "bytes": 15016,
+          "sha256": "889a044eefe7bdd8852376abb1b2bf02d635b9cf24ab4923b6562636db2bf35b"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/layers/physics_v1.usda",
+          "bytes": 54676,
+          "sha256": "c3a6e083a132d14c682b73a8bb8a42c8f19a3b39696b6def746ea25dbf9caef7"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/layers/primary_mirror_segments.usda",
+          "bytes": 1680,
+          "sha256": "5e92306b5691e3bcb73232ebffee6841628b8dd47a51e27a50bde52d679a4477"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/layers/residual_labels.usda",
+          "bytes": 1959,
+          "sha256": "88b6de1ef3df1f68732be53d3ede02dd28bb462666b531ad082ae1fc21f4fcc1"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/layers/scene_compose_v1.usda",
+          "bytes": 51550,
+          "sha256": "4a503d0c464d4d428ae383f4d1c35133c700e3e6d6f58d5ec6febd01b00b6b8e"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/layers/semantics_and_zones.usda",
+          "bytes": 6571,
+          "sha256": "a2d493896f9e4367f2d0dfa17fc6b79109a2665f89f895edfe97851be43ef741"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/layers/topology_repairs.usdc",
+          "bytes": 21908756,
+          "sha256": "1a8e9cd5d4f4720b03fb143b44f8ea73fbacb472e3eb62a690009355bea539c9"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/roman_inspect_scene_v5.usda",
+          "bytes": 1117,
+          "sha256": "da12c1363d88eee5411b31dcd93bd6de48f7c0fb2f4ebe3bc5f0d91d8c0f5a25"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/roman_reference_model/versions/v1/layers/flight_track_v1.usda",
+          "bytes": 2637070,
+          "sha256": "426289dc774e8c3fa0c882919ac60db64392c4c683ddf6d6acc9c11769b87c80"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/roman_reference_model/versions/v1/layers/geometry_v004.usda",
+          "bytes": 2080,
+          "sha256": "3737faf91628467bc3c789300a19bd67c21c139b279d5cf34d83ec74614ba6a9"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/roman_reference_model/versions/v1/layers/technical_metadata_v1.usda",
+          "bytes": 28917,
+          "sha256": "deec6ccd96e504825b97c39a06000dd17c5ce9bcba002912571c255864bc8754"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/roman_reference_model/versions/v1/source/RST_Model_V004.usd",
+          "bytes": 35598904,
+          "sha256": "e631aa180edf795f5af5ea414670811f32c3b80e4b8e65920b5693cf6acb4116"
+        }
+      ],
+      "dependency_remaps": [],
+      "release_metadata": [
+        {
+          "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/asset_manifest.csv",
+          "bytes": 245250,
+          "sha256": "f5f32b9426cec9a4a1b8a93547ff11b514867c3e2ca3fe357766006383d8e3c4"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/coordinate_frames.md",
+          "bytes": 2932,
+          "sha256": "21edda710df87552206a2c517f5ce33905a405bb2c2767726ee7f4768d79d2b1"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/semantic_labels_v1.json",
+          "bytes": 4975,
+          "sha256": "0b4af430ad5a56aef67f0d6b8899f35c6e2a5941d6df1d80ba86e0732e7fe1da"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/acceptance_report.json",
+          "bytes": 9633,
+          "sha256": "c2ccac701ca40dcf65710d9c4eb943d8dbf1f2fd2996abd84f9227c0dc869c6e"
+        },
+        {
+          "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/scene_contract.yaml",
+          "bytes": 3297,
+          "sha256": "cd1891073399885e8b7e869837ea67fe2cd38125a6a382148733ce05a8951dff"
+        }
+      ],
+      "alignment": {
+        "source_layer": {
+          "path": "/data/shared/assets/digital_twin/flight_stages/versions/v6/flight_stage_roman.usda",
+          "bytes": 471362,
+          "sha256": "77900751b7bc538a69c87c1e33ebbde5efede2248670cc151e50d39877ab5902"
+        },
+        "source_prim": "/World/Spacecraft/Roman/State/GeometryAlignment",
+        "attributes": [
+          {
+            "name": "alignment:boresightAsset",
+            "type": "double3",
+            "custom": true,
+            "variability": "varying",
+            "value": [
+              -0.9924746464513793,
+              -0.07976706697760969,
+              0.09290474248927952
+            ]
+          },
+          {
+            "name": "alignment:calibrationRun",
+            "type": "string",
+            "custom": true,
+            "variability": "varying",
+            "value": "{'experiment': 'mission_frames_v1', 'attempt': 'mission_frames_v1__20261026T200857Z__apmc5__89b6be', 'run_id': '20261026T201208Z_mission_frames_v1_full', 'code_commit': '61dca0d9b1f6a998b400b91eb9c1e7dfa09fc4b5', 'config_hash': '5580e7202667f0baeb21f37ca68e13edf997d4c62e7c96e646b17061a0321118'}"
+          },
+          {
+            "name": "alignment:centerM",
+            "type": "double3",
+            "custom": true,
+            "variability": "varying",
+            "value": [
+              -0.11663019890344489,
+              -0.6222539752735757,
+              -0.003418974205236364
+            ]
+          },
+          {
+            "name": "alignment:massKg",
+            "type": "double",
+            "custom": true,
+            "variability": "varying",
+            "value": 9155.500071280167
+          },
+          {
+            "name": "alignment:method",
+            "type": "string",
+            "custom": true,
+            "variability": "varying",
+            "value": "mission_frames_v1"
+          },
+          {
+            "name": "alignment:sunwardAsset",
+            "type": "double3",
+            "custom": true,
+            "variability": "varying",
+            "value": [
+              -0.00036059833519547175,
+              0.9999999207361009,
+              0.00016880945642958178
+            ]
+          },
+          {
+            "name": "xformOp:orient",
+            "type": "quatd",
+            "custom": false,
+            "variability": "varying",
+            "value": [
+              0.5033964434479999,
+              0.45484983994891254,
+              0.4966480160574578,
+              -0.541335747913016
+            ]
+          },
+          {
+            "name": "xformOp:translate",
+            "type": "double3",
+            "custom": false,
+            "variability": "varying",
+            "value": [
+              0.11663019890344489,
+              0.6222539752735757,
+              0.003418974205236364
+            ]
+          },
+          {
+            "name": "xformOpOrder",
+            "type": "token[]",
+            "custom": false,
+            "variability": "uniform",
+            "value": [
+              "xformOp:orient",
+              "xformOp:translate"
+            ]
+          }
+        ]
+      },
+      "inactive_asset_prims": [
+        {
+          "path": "Environment",
+          "source": "/data/shared/assets/digital_twin/flight_stages/versions/v6/flight_stage_roman.usda",
+          "reason": "The observatory owns celestial illumination and sky."
+        },
+        {
+          "path": "PhysicsScene",
+          "source": "/data/shared/assets/digital_twin/flight_stages/versions/v6/flight_stage_roman.usda",
+          "reason": "The observatory owns its physics scene and degree-of-freedom assignments."
+        }
+      ]
+    }
+  ]
+}

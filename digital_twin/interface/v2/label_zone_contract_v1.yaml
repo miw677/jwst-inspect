@@ -1,0 +1,141 @@
+# G1-03 label and zone contract, frozen v1 of September 25, 2026. It fixes what the class ids, inspection zones, survey
+# regions and swept clearance mean for Group 2 (G2-10 masks and diagnosis) and Group 3 (G3-02 to G3-04 safety and
+# coverage), in the declared target frame of the published JWST v1.1 release. Every value is read from the published
+# release or from the run of record named under evidence; tests/test_label_zone_contract.py re-reads them from the
+# published copy named under published. Revisions 1 to 4 were published while its request was in review; a change after
+# that request merges is a new version.
+schema: label_zone_contract_v1
+task_card: G1-03
+status: frozen
+frozen_on: '2026-09-25'
+revision: 4
+supersedes:
+  revisions:
+    - {revision: 1, asset: /data/shared/assets/digital_twin/label_zone_contract_v1, sha256: 9bfa6c9d7997a4be05702160b7506c6c73f03141fda73ea8f3080ce1662eec13}
+    - {revision: 2, asset: /data/shared/assets/digital_twin/label_zone_contract_v1_r2, sha256: 757ceb846b4bb38af587f37364bc3e23b10a14b10aaff0007655974524469b0b}
+    - {revision: 3, asset: /data/shared/assets/digital_twin/label_zone_contract_v1_r3, sha256: ff642c198a45aa93da2f0d6414b9b12b88c7ef8cda514e0bb93bf90e77a8fc4a}
+  draft: the September 18 draft is labels_and_zones_v2 run 17d4f5 (CPU job 6988, merged with request 60), whose swept clearance stayed BLOCKED
+extends: interface/v1/semantic_labels_v1.json
+authority:
+  owner: Chenchen Shen
+  reviewer: Seema Kavatkar
+  sign_off:
+    - {role: owner, name: Chenchen Shen, status: requested 2026-09-25}
+    - {role: reviewer, name: Seema Kavatkar, status: requested 2026-09-25}
+    - {role: recipient, name: Yaimara Gonzalez Pineiro, status: requested 2026-09-25, for: G2-10}
+    - {role: recipient, name: Jonathan Cirone, status: requested 2026-09-25, for: G3-02 to G3-04}
+    - {role: recipient, name: Haibin, status: requested 2026-09-25, for: G3-02 to G3-04}
+  sign_off_rule: approvals are recorded on the request that merges this file
+target:
+  id: jwst
+  release: /data/shared/assets/jwst_inspect_scene_v1_1
+  scene: /data/shared/assets/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda
+  scene_sha256: f3a9bc5c309ba37312b91c0f20dcd78db16d85e986179f599016d51fcda31d29
+  frame: {prim: /World, units: metres, up_axis: Z, note: the release default prim; every zone, region and trajectory below is expressed in it}
+taxonomy:
+  source: /data/shared/assets/jwst_inspect_scene_v1_1/semantic_labels_v1.json
+  source_sha256: 58feaa1e7f8aa4f2cd492dcc7df38e5661e5e09b466c7dc8f888cd89d34ed2f0
+  label_attribute: semantic:class
+  background_id: 0
+  classes: 17
+  rules:
+    - class ids are the published ids and are never renumbered; a new class takes a new id in a new version
+    - instance ids are mesh paths and component ids are label-owner paths, scoped to the scene digest above
+    - inspector_body is an optional class the target scene carries no mesh for; the inspector is a separate package
+    - renderer instance 1619 is a declared exception whose pixels must all carry spacecraft_bus (config/targets/jwst/label_exceptions.yaml)
+zones:
+  subtree: /World/InspectionZonesV2
+  selection: consumers select this candidate subtree explicitly; the published zones of the release stay intact
+  kind: spherical envelopes about one centre, not directional corridors
+  centre_m: [-3.9768364089725807, 5.34623176529081e-06, 5.2436415571897275]
+  entries:
+    keep_out_shell: {role: keep_out, envelope_ratio: 1.149999976158142, radius_m: 19.182624817127444, assumption: the inner boundary the inspector may never cross, sized from the observatory envelope; a conservative spherical benchmark assumption}
+    standoff_shell: {role: standoff, envelope_ratio: 1.600000023841858, radius_m: 26.688870261796154, contains: [keep_out_shell], assumption: the nominal inspection distance the policy holds; a conservative spherical benchmark assumption}
+    approach_corridor: {role: approach, envelope_ratio: 2.4000000953674316, radius_m: 40.03330638693211, contains: [standoff_shell], assumption: the volume the inspector may transit; a conservative spherical benchmark assumption}
+    mirror_survey_zone: {role: survey, envelope_ratio: 1.350000023841858, radius_m: 22.518734345530373, assumption: the region a mirror survey task must cover}
+    sunshield_survey_zone: {role: survey, envelope_ratio: 1.350000023841858, radius_m: 22.518734345530373, assumption: the region a sunshield survey task must cover}
+  radius_rule: envelope_ratio times the radius of the full target bounding sphere about the centre, each ratio read from zone:envelopeRatio of the published zones
+  classification: engineering assumption; no zone dimension is a measured mission requirement
+observable_surfaces:
+  registry: surface_registry_v2.json of the run of record, component-grounded mesh paths per region
+  regions:
+    mirror_survey_zone: {classes: [primary_mirror_segment, secondary_mirror], meshes: 28}
+    sunshield_survey_zone: {classes: [sunshield_membrane, sunshield_boom], meshes: 333}
+optical_visibility:
+  status: criteria documented, not evaluated by this contract
+  criteria:
+    resolvable: a feature is resolvable when it spans at least the G1-23 resolvable_pixels at its range, read from the pixel footprint table named under footprint
+    incidence: no incidence limit is specified; none is assumed
+    occlusion: no occlusion model is specified; none is assumed
+  follow_up: the G1-23 physical fixtures of 2026-10-02 measure incidence and occlusion; until then a survey region is a surface association, not a visibility claim
+  footprint: {table: interface/v2/pixel_footprint_v0.csv, sha256: 7e539100710aff4b5b1f1840850090b1a40077dab7e3b24091d75213a4cd4b2f, note: the frozen G1-23 table interface/v2/pixel_footprint_v1.csv has the same range, IFOV, footprint and resolvable values; it differs only in range_source on the 5, 25 and 60 m rows, which cite mission_contract_v1.yaml where v0 cites mission_contract_v0.yaml}
+clearance:
+  rule: the inspector's full-body enclosing sphere about its body origin, plus the policy clearance and the numerical tolerance, is swept along each piecewise-linear trajectory segment against every target mesh box; a segment is clear when it touches none
+  inspector: {scene: /data/shared/assets/digital_twin/inspector_microsat_v2/inspector_microsat_v2.usd, body_prim: /World, radius_about_body_origin_m: 1.4343344346941187, geometry: 387 meshes and the extents of 4 floodlight emitters}
+  policy_clearance_m: 5.0
+  policy_source: config/observatory/encounter_jwst.json#parameters.minimum_surface_clearance_m, the minimum surface clearance the encounter aborts below; the legacy keep-out margin (2.57 m) is the looser of the two and is not used
+  trajectory:
+    source: v6 JWST survey encounter, observatory session d033d2371e154994b2aeeb8d617bc8cd, solver branch bf4a280f590e87e83831bfaf13007191169c13f2900d510d8aa74489b7724f20
+    tool: tools/encounter_trajectory_target_frame.py
+    rows: 2898000
+    duration_s: 28979.990000009537
+    sha256_prefix: d73f4b206713c372
+    interval_records: /data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260924T223821Z__apmc5__ece217/attempt/outputs/encounters/d033d2371e154994b2aeeb8d617bc8cd/5352ff168e9f4ec5a7cbc4f2a1e4266a
+    interval_records_note: the 5,797 interval records the trajectory is derived from, sealed read-only with their seal.json beside the attempt copy; readable by the project group
+    frame_checks: the release scene through the recorded alignment reproduces the solver's target bounds (residual 3.6e-15 m), the published inspector lies inside the solver's body box, and the solver's clearance bound recomputes from the same steps (residual 5.2e-7 m, tolerance 1e-6 m)
+  verdict: PASS, every one of 2,897,999 segments of the recorded survey clear; that path flies 43.2 to 83.3 m from the zone centre, outside every zone and beyond the gate's reach (scope below), so the verdict covers flight 43.2 to 83.3 m from the zone centre, outside every zone; clearance at the standoff shell rests on the standoff bound, and the standoff control confirms it
+  scope:
+    record: path_scope.json of the run of record
+    values:
+      radial_from_centre_m: {min: 43.223237300412436, median: 43.70741198082291, max: 83.31159767698688}
+      steps_not_outside: {approach_corridor: 0, keep_out_shell: 0, standoff_shell: 0, mirror_survey_zone: 0, sunshield_survey_zone: 0}
+      sphere_clearance_m: 27.40879489527783
+      closest_box_distance_m: 28.843129329971948
+      closest_box_mesh: /World/ThermalBlanket/Blanket_142/Geom
+      closest_box_step: 1801499
+      gate_margin_m: 6.434335434694119
+      gate_closest_approach_m: 21.17056996106592
+      gate_closest_mesh: /World/ThermalBlanket/Blanket_138/Geom
+      gate_closest_step: 1730195
+      gate_headroom_m: 14.736234526371799
+      gate_reach_from_centre_m: 26.331144539885205
+      shell_directions: 20000
+      shell_fraction_inside_expanded_boxes: {approach_corridor: 0.0, keep_out_shell: 0.1914, standoff_shell: 0.0, mirror_survey_zone: 0.03765, sunshield_survey_zone: 0.03765}
+      target_radius_m: 16.680543665063126
+      standoff_radius_m: 26.688870261796154
+      standoff_bound_m: 8.573992162038909
+    distance_rule: the physical clearance is the Euclidean distance from a body origin to the nearest mesh box less the inspector radius; the gate expands each box by the margin (inspector radius, policy clearance and tolerance) along every axis, so a point is inside an expanded box exactly when its per-axis distance to the box is at most the margin, and the gate's closest approach is that per-axis distance
+    reach_rule: the gate's reach is the farthest corner of any expanded box from the zone centre; the shell fractions sample shell_directions seeded directions at each zone radius
+    standoff_bound_rule: every mesh box lies inside the target bounding sphere, so a body origin outside the standoff shell keeps at least the standoff radius less the target radius from every box; less the inspector radius, that is the clearance any such path keeps
+  controls:
+    record: clearance_controls.csv of the run of record
+    kind: geometric controls of the same sweep on the real target boxes, the recorded path scaled radially about the zone centre; not flown trajectories
+    entries:
+      negative_control: {must: fail, closest_approach_from_centre_m: 9.591312408563722, segments_meeting_boxes: 2724330, meshes_met: 1600, placed: half the keep-out radius, outcome: failed as it must, naming every mesh it meets}
+      keep_out_shell_probe: {must: record, closest_approach_from_centre_m: 19.182624817127444, segments_meeting_boxes: 427206, meshes_met: 133, placed: on the keep-out shell, outcome: recorded, not required}
+      survey_shell_probe: {must: record, closest_approach_from_centre_m: 22.518734345530373, segments_meeting_boxes: 10534, meshes_met: 16, placed: on the outer survey shell, outcome: recorded, not required}
+      standoff_control: {must: clear, closest_approach_from_centre_m: 26.688870261796154, segments_meeting_boxes: 0, meshes_met: 0, placed: on the standoff shell, outcome: clear}
+  claim_limits:
+    - conservative mesh boxes and a full-body enclosing sphere; a possible hit would call for finer collision analysis, not a claim of contact
+    - static target and rigid inspector; articulated wings and lamps in their published pose
+    - one recorded development encounter with an explicit seed, not a rendezvous solution or a flight trajectory
+    - the recorded survey flies at the encounter's 25 m survey surface clearance, 43.22 to 83.31 m from the zone centre, and enters none of the zones; its enclosing sphere keeps at least 27.41 m from every mesh box (28.84 m to Blanket_142 less the 1.43 m inspector radius), and in the gate's own per-axis terms its closest approach is 21.17 m (Blanket_138) against the 6.43 m margin, 14.74 m of headroom; the path stays beyond the gate's reach, so its PASS follows from its distance alone and covers that regime only
+    - the gate expands each mesh box by the margin along every axis, so it can fail only for a body origin within 26.33 m of the zone centre, inside the 26.69 m standoff shell; respecting the keep-out shell alone does not pass it: 19.1 percent of keep-out shell directions and 3.8 percent of survey shell directions lie inside an expanded box, and the recorded path pulled onto those shells meets boxes on 427,206 and 10,534 segments
+    - clearance on or outside the standoff shell rests on the geometric bound (8.57 m physically for any body origin outside it, beyond every expanded box), and the scaled-path standoff control confirms it; it does not rest on a flown standoff encounter, and no clearance is claimed inside the standoff shell
+  follow_up:
+    - a recorded encounter with OBS_ENCOUNTER_SURVEY_SURFACE_CLEARANCE_M set so its survey ring flies on the standoff shell, to measure how far a flown ring dips inside it; it reaches the gate only if it dips more than 0.36 m, the standoff radius less the gate's reach
+    - a recorded encounter with its survey ring inside the 26.33 m reach, at the 22.52 m survey radius, so the gate meets flown steps
+evidence:
+  run_of_record: {attempt: labels_and_zones_v2__20260925T130721Z__apmc5__4c8339, run: 20260925T130721Z_labels_and_zones_v2_full, job: 7292, code_commit: 19dcaf5, gates: 57 of 57 PASS}
+  proof_set: docs/notebooks/labels_and_zones_v2_full_4c8339
+  protocol: research/studies/semantics_zones_anomalies/protocols/labels_and_zones_v2.md
+  superseded_attempts:
+    - {attempt: labels_and_zones_v2__20260925T121013Z__apmc5__05534f, job: 7269, proof_set: docs/notebooks/labels_and_zones_v2_full_05534f, note: 57 of 57 with the same swept PASS, before the scope carried the gate's per-axis distance, its reach and the zone-shell coverage}
+    - {attempt: labels_and_zones_v2__20260925T110545Z__apmc5__499808, job: 7222, proof_set: docs/notebooks/labels_and_zones_v2_full_499808, note: 54 of 54 with the same swept PASS, before the path scope, standoff bound and controls were recorded}
+    - {attempt: labels_and_zones_v2__20260925T110225Z__apmc5__cf60d0, job: 7216, note: stopped on the inspector's floodlight sphere lights under the non-mesh refusal, before the emitter rule}
+published:
+  asset: /data/shared/assets/digital_twin/label_zone_contract_v1_r4
+  rule: the published copy of this file equals the committed file byte for byte, and its run/ and trajectory/ folders are the run of record; tests/test_label_zone_contract.py holds both
+verification:
+  - python tools/encounter_trajectory_target_frame.py --encounter <interval records> --release-scene <scene> --inspector-scene <inspector> --out-csv <csv> --out-manifest <manifest>
+  - DT_ATTEMPT_ROOT=<attempt> DT_V2_ENCOUNTER=<interval records> sbatch --cpus-per-task=16 --mem=32G sbatch/run_labels_and_zones_v2.sbatch

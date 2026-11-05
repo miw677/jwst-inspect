@@ -1,0 +1,41 @@
+{
+  "run_id": "20260803T211030Z_full_scientific",
+  "generated_utc": "2026-08-03T21:49:59+00:00",
+  "job": "resume_drill",
+  "frames": 5,
+  "checkpoints_at_kill": 1,
+  "first_checkpoint": "frame_000.state.json",
+  "killed_utc": "2026-08-03T21:45:24+00:00",
+  "first_pass_exit": 137,
+  "resume_exit": 0,
+  "resumed_frames": 1,
+  "resume_wall_s": 272.3,
+  "kill_after_checkpoints": 1,
+  "tamper_cases": [
+    {
+      "case": "corrupt_checkpoint",
+      "relaunch_exit": 0,
+      "resumed_frames": 4,
+      "expected_resumed": 4
+    },
+    {
+      "case": "missing_output",
+      "relaunch_exit": 0,
+      "resumed_frames": 4,
+      "expected_resumed": 4
+    },
+    {
+      "case": "config_hash_change",
+      "relaunch_exit": 0,
+      "resumed_frames": 0,
+      "expected_resumed": 0
+    },
+    {
+      "case": "code_hash_change",
+      "relaunch_exit": 0,
+      "resumed_frames": 0,
+      "expected_resumed": 0
+    }
+  ],
+  "note": "first pass killed by process-group SIGTERM at a seeded-random checkpoint position; the relaunch validated checkpoint hashes and skipped finished frames, corrupt and missing evidence recomputed exactly one frame each, and a configuration or code hash change invalidated every checkpoint; downstream consumers re-read capture artifacts every run, so no stale downstream reuse path exists"
+}

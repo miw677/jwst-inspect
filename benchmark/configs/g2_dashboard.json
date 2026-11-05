@@ -1,0 +1,586 @@
+{
+  "schema_version": "g2_dashboard_config_v1",
+  "mode": "read_only",
+  "data_roots": [],
+  "registries": [],
+  "datasets": [],
+  "metric_reports": [],
+  "references": [
+    {
+      "id": "g2_split_registry",
+      "owner": "Group 2",
+      "purpose": "Canonical validation and immutable lineage",
+      "path": "benchmark/src/generation/split_registry.py",
+      "commit": "30ed5c82315bd79a191e4bb8b336147e0bb29cc7",
+      "sha256": "a0b7426451359adc32ab48fc41f680be13182eb0afcc15ba94f9b76d3814bcef",
+      "runtime_qualification": "source pin only; verify against the selected original run before execution"
+    },
+    {
+      "id": "g2_split_cli",
+      "owner": "Group 2",
+      "purpose": "Existing registry validation CLI",
+      "path": "benchmark/src/validation/validate_split_registry.py",
+      "commit": "30ed5c82315bd79a191e4bb8b336147e0bb29cc7",
+      "sha256": "7447f9a7eff1899a8b05adbdd07fe06553c2286d5effef2688d3a94aad679e10",
+      "runtime_qualification": "source pin only; verify against the selected original run before execution"
+    },
+    {
+      "id": "g3_dashboard",
+      "owner": "Group 3",
+      "purpose": "Loopback/static-page server pattern; adapted, not imported",
+      "path": "autonomous/src/jwst_code/interface/dashboard/dashboard_web.py",
+      "commit": "30ed5c82315bd79a191e4bb8b336147e0bb29cc7",
+      "sha256": "c7727c5bd4fa858dfca4e2ff68197a0ee60400ba5b2d29402cd8a906145f4e83",
+      "runtime_qualification": "source pin only; verify against the selected original run before execution"
+    },
+    {
+      "id": "g3_cli",
+      "owner": "Group 3",
+      "purpose": "CLI flight invocation surface",
+      "path": "autonomous/src/jwst_code/interface/cli_runtime.py",
+      "commit": "30ed5c82315bd79a191e4bb8b336147e0bb29cc7",
+      "sha256": "2fa16084d97ecb3630aec7b7d31794539ab6e2935bca8e7249373eb4914bb547",
+      "runtime_qualification": "source pin only; verify against the selected original run before execution"
+    },
+    {
+      "id": "g3_policy_registry",
+      "owner": "Group 3",
+      "purpose": "Selectable scripted, BC and PPO integrations",
+      "path": "autonomous/src/jwst_code/interface/policy_registry.py",
+      "commit": "30ed5c82315bd79a191e4bb8b336147e0bb29cc7",
+      "sha256": "e85ad2b8e097af5fa38a6e125585960ac60db8b4eb88a1be73d53d77712a8d44",
+      "runtime_qualification": "source pin only; verify against the selected original run before execution"
+    },
+    {
+      "id": "g3_run_config",
+      "owner": "Group 3",
+      "purpose": "Shared resolved mission/controller/capture settings",
+      "path": "autonomous/src/jwst_code/interface/run_config.py",
+      "commit": "30ed5c82315bd79a191e4bb8b336147e0bb29cc7",
+      "sha256": "95fda7a31d7e883a88b1c80c10a7f8a0b5e81d3e6a190f27585781ed9c892201",
+      "runtime_qualification": "source pin only; verify against the selected original run before execution"
+    },
+    {
+      "id": "g3_scripted",
+      "owner": "Group 3",
+      "purpose": "Scripted feedback controller; not a saved waypoint route",
+      "path": "autonomous/src/jwst_code/autonomous/controllers/scripted_controller.py",
+      "commit": "30ed5c82315bd79a191e4bb8b336147e0bb29cc7",
+      "sha256": "dda3010824a61613b5f09e43011190928095a31ed83ee71eca7f1aeb97c5fc10",
+      "runtime_qualification": "source pin only; verify against the selected original run before execution"
+    },
+    {
+      "id": "g3_scripted_adapter",
+      "owner": "Group 3",
+      "purpose": "Native controller selection and NBV planner metadata",
+      "path": "autonomous/src/jwst_code/interface/isaac/isaac_policy/isaac_scripted.py",
+      "commit": "30ed5c82315bd79a191e4bb8b336147e0bb29cc7",
+      "sha256": "bdd16454c6ebeeb0280294d958cc635796e77065d3aaf36575de84de7364ac7c",
+      "runtime_qualification": "source pin only; verify against the selected original run before execution"
+    },
+    {
+      "id": "g3_ppo",
+      "owner": "Group 3",
+      "purpose": "PPO requires checkpoint and matching agent configuration",
+      "path": "autonomous/src/jwst_code/interface/isaac/isaac_policy/isaac_ppo.py",
+      "commit": "30ed5c82315bd79a191e4bb8b336147e0bb29cc7",
+      "sha256": "d8ea8acb02757100f9d0fcc915492b984892955faea1944475aeda52b6503066",
+      "runtime_qualification": "source pin only; verify against the selected original run before execution"
+    },
+    {
+      "id": "g3_bc",
+      "owner": "Group 3",
+      "purpose": "BC inference controller adapter",
+      "path": "autonomous/src/jwst_code/interface/isaac/isaac_policy/isaac_bc.py",
+      "commit": "30ed5c82315bd79a191e4bb8b336147e0bb29cc7",
+      "sha256": "7ddb0c94e604e27aca585b6beddd39f37e36d2c80f983574fc78a3789f3d9f99",
+      "runtime_qualification": "source pin only; verify against the selected original run before execution"
+    },
+    {
+      "id": "g3_nbv",
+      "owner": "Group 3",
+      "purpose": "Viewpoint planner",
+      "path": "autonomous/src/jwst_code/autonomous/environment/nbv_planner.py",
+      "commit": "30ed5c82315bd79a191e4bb8b336147e0bb29cc7",
+      "sha256": "d15a77400bfaa2d8a9731398697f06b6b7d49aa7390d3f32dfb88638e06b603a",
+      "runtime_qualification": "source pin only; verify against the selected original run before execution"
+    },
+    {
+      "id": "g3_regional_nbv",
+      "owner": "Group 3",
+      "purpose": "Component-surface viewpoint planner",
+      "path": "autonomous/src/jwst_code/autonomous/environment/segment_nbv_planner.py",
+      "commit": "30ed5c82315bd79a191e4bb8b336147e0bb29cc7",
+      "sha256": "f86d692cacf0c12a0d71b36a515382a3358073b6c6b8c148ca99533e9457917b",
+      "runtime_qualification": "source pin only; verify against the selected original run before execution"
+    },
+    {
+      "id": "g3_recorder",
+      "owner": "Group 3",
+      "purpose": "Manifest config/mission/runtime and actual recorded history",
+      "path": "autonomous/src/jwst_code/autonomous/evaluation/recorder.py",
+      "commit": "30ed5c82315bd79a191e4bb8b336147e0bb29cc7",
+      "sha256": "0d265e22e607afe7125bc26270430516ddab172bfff5a41f3e751a60023da460",
+      "runtime_qualification": "source pin only; verify against the selected original run before execution"
+    },
+    {
+      "id": "g3_capture",
+      "owner": "Group 3",
+      "purpose": "Captured RGB/GT and actual camera state",
+      "path": "autonomous/src/jwst_code/interface/group2/group2_capture.py",
+      "commit": "30ed5c82315bd79a191e4bb8b336147e0bb29cc7",
+      "sha256": "f3a2ab58c0a5d65f6c02b987e1dc0e74b5bb81c6bc396218b709d4bc3dd2778c",
+      "runtime_qualification": "source pin only; verify against the selected original run before execution"
+    },
+    {
+      "id": "g3_lighting",
+      "owner": "Group 3",
+      "purpose": "Runtime overall/per-direction fill controls",
+      "path": "autonomous/src/jwst_code/interface/isaac/isaac_lighting.py",
+      "commit": "30ed5c82315bd79a191e4bb8b336147e0bb29cc7",
+      "sha256": "81351e740222d4d65d543acccb16f0be376533f37914ff4e59fc46d8b87f36db",
+      "runtime_qualification": "source pin only; verify against the selected original run before execution"
+    },
+    {
+      "id": "g3_scene_wrapper",
+      "owner": "Group 3",
+      "purpose": "Authored inspection fill lights and environment overrides",
+      "path": "autonomous/src/jwst_code/interface/group1/group1_scene/jwst_scene.usda",
+      "commit": "30ed5c82315bd79a191e4bb8b336147e0bb29cc7",
+      "sha256": "ae71c9cc57a2200c62d074664894b955d8eee45e43dc8ffa13d6c1f5d0780ce8",
+      "runtime_qualification": "source pin only; verify against the selected original run before execution"
+    },
+    {
+      "id": "g1_reuse_guide",
+      "owner": "Group 1",
+      "purpose": "Group 1 published asset reuse guide",
+      "path": "digital_twin/docs/guides/v2/README.md",
+      "commit": "30ed5c82315bd79a191e4bb8b336147e0bb29cc7",
+      "sha256": "b8183bf92311f3ea3e757dd3c90e2210c5f52c7f7c0bab8fc984944d1a3fefaf",
+      "runtime_qualification": "source pin only; verify against the selected original run before execution"
+    },
+    {
+      "id": "g2_factory",
+      "owner": "Group 2",
+      "purpose": "Current paired Factory capture implementation including opt-in Raster",
+      "path": "benchmark/src/generation/factory/replicator.py",
+      "commit": "30ed5c82315bd79a191e4bb8b336147e0bb29cc7",
+      "sha256": "5ff1f94fed37dd4d66532ba1eff18a7544a96900780307c8e30d97a2ac6a2009",
+      "runtime_qualification": "source pin only; verify against the selected original run before execution"
+    },
+    {
+      "id": "g1_scene_publication",
+      "owner": "Group 1",
+      "purpose": "Actual scene publication manifest and taxonomy must come from selected run provenance",
+      "path": null,
+      "commit": null,
+      "sha256": null,
+      "runtime_qualification": "unresolved; no capture execution in Phase 1"
+    }
+  ],
+  "settings": [
+    {
+      "name": "split_policy",
+      "value_source": "benchmark/configs/split_registry.json + selected compiled registry",
+      "source_ref": "g2_split_registry",
+      "rationale": "Reuse assignments and validation; no duplicate allocation policy."
+    },
+    {
+      "name": "lighting",
+      "value_source": "Recorded capture settings; presets remain future experimental choices",
+      "source_ref": "g3_lighting",
+      "rationale": "No hardcoded fill recipe; apply the same condition to matched renderers."
+    },
+    {
+      "name": "controller_and_route",
+      "value_source": "Selected run resolved config + recorded actual state",
+      "source_ref": "g3_run_config",
+      "rationale": "Planner/controller settings are not a recorded flight trajectory."
+    }
+  ],
+  "policy_trajectory": {
+    "policy_selection_ref": "g3_policy_registry",
+    "configuration_ref": "g3_run_config",
+    "controller_ref": "g3_scripted",
+    "planner_refs": [
+      "g3_nbv",
+      "g3_regional_nbv"
+    ],
+    "recorder_ref": "g3_recorder",
+    "cli_ref": "g3_cli",
+    "settings_source": "Original run manifest config/arguments/mission/runtime; do not substitute present-day defaults",
+    "actual_path_source": "Original step/episode telemetry and per-capture frame.json camera/body poses",
+    "checkpoint_requirement": "BC/PPO must retain selected checkpoint and matching configuration hashes; scripted does not require a checkpoint",
+    "phase1": "Display configured evidence only; no policy import, simulation or trajectory execution"
+  },
+  "display": {
+    "page_size": 50,
+    "max_page_size": 200,
+    "overlay_alpha": 0.45
+  },
+  "generation_workspace": {
+    "status": "capture_and_export",
+    "policy_source_ref": "g3_policy_registry",
+    "policies": [
+      {
+        "id": "scripted",
+        "label": "Scripted"
+      },
+      {
+        "id": "ppo",
+        "label": "PPO"
+      },
+      {
+        "id": "bc",
+        "label": "BC"
+      }
+    ],
+    "scene_source_ref": "g1_scene_publication",
+    "lighting_source_ref": "g3_lighting",
+    "capture_source_ref": "g3_capture",
+    "note": "Randomized capture uses Factory; flights use the existing Group 3 CLI. Flight Raster integration and custom initial lighting are not yet supported by this bridge.",
+    "locked_scene": {
+      "id": "jwst-v2",
+      "label": "JWST scene v2 \u00b7 Group 2 baseline",
+      "manifest": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/PUBLICATION_MANIFEST.csv",
+      "manifest_sha256": "9724a2b0c4fb5dcc64f5bc1eeb027f4de95d0ce3f7551b31e148057cf968b4ec",
+      "root_file": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda",
+      "root_sha256": "e62838b7016d0f4e31fd7814388bcdac6945cd8f6c0e6283c6ebbb36d82b6989",
+      "editable": false,
+      "scope": "Fixed baseline for this workspace; changing the baseline requires a reviewed Group 2 configuration change."
+    },
+    "playbooks": [
+      {
+        "id": "whole-spacecraft",
+        "label": "Whole-spacecraft inspection",
+        "description": "Select successive views around the spacecraft using the recorded NBV planner.",
+        "inspection_mode": "total_nbv",
+        "planner": "fibonacci_sphere_nbv",
+        "source_ref": "g3_scripted_adapter"
+      },
+      {
+        "id": "component-inspection",
+        "label": "Component-by-component inspection",
+        "description": "Inspect the authored component regions with the Group 3 regional planner.",
+        "inspection_mode": "segment_total_nbv",
+        "planner": "component_surface_nbv",
+        "source_ref": "g3_regional_nbv"
+      }
+    ],
+    "regions": [
+      {
+        "id": "mirror",
+        "label": "Mirror"
+      },
+      {
+        "id": "structure",
+        "label": "Structure"
+      },
+      {
+        "id": "sunshield",
+        "label": "Sunshield"
+      },
+      {
+        "id": "bus",
+        "label": "Bus"
+      },
+      {
+        "id": "solar_array",
+        "label": "Solar Array"
+      },
+      {
+        "id": "antenna",
+        "label": "Antenna"
+      },
+      {
+        "id": "sensor",
+        "label": "Sensor"
+      },
+      {
+        "id": "mli",
+        "label": "Mli"
+      }
+    ],
+    "camera_profiles": [
+      {
+        "id": "randomized-v2",
+        "label": "Randomized v2 \u00b7 1920 \u00d7 1080",
+        "resolution": [
+          1920,
+          1080
+        ],
+        "source_ref": "g2_factory",
+        "scope": "Existing v2 dataset capture profile; execution will resolve its exact pinned configuration."
+      },
+      {
+        "id": "inspector-native",
+        "label": "Inspector camera \u00b7 2464 \u00d7 2056",
+        "resolution": [
+          2464,
+          2056
+        ],
+        "source_ref": "g3_capture",
+        "scope": "Recorded CLI native capture profile; actual calibration remains bound to the selected run."
+      }
+    ],
+    "defaults": {
+      "seed": 50,
+      "capture_interval_steps": 50,
+      "output_root_template": "/data/scratch/{username}/benchmark/scene_check",
+      "seed_source": "G2-17 policy seed and recorded CLI campaign",
+      "interval_source": "Recorded seed-50 CLI capture configuration",
+      "output_source": "Group 2 preparation convention",
+      "capture_budget": 100
+    },
+    "lighting_options": [
+      {
+        "id": "recorded",
+        "label": "Keep source / playbook lighting"
+      },
+      {
+        "id": "sun_only_candidate",
+        "label": "Sun-only experiment"
+      },
+      {
+        "id": "fixed_fill_candidate",
+        "label": "Fixed-fill experiment (candidate)"
+      }
+    ]
+  },
+  "model_workspace": {
+    "status": "design_in_progress",
+    "modes": [
+      {
+        "id": "evaluate",
+        "label": "Evaluate an existing frozen model"
+      },
+      {
+        "id": "finetune",
+        "label": "Fine-tune an existing model"
+      },
+      {
+        "id": "train",
+        "label": "Train a new model"
+      }
+    ],
+    "architectures": [
+      {
+        "id": "unet",
+        "label": "U-Net"
+      },
+      {
+        "id": "deeplabv3",
+        "label": "DeepLabV3"
+      }
+    ],
+    "benchmark_protocol": "Select models on validation data; evaluate frozen models on the same reserved paired test captures. Report per-component IoU, mIoU, renderer gaps and timing. New-flight data must preserve whole-flight grouping.",
+    "runtime": {
+      "python": "/data/shared/env/miniforge3/envs/jwst-rl/bin/python",
+      "contract": "digital_twin/interface/v1/semantic_labels_v1.json"
+    }
+  },
+  "lighting_probe": {
+    "reference_root": "/CONFIGURE/held-triplet-reference",
+    "pins": [
+      {
+        "path": "/CONFIGURE/held-triplet-reference/inputs.json",
+        "sha256": "02b917694f276e296748ad8f97fbd3806645f8aa81a337437e21ce99a0273933"
+      },
+      {
+        "path": "/CONFIGURE/held-triplet-reference/previews/triplets.sidecar.json",
+        "sha256": "2cb0cc6798d66234e9a16efc3a2358d875e70210ec679a60fcc55907f3e60784"
+      },
+      {
+        "path": "/CONFIGURE/held-triplet-reference/source-prepared/authored_scene.usdc",
+        "sha256": "ae091ba0a3e312453617f865003c36f774f87bbc82891d9cd912785c45a42e67"
+      },
+      {
+        "path": "/CONFIGURE/held-triplet-reference/source-prepared/bound_0.usda",
+        "sha256": "3423380383426d5f104ca084c8f60e98a7d7b2861c59203ad3fbe6a17e17cc7c"
+      },
+      {
+        "path": "/CONFIGURE/held-triplet-reference/source-prepared/bound_1.usda",
+        "sha256": "7381f18d9ad031bd09b6dddef7789f4821752fea55a94d45f4b47364917c8fe6"
+      },
+      {
+        "path": "/CONFIGURE/held-triplet-reference/source-prepared/raster_scene.usdc",
+        "sha256": "3c9b4aba2f9b5f3a407df0193c8d24e23e75dd46e850990d7e621a23504adac4"
+      },
+      {
+        "path": "/CONFIGURE/held-triplet-reference/source-prepared/readiness.json",
+        "sha256": "099e81a587c46cd51974ad4417a758f6b654a4540d030ffe817dd52b56e32eed"
+      },
+      {
+        "path": "/CONFIGURE/held-triplet-reference/source-prepared/source_composition.usda",
+        "sha256": "954ff5c92a778288157de7d0c275e73ef6583d055eb17c363389461082edf8ba"
+      }
+    ],
+    "poses": [
+      0,
+      24,
+      49
+    ],
+    "output_root": "/data/scratch/{username}/benchmark/scene_check/lighting_probes",
+    "max_pixels": 5065984,
+    "host_python": "/data/shared/env/miniforge3/envs/jwst-dt/bin/python",
+    "raster_python": "/CONFIGURE/raster-environment/bin/python",
+    "cpus": 8,
+    "host_memory": "48G",
+    "time_limit": "00:15:00",
+    "resource_plan": {
+      "job": "One held-state lighting probe: one camera, RT/PT128 and Raster",
+      "gres_shards": 6,
+      "workers": 1,
+      "independent_units": 1,
+      "per_worker_vram_mib": {
+        "value": 6883.1767578125,
+        "source": "Historical profiling run factory-triplet-500-tu3ma3_k: packets/raster_packet_0002/raster/capture.json timing.peak_allocated_mib (Torch allocated; full six-shard grant retains context headroom)"
+      },
+      "single_worker_profile": {
+        "unit_wall_s": {
+          "value": 150.71705168893095,
+          "source": "/CONFIGURE/held-triplet-reference/completed-0-3.json elapsed for 3-view reference, conservative single-view startup envelope"
+        },
+        "gpu_util_pct": {
+          "value": 100.0,
+          "source": "Historical profiling run factory-triplet-500-tu3ma3_k: telemetry-23513.csv shared-device utilization, includes co-tenants; not a process-isolated metric"
+        }
+      },
+      "ladder": [],
+      "expected_wall_s": {
+        "value": 300,
+        "source": "Twice the 150.717s measured reference startup and 3-view wall time; bounded single-view probe"
+      },
+      "bottleneck": "ordered_dependency",
+      "bottleneck_evidence": "Historical profiling run factory-triplet-500-tu3ma3_k: rtx per-view receipt render_s and elapsed_s; single persistent owner is the lifecycle under test"
+    }
+  },
+  "dataset_capture": {
+    "reference_root": "/CONFIGURE/held-triplet-reference",
+    "pins": [
+      {
+        "path": "/CONFIGURE/held-triplet-reference/inputs.json",
+        "sha256": "02b917694f276e296748ad8f97fbd3806645f8aa81a337437e21ce99a0273933"
+      },
+      {
+        "path": "/CONFIGURE/held-triplet-reference/previews/triplets.sidecar.json",
+        "sha256": "2cb0cc6798d66234e9a16efc3a2358d875e70210ec679a60fcc55907f3e60784"
+      },
+      {
+        "path": "/CONFIGURE/held-triplet-reference/source-prepared/authored_scene.usdc",
+        "sha256": "ae091ba0a3e312453617f865003c36f774f87bbc82891d9cd912785c45a42e67"
+      },
+      {
+        "path": "/CONFIGURE/held-triplet-reference/source-prepared/bound_0.usda",
+        "sha256": "3423380383426d5f104ca084c8f60e98a7d7b2861c59203ad3fbe6a17e17cc7c"
+      },
+      {
+        "path": "/CONFIGURE/held-triplet-reference/source-prepared/bound_1.usda",
+        "sha256": "7381f18d9ad031bd09b6dddef7789f4821752fea55a94d45f4b47364917c8fe6"
+      },
+      {
+        "path": "/CONFIGURE/held-triplet-reference/source-prepared/raster_scene.usdc",
+        "sha256": "3c9b4aba2f9b5f3a407df0193c8d24e23e75dd46e850990d7e621a23504adac4"
+      },
+      {
+        "path": "/CONFIGURE/held-triplet-reference/source-prepared/readiness.json",
+        "sha256": "099e81a587c46cd51974ad4417a758f6b654a4540d030ffe817dd52b56e32eed"
+      },
+      {
+        "path": "/CONFIGURE/held-triplet-reference/source-prepared/source_composition.usda",
+        "sha256": "954ff5c92a778288157de7d0c275e73ef6583d055eb17c363389461082edf8ba"
+      },
+      {
+        "path": "/data/groups/benchmark/runs/group1_v2_10k_11173_evidence/production_10000/group1_smoke.yaml",
+        "sha256": "7da1e6b885a195936016b932a5daca235568ba72c64c827e38b635a3403fa6db"
+      },
+      {
+        "path": "/data/groups/benchmark/runs/group1_v2_10k_11173_evidence/production_10000/semantic_labels_v1.json",
+        "sha256": "fc3036297f27dbb1f296f066fff8175b9b3dbb0a2cbc2ab73b7c2f8decf5d352"
+      },
+      {
+        "path": "/data/groups/benchmark/runs/group1_v2_10k_11173_evidence/production_10000/material_library_v1.json",
+        "sha256": "e41051e6f7b64e0d59a1a67f140d1a41874806e16739820f37119c68ec8ad964"
+      },
+      {
+        "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda",
+        "sha256": "e62838b7016d0f4e31fd7814388bcdac6945cd8f6c0e6283c6ebbb36d82b6989"
+      }
+    ],
+    "poses": [
+      0,
+      24,
+      49
+    ],
+    "output_root": "/data/scratch/{username}/benchmark/scene_check/capture_jobs",
+    "max_pixels": 5065984,
+    "host_python": "/data/shared/env/miniforge3/envs/jwst-dt/bin/python",
+    "raster_python": "/CONFIGURE/raster-environment/bin/python",
+    "cpus": 8,
+    "host_memory": "48G",
+    "time_limit": "00:40:00",
+    "resource_plan": {
+      "job": "One persistent Factory capture stream: fresh frame-indexed randomized cameras, native RT/PT and GT; optional held Raster",
+      "gres_shards": 6,
+      "workers": 1,
+      "independent_units": 1,
+      "per_worker_vram_mib": {
+        "value": 8280.0,
+        "source": "Historical job 25155: telemetry.csv peak shared-device memory, conservative upper bound rather than process attribution"
+      },
+      "single_worker_profile": {
+        "unit_wall_s": {
+          "value": 16.018843800993636,
+          "source": "Historical job 25155: frame_timings.jsonl maximum measured generate_frame wall time (includes first-frame initialization)"
+        },
+        "gpu_util_pct": {
+          "value": 100.0,
+          "source": "Historical job 25155: telemetry.csv median during first-to-third-checkpoint window; shared-device metric"
+        }
+      },
+      "ladder": [],
+      "expected_wall_s": {
+        "value": 1691,
+        "source": "Historical job 25155: result.json non-frame overhead + 100 \u00d7 measured maximum RT/PT frame wall, or 40 \u00d7 prior held-frame 35.988s (job25143), whichever is larger; conservative projection, not a 100-frame qualification"
+      },
+      "bottleneck": "ordered_dependency",
+      "bottleneck_evidence": "One persistent stage/camera/annotator owner; each held Raster result must complete before the next camera mutation. This runner does not launch independent frame shards."
+    },
+    "run_prefix": "capture",
+    "worker": "src/dashboard/capture_worker.py",
+    "job_name": "g2-dataset-capture",
+    "max_frames": 100,
+    "max_raster_frames": 40,
+    "worker_inputs": {
+      "template": "/data/groups/benchmark/runs/group1_v2_10k_11173_evidence/production_10000/group1_smoke.yaml",
+      "semantic_contract": "/data/groups/benchmark/runs/group1_v2_10k_11173_evidence/production_10000/semantic_labels_v1.json",
+      "material_library": "/data/groups/benchmark/runs/group1_v2_10k_11173_evidence/production_10000/material_library_v1.json",
+      "image": "/data/shared/containers/isaac-sim-6.1.0.sqsh",
+      "fill_scene": "/CONFIGURE/held-triplet-reference/source-prepared/source_composition.usda"
+    },
+    "max_campaign_frames": 10000
+  },
+  "flight_capture": {
+    "package": "autonomous/src/jwst_code",
+    "python": "/data/shared/env/IsaacLab/env_isaaclab/bin/python",
+    "max_steps": 11000,
+    "tracking_root": "/data/scratch/{username}/benchmark/scene_check/flight_jobs",
+    "reference": "Group 2-owned capture adapter; pinned per-run copy of Group 3 flight policies, guards and CLI",
+    "supported_outputs": [
+      "rt",
+      "pt",
+      "raster"
+    ],
+    "recorded_route_semantics": "New flight using recorded settings; not historical-pose replay",
+    "timing": {
+      "startup_seconds": 60,
+      "seconds_per_capture": 60,
+      "reference_pixels": 2073600,
+      "headroom": 1.5,
+      "evidence": "Slurm 25164: two held flight triplets at 1920x1080, PT128; native render_cost plus held Raster receipt durations. Conservative projection, not large-run qualification. Cold startup: job 25690 native log shows physics cooking at 107s; reserve 180s before workload headroom. Group 3 slurm_jobs.py uses USR1@60; reserve 120s includes Slurm warning delivery up to 60s early.",
+      "simulation_dt_s": 0.1,
+      "cold_start_seconds": 180,
+      "scheduler_reserve_seconds": 120
+    }
+  }
+}

@@ -1,0 +1,71 @@
+schema: fault-pack-v2-stage-card-v1
+stage: leaks
+task_card: G1-24
+owner: L4
+checkpoint:
+  id: cp5
+  decisions:
+  - D-apmc5-378
+  - D-apmc5-382
+  - D-apmc5-387
+  - D-apmc5-463
+  - D-apmc5-487
+notebook: notebooks/experiments/semantics_zones_anomalies/leak_plume_v2.py
+entry_point: sbatch/run_leak_plume_v2.sbatch
+target_knob: null
+lane:
+  branch: apmc5/fp2-leaks
+  commit: 6a63f3d6
+approval:
+  state: pending
+  detail: run_of_record_named
+  decisions: [D-apmc5-382]
+  note: D-apmc5-382 names 0b0bdf the run of record; no CP5 approval decision is recorded
+runs:
+  jwst:
+  - attempt: leak_plume_v2__20261004T164527Z__apmc5__0b0bdf
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/leak_plume_v2__20261004T164527Z__apmc5__0b0bdf/attempt
+    role: run_of_record
+    primary: true
+    note: job 10355, full mode, 1 and 4 mm jets
+    digests:
+      outputs/run_summary.json: dc2ab972e8fbce81a4d64ed797b1c53d8e98324dbcd51fe59097d66bdf8eff6b
+      outputs/tables/gates.csv: 5ed721e7f99740d8003668181134445e2f8a6b0b3f2db8604e17885adbf9eccb
+      outputs/figures/leak_dynamics.png: e5dcd3effe19cc9266d3763dda8750131a28a3c680cf8f38b98a5771320a2997
+      exports/leak_plume_v2/leak_plume_v2.ipynb: d046fde40be0efc94ee094e93bb5d39c75b00ce9456ccedb74c895042e2db705
+  - attempt: leak_plume_v2__20261004T172010Z__apmc5__5c8639
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/leak_plume_v2__20261004T172010Z__apmc5__5c8639/attempt
+    role: stopped
+    note: 0.25 mm jet stage probe, job 10395 COMPLETED; the jet itself was deferred (D-apmc5-387, D-apmc5-463) and then stopped under D-apmc5-487; no run summary
+    digests: {}
+gates: outputs/tables/gates.csv
+summary: outputs/run_summary.json
+figure: outputs/figures/leak_dynamics.png
+gaps: outputs/tables/gaps.csv
+headline:
+- label: validated gates passed
+  file: outputs/run_summary.json
+  key: gates_passed
+- label: validated gates
+  file: outputs/run_summary.json
+  key: gates
+- label: 1 mm far-field slope deviation
+  file: outputs/tables/column_uncertainty.csv
+  column: slope_dev
+  where:
+    d_m: '0.001'
+- label: 4 mm far-field slope deviation
+  file: outputs/tables/column_uncertainty.csv
+  column: slope_dev
+  where:
+    d_m: '0.004'
+- label: 1 mm mass balance deviation
+  file: outputs/tables/column_uncertainty.csv
+  column: mass_dev
+  where:
+    d_m: '0.001'
+named_gaps:
+- The gates table holds 12 validated rows that pass and 6 unvalidated rows (near-axis density, angular shape and freeze-out at 1 and 4 mm) with an empty pass flag, so the walkthrough reads 12 of 18; the 6 are reported and ungated by D-apmc5-378.
+- The 0.25 mm jet is not run (stopped under D-apmc5-487).
+- Reservoir pressure is carried as a bracket because the ideal sonic inlet overstates N2 orifice discharge (D-apmc5-378).
+note: No target knob; the leak model is the inspector's own N2 jets.

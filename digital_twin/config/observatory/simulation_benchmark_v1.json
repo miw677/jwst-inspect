@@ -1,0 +1,350 @@
+{
+  "schema": "observatory-simulation-benchmark-v1",
+  "purpose": "Physics throughput and frame cost of the existing views and transitions: how many simulated seconds per wall second the proximity solver and the recorded mission deliver against the requested rate, how often a solver state reaches the screen, and the frame times of the Director's existing camera transitions. No chase camera and no scripted camera motion.",
+  "scenarios": [
+    {
+      "name": "inspect-jwst-live",
+      "title": "Live proximity encounter at JWST at 60x: telescope-anchored overview, then the VERITAS H mounted sensor view",
+      "setup": [
+        [
+          "pause",
+          {}
+        ],
+        [
+          "seek",
+          {
+            "utc": "2026-07-16T12:10:50"
+          }
+        ],
+        [
+          "reseed",
+          {}
+        ],
+        [
+          "encounter",
+          {
+            "running": true,
+            "config": "encounter_jwst.json"
+          }
+        ],
+        [
+          "rate",
+          {
+            "value": 60.0
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "preset": "inspector_overview"
+          }
+        ],
+        [
+          "play",
+          {}
+        ]
+      ],
+      "windows": [
+        {
+          "name": "overview",
+          "seconds": 30.0
+        },
+        {
+          "name": "camera",
+          "seconds": 15.0,
+          "before": [
+            [
+              "focus",
+              {
+                "target": "VERITAS",
+                "preset": "inspector_camera"
+              }
+            ]
+          ]
+        }
+      ],
+      "teardown": [
+        [
+          "pause",
+          {}
+        ],
+        [
+          "encounter",
+          {
+            "running": false
+          }
+        ]
+      ]
+    },
+    {
+      "name": "inspect-roman-live",
+      "title": "Live proximity encounter at Roman at 60x: telescope-anchored overview, then the VERITAS H mounted sensor view",
+      "setup": [
+        [
+          "pause",
+          {}
+        ],
+        [
+          "mission",
+          {
+            "running": true
+          }
+        ],
+        [
+          "seek",
+          {
+            "utc": "2026-10-06T12:10:50"
+          }
+        ],
+        [
+          "reseed",
+          {}
+        ],
+        [
+          "encounter",
+          {
+            "running": true,
+            "config": "encounter_roman.json"
+          }
+        ],
+        [
+          "rate",
+          {
+            "value": 60.0
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "preset": "inspector_overview"
+          }
+        ],
+        [
+          "play",
+          {}
+        ]
+      ],
+      "windows": [
+        {
+          "name": "overview",
+          "seconds": 30.0
+        },
+        {
+          "name": "camera",
+          "seconds": 15.0,
+          "before": [
+            [
+              "focus",
+              {
+                "target": "VERITAS",
+                "preset": "inspector_camera"
+              }
+            ]
+          ]
+        }
+      ],
+      "teardown": [
+        [
+          "pause",
+          {}
+        ],
+        [
+          "encounter",
+          {
+            "running": false
+          }
+        ]
+      ]
+    },
+    {
+      "name": "survey-playback",
+      "title": "Recorded survey rings from the survey_playback archive at 150x, seen from the existing telescope presets",
+      "requires_archive": "survey_playback",
+      "setup": [
+        [
+          "pause",
+          {}
+        ],
+        [
+          "mission",
+          {
+            "running": true,
+            "archive": "survey_playback"
+          }
+        ],
+        [
+          "seek",
+          {
+            "utc": "2026-07-16T12:40:00"
+          }
+        ],
+        [
+          "reseed",
+          {}
+        ],
+        [
+          "rate",
+          {
+            "value": 150.0
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "JWST",
+            "preset": "optics_three_quarter"
+          }
+        ],
+        [
+          "play",
+          {}
+        ]
+      ],
+      "windows": [
+        {
+          "name": "jwst-optics",
+          "seconds": 20.0
+        },
+        {
+          "name": "roman-optics",
+          "seconds": 20.0,
+          "before": [
+            [
+              "pause",
+              {}
+            ],
+            [
+              "seek",
+              {
+                "utc": "2026-10-06T12:38:00"
+              }
+            ],
+            [
+              "reseed",
+              {}
+            ],
+            [
+              "focus",
+              {
+                "target": "Roman",
+                "preset": "optics_three_quarter"
+              }
+            ],
+            [
+              "play",
+              {}
+            ]
+          ]
+        }
+      ],
+      "teardown": [
+        [
+          "pause",
+          {}
+        ],
+        [
+          "mission",
+          {
+            "running": true
+          }
+        ]
+      ]
+    },
+    {
+      "name": "transitions",
+      "title": "The Director's existing focus and preset transitions with their own durations, paused at an epoch where JWST and Roman both have states, so the frame cost of each transition is measured apart from physics",
+      "setup": [
+        [
+          "pause",
+          {}
+        ],
+        [
+          "seek",
+          {
+            "utc": "2026-10-06T12:10:50"
+          }
+        ],
+        [
+          "reseed",
+          {}
+        ],
+        [
+          "focus",
+          {
+            "target": "Earth",
+            "preset": "body"
+          }
+        ]
+      ],
+      "windows": [
+        {
+          "name": "earth-to-jwst",
+          "seconds": 6.0,
+          "during": [
+            [
+              "focus",
+              {
+                "target": "JWST",
+                "preset": "optics_three_quarter"
+              }
+            ]
+          ]
+        },
+        {
+          "name": "jwst-shield-edge",
+          "seconds": 6.0,
+          "during": [
+            [
+              "focus",
+              {
+                "target": "JWST",
+                "preset": "shield_edge"
+              }
+            ]
+          ]
+        },
+        {
+          "name": "jwst-to-roman",
+          "seconds": 6.0,
+          "during": [
+            [
+              "focus",
+              {
+                "target": "Roman",
+                "preset": "sunward_three_quarter"
+              }
+            ]
+          ]
+        },
+        {
+          "name": "roman-to-solar-system",
+          "seconds": 6.0,
+          "during": [
+            [
+              "focus",
+              {
+                "target": "Sun",
+                "preset": "solar_system"
+              }
+            ]
+          ]
+        },
+        {
+          "name": "solar-system-to-earth",
+          "seconds": 6.0,
+          "during": [
+            [
+              "focus",
+              {
+                "target": "Earth",
+                "preset": "limb"
+              }
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

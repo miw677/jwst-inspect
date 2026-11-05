@@ -1,0 +1,8 @@
+
+NOTICE: Existing SQLite export found: /data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/outputs/reports/nsys/cold_persistent.sqlite
+        It is assumed file was previously exported from: /data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/outputs/reports/nsys/cold_persistent.nsys-rep
+        Consider using --force-export=true if needed.
+
+Processing [/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/outputs/reports/nsys/cold_persistent.sqlite] with [/usr/local/cuda-13.0/nsight-systems-2025.3.2/host-linux-x64/reports/cuda_gpu_kern_sum.py]... 
+SKIPPED: /data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/outputs/reports/nsys/cold_persistent.sqlite does not contain CUDA kernel data.
+

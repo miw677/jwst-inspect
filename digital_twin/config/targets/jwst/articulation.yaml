@@ -1,0 +1,34 @@
+# Articulation of the JWST observatory, as data: the mechanisms whose axes and travel a published source states, and the articulated parts whose range no source publishes.
+# The articulation overlay authors one disabled joint per declared mechanism into an optional layer beside the release, never into the release root, so a consumer that treats the observatory as one rigid target is unchanged.
+schema: 1
+target: jwst
+joints:
+  - name: segment_piston
+    type: prismatic
+    bodies: /World/PrimaryMirror/Segment_*
+    parent: /World/MirrorBackplane
+    axis: toward_centre_of_curvature
+    lower_m: {value: -0.0125, basis: public_source, source: warden2006_caltech_cv, note: the stowed position, 12.5 mm behind nominal (each PMSA is deployed 12.5 mm to reach its nominal position)}
+    upper_m: {value: 0.0075, basis: derived, source: warden2006_caltech_cv, note: the coarse stage's 20 mm range less the 12.5 mm the deployment uses, taking the stowed position at one end of the stroke}
+    note: each segment's hexapod gives six rigid-body degrees of freedom and a seventh actuator sets its radius of curvature; only piston along the segment normal is declared, the other five move by amounts the sources give only as sub-10 nm resolution
+unmodelled:
+  - part: high_gain_antenna
+    motion: two-axis gimbal on the articulated HGA platform, repointed at least every 10,000 s
+    source: jdox_communications
+    reason: no public source states the gimbal axes' angular range
+  - part: secondary_support_strut
+    motion: the tripod folds at four hinges to deploy the secondary mirror, once
+    source: pasp2023
+    reason: the hinge angles are not published, and the deployed state is the only operational one
+  - part: sunshield_boom
+    motion: telescoping mid-booms deploy the sunshield membranes, once
+    source: pasp2023
+    reason: a one-time deployment; the release models the deployed state
+sources:
+  warden2006_caltech_cv:
+    - {url: "https://www.esmats.eu/amspapers/pastpapers/pdfs/2006/warden.pdf", states: "linear actuator with 10 nm resolution over a range of 20 mm; six per mirror in three bipods; a central radius-of-curvature actuator per primary segment"}
+    - {url: "https://authors.library.caltech.edu/records/0f1yh-d2p28/latest", states: "the mirrors are stowed to the mirror support structure and must be deployed 12.5 mm to reach the nominally deployed position"}
+  jdox_communications:
+    - {url: "https://jwst-docs.stsci.edu/jwst-observatory-hardware/jwst-spacecraft-bus/jwst-communications-subsystem", states: "the HGA platform can be articulated to point at the Earth; the HGA must be moved every 10,000 s"}
+  pasp2023:
+    - {url: "https://iopscience.iop.org/article/10.1088/1538-3873/acbb9f", states: "the SMSS tripod folds at four hinges to deploy the SM; each PMSA and the SM have six actuators in a hexapod; PMSAs use a seventh actuator for radius of curvature"}

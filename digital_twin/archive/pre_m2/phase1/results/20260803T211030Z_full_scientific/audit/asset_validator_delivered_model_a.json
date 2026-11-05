@@ -1,0 +1,107 @@
+{
+  "name": "delivered_model_a",
+  "path": "/data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc",
+  "role": "delivered source asset, expected to carry the shipped dead reference",
+  "elapsed_s": 21.531,
+  "issue_count": 3009,
+  "by_severity": {
+    "WARNING": 3008,
+    "FAILURE": 1
+  },
+  "by_rule": {
+    "NormalsValidChecker": 91,
+    "MissingReferenceChecker": 1,
+    "WeldChecker": 1497,
+    "ZeroAreaFaceChecker": 115,
+    "IndexedPrimvarChecker": 1305
+  },
+  "failures": [
+    {
+      "rule": "MissingReferenceChecker",
+      "message": "Found unresolvable external dependency '/data/shared/raw/jwst_geometry/model_a/textures/color_0C0C0C.exr'.",
+      "at": "None"
+    }
+  ],
+  "warning_examples": [
+    {
+      "rule": "NormalsValidChecker",
+      "message": "Mesh '/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_fwd_shield/James_Webb_Space_Telescope_fwd_shield__1_/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_fwdcleats/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat8/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_023/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_023' has non-unit normal (length=0.499866)."
+    },
+    {
+      "rule": "NormalsValidChecker",
+      "message": "Mesh '/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_fwd_shield/James_Webb_Space_Telescope_fwd_shield__1_/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_fwdcleats/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat12/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_032/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_032' has non-unit normal (length=0.002202)."
+    },
+    {
+      "rule": "NormalsValidChecker",
+      "message": "Mesh '/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_fwd_shield/James_Webb_Space_Telescope_fwd_shield__1_/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_fwdcleats/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat4/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_012/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_012' has non-unit normal (length=0.195833)."
+    },
+    {
+      "rule": "NormalsValidChecker",
+      "message": "Mesh '/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_fwd_shield/James_Webb_Space_Telescope_fwd_shield__1_/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_fwdcleats/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat9/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_026/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_026' has non-unit normal (length=0.499875)."
+    },
+    {
+      "rule": "NormalsValidChecker",
+      "message": "Mesh '/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_fwd_shield/James_Webb_Space_Telescope_fwd_shield__1_/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_fwdcleats/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat10/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_029/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_029' has non-unit normal (length=0.195835)."
+    },
+    {
+      "rule": "NormalsValidChecker",
+      "message": "Mesh '/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_fwd_shield/James_Webb_Space_Telescope_fwd_shield__1_/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_fwdcleats/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat11/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat11_b/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat11_b' has non-unit normal (length=0.008993)."
+    },
+    {
+      "rule": "NormalsValidChecker",
+      "message": "Mesh '/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_fwd_shield/James_Webb_Space_Telescope_fwd_shield__1_/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_fwdcleats/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat6/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_018/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_018' has non-unit normal (length=0.195833)."
+    },
+    {
+      "rule": "NormalsValidChecker",
+      "message": "Mesh '/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_fwd_shield/James_Webb_Space_Telescope_fwd_shield__1_/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_fwdcleats/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat3/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_asm_c_001/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_asm_c_001' has non-unit normal (length=0.195833)."
+    },
+    {
+      "rule": "NormalsValidChecker",
+      "message": "Mesh '/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_fwd_shield/James_Webb_Space_Telescope_fwd_shield__1_/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_fwdcleats/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat5/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_015/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_015' has non-unit normal (length=0.195773)."
+    },
+    {
+      "rule": "NormalsValidChecker",
+      "message": "Mesh '/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_fwd_shield/James_Webb_Space_Telescope_fwd_shield__1_/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_fwdcleats/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat7/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_021/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_021' has non-unit normal (length=0.499864)."
+    },
+    {
+      "rule": "NormalsValidChecker",
+      "message": "Mesh '/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_fwd_shield/James_Webb_Space_Telescope_fwd_shield__1_/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_fwdcleats/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat2/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_009/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_009' has non-unit normal (length=0.195833)."
+    },
+    {
+      "rule": "NormalsValidChecker",
+      "message": "Mesh '/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_fwd_shield/James_Webb_Space_Telescope_fwd_shield__1_/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_fwdcleats/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat1/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aclea/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aclea' has non-unit normal (length=0.195833)."
+    },
+    {
+      "rule": "NormalsValidChecker",
+      "message": "Mesh '/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_fwd_shield/James_Webb_Space_Telescope_fwd_shield__1_/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_fwdcl/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat2_6/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_049/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_049' has non-unit normal (length=0.865232)."
+    },
+    {
+      "rule": "NormalsValidChecker",
+      "message": "Mesh '/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_fwd_shield/James_Webb_Space_Telescope_fwd_shield__1_/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_fwdcl/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat2_1/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aclea_001/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_aclea_001' has non-unit normal (length=0.865199)."
+    },
+    {
+      "rule": "NormalsValidChecker",
+      "message": "Mesh '/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_fwd_shield/James_Webb_Space_Telescope_fwd_shield__1_/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_fwdcl/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat2_9/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_057/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_057' has non-unit normal (length=0.730651)."
+    },
+    {
+      "rule": "NormalsValidChecker",
+      "message": "Mesh '/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_fwd_shield/James_Webb_Space_Telescope_fwd_shield__1_/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_fwdcl/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat2_3/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_040/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_040' has non-unit normal (length=0.865199)."
+    },
+    {
+      "rule": "NormalsValidChecker",
+      "message": "Mesh '/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_fwd_shield/James_Webb_Space_Telescope_fwd_shield__1_/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_fwdcl/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat2_8/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_054/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_054' has non-unit normal (length=0.863622)."
+    },
+    {
+      "rule": "NormalsValidChecker",
+      "message": "Mesh '/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_fwd_shield/James_Webb_Space_Telescope_fwd_shield__1_/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_fwdcl/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat2_4/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_043/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_043' has non-unit normal (length=0.865199)."
+    },
+    {
+      "rule": "NormalsValidChecker",
+      "message": "Mesh '/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_fwd_shield/James_Webb_Space_Telescope_fwd_shield__1_/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_fwdcl/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat2_10/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_060/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_060' has non-unit normal (length=0.865530)."
+    },
+    {
+      "rule": "NormalsValidChecker",
+      "message": "Mesh '/root/James_Webb_Space_Telescope_jwst_all/James_Webb_Space_Telescope_jwst_z_up/James_Webb_Space_Telescope_jwst/James_Webb_Space_Telescope_fwdaftassy/James_Webb_Space_Telescope_shieldbooms/James_Webb_Space_Telescope_fwd_shield/James_Webb_Space_Telescope_fwd_shield__1_/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_fwdcl/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat2_7/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_052/James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_cleat_052' has non-unit normal (length=0.863636)."
+    }
+  ]
+}

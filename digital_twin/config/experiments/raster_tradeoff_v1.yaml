@@ -1,0 +1,131 @@
+# Experiment layer for raster_tradeoff_v1 (G1-27); overridable with DT_<NAME>. Every lane renders the release's twelve
+# retained views under each lighting preset; appearance, regions, labels and depth are measured against the reference
+# path tracer and against the path tracer on the preview variant, and each lane's cost is timed alone on the card.
+layer: experiment
+experiment: raster_tradeoff_v1
+knobs:
+  TRADEOFF_RELEASE_STAGE:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3/jwst_inspect_scene_v3.usda
+    note: the current JWST version; the Roman v3 run sets it and the four other target knobs through DT_ variables, recorded in the experiment record (the v1.1 run of record is job 8328)
+  TRADEOFF_RENDERS_ROOT:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3/validation_renders
+    note: one capture_report.json per lighting preset carries the retained cameras and each preset's calibrated exposure
+  TRADEOFF_LANE_CATALOGUE:
+    value: config/lanes/raster_lanes_v1.yaml
+  TRADEOFF_LANES:
+    value: pt_mdl,pt_preview,pt_preview_normals,rt2,legacy,legacy_rr_off,legacy_dlss_quality,legacy_dlaa,legacy_unlimited_aa0,legacy_unlimited_rr_off_aa0,legacy_no_reflections,legacy_no_translucency,legacy_no_indirect_diffuse,legacy_no_ambient_occlusion,legacy_no_shadows,legacy_direct_only,minimal_m3,storm_preview,nvdiffrast_preview,storm_preview_normals,nvdiffrast_preview_normals,pt_preview_detail,storm_preview_detail,nvdiffrast_preview_detail
+    note: the reference first and the preview path tracer second, so the decomposition has both anchors; every preview lane with its normal inputs dropped and kept, and the three detail lanes of OI-16
+  TRADEOFF_LANES_TEST:
+    value: pt_mdl,pt_preview,pt_preview_normals,legacy,storm_preview,nvdiffrast_preview,storm_preview_normals,nvdiffrast_preview_normals,pt_preview_detail,storm_preview_detail,nvdiffrast_preview_detail
+  TRADEOFF_PRESETS:
+    value: mirror_specular,grazing_relief,sunshield_backlit
+    note: the release's lighting variant set on /World/Environment, each with its retained validation set
+  TRADEOFF_PRESETS_TEST:
+    value: mirror_specular
+  TRADEOFF_VARIANT_PRIM:
+    value: /World/Environment
+  TRADEOFF_VARIANT_SET:
+    value: lighting
+  TRADEOFF_VIEWS:
+    value: 12
+    units: views
+    note: every retained view per preset, the G1-14 floor of twelve declared views
+  TRADEOFF_VIEWS_TEST:
+    value: 2
+    units: views
+  TRADEOFF_WIDTH:
+    value: 1920
+    units: px
+    note: the retained validation frame
+  TRADEOFF_HEIGHT:
+    value: 1080
+    units: px
+  TRADEOFF_TOTAL_SPP:
+    value: 128
+    units: samples
+    note: the retained validation set's sample count on the path tracer
+  TRADEOFF_SETTLE_FRAMES:
+    value: 16
+    units: frames
+    note: frames at a still pose before a temporal lane is read; raster_verdict_v1 settling.csv reads each lane's approach over 1 to 16 frames
+  TRADEOFF_TEMPORAL_MODES:
+    value: RealTimePathTracing,RaytracedLighting
+  TRADEOFF_REFERENCE_REPEATS:
+    value: 2
+    units: launches
+    note: the reference renders twice, so every lane's distance is read against the reference's own repeat distance
+  TRADEOFF_ANNOTATORS:
+    value: rgb,HdrColor,distance_to_camera,semantic_segmentation
+  TRADEOFF_REGION_CLASSES:
+    value: primary_mirror_segment,sunshield_membrane,spacecraft_bus
+    note: the inspection-relevant regions the plan names, as classes of the release's semantics:labels:class
+  TRADEOFF_TILE_PX:
+    value: 16
+    units: px
+    note: the G1-18 regression suite's worst-tile side
+  TRADEOFF_COST_LANES:
+    value: pt_mdl,rt2,legacy,legacy_unlimited_rr_off_aa0,minimal_m3,storm_preview_normals,nvdiffrast_preview_normals
+    note: one lane per renderer family and the no-reconstruction Legacy, timed again at the sensor frame; the raster lanes by the ids the rasterized arm is published under
+  TRADEOFF_COST_LANES_TEST:
+    value: legacy,nvdiffrast_preview_normals
+  TRADEOFF_COST_WIDTH:
+    value: 2464
+    units: px
+    note: the published inspector camera's frame
+  TRADEOFF_COST_HEIGHT:
+    value: 2056
+    units: px
+  TRADEOFF_COST_VIEWS:
+    value: 12
+    units: views
+  TRADEOFF_COST_VIEWS_TEST:
+    value: 2
+    units: views
+  TRADEOFF_CLIPPING:
+    value: 0.5,2000
+  TRADEOFF_REQUIRED_MIB:
+    value: 11000
+    units: MiB
+    note: the largest single-lane peak of raster_verdict_v1's bring-up (legacy_dlaa, 8002 MiB) beside the notebook's device work
+  TRADEOFF_DISPLAY_ENCODING:
+    value: reference
+    note: the encoding the raster lanes' display frames are written in; reference follows the one encoding the RTX captures recorded for their rgb (linear where HdrColor rendered on the rgb render product, srgb since it renders on its own), and linear or srgb forces one for captures that recorded none
+  TRADEOFF_RENDER_WORKERS:
+    value: 1
+    units: workers
+    note: concurrent appearance launches, each RTX launch on its own Kit shader cache lane; a job sets the operating point its GPU plan's measured worker ladder chose, and the grant must hold TRADEOFF_REQUIRED_MIB per worker
+  TRADEOFF_TIMEOUT_S:
+    value: 7200.0
+    units: s
+  TRADEOFF_STALL_WINDOW_S:
+    value: 900.0
+    units: s
+  REGRESSION_EMBED_PYTHON:
+    value: /data/shared/env/miniforge3/envs/jwst-base/bin/python
+    note: the torch environment the embedding step runs in, as in golden_set_design
+  REGRESSION_EMBED_WEIGHTS:
+    value: /data/shared/assets/digital_twin/resnet50_imagenet1k_weights/versions/v2/resnet50-0676ba61.pth
+    note: the pinned published version path of the ResNet-50 IMAGENET1K_V1 weights
+  REGRESSION_EMBED_WEIGHTS_SHA256:
+    value: 0676ba61b6795bbe1773cffd859882e5e297624d384b6993f7c9e683e722fb8a
+  REGRESSION_EMBED_SHORT_SIDE:
+    value: 224
+    units: px
+  REGRESSION_EMBED_BATCH:
+    value: 12
+    units: views
+  REGRESSION_EMBED_PRECISION:
+    value: fp32
+    note: fp32 turns off TF32 for convolutions and matmuls, as in golden_set_design
+  TRADEOFF_FIXTURE_CERTIFICATE:
+    value: /data/groups/digital_twin/records/runs/render_fidelity_regression/lane_fixtures_v1__20260929T032911Z__apmc5__e42b5e/attempt/outputs/runs/20260929T033517Z_lane_fixtures_v1_full/reports/fixture_certificate.json
+    note: the sealed JWST v2 lane_fixtures_v1 certificate (job 8366); its run's fixture stage calibrates the raster lanes' display gain, and the stage refuses a certificate measured on another release
+  TRADEOFF_NORMAL_INPUT_PAIRS:
+    value: pt_preview:pt_preview_normals,storm_preview:storm_preview_normals,nvdiffrast_preview:nvdiffrast_preview_normals
+    note: drop and keep lane pairs, compared frame by frame; where no bound preview material connects a normal input the raster pairs must be identical
+  TRADEOFF_DETAIL_PAIRS:
+    value: pt_preview:pt_preview_detail,storm_preview_normals:storm_preview_detail,nvdiffrast_preview_normals:nvdiffrast_preview_detail
+    note: flat and detail lane pairs measuring what the declared detail normal maps recover in the preview variant (OI-16)
+  TRADEOFF_DETAIL_CLASSES:
+    value: sunshield_membrane,thermal_blanket,spacecraft_bus,primary_mirror_segment
+    note: the classes JWST v2's detail-map materials dress (material:appliesToClass of the two membranes and three MLI blankets), and the mirror that reflects them

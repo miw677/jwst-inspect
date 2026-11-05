@@ -1,0 +1,30 @@
+schema: digital-twin-experiment-v1
+id: target_swap_benchmark
+study: reuse_reproduction
+protocol: target_swap_benchmark
+notebook: notebooks/syntheses/m3/target_swap_benchmark.py
+inputs:
+  - role: swap_attempt
+    path: DT_SWAP_ATTEMPT_ROOT, default DT_ATTEMPT_ROOT
+  - role: baseline_attempt
+    path: DT_BASELINE_ATTEMPT_ROOT
+  - role: comparison_spec
+    path: analysis/specifications/target_comparison.md
+outputs:
+  - reports/target_swap_findings.md
+  - reports/chain_verdicts.csv
+  - reports/gate_dimensions.csv
+  - reports/geometry_fidelity.csv
+  - reports/scale_validation_pair.csv
+  - reports/visual_pairs.csv
+  - reports/stage_degradation.csv
+knobs:
+  DT_BASELINE_ATTEMPT_ROOT: the JWST target_build_v1 attempt the swap is scored against
+  DT_BENCH_VIEW_NAMES: matched rig views the visual pairs load, default mirror_face_on,three_quarter_upper
+  DT_SWAP_ATTEMPT_ROOT: the swapped-target attempt whose chain is scored, read-only, typically a sealed record; defaults to DT_ATTEMPT_ROOT
+  DT_PIPELINE_STAGES: the declared stage list both chains executed
+status: executed
+attempts:
+  - root: records/runs/reuse_reproduction/target_swap_benchmark__20260930T155650Z__apmc5__cbb4ce
+    note: "reproduction from sealed records: job 8727 at the request 125 branch, interactive tier with one slice; swap chain from record ca3a12, baseline from record da587f, the stage list pinned from commit 8735a058 (both chains predate the look-dev stage); PASSED 5 of 5 and every cell of the six report tables equals the September 9 publication; proof set docs/notebooks/target_swap_benchmark_full_cbb4ce; sealed under records/runs/reuse_reproduction. Job 8725 (attempt f7da3d) refused first because the current stage list names lookdev_review_v1, which neither chain ran"
+

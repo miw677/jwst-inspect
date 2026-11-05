@@ -1,0 +1,62 @@
+{
+ "target": "inspector",
+ "root": "/World",
+ "up": [
+  0.0,
+  0.0,
+  1.0
+ ],
+ "scenes": {
+  "v2": {
+   "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_microsat_v2.usd",
+   "require_semantic_classes": 0,
+   "max_unlabelled_fraction": 1.0,
+   "annotators": "rgb,distance_to_camera"
+  },
+  "v3": {
+   "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v3/inspector_microsat_v3.usda",
+   "require_semantic_classes": 0,
+   "max_unlabelled_fraction": 1.0,
+   "annotators": "rgb,distance_to_camera"
+  }
+ },
+ "views": [
+  {
+   "name": "three_quarter",
+   "direction": [
+    1.0,
+    -0.9,
+    0.5
+   ]
+  }
+ ],
+ "labels": {
+  "v2": "Rebuilt vehicle",
+  "v3": "Current inspection payload"
+ },
+ "lightings": [
+  {
+   "name": "camera_dark",
+   "kind": "camera",
+   "lights": [
+    {
+     "kind": "distant",
+     "intensity": 132100.0,
+     "offset_up_deg": 25.0,
+     "offset_right_deg": 35.0
+    },
+    {
+     "kind": "distant",
+     "intensity": 39630.0,
+     "offset_up_deg": 10.0,
+     "offset_right_deg": -55.0
+    }
+   ],
+   "exposure": {
+    "mode": "ladder",
+    "scope": "view"
+   }
+  }
+ ],
+ "exposure_from": "exposure ladder per render under camera lights over a dark background; the driver sets DT_EXPOSURE_TARGET_MEDIAN and DT_EXPOSURE_CLIPPED_MAX for print"
+}

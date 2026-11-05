@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "raster_tradeoff_v1_full_d16b26",
+ "description": "Rasterized arm v2 trade-off on JWST v2 after the Group 3 fixes, raster frames in the RTX captures' recorded sRGB encoding, job 26286 over job 26255's cached RTX captures",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/raster_tradeoff_v1__20261026T005654Z__apmc5__d16b26",
+ "created_utc": "2026-10-26T01:06:19Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "raster_tradeoff_v1": {
+    "ipynb": 109,
+    "html": 106,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "raster_tradeoff_v1_full_d16b26/raster_tradeoff_v1.ipynb",
+   "stage": "raster_tradeoff_v1",
+   "kind": "ipynb",
+   "sha256": "4f967549c58ac480752dcdce8b211b78f5cef7bbd7dc88c1a7062db92a74c465",
+   "bytes": 484478,
+   "source_sha256": "25f2cdb96ca68b993454b35d6c756a0621b95743e1a1f2e18f32306e5042c132",
+   "run_id": "20261026T005712Z_raster_tradeoff_v1_full",
+   "slurm_job_id": "26286",
+   "run_mode": "full"
+  },
+  {
+   "path": "raster_tradeoff_v1_full_d16b26/raster_tradeoff_v1.html",
+   "stage": "raster_tradeoff_v1",
+   "kind": "html",
+   "sha256": "93b77c83aa9e898b64013f12e32649c6b60a41b4ba60a89c9fe5eaf74582f2f5",
+   "bytes": 1028107,
+   "source_sha256": "6763ac04ce0fb796da709a4278918839bee5afdba5a81b41120d4b501f8539ea",
+   "run_id": "20261026T005712Z_raster_tradeoff_v1_full",
+   "slurm_job_id": "26286",
+   "run_mode": "full"
+  },
+  {
+   "path": "raster_tradeoff_v1_full_d16b26/raster_tradeoff_v1.pdf",
+   "stage": "raster_tradeoff_v1",
+   "kind": "pdf",
+   "sha256": "29d03f03bc1a933ffd7c010bd3709644501f1bf7ca910bf026d0daf4d0374b6a",
+   "bytes": 495669,
+   "source_sha256": "200f0ed8af4965c6c5e5301da3476f04f5ab495800e12a81b336b0a2ca5f1168",
+   "run_id": "20261026T005712Z_raster_tradeoff_v1_full",
+   "slurm_job_id": "26286",
+   "run_mode": "full"
+  }
+ ]
+}

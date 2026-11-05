@@ -229,7 +229,7 @@ class PTNavSensor:
         self.check()
         assert np.isfinite(hdr).all()
         assert self.timeline.get_current_time() == self.timeline_t0, "render advanced the Isaac timeline"
-        self.count += 1
+        self.count += 1; self.last_hdr = hdr          # kept for the renderer check (tools/qualify_pt.py)
         return shared_reinhard_srgb(hdr)
 
     def capture_at(self, body_state):

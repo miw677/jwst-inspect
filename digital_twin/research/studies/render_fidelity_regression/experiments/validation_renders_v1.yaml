@@ -1,0 +1,16 @@
+schema: digital-twin-experiment-v1
+id: validation_renders_v1
+study: render_fidelity_regression
+protocol: validation_renders_v1
+week_navigation: week_07
+inputs:
+  []
+outputs:
+  - renders/validation/
+  - interface/dp_g1_a_working_lod.json
+  - interface/rebuild_stages_v1/
+  - reports/acceptance.json
+knobs:
+  DT_TARGET: target config layer selection, default jwst
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: defined_not_executed

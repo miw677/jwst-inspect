@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "material_ranges_v1_full_369f17",
+ "description": "G1-05 material randomization range sweep, full mode, attempt 369f17: renders from jobs 7293 and 7338 (cache hits for 101 of 111 launches), executed end to end in job 7338, acceptance green MR-01 to MR-08",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/material_ranges_v1__20260925T130945Z__apmc5__369f17",
+ "created_utc": "2026-09-25T16:50:40Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "material_ranges_v1_full_369f17/material_ranges_v1.ipynb",
+   "stage": "material_ranges_v1",
+   "kind": "ipynb",
+   "sha256": "905dce7a44d5ffd92b500fa968b834b2141fbd29cd72bdd68c937b9aa8ea082a",
+   "bytes": 1036248,
+   "run_id": "20260925T162636Z_material_ranges_v1_full",
+   "slurm_job_id": "7338",
+   "run_mode": "full",
+   "source_sha256": "e27ba6f5475dcc83945b4d62e182ffef13025dba569ae49b6e60f6b1f5cf8068"
+  },
+  {
+   "path": "material_ranges_v1_full_369f17/material_ranges_v1.html",
+   "stage": "material_ranges_v1",
+   "kind": "html",
+   "sha256": "ee1bbd0c4ca1aa99b71ac7f47ddb757f4f86f4bc6f11283e7896c97a044eb5b2",
+   "bytes": 1552799,
+   "run_id": "20260925T162636Z_material_ranges_v1_full",
+   "slurm_job_id": "7338",
+   "run_mode": "full",
+   "source_sha256": "babc94de38be0a80765560a16bbeb223c8ef6e4c10e5f735f11d2bde29f5af9b"
+  },
+  {
+   "path": "material_ranges_v1_full_369f17/material_ranges_v1.pdf",
+   "stage": "material_ranges_v1",
+   "kind": "pdf",
+   "sha256": "86bf9fcb88502e24c2d6095a88ee7c0b0b5ab1306e6e764e57570b86a33914fa",
+   "bytes": 786263,
+   "run_id": "20260925T162636Z_material_ranges_v1_full",
+   "slurm_job_id": "7338",
+   "run_mode": "full",
+   "source_sha256": "cdd9345c167b832ec50e615e3dbc30e88d557cf5a677e0919e92cacf03c64615"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "material_ranges_v1": {
+    "ipynb": 495,
+    "html": 483,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

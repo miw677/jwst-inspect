@@ -1,0 +1,49 @@
+{
+  "run_id": "20260905T141912Z_week_05_full",
+  "week": "week_05",
+  "config_hash": "a4ab58f3029deb96c8217723152df9cd64b0b9b6c338f65a843483630642e630",
+  "decision": "DP-G1-A",
+  "question": "which level of detail is the working level for downstream consumers",
+  "state": "decided",
+  "working_lod": "lod_r0100",
+  "working_overlay": "/data/groups/digital_twin/runs/20260905T141912Z_week_05_full/lod/lod_r0100.usda",
+  "reason": "at spp=64 3 candidate(s) are admissible (delta <= 0.02, not detected at ratio 3.0); lod_r0100 is the coarsest with faces_after=284016 and delta=0.004339",
+  "threshold": 0.02,
+  "detect_ratio": 3.0,
+  "rung_spp": 64,
+  "admissible": [
+    {
+      "level": "lod_r0100",
+      "image_delta": 0.004339473839801,
+      "detect_ratio": 0.6850223402856985,
+      "faces_after": 284016
+    },
+    {
+      "level": "lod_r0250",
+      "image_delta": 0.0039970524076252,
+      "detect_ratio": 0.6309707638146724,
+      "faces_after": 309380
+    },
+    {
+      "level": "lod_r0500",
+      "image_delta": 0.0034835259081429,
+      "detect_ratio": 0.5496986000120424,
+      "faces_after": 361550
+    }
+  ],
+  "per_rung_floor": {
+    "64": 0.0063372190106179,
+    "256": 0.0030744269124968,
+    "1024": 0.0008783577142147
+  },
+  "curve_cited": "/data/groups/digital_twin/runs/20260905T120722Z_week_04_full/reports/lod_curve.csv",
+  "curve_sha256": "28958dd9c260776493d810a2184a409b1385297dfc77d20d7946ef8499cecaf3",
+  "gate_cited": "/data/groups/digital_twin/runs/20260905T115133Z_week_03_full/reports/sweep_gate.json",
+  "gate_sha256": "eb8e7f06c8a2fb7ce2b2cf231f74febc03f783cb847cc7e3ceab2e5b8d84e65b",
+  "release_overlays": {
+    "lod_r0100": "/data/groups/digital_twin/runs/20260905T141912Z_week_05_full/lod/lod_r0100.usda",
+    "lod_r0250": "/data/groups/digital_twin/runs/20260905T141912Z_week_05_full/lod/lod_r0250.usda",
+    "lod_r0500": "/data/groups/digital_twin/runs/20260905T141912Z_week_05_full/lod/lod_r0500.usda"
+  },
+  "decided_by_run": "20260905T141912Z_week_05_full"
+}

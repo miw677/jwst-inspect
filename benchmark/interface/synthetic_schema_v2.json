@@ -1,0 +1,1287 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$comment": "Component contract: semantic_labels_v1. Validated per definition by validate_schema_v2.py. This nominal image dataset contract does not claim a temporal sensor packet, safety-zone validation, or GPU replay equivalence.",
+  "title": "Group 1 scene v1.1 synthetic dataset schema v2",
+  "description": "Versioned Factory records with explicit scene, taxonomy and randomization provenance. Frozen v1 is preserved. Semantic color is a display encoding; contract_id is the stable Group 1 identity.",
+  "definitions": {
+    "RunManifest": {
+      "description": "Validates run_manifest.json, written once per run.",
+      "type": "object",
+      "properties": {
+        "experiment_id": {
+          "type": "string",
+          "description": "units: none; salted with config + scene hash"
+        },
+        "run_id": {
+          "type": "string",
+          "description": "units: none; UTC timestamp + short hash"
+        },
+        "seed": {
+          "type": "integer",
+          "description": "units: none. Config-level default corrected to the project seed 50 on 2026-09-02, verified against real run manifests (job 3890, jobs 3901/3902). The Factory source's own fallback default (materials.py, lighting.py) still reads 42 if a config ever omits the key; not observed to fire against any real config in use. Tracked in schema_v1.md, not enforced by this schema."
+        },
+        "created_utc": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "experiment_directory": {
+          "type": "string"
+        },
+        "run_directory": {
+          "type": "string"
+        },
+        "dataset_directory": {
+          "type": "string"
+        },
+        "config_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "scene_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "experiment_id",
+        "run_id",
+        "seed",
+        "created_utc",
+        "dataset_directory",
+        "config_sha256",
+        "scene_sha256"
+      ]
+    },
+    "FrameRecord": {
+      "description": "frame_NNNN.json. Empty materials/lights mean randomization disabled, not missing source materials.",
+      "type": "object",
+      "properties": {
+        "materials": {
+          "anyOf": [
+            {
+              "type": "object",
+              "maxProperties": 0
+            },
+            {
+              "type": "object",
+              "properties": {
+                "seed": {
+                  "type": "integer"
+                },
+                "active_material_count": {
+                  "type": "integer"
+                },
+                "materials": {
+                  "type": "object",
+                  "description": "keyed by USD material prim name, count varies with the scene",
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "family": {
+                        "type": "string",
+                        "description": "engineering material family, e.g. black_coating, primary_mirror, gold_metal"
+                      },
+                      "action": {
+                        "type": "string"
+                      },
+                      "regime": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string"
+                      },
+                      "randomized": {
+                        "type": "boolean"
+                      },
+                      "source": {
+                        "type": "object",
+                        "properties": {
+                          "color": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            },
+                            "minItems": 3,
+                            "maxItems": 3
+                          },
+                          "roughness": {
+                            "type": "number"
+                          },
+                          "metallic": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "result": {
+                        "type": "object",
+                        "properties": {
+                          "color": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            },
+                            "minItems": 3,
+                            "maxItems": 3
+                          },
+                          "roughness": {
+                            "type": "number"
+                          },
+                          "metallic": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "validation": {
+                        "type": "object",
+                        "properties": {
+                          "overall_pass": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "overall_pass"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "family",
+                      "status",
+                      "randomized"
+                    ],
+                    "if": {
+                      "properties": {
+                        "randomized": {
+                          "const": true
+                        }
+                      }
+                    },
+                    "then": {
+                      "required": [
+                        "source",
+                        "result",
+                        "validation"
+                      ]
+                    },
+                    "description": "materials with randomized:false (e.g. status:review_required, verified on a real 'lambert1' entry) omit source/sampled/allowed/result/validation entirely; only randomized:true materials carry the full record."
+                  }
+                }
+              },
+              "required": [
+                "seed",
+                "materials"
+              ]
+            }
+          ]
+        },
+        "cameras": {
+          "type": "object",
+          "description": "keyed by USD camera prim path",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "strategy": {
+                "type": "string"
+              },
+              "camera_path": {
+                "type": "string"
+              },
+              "target_path": {
+                "type": "string"
+              },
+              "distance": {
+                "type": "number",
+                "description": "units: meters"
+              },
+              "azimuth_deg": {
+                "type": "number",
+                "description": "units: degrees"
+              },
+              "elevation_deg": {
+                "type": "number",
+                "description": "units: degrees"
+              },
+              "position": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3,
+                "description": "units: meters, world frame"
+              },
+              "look_at": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3,
+                "description": "units: meters, world frame"
+              },
+              "intrinsics": {
+                "type": "object",
+                "description": "USD-native camera intrinsics (focal length, aperture), not fx/fy/cx/cy/width/height like the old schema. Known gap, see schema_v1.md: no pixel-space fx/fy/cx/cy is written anywhere by the Factory today.",
+                "properties": {
+                  "projection": {
+                    "type": "string"
+                  },
+                  "focal_length": {
+                    "type": "number"
+                  },
+                  "horizontal_aperture": {
+                    "type": "number"
+                  },
+                  "vertical_aperture": {
+                    "type": "number"
+                  },
+                  "clipping_range": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  }
+                }
+              },
+              "validation": {
+                "type": "object",
+                "properties": {
+                  "accepted": {
+                    "type": "boolean"
+                  },
+                  "attempts_used": {
+                    "type": "integer"
+                  }
+                }
+              }
+            },
+            "required": [
+              "camera_path",
+              "position",
+              "look_at"
+            ]
+          },
+          "minProperties": 1
+        },
+        "lights": {
+          "type": "object",
+          "description": "keyed by USD light prim path",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "description": "e.g. SphereLight, DistantLight"
+              },
+              "intensity": {
+                "type": "number"
+              },
+              "color_temperature": {
+                "type": "number",
+                "description": "units: kelvin"
+              }
+            },
+            "required": [
+              "path",
+              "type",
+              "intensity"
+            ]
+          }
+        },
+        "experiment": {
+          "type": "object",
+          "properties": {
+            "experiment_id": {
+              "type": "string"
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "seed": {
+              "type": "integer"
+            },
+            "renderer_mode": {
+              "type": "string",
+              "enum": [
+                "counterfactual"
+              ]
+            },
+            "camera_path": {
+              "type": "string"
+            },
+            "counterfactual": {
+              "type": "object",
+              "properties": {
+                "realtime": {
+                  "type": "object",
+                  "properties": {
+                    "renderer": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "renderer"
+                  ]
+                },
+                "pathtraced": {
+                  "type": "object",
+                  "properties": {
+                    "renderer": {
+                      "type": "string"
+                    },
+                    "samples_per_pixel": {
+                      "type": "integer"
+                    },
+                    "denoiser": {
+                      "type": "boolean"
+                    },
+                    "max_bounces": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "renderer",
+                    "samples_per_pixel"
+                  ]
+                }
+              },
+              "required": [
+                "realtime",
+                "pathtraced"
+              ]
+            }
+          },
+          "required": [
+            "experiment_id",
+            "run_id",
+            "seed",
+            "renderer_mode",
+            "counterfactual"
+          ]
+        },
+        "schema_version": {
+          "const": "synthetic_schema_v2"
+        },
+        "frame_id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "dataset_contract": {
+          "$ref": "#/definitions/DatasetContract"
+        },
+        "frame_indexed_reseed": {
+          "type": "object",
+          "properties": {
+            "strategy": {
+              "const": "frame_indexed_v1"
+            },
+            "frame_index": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "frame_seed_base": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "strategy",
+            "frame_index",
+            "frame_seed_base"
+          ]
+        },
+        "material_bindings": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "const": "../ingestion_live.json"
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "scope": {
+              "const": "authored_materials_preserved_no_material_randomization"
+            }
+          },
+          "required": [
+            "path",
+            "sha256",
+            "scope"
+          ],
+          "additionalProperties": false
+        },
+        "global_frame_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Identifier unique across every shard of a campaign. frame_id is only unique within a run, so two shards prepared with the same seed emit identical frame_id and identical pixels. Optional while single-run generation is the norm; required before sharded generation can be shown not to duplicate samples."
+        },
+        "split": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "train",
+            "val",
+            "test",
+            null
+          ],
+          "description": "Split this frame was assigned to before generation. Recorded per frame so split membership is a property of the data rather than of a later partitioning step, which is what makes leakage checkable."
+        }
+      },
+      "required": [
+        "materials",
+        "cameras",
+        "lights",
+        "experiment",
+        "schema_version",
+        "frame_id",
+        "dataset_contract",
+        "frame_indexed_reseed",
+        "material_bindings"
+      ]
+    },
+    "CounterfactualPair": {
+      "description": "Validates counterfactual_pair_NNNNNN.json. This is the Factory's real upgrade over the Generator: same frozen scene state, rendered twice in one process, with explicit flags proving the only difference is the renderer.",
+      "type": "object",
+      "properties": {
+        "frame_id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "counterfactual": {
+          "const": true
+        },
+        "camera": {
+          "type": "string"
+        },
+        "resolution": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "units: pixels, [width, height]"
+        },
+        "realtime": {
+          "type": "object",
+          "properties": {
+            "renderer": {
+              "type": "string"
+            },
+            "rgb": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "renderer",
+            "rgb"
+          ]
+        },
+        "pathtraced": {
+          "type": "object",
+          "properties": {
+            "renderer": {
+              "type": "string"
+            },
+            "samples_per_pixel": {
+              "type": "integer"
+            },
+            "rgb": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "renderer",
+            "samples_per_pixel",
+            "rgb"
+          ]
+        },
+        "controls": {
+          "type": "object",
+          "description": "the pairing's own self-reported proof that the frozen state actually held constant",
+          "properties": {
+            "same_randomized_state": {
+              "const": true
+            },
+            "same_camera": {
+              "const": true
+            },
+            "same_render_product": {
+              "const": true
+            },
+            "same_resolution": {
+              "const": true
+            },
+            "renderer_only_difference": {
+              "const": true
+            }
+          },
+          "required": [
+            "same_randomized_state",
+            "same_camera",
+            "renderer_only_difference"
+          ]
+        }
+      },
+      "required": [
+        "frame_id",
+        "counterfactual",
+        "resolution",
+        "realtime",
+        "pathtraced",
+        "controls"
+      ]
+    },
+    "RefinedBBox": {
+      "description": "Validates refined_bbox_NNNNNN.json, the Factory's connected-component bbox refinement pass over the native per-mesh boxes. No equivalent in the old Generator-shaped schema.",
+      "type": "object",
+      "properties": {
+        "method": {
+          "type": "string"
+        },
+        "image_width": {
+          "type": "integer"
+        },
+        "image_height": {
+          "type": "integer"
+        },
+        "box_count": {
+          "type": "integer"
+        },
+        "classes_preserved": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "counts_by_class": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
+        "boxes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "semantic_class": {
+                "type": "string",
+                "description": "the Factory's own path_rules class today, not yet bridged to Group 1's group2_mask; see schema_v1.md known gaps"
+              },
+              "x_min": {
+                "type": "integer"
+              },
+              "y_min": {
+                "type": "integer"
+              },
+              "x_max": {
+                "type": "integer"
+              },
+              "y_max": {
+                "type": "integer"
+              },
+              "bbox_area_px": {
+                "type": "integer"
+              },
+              "fill_ratio": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "bbox_id": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "semantic_class",
+              "x_min",
+              "y_min",
+              "x_max",
+              "y_max",
+              "bbox_id"
+            ]
+          }
+        }
+      },
+      "required": [
+        "method",
+        "image_width",
+        "image_height",
+        "box_count",
+        "boxes"
+      ]
+    },
+    "DepthStatistics": {
+      "description": "Validates depth_statistics_NNNNNN.json, the Factory's per-frame depth QA sidecar. No equivalent in the old schema.",
+      "type": "object",
+      "properties": {
+        "shape": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "dtype": {
+          "type": "string"
+        },
+        "minimum": {
+          "type": "number",
+          "description": "units: meters"
+        },
+        "maximum": {
+          "type": "number",
+          "description": "units: meters"
+        },
+        "mean": {
+          "type": "number",
+          "description": "units: meters"
+        },
+        "total_pixels": {
+          "type": "integer"
+        },
+        "finite_pixels": {
+          "type": "integer"
+        },
+        "finite_percent": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "shape",
+        "dtype",
+        "minimum",
+        "maximum",
+        "mean",
+        "total_pixels",
+        "finite_pixels",
+        "finite_percent"
+      ]
+    },
+    "SegmentationClasses": {
+      "description": "RGBA keys map to authored component names and stable G1 IDs. UNLABELLED is not background and may not occur on observed pixels (nominal gate). Unobserved declared classes need not appear in every frame.",
+      "type": "object",
+      "properties": {
+        "colorized": {
+          "type": "boolean"
+        },
+        "classes": {
+          "type": "object",
+          "description": "Display-color legend; group2_mask is a coarse family, never a replacement component label.",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "class": {
+                    "const": "primary_mirror_segment"
+                  },
+                  "contract_id": {
+                    "const": 1
+                  },
+                  "group2_mask": {
+                    "const": "mirror"
+                  }
+                },
+                "required": [
+                  "class",
+                  "contract_id",
+                  "group2_mask"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "class": {
+                    "const": "secondary_mirror"
+                  },
+                  "contract_id": {
+                    "const": 2
+                  },
+                  "group2_mask": {
+                    "const": "mirror"
+                  }
+                },
+                "required": [
+                  "class",
+                  "contract_id",
+                  "group2_mask"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "class": {
+                    "const": "secondary_support_strut"
+                  },
+                  "contract_id": {
+                    "const": 3
+                  },
+                  "group2_mask": {
+                    "const": "structure"
+                  }
+                },
+                "required": [
+                  "class",
+                  "contract_id",
+                  "group2_mask"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "class": {
+                    "const": "sunshield_membrane"
+                  },
+                  "contract_id": {
+                    "const": 4
+                  },
+                  "group2_mask": {
+                    "const": "sunshield"
+                  }
+                },
+                "required": [
+                  "class",
+                  "contract_id",
+                  "group2_mask"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "class": {
+                    "const": "spacecraft_bus"
+                  },
+                  "contract_id": {
+                    "const": 5
+                  },
+                  "group2_mask": {
+                    "const": "bus"
+                  }
+                },
+                "required": [
+                  "class",
+                  "contract_id",
+                  "group2_mask"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "class": {
+                    "const": "isim_enclosure"
+                  },
+                  "contract_id": {
+                    "const": 6
+                  },
+                  "group2_mask": {
+                    "const": "bus"
+                  }
+                },
+                "required": [
+                  "class",
+                  "contract_id",
+                  "group2_mask"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "class": {
+                    "const": "solar_array_panel"
+                  },
+                  "contract_id": {
+                    "const": 7
+                  },
+                  "group2_mask": {
+                    "const": "solar_array"
+                  }
+                },
+                "required": [
+                  "class",
+                  "contract_id",
+                  "group2_mask"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "class": {
+                    "const": "antenna_dish"
+                  },
+                  "contract_id": {
+                    "const": 8
+                  },
+                  "group2_mask": {
+                    "const": "antenna"
+                  }
+                },
+                "required": [
+                  "class",
+                  "contract_id",
+                  "group2_mask"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "class": {
+                    "const": "star_tracker"
+                  },
+                  "contract_id": {
+                    "const": 9
+                  },
+                  "group2_mask": {
+                    "const": "sensor"
+                  }
+                },
+                "required": [
+                  "class",
+                  "contract_id",
+                  "group2_mask"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "class": {
+                    "const": "thermal_blanket"
+                  },
+                  "contract_id": {
+                    "const": 10
+                  },
+                  "group2_mask": {
+                    "const": "mli"
+                  }
+                },
+                "required": [
+                  "class",
+                  "contract_id",
+                  "group2_mask"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "class": {
+                    "const": "inspector_body"
+                  },
+                  "contract_id": {
+                    "const": 11
+                  },
+                  "group2_mask": {
+                    "const": "inspector"
+                  }
+                },
+                "required": [
+                  "class",
+                  "contract_id",
+                  "group2_mask"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "class": {
+                    "const": "unclassified_structure"
+                  },
+                  "contract_id": {
+                    "const": 12
+                  },
+                  "group2_mask": {
+                    "const": "structure"
+                  }
+                },
+                "required": [
+                  "class",
+                  "contract_id",
+                  "group2_mask"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "class": {
+                    "const": "mirror_backplane_support"
+                  },
+                  "contract_id": {
+                    "const": 13
+                  },
+                  "group2_mask": {
+                    "const": "structure"
+                  }
+                },
+                "required": [
+                  "class",
+                  "contract_id",
+                  "group2_mask"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "class": {
+                    "const": "sunshield_boom"
+                  },
+                  "contract_id": {
+                    "const": 14
+                  },
+                  "group2_mask": {
+                    "const": "sunshield"
+                  }
+                },
+                "required": [
+                  "class",
+                  "contract_id",
+                  "group2_mask"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "class": {
+                    "const": "deployment_tower"
+                  },
+                  "contract_id": {
+                    "const": 15
+                  },
+                  "group2_mask": {
+                    "const": "structure"
+                  }
+                },
+                "required": [
+                  "class",
+                  "contract_id",
+                  "group2_mask"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "class": {
+                    "const": "propulsion_component"
+                  },
+                  "contract_id": {
+                    "const": 16
+                  },
+                  "group2_mask": {
+                    "const": "bus"
+                  }
+                },
+                "required": [
+                  "class",
+                  "contract_id",
+                  "group2_mask"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "class": {
+                    "const": "stray_light_baffle"
+                  },
+                  "contract_id": {
+                    "const": 17
+                  },
+                  "group2_mask": {
+                    "const": "structure"
+                  }
+                },
+                "required": [
+                  "class",
+                  "contract_id",
+                  "group2_mask"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "class": {
+                    "const": "BACKGROUND"
+                  },
+                  "contract_id": {
+                    "const": 0
+                  },
+                  "group2_mask": {
+                    "type": "null"
+                  }
+                },
+                "required": [
+                  "class",
+                  "contract_id",
+                  "group2_mask"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "class": {
+                    "const": "background"
+                  },
+                  "contract_id": {
+                    "const": 0
+                  },
+                  "group2_mask": {
+                    "type": "null"
+                  }
+                },
+                "required": [
+                  "class",
+                  "contract_id",
+                  "group2_mask"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "class": {
+                    "const": "UNLABELLED"
+                  },
+                  "contract_id": {
+                    "const": null
+                  },
+                  "group2_mask": {
+                    "type": "null"
+                  }
+                },
+                "required": [
+                  "class",
+                  "contract_id",
+                  "group2_mask"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "colorized",
+        "classes"
+      ]
+    },
+    "DatasetContract": {
+      "type": "object",
+      "properties": {
+        "scene_version": {
+          "const": "jwst_inspect_scene_v1_1"
+        },
+        "semantic_version": {
+          "const": "semantic_labels_v1"
+        },
+        "scene_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "semantic_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "source_scene": {
+          "type": "string",
+          "minLength": 1
+        },
+        "semantic_contract": {
+          "type": "string",
+          "minLength": 1
+        },
+        "seed_strategy": {
+          "const": "frame_indexed_v1"
+        },
+        "material_library": {
+          "type": "string",
+          "minLength": 1
+        },
+        "material_version": {
+          "const": "material_library_v1"
+        },
+        "material_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "scene_version",
+        "semantic_version",
+        "scene_sha256",
+        "semantic_sha256",
+        "source_scene",
+        "semantic_contract",
+        "seed_strategy",
+        "material_library",
+        "material_version",
+        "material_sha256"
+      ],
+      "additionalProperties": false
+    },
+    "MaterialLibrary": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "material_library_v1"
+        },
+        "materials": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "material": {
+                "type": "string",
+                "minLength": 1
+              },
+              "path": {
+                "type": "string",
+                "pattern": "^/"
+              },
+              "applies_to_class": {
+                "type": "string",
+                "enum": [
+                  "primary_mirror_segment",
+                  "secondary_mirror",
+                  "secondary_support_strut",
+                  "sunshield_membrane",
+                  "spacecraft_bus",
+                  "isim_enclosure",
+                  "solar_array_panel",
+                  "antenna_dish",
+                  "star_tracker",
+                  "thermal_blanket",
+                  "inspector_body",
+                  "unclassified_structure",
+                  "mirror_backplane_support",
+                  "sunshield_boom",
+                  "deployment_tower",
+                  "propulsion_component",
+                  "stray_light_baffle"
+                ]
+              }
+            },
+            "required": [
+              "material",
+              "path",
+              "applies_to_class"
+            ]
+          }
+        }
+      },
+      "required": [
+        "schema",
+        "materials"
+      ],
+      "description": "G1 declared material names and intended class mappings; not a claim that every actual binding equals the declared measured-material path."
+    },
+    "MaterialBindings": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "class": {
+            "type": "string",
+            "enum": [
+              "primary_mirror_segment",
+              "secondary_mirror",
+              "secondary_support_strut",
+              "sunshield_membrane",
+              "spacecraft_bus",
+              "isim_enclosure",
+              "solar_array_panel",
+              "antenna_dish",
+              "star_tracker",
+              "thermal_blanket",
+              "inspector_body",
+              "unclassified_structure",
+              "mirror_backplane_support",
+              "sunshield_boom",
+              "deployment_tower",
+              "propulsion_component",
+              "stray_light_baffle"
+            ]
+          },
+          "renderer_labels": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "primary_mirror_segment",
+                "secondary_mirror",
+                "secondary_support_strut",
+                "sunshield_membrane",
+                "spacecraft_bus",
+                "isim_enclosure",
+                "solar_array_panel",
+                "antenna_dish",
+                "star_tracker",
+                "thermal_blanket",
+                "inspector_body",
+                "unclassified_structure",
+                "mirror_backplane_support",
+                "sunshield_boom",
+                "deployment_tower",
+                "propulsion_component",
+                "stray_light_baffle"
+              ]
+            }
+          },
+          "bindings": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^/"
+            }
+          },
+          "subset_indices": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "subset_family_type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "class",
+          "renderer_labels",
+          "bindings",
+          "subset_indices",
+          "subset_family_type"
+        ]
+      },
+      "description": "Existing ingestion_live.json: resolved mesh/subset material paths by purpose, component labels and subset indices. Preserves source truth without replacing actual bindings with intended library mappings."
+    }
+  },
+  "$id": "urn:jwst:benchmark:synthetic_schema_v2",
+  "oneOf": [
+    {
+      "$ref": "#/definitions/FrameRecord"
+    },
+    {
+      "$ref": "#/definitions/CounterfactualPair"
+    },
+    {
+      "$ref": "#/definitions/SegmentationClasses"
+    },
+    {
+      "$ref": "#/definitions/RunManifest"
+    }
+  ]
+}

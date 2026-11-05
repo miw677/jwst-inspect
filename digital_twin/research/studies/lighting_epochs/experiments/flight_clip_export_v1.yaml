@@ -1,0 +1,16 @@
+schema: digital-twin-experiment-v1
+id: flight_clip_export_v1
+study: lighting_epochs
+protocol: flight_clip_export_v1
+week_navigation: week_07
+inputs:
+  - role: flight_stage_replay
+    path: /data/shared/assets/digital_twin/flight_stages_v2/flight_stage_jwst.usda
+outputs:
+  - clips/jwst_chase/clip_metadata.json
+  - reports/acceptance.json
+knobs:
+  DT_CLIP_FRAMES: frames per clip, default documented at the call site
+  DT_CLIP_RT_SUBFRAMES: path-traced accumulation subframes per frame, default documented at the call site
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: defined_not_executed

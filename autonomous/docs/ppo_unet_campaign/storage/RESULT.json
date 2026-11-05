@@ -16,7 +16,7 @@
   ],
   "workstation_gpu_used": false,
   "new_cloud_spend": 0,
-  "archive_root": "/data/scratch/ccoffrant/capstone-local-archive-20261020",
+  "archive_root": "/data/scratch2/<member>/capstone-local-archive-20261020",
   "catalog_sha256": "15c43b67c5d066e1a05391ca803c0d9a6c0401500c9bf3d644059d22e8c95904",
   "retention": "Private project-server scratch; published no-age-purge policy, 500GB personal limit. Not an independent disaster-recovery backup."
 }

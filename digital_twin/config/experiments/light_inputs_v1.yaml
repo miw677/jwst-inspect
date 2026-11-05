@@ -1,0 +1,139 @@
+# Light-input fixture: the RTX path tracer against the rasterized arm on one DistantLight whose inputs change per case.
+layer: experiment
+knobs:
+  LIF_REFERENCE_STAGE:
+    value: ../autonomous/src/jwst_code/interface/group1/group1_scene/jwst_scene.usda
+    note: the stage whose fill light supplies the fill cases' inputs, Group 3's inspection fill preset; relative to the package root
+  LIF_REFERENCE_LIGHT:
+    value: /World/Environment/InspectionFillPositiveZ
+  LIF_SUN_STAGE:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda
+    note: the release whose Sun supplies the sun cases' angle and normalize
+  LIF_SUN_LIGHT:
+    value: /World/Environment/Sun
+  LIF_USDLUX_VERSION:
+    value: 2505
+    note: the omni:rtx:usdluxVersion the observatory inspector lamps author, tested as the opt-in schema reading
+  LIF_DIFFUSE_PROBE:
+    value: 0.5
+    units: multiplier
+    note: the inputs:diffuse value the diffuse-multiplier case sets
+  LIF_ANGLE_FACTORS:
+    value: 0.5,2
+    note: multiples of the fill's angle swept with normalize on, under both RTX readings, to tell how each reads the angle
+  LIF_PROFILE_BIN_DEG:
+    value: 0.25
+    units: deg
+    note: bin of the metallic plates' highlight profile against the angle between the mirror direction and the light
+  LIF_ELEVATION_DEG:
+    value: 50.0
+    units: deg
+    note: light elevation above the plates; the camera sits at the mirror direction of the origin
+  LIF_CAMERA_DISTANCE_M:
+    value: 8.0
+    units: m
+  LIF_FOCAL_MM:
+    value: 18.0
+    units: mm
+  LIF_APERTURE_MM:
+    value: 20.955
+    units: mm
+    note: horizontal aperture; the vertical aperture follows the frame aspect
+  LIF_WIDTH:
+    value: 1280
+    units: px
+  LIF_HEIGHT:
+    value: 960
+    units: px
+  LIF_SPP:
+    value: 1024
+    units: samples
+    note: path-traced samples per case; the penumbra profile is read from one image column, so noise there sets the floor
+  LIF_EXPOSURE_TIME_S:
+    value: 0.02
+    units: s
+  LIF_DENOISER:
+    value: false
+    note: the comparison is radiometric, so the path tracer runs undenoised
+  LIF_ALBEDO:
+    value: 0.5
+    units: fraction
+  LIF_PLANK_HEIGHT_M:
+    value: 1.0
+    units: m
+  LIF_PLANK_WIDTH_M:
+    value: 0.6
+    units: m
+  LIF_PLANK_HALF_LENGTH_M:
+    value: 1.5
+    units: m
+    note: longer than the Lambert plate is wide, so the plank's ends cast no penumbra into the profile band
+  LIF_PLANK_THICKNESS_M:
+    value: 0.02
+    units: m
+  LIF_DIFFUSE_CENTRE_X_M:
+    value: 2.6
+    units: m
+  LIF_DIFFUSE_HALF_X_M:
+    value: 1.7
+    units: m
+    note: long enough that a lit strip remains beyond the widest penumbra in the sweep read as a radius
+  LIF_DIFFUSE_HALF_Y_M:
+    value: 1.0
+    units: m
+  LIF_PROFILE_BIN_M:
+    value: 0.01
+    units: m
+    note: bin of the shadow profile along plate x, about one pixel's footprint at the fixture's range
+  LIF_GLOSS_ROUGHNESS:
+    value: 0.15,0.4
+    note: UsdPreviewSurface roughness of the two metallic plates, one below and one above the fill's angular radius in GGX alpha
+  LIF_GLOSS_F0:
+    value: 0.9
+    units: fraction
+  LIF_GLOSS_PLATE_M:
+    value: 1.6
+    units: m
+  LIF_GLOSS_OFFSET_M:
+    value: 1.8
+    units: m
+  LIF_ERODE_PX:
+    value: 2
+    units: px
+    note: mask erosion so plate edges, which the lanes resolve within a pixel, never enter a region mean
+  LIF_LIT_MARGIN_M:
+    value: 0.05
+    units: m
+    note: distance beyond the widest analytic penumbra in the sweep, read as a radius, before the Lambert plate counts as fully lit
+  LIF_CLIPPING:
+    value: 0.1,100
+    units: m
+  LIF_REFERENCE_ENVIRONMENT:
+    value: /World/Environment
+    note: the reference stage's lighting overrides, copied whole onto the release for the scene phase
+  LIF_SCENE_WRAPPER:
+    value: /data/groups/digital_twin/records/runs/render_fidelity_regression/paired_replay_v1__20261009T062702Z__apmc5__65eb46/attempt/outputs/stages/release_preview.usda
+    note: the sealed preview wrapper of the JWST release the paired replay rendered through the arm
+  LIF_SCENE_VIEWS:
+    value: /data/groups/digital_twin/records/runs/render_fidelity_regression/paired_replay_v1__20261009T062702Z__apmc5__65eb46/attempt/outputs/captures/repeat_0/nvdiffrast_preview/views.json
+  LIF_PUBLISHED_PROGRAM:
+    value: /data/shared/assets/digital_twin/rasterized_arm/versions/v1/programs/nvdiffrast_capture.py
+    note: the published arm version every consumer pins today
+  LIF_SCENE_WIDTH:
+    value: 1920
+    units: px
+    note: the frame the paired replay rendered these views at
+  LIF_SCENE_HEIGHT:
+    value: 1080
+    units: px
+  LIF_SCENE_CLIPPING:
+    value: 0.5,2000
+    units: m
+    note: the clipping range the paired replay recorded for these views
+  LIF_SCENE_TIMED_RENDERS:
+    value: 3
+    units: renders
+  LIF_STEP_TIMEOUT_S:
+    value: 3600.0
+    units: s
+    note: stall window for the container step, never a total duration

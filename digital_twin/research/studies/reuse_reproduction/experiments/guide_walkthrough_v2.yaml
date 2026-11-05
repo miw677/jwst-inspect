@@ -1,0 +1,33 @@
+schema: digital-twin-experiment-v1
+id: guide_walkthrough_v2
+study: reuse_reproduction
+protocol: guide_walkthrough_v2
+week_navigation: week_12
+task_cards: [G1-16]
+inputs:
+  - role: guides
+    path: docs/guides/v2/*.md
+  - role: published
+    path: the pinned versions the guides name under /data/shared/assets/digital_twin/
+outputs:
+  - outputs/runs/<run>/tables/{blocks.csv,block_outputs.json,named_paths.csv,guides.csv}
+  - outputs/runs/<run>/reports/acceptance.json
+  - outputs/runs/<run>/figures/guide_walkthrough.png with its sidecar
+knobs:
+  GUIDE_WALKTHROUGH_DIR, GUIDE_WALKTHROUGH_PRIVATE_PATTERN, GUIDE_WALKTHROUGH_FIGURE_DPI: guide folder (docs/guides/v2), private-folder pattern, figure resolution (150)
+status: executed
+runs_of_record:
+  - attempt: guide_walkthrough_v2__20261009T020520Z__apmc5__263809
+    slurm_job: 12553
+    commit: 006dcbce
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/reuse_reproduction/guide_walkthrough_v2__20261009T020520Z__apmc5__263809/attempt
+    proof_set: docs/notebooks/guide_walkthrough_v2_full_263809
+    note: "18 of 18 guide blocks ran, 15 named paths all present, no private folder; GW-01 to GW-03 green; process VRAM peaked at 550 MiB (outputs/reports/process_vram_12553.json), above the plan's 1 MiB stand-in and inside the one-slice budget"
+  - attempt: guide_walkthrough_v2__20261011T235401Z__apmc5__903c57
+    slurm_job: 13577
+    commit: 539c32c5
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/reuse_reproduction/guide_walkthrough_v2__20261011T235401Z__apmc5__903c57/attempt
+    proof_set: docs/notebooks/guide_walkthrough_v2_full_903c57
+    note: "request 184: 22 of 22 blocks of six guides ran on the current releases (Roman v4, mission scene v3, anomaly scenes v2, fault pack v3, contract v1.3), 23 named paths all present, no private folder; GW-01 to GW-03 green; process VRAM peaked at 550 MiB as in 12553 (outputs/reports/process_vram_13577.json)"

@@ -1,0 +1,20 @@
+schema: digital-twin-experiment-v1
+id: labels_and_zones_v1
+study: semantics_zones_anomalies
+protocol: labels_and_zones_v1
+week_navigation: week_07
+inputs:
+  - role: taxonomy
+    path: config/targets/jwst/taxonomy.yaml
+  - role: scene_components
+    path: config/targets/jwst/scene_components.yaml
+outputs:
+  - interface/semantics_and_zones.usda
+  - interface/semantic_labels_v1.json
+  - interface/scene_compose_v1.usda
+  - interface/scene_v1_1_candidate.usda
+  - reports/acceptance.json
+knobs:
+  DT_TARGET: target config layer selection, default jwst
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: defined_not_executed

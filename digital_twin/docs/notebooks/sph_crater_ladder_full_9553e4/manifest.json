@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "sph_crater_ladder_full_9553e4",
+ "description": "crater coating ladder run, job 9971",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/sph_crater_ladder__20261003T225845Z__apmc5__9553e4",
+ "created_utc": "2026-10-05T15:54:38Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "sph_crater_ladder": {
+    "ipynb": 6,
+    "html": 6,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "sph_crater_ladder_full_9553e4/sph_crater_ladder.ipynb",
+   "stage": "sph_crater_ladder",
+   "kind": "ipynb",
+   "sha256": "14b8b7dc928dae4fc8bca8064c9bd04168781ade9e859e2383bd0094043ab633",
+   "bytes": 1423495,
+   "source_sha256": "b9bc02d4af36c8e853162da5281c04a307f68dc125a259ab5a6fdcfdd1c424e8",
+   "run_id": "sph_crater_ladder__20261003T225845Z__apmc5__9553e4",
+   "slurm_job_id": "9971",
+   "run_mode": "full"
+  },
+  {
+   "path": "sph_crater_ladder_full_9553e4/sph_crater_ladder.html",
+   "stage": "sph_crater_ladder",
+   "kind": "html",
+   "sha256": "28937a7733af3ff398087dd64e09c964fbf15dc256f915eea8c7ac0245e342ff",
+   "bytes": 1785312,
+   "source_sha256": "65dbffbd51dfa28f007dd258e406f4e3df0ae4aa60c581b35f7c426ba3871e6a",
+   "run_id": "sph_crater_ladder__20261003T225845Z__apmc5__9553e4",
+   "slurm_job_id": "9971",
+   "run_mode": "full"
+  },
+  {
+   "path": "sph_crater_ladder_full_9553e4/sph_crater_ladder.pdf",
+   "stage": "sph_crater_ladder",
+   "kind": "pdf",
+   "sha256": "12ee609e6f72e826dcd1c91ebc7c8fe2e75d32e4a8ab663112b65f7dd70f2bd9",
+   "bytes": 984364,
+   "source_sha256": "39c73d0313544f937e15bd573194c6780d4ab163a1d1abd876c750c10f5cd6f9",
+   "run_id": "sph_crater_ladder__20261003T225845Z__apmc5__9553e4",
+   "slurm_job_id": "9971",
+   "run_mode": "full"
+  }
+ ]
+}

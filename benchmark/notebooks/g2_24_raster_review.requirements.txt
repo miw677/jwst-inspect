@@ -1,0 +1,13 @@
+numpy==2.2.6
+Pillow==12.3.0
+matplotlib==3.10.9
+nbformat==5.10.4
+nbclient==0.10.2
+nbconvert==7.16.4
+ipykernel==6.30.1
+IPython==9.10.1
+psutil==6.1.1
+tqdm==4.67.3
+torch==2.12.1
+playwright==1.55.0
+jupytext==1.19.5

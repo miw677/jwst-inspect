@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "damage_sources_v1_full_2ffcf4",
+ "description": "damage sources tear catalog, job 9975",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/damage_sources_v1__20261004T002634Z__apmc5__2ffcf4",
+ "created_utc": "2026-10-05T15:54:22Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "damage_sources_v1": {
+    "ipynb": 57,
+    "html": 57,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "damage_sources_v1_full_2ffcf4/damage_sources_v1.ipynb",
+   "stage": "damage_sources_v1",
+   "kind": "ipynb",
+   "sha256": "0c3e17074b9b350642477c9c72e4cd95860c770fb1af056d2b28cd654d2c6712",
+   "bytes": 3211315,
+   "source_sha256": "b48e48cc20cb090f37141ce90041216ea3d45fb9d0c391c6b1d128691238bc52",
+   "run_id": "damage_sources_v1__20261004T002634Z__apmc5__2ffcf4",
+   "slurm_job_id": "9975",
+   "run_mode": "full"
+  },
+  {
+   "path": "damage_sources_v1_full_2ffcf4/damage_sources_v1.html",
+   "stage": "damage_sources_v1",
+   "kind": "html",
+   "sha256": "6234dc874fbeb4d9042ad71c6740eb2701aeae415128e4692a03d12cf16f19ca",
+   "bytes": 3638205,
+   "source_sha256": "cb50646fa423029a9153738d9f8ccd458e278c2a29ebf2b680a96ca34a5c26c3",
+   "run_id": "damage_sources_v1__20261004T002634Z__apmc5__2ffcf4",
+   "slurm_job_id": "9975",
+   "run_mode": "full"
+  },
+  {
+   "path": "damage_sources_v1_full_2ffcf4/damage_sources_v1.pdf",
+   "stage": "damage_sources_v1",
+   "kind": "pdf",
+   "sha256": "544455c861c7b89e9b644a684623d2cc4a90f8699d4c5280e8bab761bceeff19",
+   "bytes": 2274677,
+   "source_sha256": "2ef25b41a5ad987b5863aa77d9540472897d69550af4eed64bea6320c81cc8cd",
+   "run_id": "damage_sources_v1__20261004T002634Z__apmc5__2ffcf4",
+   "slurm_job_id": "9975",
+   "run_mode": "full"
+  }
+ ]
+}

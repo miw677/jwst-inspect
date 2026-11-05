@@ -108,7 +108,7 @@ def test_launch_modes_share_outputs_and_strip_cpu_allocation(
     monkeypatch.setenv("SLURM_JOB_PARTITION", "cpu")
     monkeypatch.setenv("SBATCH_GRES", "none")
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")
-    monkeypatch.setenv("INSPECTION_ROOT", "/home/hzhang/stale-checkout/autonomous/src/jwst_code")
+    monkeypatch.setenv("INSPECTION_ROOT", "/tmp/stale-checkout/autonomous/src/jwst_code")
     item = start(manager, scene=scene, stream=stream, group1_scene_mode=mode)
     child = item["children"][0]
     calls = [call for call in manager.calls if call[0][0] == "sbatch"]

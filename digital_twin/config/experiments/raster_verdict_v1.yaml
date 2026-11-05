@@ -1,0 +1,75 @@
+# Experiment layer for raster_verdict_v1 (G1-27); overridable with DT_<NAME>. Every lane in the catalogue is held,
+# read back and traced on the same retained views, the known ray tracer and both known rasterizers run as controls,
+# and the verdict of every other lane is read only when the controls show the signatures they are known to have.
+layer: experiment
+experiment: raster_verdict_v1
+knobs:
+  VERDICT_RELEASE_STAGE:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/jwst_inspect_scene_v1_1.usda
+    note: the pinned release version every lane renders, directly or through its preview-variant wrapper
+  VERDICT_SOURCE_REPORT:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/mirror_specular/capture_report.json
+    note: the retained validation set the views and their calibrated exposures are read from
+  VERDICT_LANE_CATALOGUE:
+    value: config/lanes/raster_lanes_v1.yaml
+  VERDICT_LANES:
+    value: all
+    note: every lane in the catalogue; a comma list names a subset
+  VERDICT_LANES_TEST:
+    value: pt_mdl,legacy,minimal_m3,storm_preview,nvdiffrast_preview
+  VERDICT_CONTROLS:
+    value: pt_mdl:traces,storm_preview:rasterizes,nvdiffrast_preview:rasterizes
+    note: lane and the signature it is known to have; a failed control leaves every other verdict unread
+  VERDICT_VIEWS:
+    value: mirror_face_on,sunshield_backlit,bus_detail
+    note: retained views by name, the face-on specular mirror, the backlit sunshield and a close structural view
+  VERDICT_VIEWS_TEST:
+    value: mirror_face_on,bus_detail
+    note: two views, so the measurement run separates each lane's fixed cost from its per-view cost
+  VERDICT_WIDTH:
+    value: 1920
+    units: px
+    note: the retained validation frame
+  VERDICT_HEIGHT:
+    value: 1080
+    units: px
+  VERDICT_CAPTURE_FRAMES:
+    value: 1,2,4,8,16
+    units: frames
+    note: frames at a still pose whose buffers are kept, so the temporal lanes' settling is read beside the verdict
+  VERDICT_CAPTURE_FRAMES_TEST:
+    value: 1,4
+    units: frames
+  VERDICT_SPP_PER_FRAME:
+    value: 128
+    units: samples
+    note: the reference path tracer's samples per frame, the retained set's sample count; the real-time lanes sample per effect
+  VERDICT_CLIPPING:
+    value: 0.5,2000
+    note: near and far planes for the rasterizers
+  VERDICT_REQUIRED_MIB:
+    value: 11000
+    units: MiB
+    note: the largest single-lane peak of the bring-up (legacy_dlaa, 8002 MiB process peak in its lane_probe.json memory_peak) beside the notebook's own device work
+  VERDICT_TIMEOUT_S:
+    value: 3600.0
+    units: s
+    note: container step ceiling per lane, sized far past the bring-up's longest lane; the stall window fires first
+  VERDICT_STALL_WINDOW_S:
+    value: 900.0
+    units: s
+  VERDICT_IMAGE:
+    value: /data/shared/containers/isaac-sim-6.1.0.sqsh
+    note: the pinned image whose renderer libraries and settings widget are inventoried
+  EXPOSURE_TONEMAP_OP:
+    value: 1
+  EXPOSURE_FILM_ISO:
+    value: 100.0
+    units: ISO
+  EXPOSURE_F_NUMBER:
+    value: 5.0
+    note: the retained validation set's aperture, so every lane shares the set's exposure
+  EXPOSURE_RESPONSIVITY:
+    value: 1.0
+  EXPOSURE_SRGB_TO_GAMMA:
+    value: true

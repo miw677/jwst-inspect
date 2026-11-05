@@ -1,0 +1,226 @@
+{
+  "type": "object",
+  "properties": {
+    "scene": {
+      "type": "string",
+      "minLength": 1
+    },
+    "target_prim": {
+      "type": "string",
+      "minLength": 1
+    },
+    "taxonomy": {
+      "type": "string",
+      "minLength": 1
+    },
+    "required_subtrees": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true,
+      "minItems": 1
+    },
+    "optional_classes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "extra_subtrees": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "instance_exceptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "renderer_id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "class": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "renderer_id",
+          "class",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "zones": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "enum": [
+              "keep_out",
+              "standoff",
+              "approach",
+              "survey"
+            ]
+          },
+          "envelope_ratio": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "assumption": {
+            "type": "string",
+            "minLength": 1
+          },
+          "contains": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "role",
+          "envelope_ratio",
+          "assumption"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "survey_regions": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "classes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true,
+            "minItems": 1
+          },
+          "optical_criteria": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "classes",
+          "optical_criteria"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "inspector": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "scene": {
+              "type": "string",
+              "minLength": 1
+            },
+            "body_prim": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "scene",
+            "body_prim"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "trajectory": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "minLength": 1
+        }
+      ]
+    },
+    "clearance_m": {
+      "type": "number",
+      "minimum": 0
+    },
+    "clearance_evidence": {
+      "type": "string",
+      "minLength": 1
+    },
+    "masks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "view": {
+            "type": "string",
+            "minLength": 1
+          },
+          "semantic": {
+            "type": "string",
+            "minLength": 1
+          },
+          "instance": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mapping": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "view",
+          "semantic",
+          "instance",
+          "mapping"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "scene",
+    "target_prim",
+    "taxonomy",
+    "required_subtrees",
+    "optional_classes",
+    "extra_subtrees",
+    "instance_exceptions",
+    "zones",
+    "survey_regions",
+    "inspector",
+    "trajectory",
+    "clearance_m",
+    "clearance_evidence",
+    "masks"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Labels And Zones V2 Input Manifest"
+}

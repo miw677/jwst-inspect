@@ -1,0 +1,573 @@
+experiment_name: jwst_group1_scene_v1_1
+project:
+  root: /data/groups/benchmark/synthetic_data_factory
+scene:
+  usd: /data/groups/benchmark/synthetic_data_factory/configs/group1_camera_overlay_jwst_inspect_scene_v1_1.usda
+renderer:
+  mode: counterfactual
+  realtime:
+    renderer: RealTimePathTracing
+  pathtraced:
+    renderer: PathTracing
+    samples_per_pixel: 128
+    denoiser: false
+    max_bounces: 4
+semantics:
+  enabled: true
+  mappings: {}
+  path_rules:
+  - class: antenna_dish
+    contains:
+    - /Antenna/
+  - class: deployment_tower
+    contains:
+    - /DeploymentTower/
+  - class: isim_enclosure
+    contains:
+    - /ISIM/
+  - class: mirror_backplane_support
+    contains:
+    - /MirrorBackplane/
+  - class: primary_mirror_segment
+    contains:
+    - /PrimaryMirror/
+  - class: propulsion_component
+    contains:
+    - /Propulsion/
+  - class: secondary_mirror
+    contains:
+    - /SecondaryMirror/
+  - class: secondary_support_strut
+    contains:
+    - /SecondarySupport/
+  - class: solar_array_panel
+    contains:
+    - /SolarArray/
+  - class: spacecraft_bus
+    contains:
+    - /Bus/
+  - class: star_tracker
+    contains:
+    - /StarTracker/
+  - class: stray_light_baffle
+    contains:
+    - /StrayLightBaffle/
+  - class: sunshield_boom
+    contains:
+    - /SunshieldBoom/
+  - class: sunshield_membrane
+    contains:
+    - /Sunshield/
+    - /SunshieldDetail/
+  - class: thermal_blanket
+    contains:
+    - /ThermalBlanket/
+  - class: unclassified_structure
+    contains:
+    - /Structure/
+camera:
+  path: /World/Camera
+  resolution:
+    width: 1024
+    height: 1024
+lighting:
+  enabled: false
+dataset:
+  frames: 20
+  randomize_each_frame: true
+  sensors:
+    rgb: true
+    bounding_box_2d: true
+    semantic_segmentation: true
+    depth: true
+output:
+  directory: output
+randomization:
+  seed: 50
+  materials:
+    enabled: true
+    strategy: engineering_constrained
+    mappings:
+      James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_blkblack_:
+        family: black_coating
+        action: constrained
+      James_Webb_Space_Telescope_asm_covrcleats_hr_car_v001_mboom_alu:
+        family: structural_aluminum
+        action: constrained
+      James_Webb_Space_Telescope_bafl_black0_lambert:
+        family: black_optical_baffle
+        action: constrained
+      James_Webb_Space_Telescope_bafl_graphite:
+        family: graphite_baffle
+        action: constrained
+      James_Webb_Space_Telescope_bipod_post_pmli:
+        family: pink_mli
+        action: constrained
+      James_Webb_Space_Telescope_black0_lambert:
+        family: unused
+        action: exclude
+      James_Webb_Space_Telescope_blackpaint_lambert1:
+        family: black_paint
+        action: constrained
+      James_Webb_Space_Telescope_blk_mli:
+        family: black_mli
+        action: constrained
+      James_Webb_Space_Telescope_blk_mli1:
+        family: black_mli
+        action: constrained
+      James_Webb_Space_Telescope_carbonfiber:
+        family: carbon_fiber
+        action: constrained
+      James_Webb_Space_Telescope_corecov_smli1:
+        family: silver_mli
+        action: constrained
+      James_Webb_Space_Telescope_iec_pnkmli_sml:
+        family: pink_mli
+        action: constrained
+      James_Webb_Space_Telescope_mboom_alum:
+        family: structural_aluminum
+        action: constrained
+      James_Webb_Space_Telescope_mboom_blkmli:
+        family: black_mli
+        action: constrained
+      James_Webb_Space_Telescope_mboom_boom_pinkmli:
+        family: pink_mli
+        action: constrained
+      James_Webb_Space_Telescope_mboom_boom_pinkmli1:
+        family: pink_mli
+        action: constrained
+      James_Webb_Space_Telescope_mboom_sml_pinkmli:
+        family: pink_mli
+        action: constrained
+      James_Webb_Space_Telescope_mboom_sml_pinkmli1:
+        family: pink_mli
+        action: constrained
+      James_Webb_Space_Telescope_mboon_silvermli:
+        family: silver_mli
+        action: constrained
+      James_Webb_Space_Telescope_mirror_blinn:
+        family: primary_mirror
+        action: constrained
+      James_Webb_Space_Telescope_omnimirror_blinn:
+        family: antenna_reflective
+        action: constrained
+      James_Webb_Space_Telescope_paintedblack:
+        family: black_paint
+        action: constrained
+      James_Webb_Space_Telescope_pinkmli:
+        family: pink_mli
+        action: constrained
+      James_Webb_Space_Telescope_prop_alum:
+        family: structural_aluminum
+        action: constrained
+      James_Webb_Space_Telescope_prop_drkalum_blin:
+        family: dark_aluminum
+        action: constrained
+      James_Webb_Space_Telescope_sa_edge_gold:
+        family: unused
+        action: exclude
+      James_Webb_Space_Telescope_sa_edge_gold1:
+        family: gold_metal
+        action: constrained
+      James_Webb_Space_Telescope_sacells_blinn:
+        family: solar_cell
+        action: constrained
+      James_Webb_Space_Telescope_sc_panels_pmli:
+        family: pink_mli
+        action: constrained
+      James_Webb_Space_Telescope_sc_panels_pmli1:
+        family: pink_mli
+        action: constrained
+      James_Webb_Space_Telescope_sc_post_pmli:
+        family: pink_mli
+        action: constrained
+      James_Webb_Space_Telescope_sc_post_pmli1:
+        family: pink_mli
+        action: constrained
+      James_Webb_Space_Telescope_sc_rad_smli:
+        family: unused
+        action: exclude
+      James_Webb_Space_Telescope_sc_rad_smli1:
+        family: radiator_silver_mli
+        action: constrained
+      James_Webb_Space_Telescope_sc_ring_ssm:
+        family: spacecraft_ssm
+        action: constrained
+      James_Webb_Space_Telescope_sc_sml_pmli:
+        family: pink_mli
+        action: constrained
+      James_Webb_Space_Telescope_sc_sml_pmli1:
+        family: pink_mli
+        action: constrained
+      James_Webb_Space_Telescope_shld_pink1:
+        family: sunshield_pink_surface
+        action: constrained
+      James_Webb_Space_Telescope_shld_silv1:
+        family: sunshield_silver_surface
+        action: constrained
+      James_Webb_Space_Telescope_silver_mli:
+        family: silver_mli
+        action: constrained
+      James_Webb_Space_Telescope_silver_mli1:
+        family: unused
+        action: exclude
+      James_Webb_Space_Telescope_straylgt_blkmli:
+        family: stray_light_black
+        action: constrained
+      James_Webb_Space_Telescope_tower_blkmli_tubes:
+        family: black_mli
+        action: constrained
+      James_Webb_Space_Telescope_twr_blkmli:
+        family: black_mli
+        action: constrained
+      James_Webb_Space_Telescope_whitepaint_lambert:
+        family: white_thermal_paint
+        action: constrained
+      Material_001:
+        family: auxiliary_cube
+        action: exclude
+      Material_004:
+        family: auxiliary_satellite
+        action: exclude
+      Material_14:
+        family: auxiliary_satellite
+        action: exclude
+      lambert1:
+        family: jwst_generic_hardware
+        action: review
+    families:
+      primary_mirror:
+        randomize: true
+        regime: optical_critical
+        color_scale:
+          min: 0.98
+          max: 1.02
+        roughness_delta:
+          min: -0.02
+          max: 0.02
+        metallic_delta:
+          min: -0.02
+          max: 0.02
+      solar_cell:
+        randomize: true
+        regime: optical_sensitive
+        color_scale:
+          min: 0.95
+          max: 1.05
+        roughness_delta:
+          min: -0.05
+          max: 0.05
+        metallic_delta:
+          min: -0.05
+          max: 0.05
+      sunshield_silver_surface:
+        randomize: true
+        regime: thermal_optical_sensitive
+        color_scale:
+          min: 0.95
+          max: 1.05
+        roughness_delta:
+          min: -0.05
+          max: 0.05
+        metallic_delta:
+          min: -0.05
+          max: 0.05
+      sunshield_pink_surface:
+        randomize: true
+        regime: thermal_optical_sensitive
+        color_scale:
+          min: 0.95
+          max: 1.05
+        roughness_delta:
+          min: -0.05
+          max: 0.05
+        metallic_delta:
+          min: -0.05
+          max: 0.05
+      black_optical_baffle:
+        randomize: true
+        regime: optical_absorber
+        color_scale:
+          min: 0.9
+          max: 1.1
+        roughness_delta:
+          min: -0.05
+          max: 0.05
+        metallic_delta:
+          min: -0.02
+          max: 0.02
+      graphite_baffle:
+        randomize: true
+        regime: optical_absorber
+        color_scale:
+          min: 0.9
+          max: 1.1
+        roughness_delta:
+          min: -0.07
+          max: 0.07
+        metallic_delta:
+          min: -0.03
+          max: 0.03
+      stray_light_black:
+        randomize: true
+        regime: optical_absorber
+        color_scale:
+          min: 0.9
+          max: 1.1
+        roughness_delta:
+          min: -0.05
+          max: 0.05
+        metallic_delta:
+          min: -0.02
+          max: 0.02
+      black_mli:
+        randomize: true
+        regime: thermal_blanket
+        color_scale:
+          min: 0.9
+          max: 1.1
+        roughness_delta:
+          min: -0.1
+          max: 0.1
+        metallic_delta:
+          min: -0.08
+          max: 0.08
+      pink_mli:
+        randomize: true
+        regime: thermal_blanket
+        color_scale:
+          min: 0.9
+          max: 1.1
+        roughness_delta:
+          min: -0.1
+          max: 0.1
+        metallic_delta:
+          min: -0.08
+          max: 0.08
+      silver_mli:
+        randomize: true
+        regime: reflective_thermal_blanket
+        color_scale:
+          min: 0.93
+          max: 1.07
+        roughness_delta:
+          min: -0.08
+          max: 0.08
+        metallic_delta:
+          min: -0.05
+          max: 0.05
+      radiator_silver_mli:
+        randomize: true
+        regime: reflective_thermal_surface
+        color_scale:
+          min: 0.95
+          max: 1.05
+        roughness_delta:
+          min: -0.06
+          max: 0.06
+        metallic_delta:
+          min: -0.04
+          max: 0.04
+      spacecraft_ssm:
+        randomize: true
+        regime: thermal_surface
+        color_scale:
+          min: 0.92
+          max: 1.08
+        roughness_delta:
+          min: -0.08
+          max: 0.08
+        metallic_delta:
+          min: -0.05
+          max: 0.05
+      structural_aluminum:
+        randomize: true
+        regime: structural_metal
+        color_scale:
+          min: 0.9
+          max: 1.1
+        roughness_delta:
+          min: -0.12
+          max: 0.12
+        metallic_delta:
+          min: -0.08
+          max: 0.08
+      dark_aluminum:
+        randomize: true
+        regime: structural_metal
+        color_scale:
+          min: 0.9
+          max: 1.1
+        roughness_delta:
+          min: -0.12
+          max: 0.12
+        metallic_delta:
+          min: -0.08
+          max: 0.08
+      carbon_fiber:
+        randomize: true
+        regime: structural_composite
+        color_scale:
+          min: 0.9
+          max: 1.1
+        roughness_delta:
+          min: -0.1
+          max: 0.1
+        metallic_delta:
+          min: -0.03
+          max: 0.03
+      black_coating:
+        randomize: true
+        regime: coated_surface
+        color_scale:
+          min: 0.9
+          max: 1.1
+        roughness_delta:
+          min: -0.1
+          max: 0.1
+        metallic_delta:
+          min: -0.05
+          max: 0.05
+      black_paint:
+        randomize: true
+        regime: painted_surface
+        color_scale:
+          min: 0.9
+          max: 1.1
+        roughness_delta:
+          min: -0.1
+          max: 0.1
+        metallic_delta:
+          min: -0.03
+          max: 0.03
+      white_thermal_paint:
+        randomize: true
+        regime: painted_thermal_surface
+        color_scale:
+          min: 0.95
+          max: 1.05
+        roughness_delta:
+          min: -0.08
+          max: 0.08
+        metallic_delta:
+          min: -0.03
+          max: 0.03
+      antenna_reflective:
+        randomize: true
+        regime: reflective_hardware
+        color_scale:
+          min: 0.95
+          max: 1.05
+        roughness_delta:
+          min: -0.07
+          max: 0.07
+        metallic_delta:
+          min: -0.05
+          max: 0.05
+      gold_metal:
+        randomize: true
+        regime: metallic_sensitive
+        color_scale:
+          min: 0.97
+          max: 1.03
+        roughness_delta:
+          min: -0.05
+          max: 0.05
+        metallic_delta:
+          min: -0.03
+          max: 0.03
+      jwst_generic_hardware:
+        randomize: false
+        regime: review_required
+      auxiliary_cube:
+        randomize: false
+        regime: excluded
+      auxiliary_satellite:
+        randomize: false
+        regime: excluded
+      unused:
+        randomize: false
+        regime: excluded
+  cameras:
+    enabled: true
+    strategy: engineering_constrained
+    camera:
+      path: /World/Camera
+    target:
+      prim: /World
+    distance:
+      mode: relative_to_target
+      min_scale: 1.5
+      max_scale: 4.0
+    azimuth_deg:
+      min: -180.0
+      max: 180.0
+    elevation_deg:
+      min: -35.0
+      max: 45.0
+    intrinsics:
+      mode: fixed_nominal
+    validation:
+      enabled: true
+      max_attempts: 100
+      clipping:
+        enabled: true
+        near_margin: 1.0
+        far_margin: 5.0
+      framing:
+        enabled: true
+        require_fully_visible: true
+        min_occupancy: 0.2
+        max_occupancy: 0.85
+  lights:
+    enabled: true
+    strategy: engineering_constrained
+    distant:
+      enabled: true
+      path: /World/Environment/Sun
+      intensity_scale:
+        min: 0.8
+        max: 1.2
+      rotation_offset_deg:
+        x:
+          min: -10.0
+          max: 10.0
+        y:
+          min: -10.0
+          max: 10.0
+        z:
+          min: -15.0
+          max: 15.0
+      color_temperature:
+        min: 5000.0
+        max: 6500.0
+    sphere:
+      enabled: true
+      path: /root/Light_001/Light_001
+      intensity_scale:
+        min: 0.8
+        max: 1.2
+      position_offset:
+        x:
+          min: -1.0
+          max: 1.0
+        y:
+          min: -1.0
+          max: 1.0
+        z:
+          min: -1.0
+          max: 1.0
+      color_temperature:
+        min: 5500.0
+        max: 7000.0
+    dome:
+      enabled: false
+      path: /root/env_light
+bbox_refinement:
+  enabled: true
+  min_component_pixels: 50
+  connectivity: 8
+_adapter_provenance:
+  semantic_contract_adapter_output: benchmark/interface/group1_semantic_adapter_jwst_inspect_scene_v1_1.yaml
+  materials_mappings_not_yet_adapted: true
+  camera_overlay_output: /data/groups/benchmark/synthetic_data_factory/configs/group1_camera_overlay_jwst_inspect_scene_v1_1.usda

@@ -1,0 +1,82 @@
+schema: fault-pack-v2-stage-card-v1
+stage: combined_scene
+task_card: G1-24
+owner: fp2-combined
+checkpoint:
+  id: cp5b
+  decisions:
+  - D-apmc5-301
+  - D-apmc5-486
+notebook: notebooks/experiments/semantics_zones_anomalies/anomaly_scene_combined_v1.py
+entry_point: sbatch/run_anomaly_scene_combined_v1.sbatch
+target_knob: DT_TARGET
+lane:
+  branch: apmc5/fp2-delivery-g
+  commit: 4b9c2e99
+approval:
+  state: pending
+  detail: release_directed_by_owner
+  decisions:
+  - D-apmc5-497
+  - D-apmc5-502
+  - D-apmc5-519
+  - D-apmc5-520
+  note: the owner directed the jwst_anomaly_scenes v1 release on 2026-10-05; the CP5b review is enacted by the owner's approval of the asset request, and each damage record keeps its own family approval
+    state and gaps
+runs:
+  jwst:
+  - attempt: anomaly_scene_combined_v1__20261005T064357Z__apmc5__35e4d9
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_combined_v1__20261005T064357Z__apmc5__35e4d9/attempt
+    role: run_of_record
+    primary: true
+    note: 'flagship combined_full: job 10788, full mode, commit 4b9c2e99, 19 drawn damages; clean re-render of 2b0174 on the admin card (D-apmc5-517, D-apmc5-519)'
+    digests:
+      outputs/run_summary.json: f05f11904efcac6eaef4552152bfc34e08c0481e36dea1528686f45c68a7954a
+      outputs/figures/anomaly_map.png: 55218d0535ad81fca2adb906bd2e92e5eaf321e79c5a2e00fa8902dbbb15a0e2
+      outputs/tables/anomaly_table.csv: a483a673158e96ba25aebb6101a6bc0cdc4a8410a1417e97f7758e4d955f36af
+      exports/anomaly_scene_combined_v1/anomaly_scene_combined_v1.ipynb: c35a49d165459c01e05762c2cd78264d700d173d24ce80cf83023ace0013de91
+  - attempt: anomaly_scene_combined_v1__20261005T031729Z__apmc5__3c9b59
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_combined_v1__20261005T031729Z__apmc5__3c9b59/attempt
+    role: run_of_record
+    note: 'combined_p50: job 10713, full mode, commit 103a7cee, 50th-percentile draws (D-apmc5-509)'
+    digests:
+      outputs/run_summary.json: c7930b97e59da126aa73df48f5f1326171098164c7dd944ca680251c9d91ffd4
+      outputs/figures/anomaly_map.png: 87c411578872d66fb4538fe5062433a3d96b925c3dee3acc7c54cd241dbc7b52
+      outputs/tables/anomaly_table.csv: 5cb97006668e90711be0611ff80664f99948d96b2ed3da5959bfa64dc1ac9bcf
+      exports/anomaly_scene_combined_v1/anomaly_scene_combined_v1.ipynb: 9c1d4ef1b71e97428adc2f9eb2b92bf907fc85cf615fba0746189283f9398422
+  - attempt: anomaly_scene_combined_v1__20261005T031729Z__apmc5__ccf522
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_combined_v1__20261005T031729Z__apmc5__ccf522/attempt
+    role: run_of_record
+    note: 'combined_p90: job 10714, full mode, commit 103a7cee, 90th-percentile draws (D-apmc5-509)'
+    digests:
+      outputs/run_summary.json: 9a587097c9dc7ffd4e90f5637ea90ac8a176bddb9a01b08e62cef0c04c6df3c3
+      outputs/figures/anomaly_map.png: 43b1f570733943d072d343da75121920839d5277f870584acfc59a00eb53477e
+      outputs/tables/anomaly_table.csv: aa3a02a787565299c32c8d819714de45f1519a70df7326860be18fb45fdaacd6
+      exports/anomaly_scene_combined_v1/anomaly_scene_combined_v1.ipynb: 1e0a68e85917b684690f90d9febd9d0d0cac5b17f188657d5e1b5533d222d875
+  - attempt: anomaly_scene_combined_v1__20261005T064357Z__apmc5__2b0174
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_combined_v1__20261005T064357Z__apmc5__2b0174/attempt
+    role: superseded
+    note: 'first flagship of rc1: job 10781, renders reused by digest from 10715; superseded by 35e4d9, 381 of 384 scene files byte-identical (D-apmc5-519)'
+    digests:
+      outputs/run_summary.json: 99ab184ada7f1936b14e6cd10eab50862f584e5450ef7350e231352a51daf940
+      outputs/figures/anomaly_map.png: 55218d0535ad81fca2adb906bd2e92e5eaf321e79c5a2e00fa8902dbbb15a0e2
+      outputs/tables/anomaly_table.csv: 6f683389d4ae95d6cb850d1eb2d489e9c2517a7ffdfe99890b3c7dfd5f4362f9
+      exports/anomaly_scene_combined_v1/anomaly_scene_combined_v1.ipynb: 145fecb7c92eec36483163110b5611445f0548b414afcb961397d0c54ac6c338
+gates: null
+summary: outputs/run_summary.json
+figure: outputs/figures/anomaly_map.png
+gaps: null
+headline:
+- label: run mode
+  file: outputs/run_summary.json
+  key: run_mode
+named_gaps:
+- 'The C3 segment figure is not composed into the combined scene: its host conflicts with the C3-energy crater on Segment_13, so the figure ships in its own single scene.'
+- Three perforation draws are dropped for deposit overlap with earlier draws on Layer_003 and carried as not_drawn records with the reason.
+- 'LWIR windows of the mirror craters read as unsourced: damage micro-triangles carry no CP3 temperature in this run; e6cfdb50 gives them the replaced host triangle''s temperature and needs a rerun.'
+- Path-traced renders are not bit-reproducible across runs and cards; observability verdicts agree 315 of 315 and channel labels 1468 of 1469 between the two flagships (D-apmc5-519).
+cost:
+  columns:
+  - launch_elapsed_s
+  per:
+  - launch

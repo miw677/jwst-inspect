@@ -1,0 +1,64 @@
+# Digital Twin Phase 1 notebook environment, pinned 2026-08-01, extended 2026-08-07 (release-grade rework).
+# Base interpreter: the shared Python 3.11 environment at /data/shared/env/miniforge3/envs/jwst-dt (group jwst read and execute, so any member reproduces the run).
+# Install (admin, one time): /data/shared/env/miniforge3/bin/conda create -y -n jwst-dt python=3.11 && /data/shared/env/miniforge3/envs/jwst-dt/bin/pip install -r requirements.txt --extra-index-url=https://pypi.nvidia.com
+# System dependencies used by the pipeline: Slurm (sbatch/srun/sacct), the pinned Isaac Sim container (sha256 digest recorded in the notebook environment report), ffmpeg 6.x for turntable MP4 assembly (version measured at runtime).
+# Export tooling: nbconvert webpdf uses playwright chromium from the shared browser store PLAYWRIGHT_BROWSERS_PATH=/data/shared/env/playwright-browsers.
+# NVML binding: nvidia-ml-py is the authoritative package and provides the pynvml module; the deprecated pynvml shim is not required.
+cudf-cu13==25.10.0
+# cuml is the RAPIDS GPU estimator library; the geometry audit clusters weld candidates and the taxonomy
+# clusters unmatched prims on device rather than on host. Held at 25.10 so the whole RAPIDS stack stays
+# on one release train with cudf and rmm.
+cuml-cu13==25.10.0
+cupy-cuda13x==14.0.1
+ipykernel==6.30.1
+jupyter==1.1.1
+matplotlib==3.10.9
+# mistune stays below 3.1 because nbconvert 7.16.4 uses its pre-3.1 block-parser API.
+mistune==3.0.2
+mlflow==3.14.0
+nbclient==0.10.2
+nbconvert==7.16.4
+nbformat==5.10.4
+# numpy ceiling comes from numba (cudf dependency): numba<0.62 requires numpy<2.3.
+numpy==2.2.6
+nvidia-ml-py==12.570.86
+# nvImageCodec is the NVIDIA GPU image codec used for the texture decode lane; the nvJPEG2000 and nvTIFF
+# wheels are its optional backends and are pinned because without them the extension loader emits
+# error-severity records at import, which the clean-start bar rejects.
+nvidia-nvimgcodec-cu13==0.9.0.20
+nvidia-nvjpeg2k-cu13==0.11.0.51
+nvidia-nvtiff-cu13==0.8.0.82
+# pandas is the host dataframe the measured backend dispatcher selects below the cuDF break-even, which on this
+# asset is most table paths; cudf is used where the calibration says the device wins.
+pandas==2.3.3
+OpenImageIO==3.1.16.0
+playwright==1.55.0
+# polars is the second host dataframe the dispatch calibration measures against pandas and cuDF; the
+# calibration times all three backends and the dispatcher logs which one every data path used and why.
+polars==1.43.2
+psutil==6.1.1
+pyarrow==18.1.0
+# pytest and ruff are the static gate assets/run_checks.sh runs before a run is worth submitting: the test suite
+# under tests/ exercises the notebook's own functions (material math, frames, hulls, image metrics, dispatch,
+# the state graph, the document linter and the promotion gate) and ruff lints every maintained .py source.
+pytest==9.1.1
+ruff==0.12.5
+PyYAML==6.0.3
+# rmm is the RAPIDS device memory resource layer reported in the host-versus-device dispatch calibration; it ships with cudf but is pinned because the notebook imports it directly.
+rmm-cu13==25.10.0
+# scikit-learn is held at 1.6.1 because cuml 25.10 wraps sklearn's BaseEstimator request protocol and
+# sklearn 1.7 removed the private hook it binds; mlflow 3.14 and skops both import cleanly at this pin.
+scikit-learn==1.6.1
+# scipy provides the projected convex hull for the flat-to-flat scale landmarks, the physics mass-distribution hulls, and the F distribution for the uniform-versus-anisotropic scale model test.
+scipy==1.17.1
+tqdm==4.67.3
+usd-core==26.5
+# usd-validation-nvidia is the NVIDIA Asset Validator engine (the same engine omni.asset_validator.core ships) running the in-kernel contract rules; plan revision 4.
+usd-validation-nvidia==1.19.3
+# NVIDIA Warp compiles the per-face geometry kernels (triangle area, normal validity, weld candidates,
+# hull volume) that quantify the delivered stage's 3,008 validator warnings across 1.6 million faces on
+# device. The pinned Isaac Sim container carries its own omni.warp.core 1.13.0 as a Kit extension; the
+# environment report records both versions because they are deliberately not the same build.
+warp-lang==1.16.0
+# Export tooling for the dark-theme review PDF (project document standard); pandoc 3.1.3 is the system markdown converter.
+weasyprint==69.0

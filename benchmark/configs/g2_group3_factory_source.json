@@ -1,0 +1,7 @@
+{
+  "schema": "g2_group3_factory_source_v1",
+  "commit": "d958469fc5685aa4adc197a2fc1fc77602c9ccc3",
+  "path": "12_synthetic_data_factory/factory/replicator.py",
+  "sha256": "202f7fdba1f357e4faeef06f57e50b765a3363a8e3c9ed70f50ad0adf71696ff",
+  "purpose": "Export the exact renderer source reviewed by the pinned Group 3 capture adapter; do not execute the frozen source tree."
+}

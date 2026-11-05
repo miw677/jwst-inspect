@@ -1,0 +1,12 @@
+# Declared glare change of jwst_inspect_scene_v2 (the v1.3 rebuild, published as v2 per D-apmc5-189) against the certified v1.1 package (GATE-06). The v1.1 package
+# rendered the thermal blankets and parts of the bus on the delivered pink placeholder MLI and drew the mirror
+# segment faces twice, the visible pair being the substrate backs rather than the gold optical faces; v1.3 extracts the
+# optical faces (D-apmc5-178), binds measured families by class and shading group and separates the coincident faces,
+# so the gold-to-aluminium ratio is expected to move, most of all through the gold faces now seen in the mirror views. The appearance audit inventory of v1.1 records the defects:
+# /data/groups/digital_twin/records/runs/materials_radiometry/appearance_audit_v1__20260927T182622Z__apmc5__273660
+schema: glare-expected-change-v1
+release: jwst_inspect_scene_v2
+baseline_package: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/jwst_inspect_scene_v1_1.usda
+decision: D-apmc5-178
+reason: the primary mirror renders its gold optical faces where v1.1 showed the substrate backs (D-apmc5-178), and measured families replace the placeholder MLI and bus bindings with the coincident mirror faces separated (D-apmc5-151), so the ratio of the gold segments to the aluminium-coated classes moves by design
+changed_classes: [primary_mirror_segment, thermal_blanket, spacecraft_bus]

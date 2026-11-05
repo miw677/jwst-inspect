@@ -1,0 +1,104 @@
+# Experiment layer for payload_trade_v1 (G1-23, G1-27); overridable with DT_<NAME>.
+# Datasheet-pinned trade of the inspector v3 payload: telephoto optics against damage sizes, LWIR, star trackers, onboard processing, flash lidar and strobed spot lamps, with mass, power, data and thermal budgets.
+layer: experiment
+experiment: payload_trade_v1
+knobs:
+  TR_CANDIDATES:
+    value: config/observatory/inspector_payload_candidates_v3.yaml
+    note: every datasheet value with the phrase its staged document must contain
+  TR_REFERENCES:
+    value: config/observatory/inspector_refs_v3.csv
+  TR_STAGING:
+    value: /data/shared/raw/inspector_refs
+    note: staged datasheets and their manifest (tools/observatory/fetch_inspector_refs.py)
+  TR_V2_PACKAGE:
+    value: /data/shared/assets/digital_twin/inspector_microsat/versions/v2
+    note: published v2 inspector (engineering record, design, geometry) the v3 payload is added to
+  TR_ANOMALIES:
+    value: /data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v2/ANOMALIES.csv
+    note: characteristic sizes of the authored damage families the cameras must resolve
+  TR_LAMP_CALIBRATION:
+    value: /data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/inspector_v3_calibration/directory/rtx_spot_calibration_v2lamp.json
+    note: RTX on-axis candela per authored lumen of the v2 floodlight cone (lamp_photometry_v1), the v2 lamps' rendered intensity
+  TR_RANGES_M:
+    value: 10,15,20,25,30,35,44
+    units: m
+    note: standoffs evaluated; 25 m is the v2 survey clearance and 34 to 44 m the recorded survey ring radii
+  TR_INSPECTION_RANGE_M:
+    value: 20.0
+    units: m
+    note: close inspection standoff at which the shadow imaging requirement is judged
+  TR_MIN_PIXELS_ACROSS:
+    value: 2.0
+    units: px
+    note: Nyquist sampling, the fewest pixels across a feature for it to be resolved
+  TR_WAVELENGTH_VISIBLE_M:
+    value: 5.5e-7
+    units: m
+  TR_REQUIRED_SNR:
+    value: 10.0
+    note: shot- and read-noise SNR a shadowed pixel must reach for inspection
+  TR_SURVEY_RATE_RAD_S:
+    value: 0.00054
+    units: rad/s
+    note: the v2 floodlight requirement's survey angular rate (inspector_design_v2.json floodlights.requirement)
+  TR_SHADOW_BLUR_PX:
+    value: 0.5
+    units: px
+    note: largest image motion accepted in one exposure (same source)
+  TR_SPOT_APERTURE_M:
+    value: 0.20
+    units: m
+    note: spot reflector aperture diameter, the largest that keeps a head inside the v2 floodlight head envelope (housing radius 0.135 m)
+  TR_SPOT_REFLECTOR_EFFICIENCY:
+    value: 0.9
+    note: the v2 design's assumed reflector efficiency (floodlights.optics.reflector_efficiency)
+  TR_SPOT_LEDS_PER_HEAD:
+    value: 1
+    note: one emitter at the reflector focus; more emitters widen the beam without raising the etendue-limited intensity
+  TR_SPOT_HEADS:
+    value: 4
+    note: spot heads in the selected configuration
+  TR_SPOT_BEAM_MARGIN:
+    value: 1.2
+    note: beam half-angle over the telephoto half-diagonal field, so the frame sits inside the flat top
+  TR_STROBE_FRAME_RATE_HZ:
+    value: 4.0
+    units: Hz
+    note: telephoto shadow frames per second during strobed inspection
+  TR_DRIVER_EFFICIENCY:
+    value: 0.9
+    note: the v2 design's assumed LED driver efficiency (floodlights.electrical.driver_efficiency)
+  TR_SPOT_HEAD_MASS_KG:
+    value: 2.0
+    units: kg
+    note: assumed per-head budget for housing, reflector, cover glass, driver, harness and pan-tilt drives, against the v2 floodlight head's modelled mass in the engineering record
+  TR_LIDAR_MASS_FRACTION_MAX:
+    value: 0.05
+    note: largest share of the v2 dry mass one added sensor may take
+  TR_MASS_MARGIN:
+    value: 0.10
+    note: design margin carried on every added mass
+  TR_STAR_TRACKERS:
+    value: 2
+  TR_TELEPHOTO_CAMERAS:
+    value: 2
+  TR_LWIR_CAMERAS:
+    value: 2
+  TR_TEMPERATURE_SENSORS:
+    value: 16
+  TR_FIGURE_DPI:
+    value: 150
+    units: dpi
+  TR_PHOTOMETRIC_UNITS:
+    value: config/observatory/photometric_units.json
+    note: the profile factor Group 1 claimed for the v2 floodlight cone, the declared intensity the RTX measurement is set beside
+  TR_SURFACE_ALBEDO:
+    value: 0.18
+    note: photographic mid-grey Lambert surface for the requirement; the Phase 4 proof uses the scene's measured materials
+  TR_LENS_TRANSMISSION:
+    value: 0.9
+    note: assumed lens transmission; no measured transmission is published for the candidate lenses
+  TR_SHEET:
+    value: interface/v2/inspector_spec_v1_1.yaml
+    note: the frozen measurement sheet whose LWIR lens (D-apmc5-365) and tracker behaviour (D-apmc5-355) the v3 payload keeps

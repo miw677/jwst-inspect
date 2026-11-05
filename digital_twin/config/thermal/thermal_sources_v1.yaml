@@ -1,0 +1,66 @@
+# Public sources of the complete surface thermal states (G1-26), as data. Every coating row, power and bracket end of config/thermal/surface_thermal_v2.yaml
+# names a document here and the table or statement it is read from. Documents already sealed in a sources record are read from that record; new documents are
+# downloaded by the notebook into its own attempt, reusing a prior download only when its file still carries the sha256 the cache manifest records.
+schema: thermal_sources_v1
+task_cards: [G1-26]
+records:
+  c586d3: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/damage_sources_v1__20261025T141654Z__apmc5__c586d3/attempt
+  "704629": /data/groups/digital_twin/records/runs/semantics_zones_anomalies/damage_sources_v1__20261004T151137Z__apmc5__704629/attempt
+cache:
+  env: DT_THERMAL_SOURCES_CACHE
+  default: /data/scratch2/{user}/digital_twin/thermal_sources_cache/manifest.csv
+  note: rows of url, path, bytes, sha256 and retrieved_at_utc; a hit prints its path, retrieval time and age, a miss downloads and records
+documents:
+  henninger_1984: {record: c586d3, file: outputs/raw/henninger_1984.pdf, kind: pdf, title: "Henninger 1984, Solar Absorptance and Thermal Emittance of Some Common Spacecraft Thermal-Control Coatings, NASA RP-1121"}
+  roman_observatory_2021: {record: c586d3, file: outputs/raw/roman_observatory_2021.pdf, kind: pdf, title: "Davis et al. 2021, The Nancy Grace Roman Space Telescope observatory design"}
+  nasa_roman_oss: {record: c586d3, file: outputs/raw/nasa_roman_oss.html, kind: html, title: "NASA, Roman Observatory Spacecraft System page"}
+  menzel_2023: {record: c586d3, file: outputs/raw/menzel_2023.pdf, kind: pdf, title: "Menzel et al. 2023, The design, verification, and performance of the James Webb Space Telescope"}
+  rigby_2023: {record: c586d3, file: outputs/raw/rigby_2023.pdf, kind: pdf, title: "Rigby et al. 2023, The Science Performance of JWST as Characterized in Commissioning"}
+  tfaws_2023: {record: c586d3, file: outputs/raw/tfaws_2023.pdf, kind: pdf, title: "TFAWS 2023, JWST thermal design overview"}
+  kauder_2005:
+    url: https://ntrs.nasa.gov/api/citations/20070014757/downloads/20070014757.pdf
+    kind: pdf
+    title: "Kauder 2005, Spacecraft Thermal Control Coatings References, NASA/TP-2005-212792"
+    glyph_shift: 29
+    note: the report's table font maps every glyph 29 code points below its character, so its layout text is decoded before any row is read
+  cgi_forum_2024:
+    url: "https://asd.gsfc.nasa.gov/roman/comm_forum/forum_15/CGI_I&T_overview_25Sept2024.pdf"
+    kind: pdf
+    title: "Roman Coronagraph Instrument integration and test overview, Roman Community Forum 15, 25 September 2024"
+  cgi_workshop_2024:
+    url: https://workshop.ipac.caltech.edu/romancgi24/talks/Day1_Poberezhskiy.pdf
+    kind: pdf
+    title: "Poberezhskiy, Roman Coronagraph Instrument overview, Roman CGI Community Workshop 2024, IPAC"
+    note: the server closes Python urllib connections; the cache row records the curl download and its sha256
+facts:
+  cgi_power_low_w: {document: cgi_forum_2024, pattern: 'Power: <\s*(\d+) W operations', note: the Coronagraph Instrument's operating power, an upper statement the instrument stays below}
+  cgi_power_high_w: {document: cgi_workshop_2024, pattern: 'Power: (\d+) W operations', note: the same instrument's operating power in the workshop overview}
+  roman_draw_low_w: {document: nasa_roman_oss, pattern: 'provide ([\d,]+) watts to the observatory electronics', note: the power the cells deliver to the observatory electronics}
+  roman_draw_high_w: {document: roman_observatory_2021, pattern: 'approximately (\d+) ?W of power generation', note: the array's end-of-life generation capability}
+  jwst_draw_low_w: {document: rigby_2023, pattern: 'generating ([\d.]+) kW to match the power load', scale: 1000.0, note: JWST's measured load in commissioning}
+  jwst_draw_high_w: {document: tfaws_2023, pattern: 'Power dissipation: (\d+) Watts', note: the bus power dissipation, equal to the array rating Menzel 2023 states}
+  jwst_array: {document: menzel_2023, pattern: 'solar array\. ([\d.]+) m2 with (\d+) total cells', note: the flight array's cell area and cell count, beside the release's cell faces}
+coating_tables:
+  henninger_1984:
+    document: henninger_1984
+    reader: henninger
+    tables:
+      black_coatings: {start: 'BLACK\s+COATINGS', stop: 'ESH\s*=\s*equivalent'}
+      white_coatings: {start: '^\s*WHITE\s+COATINGS\s*$', stop: 'CONDUCTIVE\s+PAINTS'}
+      anodized_aluminum: {start: 'ANODIZED\s*ALUMINUM\s+SAMPLES', stop: 'Coating\s+thickness\s+is\s+critical'}
+      metals: {start: 'METALS\s+AND\s+CONVERSION', stop: 'Thickness\s+of\s+coating\s+can\s+change'}
+      solar_cells: {start: 'SOLAR\s+CELLS', stop: '^\s*\d+\s*$|FILMS\s+AND\s+TAPES|THERMAL\s+CONTROL'}
+      vapor_deposited: {start: 'VAPOR-DEPOSITED\s+COATINGS', stop: 'Thickness|^\s*\d+\s*$'}
+      kapton_aluminum_backing: {start: 'Kapton Film \(Aluminum\s+Backing\)', stop: 'Kapton Film \(Chromium'}
+      teflon_aluminum_backing: {start: 'Aluminum\s+Backing', stop: 'Gold\s+Backing', after: '^\s*Teflon\s*$'}
+  kauder_2005:
+    document: kauder_2005
+    reader: kauder
+    note: the section headings stand alone on their line, unlike the contents page whose entries end in leaders and a page number
+    tables:
+      anodized_aluminum: {start: '4\.4 Anodized Aluminum Coatings\s*$', stop: '^\s*43\s*$'}
+      metals: {start: '4\.5 Metals and Conversion Coatings\s*$', stop: '^\s*44\s*$'}
+      vapor_deposited: {start: '4\.6 Vapor Deposited Coatings\s*$', stop: '^\s*45\s*$'}
+      solar_cells_osr: {start: '4\.7 Solar Cells\s+OSRs\s*$', stop: '^\s*46\s*$'}
+      composite: {start: '4\.8 Composite Coatings\s*$', stop: '^\s*47\s*$'}
+      films: {start: '4\.9 Films and Tapes\s*$', stop: '^\s*48\s*$'}

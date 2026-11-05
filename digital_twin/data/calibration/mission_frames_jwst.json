@@ -1,0 +1,176 @@
+{
+  "run_id": "20260929T142036Z_mission_frames_v1_full",
+  "stage": "mission_frames_v1",
+  "config_hash": "15f2b48316279fcceeb0c4d3c944fffbbcf6baef355cd2c07d45d1da6339491a",
+  "schema": "digital-twin-mission-frames-v1",
+  "craft": "JWST",
+  "scene_package": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda",
+  "scene_package_sha256": "e62838b7016d0f4e31fd7814388bcdac6945cd8f6c0e6283c6ebbb36d82b6989",
+  "r_ba_rows": [
+    [
+      2.5216500325174107e-05,
+      0.0022876381698898164,
+      -0.9999973830344416
+    ],
+    [
+      3.007509879837323e-05,
+      0.9999973828983872,
+      0.002287638927969296
+    ],
+    [
+      0.9999999992298083,
+      -3.0132706340646528e-05,
+      2.5147633387056266e-05
+    ]
+  ],
+  "alignment_quat_wxyz": [
+    0.7071152216987164,
+    -0.0008194462384581099,
+    -0.7070974152768265,
+    -0.0007981595508819823
+  ],
+  "com_m": [
+    -0.004874011394523228,
+    0.010704873868601384,
+    4.696615136671132
+  ],
+  "mass_kg": 6160.999945316034,
+  "inertia_kg_m2": [
+    [
+      44402.368496460054,
+      44.28097070073248,
+      2705.3386777873097
+    ],
+    [
+      44.28097070073248,
+      66158.10120903041,
+      37.45758784515692
+    ],
+    [
+      2705.3386777873097,
+      37.45758784515692,
+      47792.59380972796
+    ]
+  ],
+  "mass_model": "cited per-mesh masses spread over triangle areas as a thin shell; volume effects unmodelled",
+  "boresight_asset": [
+    0.9999999992298083,
+    -3.0132706340646528e-05,
+    2.5147633387056266e-05
+  ],
+  "sunward_asset": [
+    -0.1988606741355402,
+    0.0022479304195874845,
+    -0.9800251930900487
+  ],
+  "raw_sunward_boresight_angle_deg": 101.47178707232739,
+  "mirror_span_m": 6.56222872866773,
+  "mirror_reference_m": 6.6,
+  "classes": {
+    "mirror": [
+      "primary_mirror_segment"
+    ],
+    "toward": [
+      "secondary_mirror"
+    ],
+    "shield": [
+      "sunshield_membrane"
+    ],
+    "cold": [
+      "primary_mirror_segment",
+      "secondary_mirror",
+      "isim_enclosure"
+    ]
+  },
+  "occlusion_sweep": [
+    {
+      "elongation_deg": 85.0,
+      "unshaded_fraction": 0.0,
+      "unshaded_points": 0,
+      "sample_points": 400,
+      "disk_directions": 9
+    },
+    {
+      "elongation_deg": 90.0,
+      "unshaded_fraction": 0.0,
+      "unshaded_points": 0,
+      "sample_points": 400,
+      "disk_directions": 9
+    },
+    {
+      "elongation_deg": 95.0,
+      "unshaded_fraction": 0.0,
+      "unshaded_points": 0,
+      "sample_points": 400,
+      "disk_directions": 9
+    },
+    {
+      "elongation_deg": 100.0,
+      "unshaded_fraction": 0.0,
+      "unshaded_points": 0,
+      "sample_points": 400,
+      "disk_directions": 9
+    },
+    {
+      "elongation_deg": 105.0,
+      "unshaded_fraction": 0.0,
+      "unshaded_points": 0,
+      "sample_points": 400,
+      "disk_directions": 9
+    },
+    {
+      "elongation_deg": 110.0,
+      "unshaded_fraction": 0.0,
+      "unshaded_points": 0,
+      "sample_points": 400,
+      "disk_directions": 9
+    },
+    {
+      "elongation_deg": 115.0,
+      "unshaded_fraction": 0.0,
+      "unshaded_points": 0,
+      "sample_points": 400,
+      "disk_directions": 9
+    },
+    {
+      "elongation_deg": 120.0,
+      "unshaded_fraction": 0.0,
+      "unshaded_points": 0,
+      "sample_points": 400,
+      "disk_directions": 9
+    },
+    {
+      "elongation_deg": 125.0,
+      "unshaded_fraction": 0.0,
+      "unshaded_points": 0,
+      "sample_points": 400,
+      "disk_directions": 9
+    },
+    {
+      "elongation_deg": 130.0,
+      "unshaded_fraction": 0.0,
+      "unshaded_points": 0,
+      "sample_points": 400,
+      "disk_directions": 9
+    },
+    {
+      "elongation_deg": 135.0,
+      "unshaded_fraction": 0.0,
+      "unshaded_points": 0,
+      "sample_points": 400,
+      "disk_directions": 9
+    }
+  ],
+  "shading_verdict": "PASS",
+  "elongation_window_deg": [
+    85.0,
+    135.0
+  ],
+  "produced_by": {
+    "experiment": "mission_frames_v1",
+    "attempt": "mission_frames_v1__20260929T141828Z__apmc5__d29b33",
+    "run_id": "20260929T142036Z_mission_frames_v1_full",
+    "code_commit": "a3c84d243aa201fa63d7c4af2ba87cec1145d86e",
+    "config_hash": "15f2b48316279fcceeb0c4d3c944fffbbcf6baef355cd2c07d45d1da6339491a"
+  }
+}

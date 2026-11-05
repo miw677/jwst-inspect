@@ -1,0 +1,8 @@
+# Experiment layer for labels_and_zones_v1; overridable with DT_<NAME>. Carried forward from the frozen weeks 1 to 6 configs (decision D-155).
+layer: experiment
+experiment: labels_and_zones_v1
+knobs:
+  TAXONOMY_MIN_SUBTREE_COVERAGE:
+    value: 1.0
+    units: fraction
+    note: the week 1 taxonomy draft must name every planned hierarchy subtree

@@ -1,0 +1,22 @@
+{
+ "criterion_id": "W1-D",
+ "reviewer": "Michal Maciejewski",
+ "role": "physics fidelity lead, non-author",
+ "artifact_path": "interface/scene_contract_v1_draft.yaml",
+ "artifact_stable_sha256": "3cedd031e6661726a3d727b6d2882ca1b1969aad0fd9294820fff14d8e13bda9",
+ "findings": [
+  "meters_per_unit is gated at the authored 1.0 while the scale study rejects the uniform-scale hypothesis on inconsistent landmarks, so the physical-scale gate must move from report-only to enforced once the rebuild resolves the landmark families",
+  "the V1/V2/V3 axis mapping stays a deferred check with owner and expiry; the frames plan carries both published mirror figures as separate cited knobs, which is correct",
+  "the label coverage floor of 1.0 is unreachable before the rebuild labels the unmatched prims; allowlisting L01 with the rebuild as owner is the honest gate"
+ ],
+ "disposition_per_finding": [
+  "accepted: scale re-authoring stays blocked until landmark families agree and the holdout passes",
+  "accepted: the deferred check carries owner and expiry under the governed allowlist",
+  "accepted: coverage rises through the G1-02 rebuild, never through a lowered floor"
+ ],
+ "recorded_by": "apmc5",
+ "attestation": "admin_recorded_on_behalf",
+ "date": "2026-08-02T21:34:08+00:00",
+ "run_id_reviewed": "20260802T211410Z_test",
+ "recommendation": "approve"
+}

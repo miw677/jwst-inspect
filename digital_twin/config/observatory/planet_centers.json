@@ -1,0 +1,13 @@
+{
+  "catalog": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/satellites/aa_summaries.txt",
+  "checksum_catalog": "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/satellites/aa_checksums.txt",
+  "selection": "Retain complete published kernels containing physical planet centers and major satellites over the mission years; load DE440s afterwards to preserve the selected planetary barycentric solution.",
+  "sources": [
+    {"body": "Mars", "filename": "mar099s.bsp"},
+    {"body": "Jupiter", "filename": "jup365.bsp"},
+    {"body": "Saturn", "filename": "sat441.bsp"},
+    {"body": "Uranus", "filename": "ura184_part-3.bsp"},
+    {"body": "Neptune", "filename": "nep098_part-1.bsp"}
+  ],
+  "gravity_convention": "The existing external planetary gravity approximation remains a system monopole at each system barycenter; rendered center positions and physical body dimensions are separate. Earth and Moon remain separate gravitational sources."
+}

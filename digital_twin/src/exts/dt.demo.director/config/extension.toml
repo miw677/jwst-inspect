@@ -1,0 +1,16 @@
+[package]
+title = "Digital Twin Demo Director"
+description = "Flight demo director for the JWST and Roman flight stages: mission clock with labelled rates, camera presets from the calibrated body frame, on-screen telemetry from the validated tables, deterministic capture, and bounded pilot mode; every control is also a jwst.director.* command on the seat's control port."
+version = "1.0.0"
+authors = ["Digital Twin group (apmc5)"]
+category = "simulation"
+
+[dependencies]
+"omni.ui" = {}
+"omni.usd" = {}
+"omni.timeline" = {}
+"omni.kit.viewport.utility" = {}
+"isaacsim.util.debug_draw" = {}
+
+[[python.module]]
+name = "dt_demo_director"

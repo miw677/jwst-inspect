@@ -1,0 +1,41 @@
+{
+ "created_utc": "2026-08-12T22:55:52+00:00",
+ "data": {
+  "crop_box_x0y0x1y1": [
+   394,
+   195,
+   621,
+   439
+  ],
+  "depth_finite_frac": 0.05094328703703704,
+  "depth_max_units": 72.46237182617188,
+  "depth_min_units": 59.89961624145508,
+  "full_resolution": [
+   960,
+   540
+  ],
+  "gamma_boost": 3.2,
+  "instance_ids_in_view": 79,
+  "semantic_classes_in_view": [
+   "aft_optics",
+   "spacecraft_bus",
+   "truss",
+   "high_gain_antenna",
+   "sunshield_layer"
+  ],
+  "subject_frac_of_full_frame": 0.03535686728395062
+ },
+ "dpi": 170,
+ "figure": "annotator_stack.png",
+ "generator": "assets/deck/build_figures.py",
+ "run_id": "20260812T162233Z_full_scientific",
+ "seed": 50,
+ "sha256": "415b175f9b61a2c72ee9961a86c4b5df1d5f277c0611ee9c94b3fe612008f366",
+ "sources": [
+  "runs/20260812T162233Z_full_scientific/outputs/capture/mosaic_pt/rgb_f000.png",
+  "runs/20260812T162233Z_full_scientific/outputs/capture/mosaic_pt/semantic_segmentation_f000.npy",
+  "runs/20260812T162233Z_full_scientific/outputs/capture/mosaic_pt/instance_segmentation_f000.npy",
+  "runs/20260812T162233Z_full_scientific/outputs/capture/mosaic_pt/distance_to_camera_f000.npy",
+  "runs/20260812T162233Z_full_scientific/outputs/capture/mosaic_pt/normals_f000.npy"
+ ]
+}

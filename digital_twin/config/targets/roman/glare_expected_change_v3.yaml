@@ -1,0 +1,12 @@
+# Declared glare change of roman_inspect_scene_v3 (the v0.3 rebuild published as v2 per D-apmc5-189, with the sun-shield joints closed per D-apmc5-201) against the certified v0.1 package (GATE-06). v0.1 rendered the
+# mirror, barrel and bus on untextured grey source colours at the outreach proportions; v0.3 binds measured families
+# by class and shading group and brings the mirror to its flight diameter and the body to the published width, so the
+# ratio of the mirror to the aluminium-coated structure is expected to move. The appearance audit inventory of v0.2
+# records the grey bindings:
+# /data/groups/digital_twin/records/runs/materials_radiometry/appearance_audit_v1__20260927T182622Z__apmc5__024e03
+schema: glare-expected-change-v1
+release: roman_inspect_scene_v3
+baseline_package: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_1/roman_inspect_scene_v0_1.usda
+decision: D-apmc5-151
+reason: measured families replace the grey source colours on the mirror, barrel and bus, and the flight geometry (D-apmc5-156) resizes the mirror and the body, so the mirror-to-structure ratio moves by design
+changed_classes: [primary_mirror, spacecraft_bus, optical_barrel]

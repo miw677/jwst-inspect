@@ -1,0 +1,76 @@
+# Published Nancy Grace Roman Space Telescope dimensions the rebuilt hierarchy is validated against, as data
+# with a citation per row. Schema 2: every entry gates; a known model gap gets a model_deviation block citing
+# the run that measured it, and an unexplained gap fails. From v4 the rebuild derives from NASA's 2025
+# RST_Model_V004 through roman_reference_model v1, at one uniform scale fitted to these published figures
+# (D-apmc5-571); the mirror disk and the deployed width are the two gaps that scale leaves, both measured on the
+# reference model and carried as its discrepancy cards.
+
+schema: 2
+
+references:
+  primary_mirror_diameter_m:
+    value: 2.4
+    units: m
+    component: primary_mirror_segments
+    measure: extent_rank
+    statistic: whole
+    axis_rank: 0
+    frame: stage world axes, Z up
+    published_state: deployed
+    model_state: deployed
+    source_url: https://science.nasa.gov/mission/roman-space-telescope/telescope/
+    source_quote: "The mirror has a diameter of 7.9 feet (2.4 meters), just like Hubble's"
+    retrieved_at_utc: 2026-09-08T17:55:00Z
+    note: the monolithic silver-coated primary, claimed by V004's Mirror material
+    model_deviation:
+      expected_m: 2.1203
+      measured_on: roman_reference_model v1, run of record 20261010T191147Z_roman_commissioning_model_v1_full, sealed attempt roman_commissioning_model_v1__20261010T191126Z__apmc5__7fb416 (reports/scale_validation.csv, discrepancy card RCM-01)
+      explanation: V004's Mirror disk spans 57.47 glTF units, which at the uniform scale the antenna, panels and length agree on is 2.12 m; scaling the whole model to the mirror would put those three references 11 to 17 percent over their published values, so the gate scores the disk against its own measured diameter and reports the published gap alongside
+
+  observatory_deployed_length_m:
+    value: 12.7
+    units: m
+    component: whole_observatory
+    measure: extent_rank
+    statistic: whole
+    axis_rank: 0
+    frame: stage world axes, Z up
+    published_state: deployed
+    model_state: deployed
+    source_url: https://assets.science.nasa.gov/content/dam/science/missions/rst/education/Final%20Roman%20Press%20Kit-508compliant.pdf
+    source_quote: "With all components fully deployed, Roman is over 42 feet (12.7 meters long)"
+    retrieved_at_utc: 2026-09-08T17:55:00Z
+    note: longest deployed extent, from the aperture cover to the antenna; V004 is deployed (antenna and cover open)
+
+  observatory_deployed_width_m:
+    value: 4.4
+    units: m
+    component: whole_observatory
+    measure: extent_rank
+    statistic: whole
+    axis_rank: 1
+    frame: stage world axes, Z up
+    published_state: deployed
+    model_state: deployed
+    source_url: https://assets.science.nasa.gov/content/dam/science/missions/rst/education/Final%20Roman%20Press%20Kit-508compliant.pdf
+    source_quote: "and over 14 feet (4.4 meters) wide"
+    retrieved_at_utc: 2026-09-08T17:55:00Z
+    note: second-ranked deployed extent
+    model_deviation:
+      expected_m: 6.77
+      measured_on: roman_reference_model v1, run of record 20261010T191147Z_roman_commissioning_model_v1_full, sealed attempt roman_commissioning_model_v1__20261010T191126Z__apmc5__7fb416 (reports/scale_validation.csv, discrepancy card RCM-03)
+      explanation: V004's deployed sun shield spans 6.77 m across at the adopted scale, and NASA's own panel figures (six panels of 2.1 by 3.0 m, two fixed and four deployed) already imply at least 6.3 m across the deployed array, so the 4.4 m press-kit width cannot be the deployed span; the gate scores the model against its own measured width and reports the published figure alongside
+
+  high_gain_antenna_diameter_m:
+    value: 1.7
+    units: m
+    component: high_gain_antenna
+    measure: axis_extent
+    axis: Z
+    frame: stage world axes, Z up
+    published_state: deployed
+    model_state: deployed
+    source_url: https://assets.science.nasa.gov/content/dam/science/missions/rst/education/Final%20Roman%20Press%20Kit-508compliant.pdf
+    source_quote: "The carbon composite radio dish spans 5.6 feet (1.7 meters) in diameter"
+    retrieved_at_utc: 2026-09-08T17:55:00Z
+    note: the deployed dish faces +Y, so its diameter lies along Z; the boom the component also carries runs along Y and is shorter in Z than the dish

@@ -1,0 +1,645 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://jwst-inspect.local/schemas/g2_18_episode_v1.schema.json",
+  "title": "G2-18 Episode v1",
+  "description": "First implementation; structural validity does not establish a measured pilot or frozen timing acceptance.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": "g2_18_episode_v1"
+    },
+    "provenance": {
+      "type": "object",
+      "properties": {
+        "dynamics": {
+          "type": "object",
+          "properties": {
+            "source_kind": {
+              "enum": [
+                "simulated_physics",
+                "synthetic_proxy"
+              ]
+            },
+            "source": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "\\S"
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "path",
+                "sha256"
+              ],
+              "additionalProperties": false
+            },
+            "fidelity": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          },
+          "required": [
+            "source_kind",
+            "source",
+            "fidelity"
+          ],
+          "additionalProperties": false
+        },
+        "scene": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          "required": [
+            "path",
+            "sha256"
+          ],
+          "additionalProperties": false
+        },
+        "target_frame": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "enum": ["jwst_body", "target_relative_world_axes"]
+            },
+            "binding": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "\\S"
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "path",
+                "sha256"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "name",
+            "binding"
+          ],
+          "additionalProperties": false
+        },
+        "sensor_reference": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          "required": [
+            "path",
+            "sha256"
+          ],
+          "additionalProperties": false
+        },
+        "timing_budget": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "enum": [
+                "provisional",
+                "frozen"
+              ]
+            },
+            "max_age_ns": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "evidence": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "\\S"
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "path",
+                "sha256"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "status",
+            "max_age_ns",
+            "evidence"
+          ],
+          "additionalProperties": false
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "dynamics",
+        "scene",
+        "target_frame",
+        "sensor_reference",
+        "timing_budget",
+        "limitations"
+      ],
+      "additionalProperties": false
+    },
+    "lineage": {
+      "type": "object",
+      "properties": {
+        "episode_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "scenario_family_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "split": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "parent_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "renderer": {
+          "enum": [
+            "rt",
+            "pt"
+          ]
+        },
+        "renderer_pair_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "episode_id",
+        "scenario_family_id",
+        "split",
+        "parent_ids",
+        "renderer",
+        "renderer_pair_id"
+      ],
+      "additionalProperties": false
+    },
+    "packets": {
+      "type": "array",
+      "items": {
+        "$ref": "https://jwst-inspect.local/schemas/observation_contract_v1.json"
+      },
+      "minItems": 2
+    },
+    "assets": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "minProperties": 0
+    },
+    "telemetry": {
+      "type": "object",
+      "properties": {
+        "target_enabled": {
+          "type": "boolean"
+        },
+        "samples": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sample_id": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "channel": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "acquisition_ns": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "arrival_ns": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "valid": {
+                "type": "boolean"
+              },
+              "values": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "sample_id",
+              "channel",
+              "acquisition_ns",
+              "arrival_ns",
+              "valid",
+              "values"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "target_enabled",
+        "samples"
+      ],
+      "additionalProperties": false
+    },
+    "labels": {
+      "type": "object",
+      "properties": {
+        "event_status": {
+          "enum": [
+            "not_emitted",
+            "available"
+          ]
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "event_id": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "onset_ns": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "observable_ns": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "evidence": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "\\S"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha256"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "event_id",
+              "onset_ns",
+              "observable_ns",
+              "evidence"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "event_status",
+        "events"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "version",
+    "provenance",
+    "lineage",
+    "packets",
+    "assets",
+    "telemetry",
+    "labels"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "channel_registry": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": "g2_18_channel_registry_v1"
+        },
+        "channels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "inspector",
+                  "environment",
+                  "target"
+                ]
+              },
+              "source_kind": {
+                "enum": [
+                  "measured_public",
+                  "derived_reference",
+                  "simulated_physics",
+                  "synthetic_proxy"
+                ]
+              },
+              "source": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "\\S"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha256"
+                ],
+                "additionalProperties": false
+              },
+              "units": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "frame": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "width": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "sample_period_ns": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "max_age_ns": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "alignment_budget_ns": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "model_input": {
+                "type": "boolean"
+              },
+              "imperfections": {
+                "type": "object",
+                "properties": {
+                  "latency": {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "enum": [
+                          "modeled",
+                          "not_modeled",
+                          "measured"
+                        ]
+                      },
+                      "evidence": {
+                        "type": "string",
+                        "minLength": 1,
+                        "pattern": "\\S"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "evidence"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "dropped_packets": {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "enum": [
+                          "modeled",
+                          "not_modeled",
+                          "measured"
+                        ]
+                      },
+                      "evidence": {
+                        "type": "string",
+                        "minLength": 1,
+                        "pattern": "\\S"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "evidence"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "bias": {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "enum": [
+                          "modeled",
+                          "not_modeled",
+                          "measured"
+                        ]
+                      },
+                      "evidence": {
+                        "type": "string",
+                        "minLength": 1,
+                        "pattern": "\\S"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "evidence"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "drift": {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "enum": [
+                          "modeled",
+                          "not_modeled",
+                          "measured"
+                        ]
+                      },
+                      "evidence": {
+                        "type": "string",
+                        "minLength": 1,
+                        "pattern": "\\S"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "evidence"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "latency",
+                  "dropped_packets",
+                  "bias",
+                  "drift"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "scope",
+              "source_kind",
+              "source",
+              "units",
+              "frame",
+              "width",
+              "sample_period_ns",
+              "max_age_ns",
+              "alignment_budget_ns",
+              "model_input",
+              "imperfections"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "version",
+        "channels"
+      ],
+      "additionalProperties": false
+    },
+    "split_assignments": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": "g2_18_split_assignments_v1"
+        },
+        "source": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          "required": [
+            "path",
+            "sha256"
+          ],
+          "additionalProperties": false
+        },
+        "families": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        }
+      },
+      "required": [
+        "version",
+        "source",
+        "families"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

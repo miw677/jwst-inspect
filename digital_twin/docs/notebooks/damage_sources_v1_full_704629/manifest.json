@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "damage_sources_v1_full_704629",
+ "description": "damage sources catalog, job 10266",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/damage_sources_v1__20261004T151137Z__apmc5__704629",
+ "created_utc": "2026-10-05T15:54:29Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "damage_sources_v1": {
+    "ipynb": 63,
+    "html": 63,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "damage_sources_v1_full_704629/damage_sources_v1.ipynb",
+   "stage": "damage_sources_v1",
+   "kind": "ipynb",
+   "sha256": "231fef6721109d0da0b7f974ac24daca8258a21583fad7cd773e2c1356c8f4e7",
+   "bytes": 3233501,
+   "source_sha256": "e9e59fa1c3dbb558780730afa8f7c87e739ab3cdf82f67dc5e57018a8051f94c",
+   "run_id": "damage_sources_v1__20261004T151137Z__apmc5__704629",
+   "slurm_job_id": "10266",
+   "run_mode": "full"
+  },
+  {
+   "path": "damage_sources_v1_full_704629/damage_sources_v1.html",
+   "stage": "damage_sources_v1",
+   "kind": "html",
+   "sha256": "9dae327d70dfce83da9cd959eab5c13a46436caa15d9d7e3a9dc93f44d874c9d",
+   "bytes": 3657298,
+   "source_sha256": "62def64b0f35a56a09973b4be7f262b806264a32f6740fb1d691f66b95cc1e26",
+   "run_id": "damage_sources_v1__20261004T151137Z__apmc5__704629",
+   "slurm_job_id": "10266",
+   "run_mode": "full"
+  },
+  {
+   "path": "damage_sources_v1_full_704629/damage_sources_v1.pdf",
+   "stage": "damage_sources_v1",
+   "kind": "pdf",
+   "sha256": "9bcc2d58644910c8d4a690961eb784f3501c7b6b7a0bc00da36cc8c1f1b443bb",
+   "bytes": 2285915,
+   "source_sha256": "87014e17997836ab3e332f5e9305e2e8b092a3313f95fe2cf8bbf9aba15e1eff",
+   "run_id": "damage_sources_v1__20261004T151137Z__apmc5__704629",
+   "slurm_job_id": "10266",
+   "run_mode": "full"
+  }
+ ]
+}

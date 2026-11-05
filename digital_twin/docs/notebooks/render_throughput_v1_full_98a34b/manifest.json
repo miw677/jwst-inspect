@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "render_throughput_v1_full_98a34b",
+ "description": "G1-27 render cost replicate at a 150 to 161 W governor limit after the member card's clock lock was cleared, job 13231, attempt 98a34b; its sizing record names the held grant",
+ "attempt_root": "/data/groups/digital_twin/records/runs/render_fidelity_regression/render_throughput_v1__20261011T015408Z__apmc5__98a34b/attempt",
+ "created_utc": "2026-10-11T02:08:03Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "render_throughput_v1": {
+    "ipynb": 0,
+    "html": 0,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "render_throughput_v1_full_98a34b/render_throughput_v1.ipynb",
+   "stage": "render_throughput_v1",
+   "kind": "ipynb",
+   "sha256": "3a93baa83bcabe28a4a4ee740f08e3b67738f1177dc1a32a4ffc7a6447e62475",
+   "bytes": 1077134,
+   "source_sha256": "3a93baa83bcabe28a4a4ee740f08e3b67738f1177dc1a32a4ffc7a6447e62475",
+   "run_id": "20261011T015419Z_render_throughput_v1_full",
+   "slurm_job_id": "13231",
+   "run_mode": "full"
+  },
+  {
+   "path": "render_throughput_v1_full_98a34b/render_throughput_v1.html",
+   "stage": "render_throughput_v1",
+   "kind": "html",
+   "sha256": "706a291000bdadde772cc65e7fc9c92f0c2d4a6ca7c214442015af0b5712d322",
+   "bytes": 1306141,
+   "source_sha256": "706a291000bdadde772cc65e7fc9c92f0c2d4a6ca7c214442015af0b5712d322",
+   "run_id": "20261011T015419Z_render_throughput_v1_full",
+   "slurm_job_id": "13231",
+   "run_mode": "full"
+  },
+  {
+   "path": "render_throughput_v1_full_98a34b/render_throughput_v1.pdf",
+   "stage": "render_throughput_v1",
+   "kind": "pdf",
+   "sha256": "af4a0e41aaf7f8a52fa1d86b06f704e56e2d2ea7775122e37c2f7d4331bc0ca1",
+   "bytes": 732769,
+   "source_sha256": "38d58ef607429dd9884a057d3518e28c02754a6546bd494d95494e4fb9cb1ece",
+   "run_id": "20261011T015419Z_render_throughput_v1_full",
+   "slurm_job_id": "13231",
+   "run_mode": "full"
+  }
+ ]
+}

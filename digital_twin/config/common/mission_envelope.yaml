@@ -1,0 +1,20 @@
+# Mission envelope settings the frozen G1-21 contract and G1-23 specification read; every value is overridable at runtime with DT_<NAME>.
+# Proposed research settings, not flight-certified limits (/data/shared/docs/project_alignment.md, section 5.1, Proposed Research Mission Envelope).
+layer: common
+knobs:
+  MISSION_HORIZON_S:
+    value: 1800.0
+    units: s
+    note: the scored nominal mission horizon, "an initial thirty-minute nominal mission horizon" (project_alignment.md section 5.1); every phase, failed approach, abort and timeout inside it counts in the mission outcome
+  MISSION_HORIZON_SENSITIVITY_MIN_S:
+    value: 900.0
+    units: s
+    note: lower end of the fifteen- to sixty-minute duration sensitivity range (project_alignment.md section 5.1)
+  MISSION_HORIZON_SENSITIVITY_MAX_S:
+    value: 3600.0
+    units: s
+    note: upper end of the fifteen- to sixty-minute duration sensitivity range (project_alignment.md section 5.1)
+  SURVEY_CAPTURE_RATE_HZ:
+    value: 0.2
+    units: Hz
+    note: visual survey updates at 0.2 hertz with timestamped additional close-up requests (project_alignment.md section 5.1); the camera's 34 Hz maximum is a device limit, not the capture cadence

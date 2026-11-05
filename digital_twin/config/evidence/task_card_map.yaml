@@ -1,0 +1,745 @@
+# Group 1 evidence map (G1-28). Locations only: titles and status lines come from the plan, digests from the files at
+# build time, licences from the release provenance files. A location is prefix:path, where package is this digital_twin
+# package, group is the group root and shared is /data/shared (each an environment knob in tools/build_evidence_index.py).
+# An item carried by an open request branch names it in pending; an item that does not exist yet says why in
+# absent_because. Every plan card appears; a card with no evidence yet gives its reason.
+schema: group1-evidence-map-v1
+plan: package:plans/active/group1_digital_twin_project_plan.md
+provenance:
+  - package:config/targets/jwst/release_provenance.yaml
+  - package:config/targets/roman/release_provenance.yaml
+  - shared:assets/digital_twin/inspector_microsat/versions/v2/provenance/supplied_inputs.csv
+reserved:
+  G1-20: decision D-025 references a G1-20 whose definition is in an unavailable plan revision; the alignment document reserves the identity and new Group 1 work starts at G1-21
+cards:
+  G1-01:
+    evidence:
+      - {kind: record, path: "group:records/milestones/m2_weeks_01_06/execution/progress_checklist.md", note: "W2-01 and the week 2 bar state the conversion reproduces byte-identically from the script."}
+      - {kind: sealed_run, path: "group:records/milestones/m2_weeks_01_06/closure_001/runs/20260905T115015Z_week_02_full"}
+  G1-02:
+    evidence:
+      - {kind: interface, path: "package:interface/v1/scene_contract_v1.yaml"}
+      - {kind: sealed_run, path: "group:records/milestones/m2_weeks_01_06/closure_001/runs/20260905T141912Z_week_05_full", note: "W5-01 records the G1-02 bar."}
+      - {kind: protocol, path: "package:research/studies/scene_reconstruction/protocols/geometry_rebuild_v1.md"}
+  G1-03:
+    evidence:
+      - {kind: asset, path: "shared:assets/jwst_inspect_scene_v1_1/semantic_labels_v1.json"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/labels_and_zones_v1.md"}
+      - {kind: contract, path: "package:interface/v2/label_zone_contract_v1.yaml", note: "frozen September 25 label and zone contract with swept clearance, merged with request 78"}
+      - {kind: contract, path: "package:interface/v2/label_zone_contract_v2.yaml", note: "contract version 2 of October 26: version 1's ids, zones, regions and clearance rule, with the swept clearance re-derived for inspector_microsat v3 pinned by version path, file and version manifest digests"}
+      - {kind: handoff, path: "package:docs/handoffs/label_zone_contract_v2.md", note: "why version 2 exists and what changed from version 1"}
+      - {kind: proof_set, path: "package:docs/notebooks/labels_and_zones_v2_full_7e52c6", note: "version 2 run of record, CPU job 26614, 57 of 57 gates: 3,067,999 survey segments clear for inspector v3 (radius 1.5506 m), zones and surfaces byte for byte version 1's, the release read by its version path"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/labels_and_zones_v2__20261026T181717Z__apmc5__7e52c6", note: "version 2 run of record, sealed read-only"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/labels_and_zones_v2__20261026T143829Z__apmc5__10b9b7", note: "the same outputs read through the release's legacy alias, superseded by 7e52c6 so the published bundle names the version path"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/snapshots_2026-10-26/v3_jwst_survey_encounter_1503e4a6_3226fd00", note: "the 6,137 interval records of the v3-inspector JWST survey encounter version 2's trajectory is derived from, sealed read-only"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/labels_and_zones_v2.md"}
+      - {kind: code, path: "package:src/dtlib/encounter_trajectory.py"}
+      - {kind: tool, path: "package:tools/encounter_trajectory_target_frame.py"}
+      - {kind: proof_set, path: "package:docs/notebooks/labels_and_zones_v2_full_4c8339", note: "run of record, job 7292, 57 of 57 gates: every one of 2,897,999 survey segments clear, the path scope in the physical and the gate's per-axis terms with the gate's reach and zone-shell coverage, the standoff bound, and four placements of the same sweep (D-apmc5-063)"}
+      - {kind: proof_set, path: "package:docs/notebooks/labels_and_zones_v2_full_05534f", note: "superseded: job 7269, 57 of 57 gates, before the scope carried the gate's per-axis distance, reach and zone-shell coverage"}
+      - {kind: proof_set, path: "package:docs/notebooks/labels_and_zones_v2_full_499808", note: "superseded: job 7222, 54 of 54 gates, before the path scope and controls were recorded"}
+      - {kind: proof_set, path: "package:docs/notebooks/labels_and_zones_v2_full_17d4f5", note: "superseded: the September 18 draft run, CPU job 6988"}
+      - {kind: asset, path: "shared:assets/digital_twin/label_zone_contract/versions/v1_r4", note: "the contract at revision 4: verdict named by distance, the standoff claim resting on the bound, both flown follow-ups, the exact footprint note, the digests of revisions 1 to 3 and the sealed interval records, with revision 3's run of record, zones and trajectory byte for byte (D-apmc5-120)"}
+      - {kind: asset, path: "shared:assets/digital_twin/label_zone_contract/versions/v1_r3", note: "superseded by revision 4, which carries the same run of record: the contract after its third review round, clearance stated in the gate's own terms"}
+      - {kind: tool, path: "package:tools/build_label_zone_bundle.py"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/labels_and_zones_v2__20260925T130721Z__apmc5__4c8339", note: "the run of record, sealed read-only"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/labels_and_zones_v2__20260925T203915Z__apmc5__f0e113", note: "the guard launches of CPU job 7442, sealed read-only"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/labels_and_zones_v2__20260925T110225Z__apmc5__cf60d0", note: "job 7216, stopped on the floodlight sphere lights before the emitter rule, sealed read-only"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/native_observatory_v1__20260924T223821Z__apmc5__ece217", note: "the 5,797 interval records of the v6 JWST survey encounter the trajectory is derived from, sealed read-only as a subtree of the attempt"}
+      - {kind: asset, path: "shared:assets/digital_twin/label_zone_contract/versions/v1_r2", note: "superseded by revision 3 (request 20260925T122037Z-digital_twin-label_zone_contract_v1_r2-e33ecddf)"}
+      - {kind: asset, path: "shared:assets/digital_twin/label_zone_contract/versions/v1", note: "superseded by revision 2 (request 20260925T111529Z-digital_twin-label_zone_contract_v1-9dfb1e69)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r10/interface_v2/label_zone_contract_v1.yaml", note: "the frozen contract at its revision 4, in revision 10 of the September 25 bundle"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r4/interface_v2/label_zone_contract_v1.yaml", note: "superseded by revision 10: the frozen contract after its third review, in revision 4 of the September 25 bundle, carried unchanged to revision 9"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r2/interface_v2/label_zone_contract_v1.yaml", note: "superseded by revision 3: the contract before its scope and controls (request 20260925T114837Z-digital_twin-group1_handoff_20260925_r2-220f247c)"}
+  G1-04:
+    evidence:
+      - {kind: handoff, path: "package:docs/handoffs/notices/g1_04_evaluation_lighting_notice.md", note: "evaluation lighting per telescope from the measured shield-to-Sun angle (OI-20)"}
+      - {kind: data, path: "package:data/calibration/evaluation_lighting_jwst.json", note: "per-preset angle to the sunward axis and regime, JWST"}
+      - {kind: data, path: "package:data/calibration/evaluation_lighting_roman.json", note: "per-preset angle to the sunward axis and regime, Roman"}
+      - {kind: config, path: "package:config/render/production_settings_v1.yaml", note: "candidate production renderer settings citing the evaluation lighting notice"}
+      - {kind: asset, path: "shared:assets/jwst_inspect_scene_v1_1/lighting_exposure_v1.json"}
+      - {kind: protocol, path: "package:research/studies/lighting_epochs/protocols/calibrated_environment_v1.md"}
+      - {kind: protocol, path: "package:research/studies/lighting_epochs/protocols/sim_to_real_gap_analysis_v1.md", note: "diagnostic clean-room comparison with a real photograph by ResNet-50 embedding distance; never a mission lighting case"}
+      - {kind: proof_set, path: "package:docs/notebooks/sim_to_real_goddard_full_f20b23", note: "request 242: held-out pair, Goddard 2016 photograph, job 26366, 8 of 8"}
+      - {kind: sealed_run, path: "group:records/runs/lighting_epochs/sim_to_real_gap_analysis__20261026T023021Z__apmc5__f20b23", note: "Goddard tuning run on the final head"}
+      - {kind: proof_set, path: "package:docs/notebooks/sim_to_real_chamber_a_full_ddc8d5", note: "request 242: Chamber A 2017 hold-out with the Goddard gold, job 26367, 8 of 8, 89.0 percent of its own gold gain recovered"}
+      - {kind: sealed_run, path: "group:records/runs/lighting_epochs/sim_to_real_gap_analysis__20261026T023021Z__apmc5__ddc8d5", note: "Chamber A hold-out run on the final head"}
+      - {kind: sealed_run, path: "group:records/runs/lighting_epochs/sim_to_real_gap_analysis__20261025T160014Z__apmc5__ecae8a", note: "repeat launch of the held-out pair at fc43eb48, with ...__0321c3"}
+      - {kind: finding, path: "package:research/studies/lighting_epochs/findings/sim_to_real_gap_analysis.md", note: "request 224: clean-room lighting closes 25.7 percent of the release distance to the photograph and the gold 3.6 percent; the remainder is geometry and room content within the searched ranges"}
+      - {kind: proof_set, path: "package:docs/notebooks/sim_to_real_gap_analysis_full_0cdf07", note: "lighting search full run, job 23155"}
+      - {kind: proof_set, path: "package:docs/notebooks/sim_to_real_gap_analysis_full_47c108", note: "gold search full run under the 0cdf07 lighting, job 23168"}
+      - {kind: sealed_run, path: "group:records/runs/lighting_epochs/sim_to_real_gap_analysis__20261019T205834Z__mmaciejewski__0cdf07", note: "lighting run of record"}
+      - {kind: sealed_run, path: "group:records/runs/lighting_epochs/sim_to_real_gap_analysis__20261019T213718Z__mmaciejewski__47c108", note: "gold run of record"}
+      - {kind: validation, path: "group:records/runs/lighting_epochs/sim_to_real_gap_analysis__20261021T233900Z__apmc5__c99a9a", note: "test mode at f86cdefd on the ingested photograph, 6 of 6 (job 25122); the refusal of another photograph is record aaf21d"}
+  G1-05:
+    evidence:
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r9/materials", note: "ranges as published after review 137 on request 81: the materials of revision 8 byte for byte, beside the current protocol as methods/material_ranges_v1.md; the adopted pair of this revision is the current one"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r9/methods/material_ranges_v1.md", note: "the protocol the revision 8 materials were measured under; revisions 7 and 8 carried the revision 5 copy"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r8/materials", note: "superseded by revision 9, which carries the same bytes: ranges as published after reviews 112 and 118 on request 81, the adopted ranges, verdicts, draws, noise floors, anchor read-back and probe-off launches of job 7555, with the Roman solar-cell lower bound restored to 0.15"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r7/materials", note: "superseded by revision 8: ranges as published for Arturo M. Gamboa and Yi-wei Liu after review 100 on request 81: both specifications, the adopted ranges and verdicts of the re-executed run of record, the seeded draws from per-parameter streams and the effect figure, with validators/material_ranges.py (request 20260925T182731Z-digital_twin-group1_handoff_20260925_r7-6b37cb6a)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r5/materials", note: "superseded by revision 7: its draws came from one stream shared by every parameter, and its JWST adopted record is refused against the revised specification (request 20260925T165843Z-digital_twin-group1_handoff_20260925_r5-6c0a856c)"}
+      - {kind: asset, path: "shared:assets/jwst_inspect_scene_v1_1/material_library_v1.json"}
+      - {kind: protocol, path: "package:research/studies/materials_radiometry/protocols/measured_materials_v1.md"}
+      - {kind: interface, path: "package:config/targets/jwst/material_ranges_v1.yaml", note: "JWST material randomization ranges for Arturo M. Gamboa and Yi-wei Liu"}
+      - {kind: interface, path: "package:config/targets/roman/material_ranges_v1.yaml", note: "Roman material randomization ranges"}
+      - {kind: protocol, path: "package:research/studies/materials_radiometry/protocols/material_ranges_v1.md"}
+      - {kind: proof_set, path: "package:docs/notebooks/material_ranges_v1_full_369f17_r3", note: "run of record, job 7555 at b16ebb5 after reviews 112 and 118 on request 81: the probe-refused Roman solar-cell lower endpoint rendered with the probe off and passed, so the Roman lower bound is the rule 0.15; a 512-sample anchor per target sets the floors; green MR-01 to MR-09, the two JWST narrowings unchanged"}
+      - {kind: proof_set, path: "package:docs/notebooks/material_ranges_v1_full_369f17_r2", note: "superseded by the r3 set: the same sweep re-executed in job 7374 after the per-parameter sampler change, every measured launch a cache hit, green MR-01 to MR-08 with the same three narrowings"}
+      - {kind: proof_set, path: "package:docs/notebooks/material_ranges_v1_full_369f17", note: "superseded by the r2 set: endpoint sweep of both targets, renders from jobs 7293 and 7338, executed end to end in job 7338 at ccfe35d (pushed as 2a9e934), its draws from one shared stream"}
+      - {kind: interface, path: "package:interface/v2/mission_contract_v1_1.yaml", note: "the ranges as randomized entries of the G1-21 contract"}
+  G1-06:
+    evidence:
+      - {kind: asset, path: "shared:assets/jwst_inspect_scene_v1_1/acceptance_report.json"}
+      - {kind: protocol, path: "package:research/studies/reuse_reproduction/protocols/release_gate_v1.md"}
+      - {kind: proof_set, path: "package:docs/notebooks/jwst_full_df5f3d", note: "superseded: its package shipped validation frames composed without the MLI, truss, bus and topology layers (D-apmc5-016)"}
+      - {kind: proof_set, path: "package:docs/notebooks/jwst_full_959e27", note: "chain of September 24, job 6661, merged with request 63"}
+      - {kind: proof_set, path: "package:docs/notebooks/jwst_full_959e27_r2", note: "the same chain re-gated with the certified v1.1 package in one job; the tolerance it holds merged with request 63"}
+      - {kind: proof_set, path: "package:docs/notebooks/jwst_full_959e27_r3", note: "the same chain re-gated September 25 at the package self-containment definition, job 7234, green 7 of 7 with 0 package escapes and GATE-06 at -7.44e-5 stops (D-apmc5-066), merged with request 76"}
+      - {kind: protocol, path: "package:research/studies/reuse_reproduction/protocols/prefix_regate_v1.md", note: "OI-02: every package certified before the packaged-root render, re-examined as shipped"}
+      - {kind: proof_set, path: "package:docs/notebooks/prefix_regate_v1_full_2fbea1", note: "OI-02 run of record, job 11451: of 11 candidates the four of the v1.1 family do not describe their root (frames rendered without bus_surface_v1, which alone accounts for the difference), six v1.2 copies were rendered from their own packaged root, roman v0_1 is unrenderable by a member (D-sbaral-027, D-sbaral-029)"}
+      - {kind: finding, path: "package:docs/findings/gate09_proof_finding.md", note: "GATE-09 proof: Roman v3 4 of 4 judged and 9 of 9; JWST v2 5 of 5 and 9 of 9 rebuilt at main with the text overlay, root byte identical (D-apmc5-602); first JWST run 4 of 5 on the overlay encoding (D-apmc5-594)"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/target_build_v1__20261011T024340Z__apmc5__b9880e", note: "JWST GATE-09 run of record, jobs 13249 and 13285 at main 4e3c3bc7 with the text subtree overlay: 9 of 9 criteria, named checks 5 of 5"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/target_build_v1__20261009T005714Z__apmc5__7feefc", note: "first JWST GATE-09 run, job 13041, with the Nsight profile: 8 of 9, mission_frames on the crate overlay; Nsight exports withheld (D-apmc5-595)"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/target_build_v1__20261009T005714Z__apmc5__4e69be", note: "Roman GATE-09 run of record, job 12719"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/snapshots_20261010/gate09_evidence", note: "reproduction comparisons with both tools, direct named checks of the published releases, power governor allocations"}
+      - {kind: proof_set, path: "package:docs/notebooks/jwst_full_b9880e", note: "all eight stages of the JWST run of record, the green release gate among them"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/snapshots_20261011/gate09_jwst_v2_text_overlay_comparison", note: "the run of record's staged package against published v2: 223 byte identical, root and overlay among them, 222 render products, 7 identity only, 5 changed records"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/snapshots_20261011/gate09_jwst_v2_text_overlay_power", note: "admin card power allocations through jobs 13249 and 13285"}
+      - {kind: proof_set, path: "package:docs/notebooks/jwst_full_7feefc", note: "seven stages of the first JWST run; the red gate has no export"}
+      - {kind: proof_set, path: "package:docs/notebooks/roman_full_4e69be", note: "Roman reconstruction stages and its green release gate"}
+      - {kind: tool, path: "package:tools/compare_gate_publication.py", note: "classifies a rebuilt package file by file, pairing a layer written in the other USD encoding by its content"}
+  G1-07:
+    evidence:
+      - {kind: handoff, path: "package:docs/handoffs/notices/h01_roman_v0_2_notice.md", note: "H-01 change notice to Groups 2 and 3: Roman v0.2 and flight_stages_v4 replace the v0.1 geometry that referenced private folders, with the receiving test"}
+      - {kind: asset, path: "shared:assets/jwst_inspect_scene_v1_1"}
+      - {kind: seal, path: "group:records/milestones/m2_weeks_01_06/closure_001"}
+      - {kind: handoff, path: "package:docs/handoffs/telescope_packages/README.md"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r9/telescope_packages", note: "current handoff record: the consumer-view receipts of job 7710, attempt f9eb56 on the freeze merged with main, both accepted with no issues, with the handoff validator that wrote them"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r6/telescope_packages", note: "superseded by revision 9: the consumer-view receipts of job 7091, both accepted with no issues, carried unchanged into revision 6 of the September 25 bundle (request 20260925T173014Z-digital_twin-group1_handoff_20260925_r6-c3f112b5)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r5/telescope_packages", note: "superseded by revision 6; revision 5 added the G1-05 ranges and the H-01 and H-03 notices of request 81 and carried this file unchanged (request 20260925T165843Z-digital_twin-group1_handoff_20260925_r5-6c0a856c)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r4/telescope_packages", note: "superseded by revision 5, which carries the same bytes (request 20260925T132623Z-digital_twin-group1_handoff_20260925_r4-44e01a63)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r3/telescope_packages", note: "superseded by revision 4, which carries the same bytes and the G1-03 contract after its third review (request 20260925T122155Z-digital_twin-group1_handoff_20260925_r3-17173649)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r2/telescope_packages", note: "superseded by revision 3, which carries the same bytes and the G1-03 contract after its second review (request 20260925T114837Z-digital_twin-group1_handoff_20260925_r2-220f247c)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925/telescope_packages", note: "superseded by revision 2 of the September 25 bundle; the same receipts (request 20260925T032850Z-digital_twin-group1_handoff_20260925-b49b2b0e)"}
+      - {kind: proof_set, path: "package:docs/notebooks/telescope_package_handoff_v1_full_f9eb56", note: "consumer-view run on the September 25 freeze merged with main, job 7710, against Roman v0.2 and flight_stages_v4 under the native-module rule of request 72; acceptance green on all eight criteria, receipts G1-07 and G1-25 accepted with no issues; merged with request 76"}
+      - {kind: proof_set, path: "package:docs/notebooks/telescope_package_handoff_v1_full_74abd3", note: "superseded by f9eb56: consumer-view run of September 24 evening, job 7091, against Roman v0.2 and flight_stages_v4, before the native-module rule of request 72; receipts accepted with no issues"}
+      - {kind: proof_set, path: "package:docs/notebooks/telescope_package_handoff_v1_full_c83503", note: "superseded: consumer-view run, job 6893, merged with request 65; its receipts carry result issues for the Roman v0.1 stages"}
+      - {kind: proof_set, path: "package:docs/notebooks/telescope_package_handoff_v1_full_fcd82e", note: "superseded by f9eb56: consumer-view run at the head of request 72, 0f36554, job 7693, acceptance green against the Roman v0.1 stages; its six dependency cases rendered as six concurrent launches in job 7699; receipts as in 00c0c1 apart from run identity"}
+      - {kind: proof_set, path: "package:docs/notebooks/telescope_package_handoff_v1_full_00c0c1", note: "superseded by fcd82e: consumer-view run, job 7503, whose receipts predate the native-module list change; TH-08 green, stage rows and receipt issues as in c83503"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260924/telescope_packages", note: "superseded: first handoff record; its receipts describe the publisher's load"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260924_r2/telescope_packages", note: "superseded by r3 and the September 25 bundle (request 20260924T222550Z-digital_twin-group1_handoff_20260924_r2-073728c6)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260924_r3/telescope_packages", note: "superseded by the September 25 bundle (request 20260924T232816Z-digital_twin-group1_handoff_20260924_r3-182bf9f3)"}
+  G1-08:
+    evidence:
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r5/notices/h03_inspector_v6_notice.md", note: "H-03 notice as published for Group 2 in revision 5, with evidence/inspector_diff.json and .csv (request 20260925T165843Z-digital_twin-group1_handoff_20260925_r5-6c0a856c)"}
+      - {kind: handoff, path: "package:docs/handoffs/notices/h03_inspector_v6_notice.md", note: "H-03 change notice to Group 2: field-level difference between the September 21 inspector package and v6, with the switching steps"}
+      - {kind: asset, path: "shared:assets/digital_twin/inspector_microsat/versions/v2"}
+      - {kind: proof_set, path: "package:docs/notebooks/inspector_microsat_v2_full_fb2b17_v6", note: "published v6 (candidate_09), merged with request 61; the notebook ran in job 6867, whose receiving-load step stopped on the container interpreter, and job 6870 re-ran that load through /isaac-sim/python.sh and wrote the final package; the package ships the same executed notebook under notebook/."}
+      - {kind: proof_set, path: "package:docs/notebooks/inspector_microsat_v2_full_fb2b17_v4", note: "superseded v4 (candidate_05), job 6322, on main since September 21"}
+      - {kind: proof_set, path: "package:docs/notebooks/inspector_microsat_v2_full_fb2b17_r4", note: "superseded candidate_04, job 6820, merged with request 58."}
+      - {kind: interface, path: "package:interface/v2/inspector_microsat_v2.json"}
+      - {kind: finding, path: "package:research/studies/inspector_physics/findings/microgravity_experiments_v1.md", note: "zero-gravity convention fixtures: free hold, rebase, constant force (OI-03)"}
+      - {kind: sealed_run, path: "group:records/runs/inspector_physics/microgravity_experiments_v1__20260913T014202Z__apmc5__72e94e", note: "job 4824, 4 of 4, sealed 2026-10-08"}
+      - {kind: proof_set, path: "package:docs/notebooks/microgravity_experiments_v1_full_72e94e"}
+      - {kind: finding, path: "package:research/studies/inspector_physics/findings/deployment_mechanisms_v1.md", note: "momentum-conserving deployment and the disturbance generators (OI-03)"}
+      - {kind: sealed_run, path: "group:records/runs/inspector_physics/deployment_mechanisms_v1__20260913T014202Z__apmc5__e08afa", note: "job 4826, 4 of 4, sealed 2026-10-08"}
+      - {kind: proof_set, path: "package:docs/notebooks/deployment_mechanisms_v1_full_e08afa"}
+      - {kind: finding, path: "package:research/studies/inspector_physics/findings/force_attitude_dynamics_v1.md", note: "PhysX force and torque fixtures against the G1-23 bar with their step ladder (OI-03)"}
+      - {kind: sealed_run, path: "group:records/runs/inspector_physics/force_attitude_dynamics_v1__20260913T014202Z__apmc5__41ed19", note: "first run of record, job 4825, 6 of 6 at a single 60 Hz step, sealed 2026-10-08; superseded for the G1-23 bar by b617c6"}
+      - {kind: proof_set, path: "package:docs/notebooks/force_attitude_dynamics_v1_full_41ed19"}
+      - {kind: sealed_run, path: "group:records/runs/inspector_physics/force_attitude_dynamics_v1__20261009T000034Z__apmc5__b617c6", note: "run of record with the PhysX step ladder, job 12526, 7 of 7"}
+      - {kind: proof_set, path: "package:docs/notebooks/force_attitude_dynamics_v1_full_b617c6"}
+      - {kind: finding, path: "package:docs/findings/inspector_microsat_v2_v6_acceptance.md", note: "G1-08 acceptance of the published inspector on all five items"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/inspector_microsat_v2__20261002T143020Z__apmc5__9c496b", note: "candidate_10 run of record (D-apmc5-288), observatory session job 9385, notebook 17 of 17, sealed 2026-10-08"}
+      - {kind: proof_set, path: "package:docs/notebooks/inspector_microsat_v2_full_9c496b_c10", note: "candidate_10 executed notebook, run 20261002T144949Z, the one the package ships"}
+      - {kind: sealed_run, path: "group:records/runs/inspector_physics/inspector_mount_clearance_v1__20261009T002509Z__apmc5__f0ce81", note: "mount clearance, job 12539, MC-01 to MC-03 pass"}
+      - {kind: protocol, path: "package:research/studies/inspector_physics/protocols/inspector_mount_clearance_v1.md"}
+      - {kind: code, path: "package:tools/inspector_mount_clearance.py"}
+      - {kind: notice, path: "package:docs/handoffs/notices/h03_contract_spec_refreeze_notice.md", note: "October 8 notice to Groups 2 and 3: contract v1.2, specification v1.1 and the G1-08 acceptance"}
+  G1-09:
+    evidence:
+      - {kind: finding, path: "package:docs/findings/mission_scene_v2_finding.md", note: "mission scene v2 assembled from pinned versions; eight target and scenario combinations composed and checked, job 12557; OI-16 normal-map gate refuses JWST v1.1 39 of 39 and passes v2 37 of 37 (D-apmc5-539)"}
+      - {kind: run_record, path: "group:records/runs/reuse_reproduction/mission_scene_assembly_v1__20261009T022822Z__apmc5__1003e3", note: "sealed assembly run of record, job 12557"}
+      - {kind: protocol, path: "package:research/studies/reuse_reproduction/protocols/mission_scene_assembly_v1.md"}
+      - {kind: protocol, path: "package:research/studies/reuse_reproduction/protocols/mission_scene_consumer_v1.md", note: "consumer run and Roman pilot from the published package; runs after publication"}
+      - {kind: protocol, path: "package:research/studies/scene_reconstruction/protocols/v2_assembly_v1.md", note: "Defined, not executed."}
+      - {kind: interface, path: "package:interface/v2/scene_contract_v2_proposal.yaml"}
+  G1-10S:
+    evidence:
+      - {kind: asset, path: "shared:assets/digital_twin/flight_stages/versions/v4", note: "current flight stages, composing Roman v0.2 (request 20260925T032355Z-digital_twin-flight_stages_v4-34116f29)"}
+      - {kind: asset, path: "shared:assets/digital_twin/flight_stages/versions/v3", note: "superseded for consumers by flight_stages_v4: its Roman stage composes Roman v0.1"}
+      - {kind: proof_set, path: "package:docs/notebooks/flight_epoch_replay_full_bcc677", note: "run of record of the flight replay, job 7526: all four launches rendered side by side at four owners with the cache refreshed and every frame read back at 256 effective samples, green 8 of 8, its stage files byte-identical to flight_stages_v4"}
+      - {kind: proof_set, path: "package:docs/notebooks/flight_epoch_replay_full_6e57ff", note: "superseded by the bcc677 set: job 7457, whose frames requested 256 samples and reached 128 (D-apmc5-107)"}
+      - {kind: proof_set, path: "package:docs/notebooks/flight_epoch_replay_full_45df58", note: "superseded by the 6e57ff set: the run whose stages published as flight_stages_v4, its frames rendered by jobs 7073 and 7086"}
+      - {kind: proof_set, path: "package:docs/notebooks/flight_epoch_replay_full_254abc"}
+      - {kind: proof_set, path: "package:docs/notebooks/flight_physics_validation_full_4e0877"}
+      - {kind: proof_set, path: "package:docs/notebooks/flight_epoch_replay_full_b48372", note: "flight_stages v7 run of record, job 37877 at bb9ab1c8: JWST v4 under its v4 mission-frames calibration, Roman v5 on a 90 min grid from the Horizons solution revised Nov 3 with its impulsive-event windows (FLT-09)"}
+      - {kind: sealed_run, path: "group:records/runs/lighting_epochs/flight_epoch_replay__20261104T022320Z__apmc5__b48372", note: "run of record of flight_stages v7, job 37877", absent_because: "sealed by the administrator from the closure queue (step 14) before its request merges"}
+      - {kind: sealed_run, path: "group:records/runs/scene_reconstruction/mission_frames_v1__20261103T233935Z__apmc5__f5edc5", note: "mission-frames calibration of JWST v4, job 37765: every frame, mass and inertia field equal to v3 run 89b6be", absent_because: "sealed by the administrator from the closure queue (step 12) before its request merges"}
+      - {kind: calibration, path: "package:data/calibration/mission_frames_jwst_v4.json", note: "promoted from run f5edc5"}
+      - {kind: asset, path: "shared:assets/digital_twin/flight_stages/versions/v7", note: "flight_stages v7 from run b48372", absent_because: "published from the merged commit of its request"}
+  G1-11S:
+    evidence:
+      - {kind: protocol, path: "package:research/studies/materials_radiometry/protocols/measured_optics_v2.md"}
+      - {kind: notebook, path: "package:notebooks/experiments/materials_radiometry/measured_optics_v2.py"}
+      - {kind: proof_set, path: "package:docs/notebooks/measured_optics_v2_full_d16dc6", note: "run of record, job 6804, merged with request 63"}
+      - {kind: proof_set, path: "package:docs/notebooks/measured_optics_v2_full_3159a2", note: "matched one-owner cost run, job 7245: v2 detail renderer time 0.989 of v1 at the launch level, within the identical pair's floor at 6 percent resolution (D-apmc5-109), tolerance 6.57e-4 stops admitted (D-apmc5-067)"}
+      - {kind: tool, path: "package:tools/optics_cost_by_launch.py"}
+      - {kind: asset, path: "shared:assets/digital_twin/jwst_glare_baseline/versions/v1_1/glare_review_record.json", note: "re-certified v1.1 glare record (D-apmc5-015), published September 24"}
+      - {kind: report, path: "package:docs/reports/g1_11s_measured_optics_comparison.md", note: "October 16 comparison report, request 189, with per-material provenance, spectral assumptions and our proposal for the October 23 inclusion decision, request 209"}
+      - {kind: proof_set, path: "package:docs/notebooks/measured_optics_v2_full_574e4e", note: "follow-up run of record with the accumulating anchor, job 13130 resuming job 13077, acceptance 8 of 8"}
+      - {kind: sealed_run, path: "group:records/runs/materials_radiometry/measured_optics_v2__20261010T130300Z__apmc5__574e4e", note: "the follow-up run of record"}
+      - {kind: sealed_run, path: "group:records/runs/materials_radiometry/measured_optics_v2__20260925T114135Z__apmc5__3159a2", note: "the matched one-owner run, job 7245, sealed October 10"}
+      - {kind: derivation, path: "group:records/runs/materials_radiometry/snapshots_20261010/glare_gate_tolerance_v5_candidate", note: "seven-run tolerance derivation, 0.363 stops from the accumulating anchor; the gate keeps 2.013e-3 until October 23 (D-apmc5-593)"}
+  G1-12S:
+    evidence:
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/g1_12s_anomaly_variants_v1.md"}
+      - {kind: code, path: "package:notebooks/experiments/semantics_zones_anomalies/g1_12s_anomaly_variants_v1.py"}
+      - {kind: contract, path: "package:config/targets/jwst/primary_mirror_flight_layout.json", note: "cited JDox layout that places Segment_13 at flight C3"}
+      - {kind: proof_set, path: "package:docs/notebooks/g1_12s_anomaly_variants_v1_full_0a6051"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/g1_12s_anomaly_variants_v1__20260930T020531Z__apmc5__0a6051", note: "job 8555, request 108"}
+      - {kind: finding, path: "package:docs/reviews/g1_12s_pr108.md"}
+      - {kind: code, path: "package:src/programs/anomaly_visibility.py", note: "observability thresholds the anomaly scenes share"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/anomaly_scene_composer_v2.md", note: "crater scenes from the SPH crater runs"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/anomaly_scene_perforation_v2.md", note: "perforation scenes from the SPH perforation and CP3 thermal runs"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/anomaly_scene_tear_v1.md", note: "tear scenes from the peridynamic tear run"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/c3_segment_figure_v1.md", note: "C3 segment figure scene"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/anomaly_scene_combined_v1.md", note: "combined scenes at the 50th and 90th percentiles and with every draw"}
+      - {kind: code, path: "package:notebooks/experiments/semantics_zones_anomalies/anomaly_scene_composer_v2.py"}
+      - {kind: code, path: "package:notebooks/experiments/semantics_zones_anomalies/anomaly_scene_perforation_v2.py"}
+      - {kind: code, path: "package:notebooks/experiments/semantics_zones_anomalies/anomaly_scene_tear_v1.py"}
+      - {kind: code, path: "package:notebooks/experiments/semantics_zones_anomalies/c3_segment_figure_v1.py"}
+      - {kind: code, path: "package:notebooks/experiments/semantics_zones_anomalies/anomaly_scene_combined_v1.py"}
+      - {kind: config, path: "package:config/targets/jwst/anomaly_scenes.yaml", note: "scene pin, inspector camera and truth schema"}
+      - {kind: config, path: "package:config/targets/jwst/anomaly_scene_combined_v1.yaml", note: "selection rule, conflict priority, approval states, gaps and families not drawn"}
+      - {kind: schema, path: "package:config/common/anomaly_scene_truth_v1.schema.json"}
+      - {kind: config, path: "package:config/targets/jwst/anomaly_scenes_release_v1.yaml", note: "release spec: the 16 scenes of jwst_anomaly_scenes v1 and the attempts they come from"}
+      - {kind: contract, path: "package:interface/v2/damage_label_map_v1.yaml", note: "append-only damage and part label ids for supervised training"}
+      - {kind: code, path: "package:src/dtlib/anomaly_release.py", note: "label overlay, label tables and mask rows"}
+      - {kind: code, path: "package:src/dtlib/anomaly_atlas.py", note: "annotated atlas: overview, mirror plan, per-site panels and LWIR"}
+      - {kind: code, path: "package:tools/assemble_anomaly_scenes.py", note: "assembles the deliverable from the sealed records"}
+      - {kind: handoff, path: "package:docs/handoffs/jwst_anomaly_scenes/README.md", note: "guide shipped as GUIDE.md: included, left out, damages, detection, training, improvements, versions"}
+      - {kind: finding, path: "package:docs/findings/fault_pack_v2_anomaly_scenes_finding.md"}
+      - {kind: proof_set, path: "package:docs/notebooks/anomaly_scene_combined_v1_full_35e4d9", note: "flagship combined anomaly scene combined_full, job 10788, 19 drawn damages (D-apmc5-517, D-apmc5-519)"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/anomaly_scene_combined_v1__20261005T064357Z__apmc5__35e4d9"}
+      - {kind: proof_set, path: "package:docs/notebooks/anomaly_scene_combined_v1_full_3c9b59", note: "combined anomaly scene combined_p50, job 10713, 50th-percentile draws (D-apmc5-509)"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/anomaly_scene_combined_v1__20261005T031729Z__apmc5__3c9b59"}
+      - {kind: proof_set, path: "package:docs/notebooks/anomaly_scene_combined_v1_full_ccf522", note: "combined anomaly scene combined_p90, job 10714, 90th-percentile draws (D-apmc5-509)"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/anomaly_scene_combined_v1__20261005T031729Z__apmc5__ccf522"}
+      - {kind: proof_set, path: "package:docs/notebooks/anomaly_scene_composer_v2_full_7da1f7", note: "C3-energy crater scene on Segment_13, job 10440, CP4 panel"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/anomaly_scene_composer_v2__20261004T200104Z__apmc5__7da1f7"}
+      - {kind: proof_set, path: "package:docs/notebooks/anomaly_scene_composer_v2_full_9db9a5", note: "laboratory-energy microcrater scene on Segment_13, job 10604 (D-apmc5-504)"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/anomaly_scene_composer_v2__20261005T023201Z__apmc5__9db9a5"}
+      - {kind: proof_set, path: "package:docs/notebooks/anomaly_scene_composer_v2_full_63581a", note: "C3-energy crater record 3 on Segment_13, job 10624 (D-apmc5-507, D-apmc5-510)"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/anomaly_scene_composer_v2__20261005T030339Z__apmc5__63581a"}
+      - {kind: proof_set, path: "package:docs/notebooks/anomaly_scene_composer_v2_full_6467c8", note: "microcrater record 4 on Segment_05, job 10625 (D-apmc5-507)"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/anomaly_scene_composer_v2__20261005T030339Z__apmc5__6467c8"}
+      - {kind: proof_set, path: "package:docs/notebooks/anomaly_scene_composer_v2_full_030795", note: "C3-energy crater record 5 on Segment_17, job 10656 (D-apmc5-510)"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/anomaly_scene_composer_v2__20261005T032836Z__apmc5__030795"}
+      - {kind: proof_set, path: "package:docs/notebooks/anomaly_scene_composer_v2_full_eb3b45", note: "C3-energy crater record 6 on Segment_06, job 10697 (D-apmc5-514)"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/anomaly_scene_composer_v2__20261005T042408Z__apmc5__eb3b45"}
+      - {kind: proof_set, path: "package:docs/notebooks/anomaly_scene_composer_v2_full_2d9489", note: "C3-energy crater record 7 on Segment_01, job 10698 (D-apmc5-514)"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/anomaly_scene_composer_v2__20261005T042408Z__apmc5__2d9489"}
+      - {kind: proof_set, path: "package:docs/notebooks/anomaly_scene_perforation_v2_full_e7e77e", note: "perforation scenes ids 1 to 6 across the recurrence bands, job 10634 (D-apmc5-508)"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/anomaly_scene_perforation_v2__20261005T031244Z__apmc5__e7e77e"}
+      - {kind: proof_set, path: "package:docs/notebooks/anomaly_scene_perforation_v2_full_105e8c", note: "perforation scenes ids 21 to 26 at new sites, job 10638 (D-apmc5-509)"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/anomaly_scene_perforation_v2__20261005T031729Z__apmc5__105e8c"}
+      - {kind: proof_set, path: "package:docs/notebooks/anomaly_scene_tear_v1_full_0275c8", note: "tear scene run of record, job 10469 (D-apmc5-427)"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/anomaly_scene_tear_v1__20261004T211335Z__apmc5__0275c8"}
+      - {kind: proof_set, path: "package:docs/notebooks/anomaly_scene_tear_v1_full_9a9cb8", note: "tear scene ids 23 and 24, job 10602 (D-apmc5-504)"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/anomaly_scene_tear_v1__20261005T022902Z__apmc5__9a9cb8"}
+      - {kind: proof_set, path: "package:docs/notebooks/anomaly_scene_tear_v1_full_8837f9", note: "tear scene ids 25 and 26, job 10699 (D-apmc5-514)"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/anomaly_scene_tear_v1__20261005T042408Z__apmc5__8837f9"}
+      - {kind: proof_set, path: "package:docs/notebooks/c3_segment_figure_v1_full_15cc0f", note: "C3 segment figure scene run of record, job 10521 (D-apmc5-462)"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/c3_segment_figure_v1__20261004T231617Z__apmc5__15cc0f"}
+      - {kind: asset, path: "shared:assets/digital_twin/jwst_anomaly_scenes/versions/v1", note: "published from be51c7be by request 20261005T232747Z-digital_twin-jwst_anomaly_scenes-v1-e82266bc, assembly job 10996, manifest 9c4fcf2ebba2"}
+      - {kind: asset, path: "shared:assets/digital_twin/jwst_anomaly_scenes/versions/v2", note: "realism pass published October 10, request 185"}
+      - {kind: finding, path: "package:docs/findings/jwst_anomaly_scenes_v2_finding.md"}
+      - {kind: contract, path: "package:interface/v2/damage_label_map_v1_1.yaml", note: "label map v1.1: appends the visibility states"}
+      - {kind: handoff, path: "package:docs/handoffs/notices/g1_12s_anomaly_scenes_v2_notice.md"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/snapshots_20261010/jwst_anomaly_scenes_v2_branch_assembly", note: "branch assembly job 13063"}
+  G1-13:
+    reason: planned; the final release assembles from October 19
+  G1-14:
+    evidence:
+      - {kind: asset, path: "shared:assets/jwst_inspect_scene_v1_1/validation_renders", note: "week 5 candidate frames; they do not describe the v1.1 root (D-apmc5-015)"}
+      - {kind: protocol, path: "package:research/studies/render_fidelity_regression/protocols/validation_renders_v1.md"}
+      - {kind: proof_set, path: "package:docs/notebooks/render_throughput_v1_full_d2a7aa", note: "run of record of the render throughput measurement, job 6513: the proposed configurations rendered and exported inside one execution of the notebook"}
+      - {kind: proof_set, path: "package:docs/notebooks/render_throughput_v1_full_fb78c5", note: "superseded: job 6334, retained evidence reduction plus the paired capture, kept beside the run of record"}
+      - {kind: proof_set, path: "package:docs/notebooks/jwst_full_959e27_r3", note: "validation renders of job 6629 and every shipped frame rendered again from the packaged v1.2 root in gate job 7234, merged with request 76"}
+      - {kind: tool, path: "package:tools/render_gallery.py", note: "presentation gallery under a declared dome fill, from pinned stages in config/presentation/"}
+      - {kind: tool, path: "package:tools/render_side_by_side.py"}
+      - {kind: protocol, path: "package:research/studies/scene_reconstruction/protocols/twin_render_gallery_v1.md"}
+      - {kind: sealed_run, path: "group:records/runs/scene_reconstruction/twin_render_gallery_v1__20261003T151352Z__apmc5__fb21f8", note: "JWST v2 and Roman v3 6 of 6 views each (jobs 9768, 9799) and the JWST side-by-side stage 2 of 2 (job 9803) at 1024 spp; presentation renders, not mission data"}
+      - {kind: protocol, path: "package:research/studies/reuse_reproduction/protocols/prefix_regate_v1.md", note: "OI-02: every package certified before the packaged-root render, re-examined as shipped"}
+      - {kind: proof_set, path: "package:docs/notebooks/prefix_regate_v1_full_2fbea1", note: "OI-02 run of record, job 11451: of 11 candidates the four of the v1.1 family do not describe their root (frames rendered without bus_surface_v1, which alone accounts for the difference), six v1.2 copies were rendered from their own packaged root, roman v0_1 is unrenderable by a member (D-sbaral-027, D-sbaral-029)"}
+      - {kind: protocol, path: "package:research/studies/render_fidelity_regression/protocols/mission_scene_validation_v1.md", note: "the declared views of each target release rendered through mission_scene v3 for every recorded combination, with dispositions, release-root controls and inspector ablations"}
+      - {kind: proof_set, path: "package:docs/notebooks/mission_scene_validation_v1_full_de500f", note: "run of record, job 14800: 144 set frames over 8 combinations at 12 views each, 7 of 7, with the repeat, release-root and ablation launches"}
+      - {kind: finding, path: "package:docs/findings/g1_14_mission_scene_validation_finding.md", note: "mission scene v3 validation set; the inspector's floodlights change a median 17.7 percent of healthy JWST pixels through a bias of the default 128-sample render"}
+      - {kind: protocol, path: "package:research/studies/render_fidelity_regression/protocols/floodlight_attribution_v1.md", note: "lights on and off under path-tracer setting arms, with unclipped colour and a 512-sample arm"}
+      - {kind: proof_set, path: "package:docs/notebooks/floodlight_attribution_v1_full_a1a1ec", note: "job 15329: default, firefly-off, many-light-off and denoiser-off arms"}
+      - {kind: proof_set, path: "package:docs/notebooks/floodlight_attribution_v1_full_6c2c26", note: "job 15364: firefly filter and denoiser both off"}
+      - {kind: proof_set, path: "package:docs/notebooks/floodlight_attribution_v1_full_6a8ced", note: "job 17296: unclipped colour; the floodlight darkening is a bias of the default 128-sample render"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/mission_scene_validation_v1__20261014T173557Z__sbaral__de500f", note: "sealed run of record of the mission scene validation set, job 14800, request 210"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/floodlight_attribution_v1__20261014T205829Z__sbaral__a1a1ec", note: "sealed floodlight attribution, job 15329"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/floodlight_attribution_v1__20261014T213742Z__sbaral__6c2c26", note: "sealed floodlight attribution, job 15364"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/floodlight_attribution_v1__20261015T164512Z__sbaral__6a8ced", note: "sealed floodlight attribution on unclipped colour, job 17296"}
+      - {kind: report, path: "package:docs/reports/g1_27_render_cost.md", note: "render cost per GPU-hour, memory and booking envelope, the source of the booking figures in the October 16 update"}
+      - {kind: report, path: "package:docs/reports/g1_14_render_cost_configuration_update.md", note: "the October 16 render-cost, configuration and pilot update to Justin Wei, request 211: validation render contract, booking figures, mission-scene cost, configuration changes since October 10 and the pointer to the paired pilot"}
+  G1-15S:
+    evidence:
+      - {kind: finding, path: "package:docs/findings/g1_15s_build_up_turntable_finding.md", note: "build-up turntable: 777 4K path-traced frames, every sidecar presentation with its read-back time code; an operator interruption lost 31 frames of one 32-frame chunk and the resume skipped the 20 finished chunks (jobs 26076 and 26090)"}
+      - {kind: sealed_run, path: "group:records/runs/scene_reconstruction/build_up_turntable_v1__20261025T163849Z__apmc5__5ab19b", note: "run of record at 1eb5c26b, two launches on one attempt"}
+      - {kind: sealed_run, path: "group:records/runs/scene_reconstruction/build_up_turntable_v1__20261025T163055Z__apmc5__f0f513", note: "worker ladder, 3 workers, the operating point; 1 and 2 workers in the sibling attempts a9ddb8 and 7e84cb"}
+      - {kind: sealed_run, path: "group:records/runs/scene_reconstruction/build_up_turntable_v1__20261025T181755Z__apmc5__4f6a47", note: "per-chunk progress log at 64831f17"}
+      - {kind: sealed_run, path: "group:records/runs/scene_reconstruction/build_up_turntable_v1__20261025T185749Z__apmc5__a56954", note: "Script Editor wrapper in headless Isaac Sim, three ways of starting it"}
+      - {kind: sealed_run, path: "group:records/runs/scene_reconstruction/snapshots_2026-10-25/g1_15s_turntable_ops", note: "accounting, ECC and the power governor's clock lock on the team card"}
+      - {kind: protocol, path: "package:research/studies/scene_reconstruction/protocols/build_up_turntable_v1.md"}
+      - {kind: tool, path: "package:tools/render_build_up_turntable.py"}
+  G1-16:
+    evidence:
+      - {kind: doc, path: "package:interface/v1/README.md"}
+      - {kind: doc, path: "package:interface/v2/README.md"}
+      - {kind: doc, path: "package:docs/methods/pipeline_stages.md"}
+  G1-17:
+    evidence:
+      - {kind: asset, path: "shared:assets/digital_twin/jwst_inspect_scene/versions/v1_1/dp_g1_a_working_lod.json", note: "the inherited v1.1 working-LOD decision"}
+      - {kind: sealed_run, path: "group:records/milestones/m2_weeks_01_06/closure_001/runs/20260905T120722Z_week_04_full", note: "The LOD curve the working-LOD decision cites."}
+      - {kind: asset, path: "shared:assets/digital_twin/jwst_inspect_scene/versions/v2/dp_g1_a_working_lod.json", note: "DP-G1-A on JWST v2: lod_r0100 at 64 samples"}
+      - {kind: asset, path: "shared:assets/digital_twin/roman_inspect_scene/versions/v4/dp_g1_a_working_lod.json", note: "DP-G1-A on Roman v4: decided at 1024 samples"}
+      - {kind: protocol, path: "package:research/studies/render_fidelity_regression/protocols/lod_anomaly_fidelity_v1.md", note: "rendered anomaly mask check of every jwst_anomaly_scenes v2 root under the three overlays"}
+      - {kind: proof_set, path: "package:docs/notebooks/lod_anomaly_fidelity_v1_full_bdd496", note: "run of record, job 22006 on the job 21737 renders: PASS, 0 faults deleted, mask IoU 1.0 on every overlay over 27 scenes and 30 roots, request 214"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/lod_anomaly_fidelity_v1__20261019T073707Z__apmc5__bdd496", note: "evaluation of record: metrics, sanity table, summary and figures"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/lod_anomaly_fidelity_v1__20261019T034413Z__apmc5__3c05e9", note: "render pass of record: 120 arm launches, 1,084 view renders on four admin-card workers, without the raw .npy buffers (D-apmc5-620)"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/lod_anomaly_fidelity_v1__20261019T031022Z__apmc5__f9a5f0", note: "worker ladder point 4, the operating point (62.95 arms per hour)"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/lod_anomaly_fidelity_v1__20261019T031022Z__apmc5__66c383", note: "worker ladder point 9 (57.28 arms per hour)"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/lod_anomaly_fidelity_v1__20261019T021819Z__apmc5__52087d", note: "worker ladder point 1 (23.85 arms per hour), whose sanity gate exposed the missing through-hole term"}
+      - {kind: report, path: "package:docs/reports/g1_17_detail_sensitivity_report.md", note: "diagnostic detail sensitivity report with the full anomaly result and consumer configurations, request 214"}
+      - {kind: notice, path: "package:docs/handoffs/notices/g1_17_detail_recommendation_notice.md", note: "detail recommendation notice to Groups 2 and 3, request 214"}
+  G1-18:
+    evidence:
+      - {kind: protocol, path: "package:research/studies/render_fidelity_regression/protocols/golden_set_design_v1.md"}
+      - {kind: design_note, path: "package:docs/methods/render_regression_design_v1.md"}
+      - {kind: code, path: "package:src/dtlib/regression.py"}
+      - {kind: code, path: "package:src/programs/regression_check.py", note: "the first implementation: per-view verdicts against the golden set and frozen thresholds"}
+      - {kind: handoff, path: "package:docs/handoffs/render_regression_suite/README.md", note: "the handoff recipe for Swapnil Daingade and Seema Kavatkar, merged with request 66"}
+      - {kind: proof_set, path: "package:docs/notebooks/golden_set_design_full_3e2b03", note: "run of record, job 7135, acceptance 9 of 9, embedding on untied frames in FP32 (D-apmc5-058), merged with request 66"}
+      - {kind: thresholds, path: "package:config/regression/golden_thresholds_v2.json", note: "frozen from run 3e2b03"}
+      - {kind: asset, path: "shared:assets/digital_twin/render_regression_golden/versions/v2", note: "published golden and repeat renders of run 3e2b03 with thresholds v2, annotations and provenance"}
+      - {kind: asset, path: "shared:assets/digital_twin/resnet50_imagenet1k_weights/versions/v2", note: "the pinned embedding weights, the default of REGRESSION_EMBED_WEIGHTS"}
+      - {kind: validation, path: "shared:assets/digital_twin/render_regression_suite_validation/versions/v2", note: "the consumer check against golden v2, job 7142: eight cases with the embedding checked, all as designed"}
+      - {kind: proof_set, path: "package:docs/notebooks/golden_set_design_full_45aa66", note: "superseded: job 6886, its embedding read tied frames at reduced precision"}
+      - {kind: thresholds, path: "package:config/regression/golden_thresholds_v1.json", note: "superseded: frozen from run 45aa66"}
+      - {kind: asset, path: "shared:assets/digital_twin/render_regression_golden/versions/v1", note: "superseded: golden and repeat renders of run 45aa66 with thresholds v1"}
+      - {kind: report, path: "package:docs/reports/g1_18_render_regression_status.md", note: "October 14 status: the suite judges JWST v1.1 only, flags every JWST v2 view on exposure and scene, and the release gate does not call it (OI-19)"}
+      - {kind: report, path: "package:docs/reports/g1_18_golden_set_plan.md", note: "OI-19 plan for golden sets on JWST v2 and Roman v4 under all three presets and GATE-10 with a rejecting fixture, with the owner decisions of October 18, request 215"}
+      - {kind: finding, path: "package:docs/findings/g1_18_golden_sets_gate10_finding.md", note: "golden sets for JWST v2 and Roman v4 under all three presets, floors pooled from renders in separate jobs with a label tolerance (Roman v2); release gate runs of record green with GATE-10 passing JWST v2 and Roman v4 on 36 of 36 views and refusing the canary"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68", note: "JWST v2 golden set run of record, job 23031, acceptance 10 of 10"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/golden_set_design__20261020T065721Z__apmc5__676f21", note: "Roman v4 golden set run of record, jobs 23835 and 23892, acceptance 10 of 10, fixtures on sunshield_backlit"}
+      - {kind: code, path: "package:src/programs/golden_gate.py", note: "GATE-10: the frozen check per preset, exposure equality and the canary refusal"}
+      - {kind: validation, path: "group:records/runs/render_fidelity_regression/snapshots_20261020/gate10_functional_check_jwst", note: "GATE-10 on JWST: repeats pass, a tilted candidate and the canary are refused, jobs 23036 and 23037"}
+      - {kind: validation, path: "group:records/runs/render_fidelity_regression/snapshots_20261020/gate10_roman_v4_checks", note: "GATE-10 on Roman: repeats pass, a tilted candidate and the canary are refused, the shipped v4 frames refused on 17 of 36 views, job 23910"}
+      - {kind: validation, path: "group:records/runs/render_fidelity_regression/snapshots_20261020/gate10_shipped_jwst_v2_frames", note: "GATE-10 refuses JWST v2's shipped frames on 13 of 36 views at matching exposure, job 23413"}
+  G1-19:
+    evidence:
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/target_build_v1__20261019T183626Z__apmc5__6181fa", note: "drill from the documented command at 1472c82f, job 23028: all stages before the gate green, GATE-04 and GATE-08 not measured for an unapproved rebuild"}
+      - {kind: validation, path: "group:records/runs/reuse_reproduction/snapshots_20261020/g1_19_drill_23028_comparison", note: "compare_rebuilt_package on the sealed copy: reproduced, 15 of 16 deterministic files identical, physics_v1.usda differing in two provenance lines"}
+      - {kind: proof_set, path: "package:docs/notebooks/jwst_full_df5f3d"}
+      - {kind: proof_set, path: "package:docs/notebooks/roman_full_efc781"}
+      - {kind: proof_set, path: "package:docs/notebooks/target_swap_benchmark_full_efc781"}
+      - {kind: proof_set, path: "package:docs/notebooks/pipeline_end_to_end_full_df5f3d"}
+      - {kind: sealed_run, path: "group:records/milestones/m3_target_reuse", note: "the sealed M3 target-reuse record with its notebook exports manifest"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/snapshots_20261010/g1_19_drill1_lfs_gap", note: "drill 1 defect: 378 objects absent from the canonical LFS store leave 399 files of a clean clone as pointers (request 183)"}
+      - {kind: finding, path: "package:docs/findings/g1_19_jwst_reconstruction_drill.md", note: "JWST v2 receiving index and drill readiness, request 208: the GATE-09 reconstruction b9880e indexed as a control, the recorded command's defects and the drill command the scheduler accepts"}
+      - {kind: notice, path: "package:docs/handoffs/notices/h01_jwst_reconstruction_drill_notice.md", note: "H-01 notice to the card reviewer, October 16"}
+      - {kind: test, path: "package:tests/test_jwst_reconstruction_drill.py", note: "receiving test any consumer runs in a clean clone"}
+      - {kind: finding, path: "package:docs/findings/g1_19_roman_replay_drill_finding.md", note: "Roman v4 replay drill by a second account at 7ff0fc93 (job 24916): reproduced on its sealed copy, 15 of 16 deterministic files identical, rendered differences within the frozen G1-18 thresholds against the published renders on 35 of 36 views and the 36th within the release's own between-job spread, defect list including the four build commits"}
+      - {kind: notice, path: "package:docs/handoffs/notices/h01_roman_v4_replay_drill_notice.md", note: "H-01 notice to Crystal and David for the Roman replay, October 23"}
+      - {kind: proof_set, path: "package:docs/notebooks/roman_full_001f91"}
+      - {kind: config, path: "package:research/studies/reuse_reproduction/experiments/roman_replay_drill_v1.yaml", note: "the drill's experiment record"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/target_build_v1__20261021T014909Z__sdaingade__001f91", note: "Roman replay drill attempt, jobs 24915 and 24916, sealed without its Nsight profiles of the job environment"}
+      - {kind: validation, path: "group:records/runs/reuse_reproduction/roman_replay_drill_v1__20261021T232606Z__apmc5__980aae", note: "the Roman drill judged on its sealed copy: compare_rebuilt_package reproduced, provenance on the sealed package, and the frozen G1-18 regression check against roman_render_regression_golden v2 and the published renders (job 25118)"}
+      - {kind: validation, path: "group:records/runs/reuse_reproduction/roman_replay_drill_v1__20261021T234804Z__apmc5__f49245", note: "the 22 inputs Roman v4's REPRODUCE.json pins, re-hashed: 22 of 22 match (job 25126)"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/snapshots_20261014/g1_19_receiving_check", note: "receiving check of October 14: receiving test 4 of 4 (job 15487), clean clone with all 209 LFS files materialized (job 15486), the recorded command refused and the drill command accepted at submission"}
+      - {kind: proof_set, path: "package:docs/notebooks/jwst_full_e49d13", note: "G1-19 member drill, full mode at 1472c82f by a non-publishing account, jobs 13389 and 13462"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/target_build_v1__20261011T130440Z__sbaral__e49d13", note: "member drill of JWST v2 at 1472c82f, jobs 13389 and 13462, sealed without its two Nsight profiles of the job environment"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/target_build_v1__20261010T104316Z__sbaral__36449a", note: "test-mode fault-finding pass at 1472c82f, job 12980"}
+      - {kind: validation, path: "group:records/runs/reuse_reproduction/jwst_replay_drill_v1__20261021T232552Z__apmc5__f9af74", note: "the drill judged on its sealed copy: compare_rebuilt_package reproduced, provenance on the sealed package, and the frozen G1-18 regression check of both rebuilds against render_regression_golden v3 and the published renders (job 25116)"}
+      - {kind: finding, path: "package:docs/findings/g1_19_jwst_replay_drill_finding.md", note: "JWST replay drill finding: full-mode rebuild of scene v2 at its recorded commit by a member account, with stage timings, the defect list and the regression result"}
+  G1-21:
+    evidence:
+      - {kind: notice, path: "package:docs/handoffs/notices/g1_21_fidelity_and_use_limits_notice.md", note: "October 22 notice to Groups 2 and 3 answering the faculty ethics review: the fidelity register's basis and checks, open and explained rendering effects, geometry deviations and the contract's exclusions as use limits"}
+      - {kind: contract, path: "package:interface/v2/mission_contract_v1_3.yaml", note: "frozen October 11 version naming roman_inspect_scene v4 at its custody path, judged through the release gate's staged copy (D-apmc5-604)"}
+      - {kind: contract, path: "package:interface/v2/mission_contract_v1_2.yaml", note: "frozen October 8 version on the pinned JWST v2, Roman v3 and inspector releases (D-apmc5-537)"}
+      - {kind: notice, path: "package:docs/handoffs/notices/h03_contract_spec_refreeze_notice.md", note: "October 8 notice to Groups 2 and 3"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r7/interface_v2/mission_contract_v1_1.yaml", note: "v1.1 with the G1-05 ranges as randomized entries drawn from per-parameter streams, citing proof set material_ranges_v1_full_369f17_r2, published in revision 7 beside the unchanged v1 (request 20260925T182731Z-digital_twin-group1_handoff_20260925_r7-6b37cb6a)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r5/interface_v2/mission_contract_v1_1.yaml", note: "superseded by revision 7: v1.1 as first published in revision 5 beside the unchanged v1 (request 20260925T165843Z-digital_twin-group1_handoff_20260925_r5-6c0a856c)"}
+      - {kind: contract, path: "package:interface/v2/mission_contract_v1.yaml", note: "frozen September 25 version, merged with request 76"}
+      - {kind: contract, path: "package:interface/v2/mission_contract_v0.yaml", note: "draft, merged with request 64"}
+      - {kind: code, path: "package:src/dtlib/mission_contract.py"}
+      - {kind: config, path: "package:config/common/mission_envelope.yaml"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r6/interface_v2/mission_contract_v1.yaml", note: "frozen version published for Groups 2 and 3 after the review round, revision 6 of the September 25 bundle, byte-identical to revision 4 (request 20260925T173014Z-digital_twin-group1_handoff_20260925_r6-c3f112b5)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r5/interface_v2/mission_contract_v1.yaml", note: "superseded by revision 6; revision 5 added the G1-05 ranges and the H-01 and H-03 notices of request 81 and carried this file unchanged (request 20260925T165843Z-digital_twin-group1_handoff_20260925_r5-6c0a856c)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r4/interface_v2/mission_contract_v1.yaml", note: "superseded by revision 5, which carries the same bytes (request 20260925T132623Z-digital_twin-group1_handoff_20260925_r4-44e01a63)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r3/interface_v2/mission_contract_v1.yaml", note: "superseded by revision 4, which carries the same bytes and the G1-03 contract after its third review (request 20260925T122155Z-digital_twin-group1_handoff_20260925_r3-17173649)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r2/interface_v2/mission_contract_v1.yaml", note: "superseded by revision 3, which carries the same bytes and the G1-03 contract after its second review (request 20260925T114837Z-digital_twin-group1_handoff_20260925_r2-220f247c)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925/interface_v2/mission_contract_v1.yaml", note: "superseded by revision 2 of the September 25 bundle"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260924/interface_v2/mission_contract_v0.yaml", note: "superseded: draft first published September 24, the copy Groups 2 and 3 received first"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260924_r2/interface_v2/mission_contract_v0.yaml", note: "superseded by r3 and the September 25 bundle"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260924_r3/interface_v2/mission_contract_v0.yaml", note: "superseded by the September 25 bundle; byte-identical to the file merged with request 64"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20261010/interface_v2/mission_contract_v1_2.yaml", note: "mission contract v1.2 as published in the October 10 handoff"}
+  G1-22:
+    evidence:
+      - {kind: proof_set, path: "package:docs/notebooks/mission_frames_v1_full_9a55c4", note: "Roman mission-frame calibration re-derived from the staged roman_inspect_scene v4 root, job 13379"}
+      - {kind: sealed_run, path: "group:records/runs/scene_reconstruction/mission_frames_v1__20261011T123714Z__apmc5__9a55c4", note: "job 13379, green, sealed 2026-10-11"}
+      - {kind: proof_set, path: "package:docs/notebooks/mission_frames_v1_full_93f898"}
+      - {kind: proof_set, path: "package:docs/notebooks/stardome_alignment_v1_full_8ef5c7"}
+      - {kind: proof_set, path: "package:docs/notebooks/flight_physics_validation_full_4e0877"}
+      - {kind: sealed_run, path: "group:records/runs/lighting_epochs/frame_reference_v1__20260930T152847Z__apmc5__efca6d", note: "frame reference bundle run of record, job 8720, 8 of 8"}
+      - {kind: proof_set, path: "package:docs/notebooks/frame_reference_v1_full_efca6d"}
+      - {kind: handoff, path: "package:docs/handoffs/frame_reference_v1/README.md"}
+      - {kind: protocol, path: "package:research/studies/lighting_epochs/protocols/frame_reference_v1.md"}
+      - {kind: asset, path: "shared:assets/digital_twin/frame_reference/versions/v1", note: "the published bundle, H-02"}
+      - {kind: notice, path: "package:docs/handoffs/notices/h02_frame_reference_v1_notice.md", note: "H-02 notice to Haibin Zhang and Chi Chun Siu"}
+      - {kind: sealed_run, path: "group:records/runs/inspector_physics/dynamics_reference_v1__20261002T192153Z__apmc5__f2328d", note: "October 2 joint fixtures run of record, job 9452, 10 of 10"}
+      - {kind: proof_set, path: "package:docs/notebooks/dynamics_reference_v1_full_f2328d"}
+      - {kind: handoff, path: "package:docs/handoffs/dynamics_reference_v1/README.md"}
+      - {kind: protocol, path: "package:research/studies/inspector_physics/protocols/dynamics_reference_v1.md"}
+      - {kind: code, path: "package:src/dtlib/dynamicsreference.py"}
+      - {kind: notice, path: "package:docs/handoffs/notices/h02_dynamics_reference_v1_notice.md", note: "H-02 October 2 notice to Haibin Zhang, David W. Trott and Chi Chun Siu"}
+      - {kind: finding, path: "package:research/studies/inspector_physics/findings/microgravity_experiments_v1.md", note: "zero-gravity convention fixtures: free hold, rebase, constant force (OI-03)"}
+      - {kind: asset, path: "shared:assets/digital_twin/dynamics_reference/versions/v1", note: "the published bundle, built by tools/build_record_bundle.py from config/releases/dynamics_reference_v1.yaml", absent_because: "published from the merged commit of the OI-03 request"}
+      - {kind: code, path: "package:config/releases/dynamics_reference_v1.yaml", note: "bundle spec: tracked files, sealed record subtrees and outside inputs"}
+  G1-23:
+    evidence:
+      - {kind: contract, path: "package:interface/v2/inspector_spec_v1_1.yaml", note: "frozen October 8 with the thermal camera and star tracker (D-apmc5-537)"}
+      - {kind: table, path: "package:interface/v2/pixel_footprint_v1_1.csv"}
+      - {kind: notice, path: "package:docs/handoffs/notices/h03_contract_spec_refreeze_notice.md", note: "October 8 notice to Groups 2 and 3"}
+      - {kind: finding, path: "package:research/studies/inspector_physics/findings/force_attitude_dynamics_v1.md", note: "G1-23 bar: PhysX force and torque fixtures against the G1-23 bar with their step ladder (OI-03)"}
+      - {kind: sealed_run, path: "group:records/runs/inspector_physics/force_attitude_dynamics_v1__20260913T014202Z__apmc5__41ed19", note: "first run of record, job 4825, 6 of 6 at a single 60 Hz step, sealed 2026-10-08; superseded for the G1-23 bar by b617c6"}
+      - {kind: proof_set, path: "package:docs/notebooks/force_attitude_dynamics_v1_full_41ed19"}
+      - {kind: sealed_run, path: "group:records/runs/inspector_physics/force_attitude_dynamics_v1__20261009T000034Z__apmc5__b617c6", note: "run of record with the PhysX step ladder, job 12526, 7 of 7"}
+      - {kind: proof_set, path: "package:docs/notebooks/force_attitude_dynamics_v1_full_b617c6"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r5/notices/h03_inspector_v6_notice.md", note: "H-03 notice as published for Group 2 in revision 5, with evidence/inspector_diff.json and .csv (request 20260925T165843Z-digital_twin-group1_handoff_20260925_r5-6c0a856c)"}
+      - {kind: handoff, path: "package:docs/handoffs/notices/h03_inspector_v6_notice.md", note: "H-03 change notice to Group 2: field-level difference between the September 21 inspector package and v6, with the switching steps"}
+      - {kind: code, path: "package:tools/inspector_package_diff.py", note: "field-level inspector package difference behind the H-03 notice"}
+      - {kind: asset, path: "shared:assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml"}
+      - {kind: contract, path: "package:interface/v2/inspector_spec_v1.yaml", note: "frozen September 25 version with the sampling and latency chart and mounts, merged with request 76"}
+      - {kind: table, path: "package:interface/v2/pixel_footprint_v1.csv"}
+      - {kind: contract, path: "package:interface/v2/inspector_spec_v0.yaml", note: "draft, merged with request 64"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r6/interface_v2/inspector_spec_v1.yaml", note: "frozen version published for Groups 2 and 3, revision 6 of the September 25 bundle, with its sign-off rule and its last recipient named in full (request 20260925T173014Z-digital_twin-group1_handoff_20260925_r6-c3f112b5)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r5/interface_v2/inspector_spec_v1.yaml", note: "superseded by revision 6; revision 5 added the G1-05 ranges and the H-01 and H-03 notices of request 81 and carried this file unchanged (request 20260925T165843Z-digital_twin-group1_handoff_20260925_r5-6c0a856c)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r4/interface_v2/inspector_spec_v1.yaml", note: "superseded by revision 5, which carries the same bytes (request 20260925T132623Z-digital_twin-group1_handoff_20260925_r4-44e01a63)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r3/interface_v2/inspector_spec_v1.yaml", note: "superseded by revision 4, which carries the same bytes and the G1-03 contract after its third review (request 20260925T122155Z-digital_twin-group1_handoff_20260925_r3-17173649)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r2/interface_v2/inspector_spec_v1.yaml", note: "superseded by revision 3, which carries the same bytes and the G1-03 contract after its second review (request 20260925T114837Z-digital_twin-group1_handoff_20260925_r2-220f247c)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925/interface_v2/inspector_spec_v1.yaml", note: "superseded by revision 2 of the September 25 bundle"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260924/interface_v2/inspector_spec_v0.yaml", note: "superseded: draft first published September 24, the copy Groups 2 and 3 received first"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260924_r2/interface_v2/inspector_spec_v0.yaml", note: "superseded by r3 and the September 25 bundle"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260924_r3/interface_v2/inspector_spec_v0.yaml", note: "superseded by the September 25 bundle; byte-identical to the file merged with request 64"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20261010/interface_v2/inspector_spec_v1_1.yaml", note: "specification v1.1 as published in the October 10 handoff"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/snapshots_20261027/observatory_v7_dev_evidence", note: "observatory v7 tracker development: live proofs dev11 and dev12, tracking acceptance, console summaries, the JWST pass-window replays behind the torque priority and the wrench-space pulse modulator (D-apmc5-768), and the performance ladder"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/native_observatory_v1__20261027T143544Z__apmc5__8fab50", note: "the dev12 encounter receipts the v7 tracking acceptance scores, and the dev11 JWST encounter the replays read, sealed as attempt subtrees"}
+  G1-24:
+    evidence:
+      - {kind: finding, path: "package:docs/findings/g1_24_core_fault_pack_v3_finding.md", note: "request 303: core pack on jwst_inspect_scene v4, 16 cells complete and 9 named gaps; the scene change moves one capture label of 28, the arrested tear's below-resolution control now detected and still unresolved; the temporal truth reproduces across the registry re-pin"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/g1_24_core_fault_pack_v3__20261102T211912Z__apmc5__fb4a5b", note: "core pack v3 assembly of record, job 36670; source of the fault_pack_core v3 publication"}
+      - {kind: proof_set, path: "package:docs/notebooks/g1_24_core_fault_pack_v3_full_fb4a5b"}
+      - {kind: asset, path: "shared:assets/digital_twin/fault_pack_core/versions/v3", absent_because: "published from the merged commit of request 303, from the sealed pack fb4a5b"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/g1_24_core_visual_v4__20261102T202048Z__apmc5__3a937f", note: "core visual v4 run of record on scene v4, job 36648, every variant accepted"}
+      - {kind: proof_set, path: "package:docs/notebooks/g1_24_core_visual_v4_full_3a937f"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/g1_24_core_fault_episodes_v1__20261031T162606Z__cshen__025beb", note: "temporal core rerun by Chenchen Shen under the registry pinned to scene v4, job 30012; inertial and state streams byte-identical to d31689"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/g1_24_temporal_reproduction_v1__20261102T232745Z__apmc5__98437b", note: "every command, truth record and stream of 025beb against d31689, job 36730: reproduced, differing only in the registry digest and the episode wall time"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/g1_24_temporal_reproduction_v1.md"}
+      - {kind: code, path: "package:tools/compare_temporal_runs.py"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/g1_24_core_fault_pack_v3.md"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/g1_24_core_visual_v4.md"}
+      - {kind: code, path: "package:notebooks/experiments/semantics_zones_anomalies/g1_24_core_fault_pack_v3.py"}
+      - {kind: code, path: "package:notebooks/experiments/semantics_zones_anomalies/g1_24_core_visual_v4.py"}
+      - {kind: finding, path: "package:docs/findings/g1_24_core_fault_pack_v2_finding.md", note: "request 239: core pack on the physical basis, 7 visual cells at four matched purposes and 9 temporal cells complete, 9 named gaps; no impact band tears the film; only the C3 crater is detected, unresolved, at 5 m"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/g1_24_core_fault_pack_v2__20261026T015853Z__apmc5__44bb52", note: "core pack assembly of record, job 26353"}
+      - {kind: proof_set, path: "package:docs/notebooks/g1_24_core_fault_pack_v2_full_44bb52"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/g1_24_core_visual_v3__20261025T220240Z__apmc5__5f8141", note: "core visual v3 run of record, job 26165, acceptance 7 of 7"}
+      - {kind: proof_set, path: "package:docs/notebooks/g1_24_core_visual_full_5f8141"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/g1_24_core_fault_episodes_v1__20261022T234747Z__cshen__d31689", note: "temporal core run by Chenchen Shen, job 25334, sealed by custody"}
+      - {kind: proof_set, path: "package:docs/notebooks/g1_24_temporal_core_full_20261022"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/tear_energy_map_v1__20261025T195119Z__apmc5__87ad0e", note: "tear energy map, job 26120, 5 of 5 gates"}
+      - {kind: proof_set, path: "package:docs/notebooks/tear_energy_map_full_87ad0e"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/defect_confirmation_v1__20261025T203908Z__apmc5__c2da6e", note: "location and detection of every drawn anomaly, job 26136, 3 of 3 gates"}
+      - {kind: proof_set, path: "package:docs/notebooks/defect_confirmation_full_c2da6e"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/g1_24_core_fault_pack_v2.md"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/g1_24_core_visual_v3.md"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/tear_energy_map_v1.md"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/defect_confirmation_v1.md"}
+      - {kind: code, path: "package:src/dtlib/defect_confirm.py"}
+      - {kind: code, path: "package:notebooks/experiments/semantics_zones_anomalies/g1_24_core_visual_v3.py"}
+      - {kind: code, path: "package:notebooks/experiments/semantics_zones_anomalies/g1_24_core_fault_pack_v2.py"}
+      - {kind: finding, path: "package:docs/findings/jwst_anomaly_scenes_v3_finding.md", note: "anomaly scenes v3: figure_c3 host hidden, tears on both layer-1 meshes, realized holes in the tear scenes, every v2 label id carried"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/snapshots_20261020/jwst_anomaly_scenes_v3_branch_assembly", note: "v3 branch assembly, job 23894, and the first assembly whose leak gate refused tear_c, job 23824"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/anomaly_scene_tear_v1__20261020T072441Z__apmc5__0ca1d2", note: "tear_c with realized holes, job 23857: 0 pixels beyond the patch where hole lists leaked 28,848"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261009T010814Z__apmc5__27662c", note: "pack rerun from sealed records, job 12546, reproduces e9d130; source of the fault_pack v2 publication"}
+      - {kind: proof_set, path: "package:docs/notebooks/g1_24_fault_pack_v2_full_27662c"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/snapshots_20261008", note: "the 2,599 render buffers (24.0 GB) the pack reduces, as five <run>__buffers directory snapshots (D-apmc5-538)"}
+      - {kind: registry, path: "package:config/targets/jwst/fault_registry.yaml", note: "fault_registry_v2, the base registry v3 extends; the September 25 taxonomy of request 76 is its predecessor (D-apmc5-133, D-apmc5-289)"}
+      - {kind: code, path: "package:src/dtlib/fault_registry.py"}
+      - {kind: code, path: "package:src/programs/fault_inject.py"}
+      - {kind: table, path: "package:interface/v2/fault_surface_survey_v1.csv"}
+      - {kind: registry, path: "package:config/targets/roman/fault_registry.yaml", note: "Roman v3 registry authored from the measured v3 survey (D-apmc5-290)"}
+      - {kind: code, path: "package:src/dtlib/fault_episodes.py", note: "v1 episode code kept as the base v2 extends; the v1 pack and its findings are retracted (D-apmc5-300, D-apmc5-522)"}
+      - {kind: code, path: "package:src/dtlib/fault_pack.py"}
+      - {kind: registry, path: "package:config/targets/jwst/fault_registry_v3.yaml", note: "fault_registry_v3: physical severity banded by impact energy, every parameter with its source"}
+      - {kind: registry, path: "package:config/targets/roman/fault_registry_v3.yaml"}
+      - {kind: config, path: "package:config/damage/fault_registry_v3_basis.yaml"}
+      - {kind: code, path: "package:tools/build_fault_registry_v3.py"}
+      - {kind: registry, path: "package:config/targets/jwst/fault_registry_v4.yaml", note: "fault_registry_v4: the v3 families with the LWIR channel on spec v1.2 and thermal truth from surface_thermal_states v1 (D-apmc5-756)"}
+      - {kind: registry, path: "package:config/targets/roman/fault_registry_v4.yaml"}
+      - {kind: code, path: "package:tools/build_fault_registry_v4.py"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/snapshots_20261027/fault_registry_v4_build_r2", note: "registry v4 build, check and tests"}
+      - {kind: config, path: "package:config/targets/jwst/temporal_faults_v2.yaml", note: "thrust, star tracker and power faults"}
+      - {kind: config, path: "package:config/targets/jwst/impact_severity_v3.yaml"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/g1_24_fault_pack_v2.md"}
+      - {kind: code, path: "package:notebooks/experiments/semantics_zones_anomalies/g1_24_fault_pack_v2.py"}
+      - {kind: config, path: "package:config/damage/fault_pack_v2_stages.yaml", note: "stage map the v2 pack assembles from"}
+      - {kind: config, path: "package:config/fault_pack_v2/stages", note: "one card per stage with its runs of record and digests"}
+      - {kind: code, path: "package:src/dtlib/stage_cards.py"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/fault_pack_v2_walkthrough.md"}
+      - {kind: proof_set, path: "package:docs/notebooks/fault_pack_v2_walkthrough_full_0a0d0c", note: "walkthrough run of record, job 10906: 155 digests, 0 mismatches, 7 of 7 gates"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/fault_pack_v2_walkthrough__20261005T211616Z__apmc5__0a0d0c", note: "sealed by the owner's second seal of request 148, 31 files, manifest 0cbbf154c261"}
+      - {kind: code, path: "package:notebooks/experiments/semantics_zones_anomalies/fault_pack_v2_walkthrough.py"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/damage_sources_v1.md", note: "NASA flight, test and environment sources every family cites"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/impact_environment_v1.md"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/sph_crater_cp1b.md"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/sph_perforation_v1.md"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/pd_tear_v1.md"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/sunshield_thermal_v1.md"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/leak_plume_v1.md", note: "protocol of leak_plume_v2"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/inspector_faults_v2.md"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/mli_damage_v3.md"}
+      - {kind: finding, path: "package:docs/findings/fault_pack_v2_anomaly_scenes_finding.md"}
+      - {kind: proof_set, path: "package:docs/notebooks/g1_24_fault_pack_v2_full_e9d130", note: "fault pack v2 run of record, job 10870, 31 families, 179 of 182 gates"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130"}
+      - {kind: proof_set, path: "package:docs/notebooks/damage_sources_v1_full_632ce5", note: "damage sources v5 catalog, CP0 run of record, job 9545"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/damage_sources_v1__20261002T232139Z__apmc5__632ce5"}
+      - {kind: proof_set, path: "package:docs/notebooks/damage_sources_v1_full_2ffcf4", note: "damage sources tear catalog, job 9975"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/damage_sources_v1__20261004T002634Z__apmc5__2ffcf4"}
+      - {kind: proof_set, path: "package:docs/notebooks/damage_sources_v1_full_a4cba4", note: "damage sources leak catalog, job 10332"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/damage_sources_v1__20261004T162809Z__apmc5__a4cba4"}
+      - {kind: proof_set, path: "package:docs/notebooks/damage_sources_v1_full_15a710", note: "damage sources environment catalog, job 10112"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/damage_sources_v1__20261004T030812Z__apmc5__15a710"}
+      - {kind: proof_set, path: "package:docs/notebooks/damage_sources_v1_full_b0d41c", note: "damage sources temporal and registry catalog, job 10086"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/damage_sources_v1__20261004T024956Z__apmc5__b0d41c"}
+      - {kind: proof_set, path: "package:docs/notebooks/damage_sources_v1_full_254b67", note: "damage sources LWIR camera catalog, job 10132"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/damage_sources_v1__20261004T032405Z__apmc5__254b67"}
+      - {kind: proof_set, path: "package:docs/notebooks/damage_sources_v1_full_704629", note: "damage sources catalog, job 10266"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/damage_sources_v1__20261004T151137Z__apmc5__704629"}
+      - {kind: proof_set, path: "package:docs/notebooks/impact_environment_v1_full_5a9592", note: "impact environment run the perforation scenes consumed, job 10166 (dirty checkout, reproduced by a1bf8d)"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/impact_environment_v1__20261004T042713Z__apmc5__5a9592"}
+      - {kind: proof_set, path: "package:docs/notebooks/impact_environment_v1_full_a1bf8d", note: "clean rerun of 5a9592, 21 of 21 science outputs byte-identical (D-apmc5-521)"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/impact_environment_v1__20261005T151928Z__apmc5__a1bf8d"}
+      - {kind: proof_set, path: "package:docs/notebooks/sph_crater_cp1_full_ebab23", note: "CP1 crater run, job 9647"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/sph_crater_cp1__20261003T015722Z__apmc5__ebab23"}
+      - {kind: proof_set, path: "package:docs/notebooks/sph_crater_cp1b_full_b96d3b", note: "CP1b crater run of record, job 9920"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/sph_crater_cp1b__20261003T145851Z__apmc5__b96d3b"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/sph_crater_cp1b__20261004T160149Z__apmc5__a5a8b7"}
+      - {kind: proof_set, path: "package:docs/notebooks/sph_crater_ladder_full_9553e4", note: "crater coating ladder run, job 9971"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/sph_crater_ladder__20261003T225845Z__apmc5__9553e4"}
+      - {kind: proof_set, path: "package:docs/notebooks/sph_materials_v1_full_055a1d", note: "SPH materials CP1 run, job 9562"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/sph_materials_v1__20261003T000345Z__apmc5__055a1d"}
+      - {kind: proof_set, path: "package:docs/notebooks/sph_materials_v1_full_9eea4d", note: "SPH materials run the CP1b crater and perforation used, job 9954"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/sph_materials_v1__20261003T232418Z__apmc5__9eea4d"}
+      - {kind: proof_set, path: "package:docs/notebooks/sph_materials_v1_full_3daed6", note: "SPH materials Roman run, job 10155"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/sph_materials_v1__20261004T035655Z__apmc5__3daed6"}
+      - {kind: proof_set, path: "package:docs/notebooks/sph_perforation_v1_full_258cf4", note: "perforation CP2 run, job 10018"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/sph_perforation_v1__20261004T001051Z__apmc5__258cf4"}
+      - {kind: proof_set, path: "package:docs/notebooks/sph_perforation_v1_full_c29e53", note: "perforation refinement run of record, job 10232 (D-apmc5-367)"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/sph_perforation_v1__20261004T021419Z__apmc5__c29e53"}
+      - {kind: proof_set, path: "package:docs/notebooks/pd_tear_v1_full_5c4f4e", note: "peridynamic tear run of record, job 9987 (D-apmc5-390)"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/pd_tear_v1__20261004T010512Z__apmc5__5c4f4e"}
+      - {kind: proof_set, path: "package:docs/notebooks/sunshield_thermal_v1_full_3f9a3f", note: "sunshield thermal CP3 run the perforation scenes embed, job 10254"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/sunshield_thermal_v1__20261004T144719Z__apmc5__3f9a3f"}
+      - {kind: proof_set, path: "package:docs/notebooks/sunshield_thermal_v1_full_1c0ee1", note: "sunshield thermal approved CP3 run of record, job 10270 (D-apmc5-371, D-apmc5-372)"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/sunshield_thermal_v1__20261004T151653Z__apmc5__1c0ee1"}
+      - {kind: proof_set, path: "package:docs/notebooks/leak_plume_v2_full_0b0bdf", note: "leak plume v2 run of record, job 10355 (D-apmc5-382)"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/leak_plume_v2__20261004T164527Z__apmc5__0b0bdf"}
+      - {kind: proof_set, path: "package:docs/notebooks/inspector_faults_v2_full_d56200", note: "inspector temporal faults v2, job 10299, registries proposed"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/inspector_faults_v2__20261004T154129Z__apmc5__d56200"}
+      - {kind: proof_set, path: "package:docs/notebooks/mli_damage_v3_full_1fc7ba", note: "MLI damage v3, job 10340 (D-apmc5-379)"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/mli_damage_v3__20261004T163200Z__apmc5__1fc7ba"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/lwir_noise_audit_v1__20261004T210348Z__apmc5__3239d3"}
+      - {kind: sealed_run, path: "group:records/runs/inspector_physics/lwir_sensor_fixture_v1__20261004T155155Z__apmc5__286c16"}
+      - {kind: sealed_run, path: "group:records/runs/inspector_physics/lwir_chain_comparison_v1__20261004T160103Z__apmc5__1f7a42"}
+      - {kind: sealed_run, path: "group:records/runs/inspector_physics/isaac_emission_probe_v1__20261004T143555Z__apmc5__d873c8"}
+      - {kind: asset, path: "shared:assets/digital_twin/fault_pack/versions/v2", absent_because: "published from the merged commit of the G1-24 publication request, from the sealed rerun 27662c"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r6/faults/fault_registry.yaml", note: "taxonomy published for Yaimara Gonzalez Pineiro, its values frozen by us with the October 2 pilot, revision 6 of the September 25 bundle, byte-identical to revision 4 (request 20260925T173014Z-digital_twin-group1_handoff_20260925_r6-c3f112b5)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r5/faults/fault_registry.yaml", note: "superseded by revision 6; revision 5 added the G1-05 ranges and the H-01 and H-03 notices of request 81 and carried this file unchanged (request 20260925T165843Z-digital_twin-group1_handoff_20260925_r5-6c0a856c)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r4/faults/fault_registry.yaml", note: "superseded by revision 5, which carries the same bytes (request 20260925T132623Z-digital_twin-group1_handoff_20260925_r4-44e01a63)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r3/faults/fault_registry.yaml", note: "superseded by revision 4, which carries the same bytes and the G1-03 contract after its third review (request 20260925T122155Z-digital_twin-group1_handoff_20260925_r3-17173649)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r2/faults/fault_registry.yaml", note: "superseded by revision 3, which carries the same bytes and the G1-03 contract after its second review (request 20260925T114837Z-digital_twin-group1_handoff_20260925_r2-220f247c)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925/faults/fault_registry.yaml", note: "superseded by revision 2 of the September 25 bundle"}
+      - {kind: asset, path: "shared:assets/digital_twin/fault_pack/versions/v3", note: "fault pack v3 on the v2 anomaly scenes, request 186"}
+      - {kind: finding, path: "package:docs/findings/fault_pack_v3_finding.md"}
+      - {kind: proof_set, path: "package:docs/notebooks/g1_24_fault_pack_v2_full_906257", note: "job 13081, 178 of 181 gating checks"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261010T175441Z__apmc5__906257"}
+  G1-25:
+    evidence:
+      - {kind: proof_set, path: "package:docs/notebooks/roman_release_gallery_v1_full_123731", note: "roman_side_by_side v3 gallery on the published roman_inspect_scene v4, job 13463, 4 of 4"}
+      - {kind: sealed_run, path: "group:records/runs/scene_reconstruction/roman_release_gallery_v1__20261011T164843Z__apmc5__123731", note: "job 13463, green, sealed 2026-10-11"}
+      - {kind: asset, path: "shared:assets/digital_twin/roman_side_by_side/versions/v3", note: "comparison stills with v4, v4 orbit loops in clean-room and space light, SVS match on v4", absent_because: "published from the merged commit of this request"}
+      - {kind: handoff, path: "package:docs/handoffs/notices/h01_roman_v4_notice.md", note: "H-01 change notice to Groups 2 and 3: roman_inspect_scene v4 is current"}
+      - {kind: proof_set, path: "package:docs/notebooks/roman_full_9b9b89", note: "roman_inspect_scene v4 chain on roman_reference_model v1: jobs 13223, 13257, 13277 and 13388, release gate 9 of 9"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/target_build_v1__20261011T012911Z__apmc5__9b9b89", note: "the v4 chain's green runs, sealed 2026-10-11 without the validation run's raw Nsight profile, which embeds the login environment"}
+      - {kind: asset, path: "shared:assets/digital_twin/roman_inspect_scene/versions/v4", note: "Roman release rebuilt on the NASA commissioning model V004", absent_because: "published from the merged commit of this request"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r5/notices/h01_roman_v0_2_notice.md", note: "H-01 notice as published for Groups 2 and 3 in revision 5 (request 20260925T165843Z-digital_twin-group1_handoff_20260925_r5-6c0a856c)"}
+      - {kind: handoff, path: "package:docs/handoffs/notices/h01_roman_v0_2_notice.md", note: "H-01 change notice to Groups 2 and 3: Roman v0.2 and flight_stages_v4 replace the v0.1 geometry that referenced private folders, with the receiving test"}
+      - {kind: asset, path: "shared:assets/digital_twin/roman_inspect_scene/versions/v0_2", note: "relocatable Roman release, published September 24 evening"}
+      - {kind: asset, path: "shared:assets/digital_twin/flight_stages/versions/v4", note: "flight stages composing Roman v0.2"}
+      - {kind: asset, path: "shared:assets/digital_twin/roman_inspect_scene/versions/v0_1", note: "superseded: two layers reference private scratch"}
+      - {kind: asset, path: "shared:assets/digital_twin/target_swap_benchmark/versions/20260909"}
+      - {kind: proof_set, path: "package:docs/notebooks/roman_full_211a9a", note: "full chain of the relocatable release, job 7068, gate acceptance 7 of 7, merged with request 76"}
+      - {kind: proof_set, path: "package:docs/notebooks/telescope_package_handoff_v1_full_f9eb56", note: "consumer-view run on the September 25 freeze merged with main, job 7710, against Roman v0.2 and flight_stages_v4 under the native-module rule of request 72; acceptance green on all eight criteria, receipts G1-07 and G1-25 accepted with no issues; merged with request 76"}
+      - {kind: proof_set, path: "package:docs/notebooks/telescope_package_handoff_v1_full_74abd3", note: "superseded by f9eb56: consumer-view run of September 24 evening, job 7091, against Roman v0.2 and flight_stages_v4, before the native-module rule of request 72; receipts accepted with no issues"}
+      - {kind: proof_set, path: "package:docs/notebooks/target_swap_benchmark_full_efc781"}
+      - {kind: finding, path: "package:docs/findings/roman_source_discrepancy_card.md"}
+      - {kind: finding, path: "package:docs/findings/jwst_source_discrepancy_card.md"}
+      - {kind: contract, path: "package:interface/v2/target_adapter_schema_v1.yaml", note: "frozen September 25 version, merged with request 76"}
+      - {kind: contract, path: "package:interface/v2/target_adapter_schema_v0.yaml", note: "draft, merged with request 64"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260924/interface_v2/target_adapter_schema_v0.yaml", note: "superseded: draft first published September 24, the copy Groups 2 and 3 received first"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260924_r2/interface_v2/target_adapter_schema_v0.yaml", note: "superseded by r3 and the September 25 bundle"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260924_r3/interface_v2/target_adapter_schema_v0.yaml", note: "superseded by the September 25 bundle; byte-identical to the file merged with request 64"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r6/interface_v2/target_adapter_schema_v1.yaml", note: "frozen version published for Groups 2 and 3, revision 6 of the September 25 bundle, pointing at the G1-03 contract on request 78 and carrying its sign-off rule (request 20260925T173014Z-digital_twin-group1_handoff_20260925_r6-c3f112b5)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r5/interface_v2/target_adapter_schema_v1.yaml", note: "superseded by revision 6; revision 5 added the G1-05 ranges and the H-01 and H-03 notices of request 81 and carried this file unchanged (request 20260925T165843Z-digital_twin-group1_handoff_20260925_r5-6c0a856c)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r4/interface_v2/target_adapter_schema_v1.yaml", note: "superseded by revision 5, which carries the same bytes (request 20260925T132623Z-digital_twin-group1_handoff_20260925_r4-44e01a63)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r3/interface_v2/target_adapter_schema_v1.yaml", note: "superseded by revision 4, which carries the same bytes and the G1-03 contract after its third review (request 20260925T122155Z-digital_twin-group1_handoff_20260925_r3-17173649)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925_r2/interface_v2/target_adapter_schema_v1.yaml", note: "superseded by revision 3, which carries the same bytes and the G1-03 contract after its second review (request 20260925T114837Z-digital_twin-group1_handoff_20260925_r2-220f247c)"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20260925/interface_v2/target_adapter_schema_v1.yaml", note: "superseded by revision 2 of the September 25 bundle"}
+      - {kind: proof_set, path: "package:docs/notebooks/telescope_package_handoff_v1_full_c83503", note: "superseded: consumer-view run, job 6893, merged with request 65; its receipts carry result issues for the Roman v0.1 stages"}
+      - {kind: proof_set, path: "package:docs/notebooks/telescope_package_handoff_v1_full_fcd82e", note: "superseded by f9eb56: consumer-view run at the head of request 72, 0f36554, job 7693, acceptance green against the Roman v0.1 stages; its six dependency cases rendered as six concurrent launches in job 7699; receipts as in 00c0c1 apart from run identity"}
+      - {kind: proof_set, path: "package:docs/notebooks/telescope_package_handoff_v1_full_00c0c1", note: "superseded by fcd82e: consumer-view run, job 7503, whose receipts predate the native-module list change; TH-08 green, stage rows and receipt issues as in c83503"}
+  G1-26:
+    evidence:
+      - {kind: proof_set, path: "package:docs/notebooks/thermal_optics_v1_full_d086db"}
+      - {kind: finding, path: "package:research/studies/materials_radiometry/findings/thermal_optics_v1.md", note: "five-layer stack closure and ordering, its distance from the documented temperatures, and the instrument optics (OI-03)"}
+      - {kind: sealed_run, path: "group:records/runs/materials_radiometry/thermal_optics_v1__20260913T014202Z__apmc5__d086db", note: "job 4830, 5 of 5, sealed 2026-10-08"}
+      - {kind: protocol, path: "package:research/studies/materials_radiometry/protocols/thermal_optics_v1.md"}
+      - {kind: protocol, path: "package:research/studies/materials_radiometry/protocols/lumped_thermal_v1.md"}
+      - {kind: doc, path: "package:docs/methods/lumped_thermal_model_sheet.md", note: "G1-26 model selection sheet"}
+      - {kind: sealed_run, path: "group:records/runs/materials_radiometry/lumped_thermal_v1__20261001T083710Z__apmc5__7a6ab9", note: "lumped thermal run of record, job 9172, 6 of 6, scored through the sunshield transient (request 112)"}
+      - {kind: proof_set, path: "package:docs/notebooks/lumped_thermal_v1_full_7a6ab9"}
+      - {kind: sealed_run, path: "group:records/runs/materials_radiometry/lumped_thermal_v1__20261005T210042Z__mmaciejewski__d9e2a6", note: "reproduction of 7a6ab9 under a second account, job 10905: science tables byte-identical, acceptance values identical"}
+      - {kind: finding, path: "package:research/studies/materials_radiometry/findings/lumped_thermal_v1.md", note: "G1-26 model finding: bar, convergence, reproduction and validity envelope"}
+      - {kind: asset, path: "shared:assets/digital_twin/thermal_model/versions/v1", note: "thermal_model v1: model sheet, sources, fixture notebook, curves, channel validity", absent_because: "published from the merged commit of this request"}
+      - {kind: provenance, path: "group:records/runs/materials_radiometry/derivations/lumped_thermal_sources_v1.json", note: "derivation note and NASA two-sides-of-Webb graphic, with sha256"}
+      - {kind: sealed_run, path: "group:records/runs/materials_radiometry/lumped_thermal_v1__20260929T162447Z__mmaciejewski__8cd611", note: "superseded by 7a6ab9: job 8443, 5 of 5, scored at a 6400 s cadence that missed the transient"}
+      - {kind: proof_set, path: "package:docs/notebooks/lumped_thermal_v1_full_8cd611", note: "superseded by lumped_thermal_v1_full_7a6ab9"}
+      - {kind: protocol, path: "package:research/studies/semantics_zones_anomalies/protocols/surface_thermal_states_v2.md"}
+      - {kind: proof_set, path: "package:docs/notebooks/surface_thermal_states_v2_full_176f02", note: "complete surface thermal states run of record, job 37771 at 80336ab6: every visible JWST and Roman side carries a temperature with its bracket and source, the telescope side and bus at CP3's boundaries and the sunshield booms' 83 assemblies conducting as one part each"}
+      - {kind: sealed_run, path: "group:records/runs/semantics_zones_anomalies/surface_thermal_states_v2__20261104T000456Z__apmc5__176f02", note: "run of record, job 37771, 24 gates", absent_because: "sealed by the administrator from the closure queue (step 11b) before request 313 merges"}
+      - {kind: proof_set, path: "package:docs/notebooks/surface_thermal_states_v2_full_af0392", note: "superseded by 176f02: job 37589, telescope side free-solved and bare fittings at the isolated-part limit"}
+      - {kind: asset, path: "shared:assets/digital_twin/surface_thermal_states/versions/v3", note: "surface_thermal_states v3 from run 176f02", absent_because: "published from the merged commit of request 313"}
+  G1-27:
+    evidence:
+      - {kind: proof_set, path: "package:docs/notebooks/render_throughput_v1_full_d2a7aa", note: "run of record of the render throughput measurement, job 6513: the proposed configurations rendered and exported inside one execution of the notebook"}
+      - {kind: proof_set, path: "package:docs/notebooks/render_throughput_v1_full_fb78c5", note: "superseded: job 6334, retained evidence reduction plus the paired capture, kept beside the run of record"}
+      - {kind: proof_set, path: "package:docs/notebooks/jwst_full_959e27_r3", note: "validation renders of job 6629 and every shipped frame rendered again from the packaged v1.2 root in gate job 7234, merged with request 76"}
+      - {kind: protocol, path: "package:research/studies/render_fidelity_regression/protocols/render_throughput_v1.md"}
+      - {kind: proof_set, path: "package:docs/notebooks/paired_render_v1_full_5f6d2a", note: "run of record of the paired lanes, job 7746: RTX Real-Time, Real-Time 2.0 and the reference over twelve views in one job on a card with no other process, the difference over the colour channels, with the mode probe"}
+      - {kind: proof_set, path: "package:docs/notebooks/paired_render_v1_full_471844", note: "superseded: job 7737 on a shared card, whose census differs between the two fast lanes, with the difference averaged over the rgba buffer"}
+      - {kind: proof_set, path: "package:docs/notebooks/paired_render_v1_full_ab3d56", note: "superseded: the first paired run of RTX Real-Time, job 7056, one launch rung and no census"}
+      - {kind: proof_set, path: "package:docs/notebooks/paired_render_v1_full_784d72", note: "superseded: job 6337, Real-Time 2.0 as the fast lane; still the flag-absent row"}
+      - {kind: protocol, path: "package:research/studies/render_fidelity_regression/protocols/paired_render_v1.md"}
+      - {kind: finding, path: "package:docs/findings/render_mode_naming_finding.md"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/paired_render_v1__20260926T132346Z__apmc5__5f6d2a", note: "the run of record, job 7746, sealed read-only"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/paired_render_v1__20260926T041619Z__apmc5__471844", note: "the shared-card run, job 7737, sealed read-only"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/paired_render_v1__20260926T040336Z__apmc5__1bc3a0", note: "the refusal run, job 7732, sealed read-only"}
+      - {kind: proof_set, path: "package:docs/notebooks/raster_verdict_v1_full_5db077", note: "run of record of the rasterization verdict, job 8248: 28 lanes traced under Nsight Systems with the path tracer, Storm and nvdiffrast as controls"}
+      - {kind: proof_set, path: "package:docs/notebooks/lane_fixtures_v1_full_d0d898", note: "run of record of the lane geometry fixtures on JWST v1.1, job 8287: eight lanes twice at the sensor frame against plan section 3.2's bars"}
+      - {kind: proof_set, path: "package:docs/notebooks/lane_fixtures_v1_full_e42b5e", note: "run of record of the lane geometry fixtures on JWST v2, job 8366: the path tracer, Minimal, Storm and nvdiffrast pass unchanged, Real-Time 2.0 and Legacy unmeasurable on repeat floors of 1.03 and 1.23 px (D-apmc5-212)"}
+      - {kind: proof_set, path: "package:docs/notebooks/lane_explainer_v1_full_228b5a", note: "run of record of the lane explainer on JWST v2: the seven main lanes in one pixel window, the rasterizers' buffers and build-up, the ray tracers' ladders, the traces, the fixture edges, a scorecard and a 30 s seven-lane film"}
+      - {kind: proof_set, path: "package:docs/notebooks/raster_tradeoff_v1_full_03e48c", note: "run of record of the lane trade-off, job 8328: 19 lanes over 36 views with the material and renderer decomposition and cost"}
+      - {kind: protocol, path: "package:research/studies/render_fidelity_regression/protocols/raster_verdict_v1.md"}
+      - {kind: protocol, path: "package:research/studies/render_fidelity_regression/protocols/lane_fixtures_v1.md"}
+      - {kind: protocol, path: "package:research/studies/render_fidelity_regression/protocols/raster_tradeoff_v1.md"}
+      - {kind: protocol, path: "package:research/studies/render_fidelity_regression/protocols/lane_explainer_v1.md"}
+      - {kind: finding, path: "package:docs/findings/rasterized_lane_finding.md"}
+      - {kind: doc, path: "package:docs/guides/render_lanes_explained.md", note: "how each lane finds what the camera sees and what rasterizing better means, with sidecar figures from the explainer run"}
+      - {kind: handoff, path: "package:docs/handoffs/lane_fixtures_v1.md"}
+      - {kind: notice, path: "package:docs/handoffs/notices/g1_27_render_lanes_notice.md", note: "the three-arm renderer ladder and the path forward, to all groups"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/raster_verdict_v1__20260928T205909Z__apmc5__5db077", note: "the rasterization verdict run of record, job 8248, sealed read-only"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/lane_fixtures_v1__20260928T235858Z__apmc5__d0d898", note: "the JWST v1.1 fixtures run of record, job 8287, sealed read-only"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/raster_tradeoff_v1__20260929T004513Z__apmc5__03e48c", note: "the JWST v1.1 trade-off run of record, job 8328, sealed read-only"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/lane_fixtures_v1__20260929T032911Z__apmc5__e42b5e", note: "the JWST v2 fixtures run of record, job 8366, sealed read-only"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a", note: "the lane explainer run of record, sealed read-only"}
+      - {kind: proof_set, path: "package:docs/notebooks/lane_fixtures_v1_full_f986d5", note: "run of record of the lane geometry fixtures on Roman v3, job 8457: the path tracer, Minimal, Storm, nvdiffrast and Legacy with DLAA pass, Real-Time 2.0 and Legacy are unmeasurable"}
+      - {kind: proof_set, path: "package:docs/notebooks/raster_tradeoff_v1_full_6fff88", note: "run of record of the lane trade-off on JWST v2, job 8488: 24 lanes with the normal inputs dropped and kept and the OI-16 detail lanes"}
+      - {kind: proof_set, path: "package:docs/notebooks/raster_tradeoff_v1_full_a91e2f", note: "run of record of the lane trade-off on Roman v3, job 8490: 21 lanes with Roman's region classes"}
+      - {kind: protocol, path: "package:research/studies/render_fidelity_regression/protocols/raster_arm_consumer_check_v1.md"}
+      - {kind: finding, path: "package:docs/findings/oi16_preview_detail_normals_options.md", note: "the OI-16 options and our recommendation, for Arthur Perotti to decide"}
+      - {kind: interface, path: "package:interface/raster_arm_v1/README.md", note: "the rasterized-arm contract: lane ids, capture program, stage preparation, encoding and gain, certificates"}
+      - {kind: asset, path: "shared:assets/digital_twin/rasterized_arm/versions/v1", note: "the rasterized arm published from merge commit 2373794e: capture program, pinned environment and builder, lane catalogue, contract, JWST v2 and Roman v3 certificates"}
+      - {kind: asset, path: "shared:assets/digital_twin/render_lane_explainer/versions/v1", note: "the lane explainer films: the seven-lane film and the rasterizers' build-up"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/lane_fixtures_v1__20260929T164642Z__apmc5__f986d5", note: "the Roman v3 fixtures run of record, job 8457, sealed read-only"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/raster_tradeoff_v1__20260929T171257Z__apmc5__6fff88", note: "the JWST v2 trade-off run of record, job 8488, with the Storm launch diagnostic of job 8492, sealed read-only"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/raster_tradeoff_v1__20260929T180848Z__apmc5__a91e2f", note: "the Roman v3 trade-off run of record, job 8490, sealed read-only"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/raster_arm_consumer_check_v1__20260929T235121Z__apmc5__04b1af", note: "the consumer check of rasterized_arm v1, job 8524: the published program reproduced all 50 certified buffer digests, sealed read-only"}
+      - {kind: report, path: "package:docs/reports/g1_27_render_cost.md", note: "render-cost report, request 191"}
+      - {kind: proof_set, path: "package:docs/notebooks/render_throughput_v1_full_52a8ff", note: "job 13043 on the admin card under the governor cap"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/render_throughput_v1__20261010T162946Z__apmc5__52a8ff"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/snapshots_20261010/throughput_power_13043", note: "governor limits during job 13043"}
+      - {kind: finding, path: "package:docs/findings/g1_27_production_settings_finding.md", note: "the October 23 production settings: firefly filter off, denoiser on, 128 samples, exposure open; and the HdrColor capture defect fixed in capture_suite"}
+      - {kind: config, path: "package:config/render/production_settings_v1.yaml", note: "the candidate with its settled decisions and the open exposure item"}
+      - {kind: protocol, path: "package:research/studies/render_fidelity_regression/protocols/floodlight_attribution_v1.md", note: "reused for G1-27 under the flight-reachable presets (revisions of October 20 and 21)"}
+      - {kind: tool, path: "package:tools/frame_audit.py", note: "reads the attribution runs' raw buffers: matched arm pairs, delivered frames, encodings and the golden sets (job 24997)"}
+      - {kind: proof_set, path: "package:docs/notebooks/floodlight_attribution_v1_full_b34a0c", note: "job 24685: JWST v2 sunshield_backlit, five arms; eight-bit rgb linear, unclipped readings valid"}
+      - {kind: proof_set, path: "package:docs/notebooks/floodlight_attribution_v1_full_538589", note: "job 24686: Roman v4 grazing_relief, five arms; eight-bit rgb linear, unclipped readings valid"}
+      - {kind: proof_set, path: "package:docs/notebooks/floodlight_attribution_v1_full_d069b0", note: "job 24986: JWST rerun under the capture fix, three arms at 128 samples"}
+      - {kind: proof_set, path: "package:docs/notebooks/floodlight_attribution_v1_full_b44053", note: "job 24987: Roman rerun under the capture fix, three arms at 128 samples"}
+      - {kind: proof_set, path: "package:docs/notebooks/floodlight_attribution_v1_full_6f3fb6", note: "job 25941: JWST rerun on the merged head under the lit-pixel encoding check, 84 of 84 captures srgb"}
+      - {kind: proof_set, path: "package:docs/notebooks/floodlight_attribution_v1_full_7f4e8f", note: "job 25942: Roman rerun on the merged head under the lit-pixel encoding check, 77 srgb and 7 near-black undetermined"}
+      - {kind: tool, path: "package:tools/hdr_shared_product_census.py", note: "every sealed capture that rendered HdrColor on the rgb product before the fix, judged where HdrColor was kept"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/snapshots_2026-10-25/g1_27_hdr_census_20261025", note: "job 26011: 96 attempts and 2 folders, 32,892 frames, 7,548 of 8,440 judged frames linear"}
+      - {kind: sealed_run, path: "group:records/runs/render_fidelity_regression/snapshots_2026-10-25/g1_27_frame_audit_20261025", note: "job 26011: the six attribution runs re-read from their seals with the lit-pixel encoding"}
+  G1-28:
+    evidence:
+      - {kind: provenance, path: "package:config/targets/jwst/release_provenance.yaml"}
+      - {kind: provenance, path: "package:config/targets/roman/release_provenance.yaml"}
+      - {kind: manifest, path: "package:interface/v1/asset_manifest.csv"}
+      - {kind: seal, path: "group:records/milestones/m2_weeks_01_06/closure_001"}
+      - {kind: tool, path: "package:tools/build_evidence_index.py"}
+      - {kind: finding, path: "package:docs/findings/g1_28_listing_and_licence_checks_finding.md", note: "listing and licence rows of the provenance check, which GATE-09 runs: JWST v2 and Roman v4 list every file once and disclose env_lighting as pending; the release-clearance setting refuses both on it; six injected defects on a copy of JWST v2 all refused (job 25902)"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/listing_licence_checks_v1__20261025T040715Z__apmc5__275af1", note: "run of record, cpu job 25902 at d85dbd63 on the merged head"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/snapshots_2026-10-20/g1_28_checks_job24496", note: "first run, cpu job 24496 at 92698ec8, same counts"}
+      - {kind: protocol, path: "package:research/studies/reuse_reproduction/protocols/listing_licence_checks_v1.md"}
+      - {kind: tool, path: "package:src/programs/provenance_check.py", note: "manifest_lists_each_file_once and licences_are_disposed beside the source, composition and path rows"}
+      - {kind: test, path: "package:tests/test_provenance_check.py", note: "a fixture per refusal on the published JWST v2 manifest"}
+      - {kind: protocol, path: "package:research/studies/reuse_reproduction/protocols/closeout_evidence_v1.md"}
+      - {kind: notebook, path: "package:notebooks/experiments/reuse_reproduction/closeout_evidence_v1.py"}
+      - {kind: proof_set, path: "package:docs/notebooks/closeout_evidence_v1_full_ef2a5a", note: "September 25 close-out evidence figures, batch job 7310 under its GPU plan, acceptance 7 of 7, each figure recomputing its check from digested inputs (D-apmc5-069, D-apmc5-070)"}
+      - {kind: proof_set, path: "package:docs/notebooks/closeout_evidence_v1_full_3ceb83", note: "superseded: job 7299, acceptance 7 of 7, before the frame-set digests and the re-applied validity rule"}
+      - {kind: proof_set, path: "package:docs/notebooks/closeout_evidence_v1_full_993a5e", note: "superseded: job 7282, acceptance 7 of 7, before the gate's per-axis terms and reach"}
+      - {kind: protocol, path: "package:research/studies/reuse_reproduction/protocols/current_pins_v1.md"}
+      - {kind: tool, path: "package:tools/check_current_pins.py", note: "refuses live code naming a retired Digital Twin version or a legacy alias; history, lineage and pending repins carry their reasons"}
+      - {kind: config, path: "package:config/currency/currency_rules.yaml", note: "scope, history, lineage and the pending repins with the card that resolves each"}
+      - {kind: test, path: "package:tests/test_check_current_pins.py"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/current_pins_v1__20261103T022900Z__apmc5__f1ff6f", note: "run of record, cpu job 36852: no live reference retired against 68 in 34 files on canonical main 32c1e384; 57 pending repins owned by G1-24, G1-25, G1-26 and G1-27"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/current_pins_v1__20261103T022822Z__apmc5__9503db", note: "cpu job 36849: the control's archive ran from the package, not the repository top, so main scanned empty; kept as the record of that defect"}
+  G1-29:
+    evidence:
+      - {kind: receipt, path: "shared:assets/digital_twin/inspector_microsat/versions/v2/provenance/group3_receiving_load.json"}
+      - {kind: proof_set, path: "package:docs/notebooks/native_observatory_v1_full_b610e3"}
+      - {kind: receipts, path: "package:docs/handoffs/telescope_packages/receipts"}
+      - {kind: asset, path: "shared:assets/digital_twin/group1_handoff/versions/20261011", note: "GATE-09 closure handoff revision with JWST v2 run of record evidence"}
+      - {kind: asset, path: "shared:assets/digital_twin/solar_system_observatory/versions/v4", note: "observatory v4 with the VERITAS disclosure, requests 178 to 180"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/snapshots_20261027/observatory_v7_dev_evidence", note: "observatory v7 development: the docked Sensor Wall, tracking, zones and performance captured live, with the wall stress and performance ladder"}
+      - {kind: handoff, path: "package:docs/handoffs/group1_handoff_20261029.md", note: "G1-29 consolidated handoff bundle README: every Group 1 version current on October 29, its consumer load check, records, triage, impact register and rebuild drills"}
+      - {kind: records, path: "package:docs/handoffs/group1_publication_records_20261029.md", note: "publication records of all 35 current Group 1 versions from the October 29 load check: 25 REPRODUCIBLE, 10 LOADS, 0 FAILS"}
+      - {kind: triage, path: "package:docs/handoffs/group1_unrecorded_versions_triage_20261029.md", note: "triage of the 8 current versions published without a reproduction record"}
+      - {kind: impact_register, path: "package:docs/handoffs/group1_impact_register_20261029.md", note: "critical-repair impact register from the October 23 content candidate through October 29"}
+      - {kind: guide, path: "package:docs/guides/reproduce_shared_assets.md", note: "reproduction runbook with the JWST v4 and Roman v5 derived-release entry points drilled on twelve slices"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/reproduce_shared_assets_v1__20261029T192317Z__apmc5__2c8b89", note: "consumer load check of the 35 current versions, job 28885, clean clone at 2babcc9f"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/reproduce_shared_assets_v1__20261028T105429Z__sdaingade__56556c", note: "superseded October 28 load check of 34 versions, job 27944"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/scene_derived_release_v1__20261029T182522Z__apmc5__be531e", note: "JWST v4 rebuild drill, job 28870: 459 files, deterministic files identical"}
+      - {kind: sealed_run, path: "group:records/runs/reuse_reproduction/scene_derived_release_v1__20261029T182523Z__apmc5__d476e6", note: "Roman v5 rebuild drill, job 28871: 453 files, deterministic files identical, depth difference up to 0.0514 m on five views"}
+      - {kind: notice, path: "package:docs/handoffs/notices/g1_21_fidelity_and_use_limits_notice.md", note: "G1-21 fidelity and use limits notice"}
+  G1-30:
+    evidence:
+      - {kind: registry, path: "package:research/claims_registry_v1.yaml"}
+      - {kind: tool, path: "package:tools/check_claims_registry.py"}

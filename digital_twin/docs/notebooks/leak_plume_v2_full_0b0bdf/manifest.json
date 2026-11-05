@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "leak_plume_v2_full_0b0bdf",
+ "description": "leak plume v2 run of record, job 10355 (D-apmc5-382)",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/leak_plume_v2__20261004T164527Z__apmc5__0b0bdf",
+ "created_utc": "2026-10-05T15:54:29Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "leak_plume_v2": {
+    "ipynb": 20,
+    "html": 18,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "leak_plume_v2_full_0b0bdf/leak_plume_v2.ipynb",
+   "stage": "leak_plume_v2",
+   "kind": "ipynb",
+   "sha256": "9c53206846e84edf0fb08c358ceb118aff1a5f1f78bfeff2f07d958c4f0a020d",
+   "bytes": 958501,
+   "source_sha256": "d046fde40be0efc94ee094e93bb5d39c75b00ce9456ccedb74c895042e2db705",
+   "run_id": "leak_plume_v2__20261004T164527Z__apmc5__0b0bdf",
+   "slurm_job_id": "10355",
+   "run_mode": "full"
+  },
+  {
+   "path": "leak_plume_v2_full_0b0bdf/leak_plume_v2.html",
+   "stage": "leak_plume_v2",
+   "kind": "html",
+   "sha256": "1dc99c971708db6bc3bc466d61261d6cba31cad983d4cf33fcd5f95745b8ae87",
+   "bytes": 1418589,
+   "source_sha256": "cbac4aeaecd5151325f5b58a9b60a12978ab5a541c5a41898e4117b6f3ebdd89",
+   "run_id": "leak_plume_v2__20261004T164527Z__apmc5__0b0bdf",
+   "slurm_job_id": "10355",
+   "run_mode": "full"
+  },
+  {
+   "path": "leak_plume_v2_full_0b0bdf/leak_plume_v2.pdf",
+   "stage": "leak_plume_v2",
+   "kind": "pdf",
+   "sha256": "c908fc8951ddf8cecc880c3d13a1cdff9dd1aa841be3d49ab006ce091382d473",
+   "bytes": 757744,
+   "source_sha256": "eabf18abbf263b13888e65b88af68d59631aae240396ca266e4af6312be7e50b",
+   "run_id": "leak_plume_v2__20261004T164527Z__apmc5__0b0bdf",
+   "slurm_job_id": "10355",
+   "run_mode": "full"
+  }
+ ]
+}

@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "g1_24_core_fault_pack_v3_full_fb4a5b",
+ "description": "G1-24 core fault pack v3 full run, job 36670: the pack assembled from the sealed scene v4 visual run 3a937f and the sealed temporal run 025beb, sixteen cells with nine coverage gaps named, every acceptance target met",
+ "attempt_root": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_core_fault_pack_v3__20261102T211912Z__apmc5__fb4a5b/attempt",
+ "created_utc": "2026-11-02T23:07:44Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "g1_24_core_fault_pack_v3": {
+    "ipynb": 0,
+    "html": 0,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME}, ${DT_PRIVATE_SCRATCH} and ${DT_PRIVATE_SCRATCH2}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "g1_24_core_fault_pack_v3_full_fb4a5b/g1_24_core_fault_pack_v3.ipynb",
+   "stage": "g1_24_core_fault_pack_v3",
+   "kind": "ipynb",
+   "sha256": "971e6845704b0b1b649fd52c769ea9bb711ab5524650d4657a659c82ca285f3f",
+   "bytes": 275314,
+   "source_sha256": "971e6845704b0b1b649fd52c769ea9bb711ab5524650d4657a659c82ca285f3f",
+   "run_id": "g1_24_core_fault_pack_v3__20261102T211912Z__apmc5__fb4a5b",
+   "slurm_job_id": "36670",
+   "run_mode": "full"
+  },
+  {
+   "path": "g1_24_core_fault_pack_v3_full_fb4a5b/g1_24_core_fault_pack_v3.html",
+   "stage": "g1_24_core_fault_pack_v3",
+   "kind": "html",
+   "sha256": "786fb14dc0c48d940e9b7ae9727568f980287dc9a62ca882840cf6fc7fb8ab68",
+   "bytes": 617720,
+   "source_sha256": "786fb14dc0c48d940e9b7ae9727568f980287dc9a62ca882840cf6fc7fb8ab68",
+   "run_id": "g1_24_core_fault_pack_v3__20261102T211912Z__apmc5__fb4a5b",
+   "slurm_job_id": "36670",
+   "run_mode": "full"
+  },
+  {
+   "path": "g1_24_core_fault_pack_v3_full_fb4a5b/g1_24_core_fault_pack_v3.pdf",
+   "stage": "g1_24_core_fault_pack_v3",
+   "kind": "pdf",
+   "sha256": "dc1eb07e7b3ec34c63760e48e7c226e2d77a84206ac862f002a31f0bacd1bdfa",
+   "bytes": 240742,
+   "source_sha256": "04afdb10ccc1a7243aedce0d8178a71df50427450565fc9827b2e62a9e028352",
+   "run_id": "g1_24_core_fault_pack_v3__20261102T211912Z__apmc5__fb4a5b",
+   "slurm_job_id": "36670",
+   "run_mode": "full"
+  }
+ ]
+}

@@ -1,0 +1,29 @@
+schema: digital-twin-experiment-v1
+id: observatory_acceptance_performance_v1
+study: reuse_reproduction
+protocol: native_observatory_v1
+week_navigation: week_08
+inputs:
+- role: observatory_world_publication
+  path: /data/shared/assets/digital_twin/solar_system_observatory_v1
+- role: development_attempt
+  path: /data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/attempt
+- role: runtime_configuration
+  path: config/observatory/observatory.json
+outputs:
+- outputs/validation/native_buttons/<session>/<id>/result.json
+- outputs/validation/native_tour/<session>/<id>/result.json
+- outputs/performance_verdict.json
+- sizing.json
+knobs:
+  GPU_PREFLIGHT_MIN_SM_MEDIAN: utilization floor
+  OBS_PROFILE_MIN_RENDER_FPS: render rate floor
+  GPU_PREFLIGHT_LADDER_POINTS: ladder points
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: defined_not_executed
+requirements:
+- OBS-12
+- OBS-17
+successor_step: 8
+goal: Exercise the complete control catalog and chapters across targets, frames, epochs, playback rates, renderers, interrupted transitions and reconnects, validate sensors, sky, body geometry and lighting, then measure the complete workload at the declared fidelity with a sizing record, probe and ladder before tuning.
+evidence_bar: native receipts in the allocated attempt, the OBS ledger axes advanced in the handoff record, and an executed notebook set; a directory that exists is not a pass

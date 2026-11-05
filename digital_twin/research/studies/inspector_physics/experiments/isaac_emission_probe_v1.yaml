@@ -1,0 +1,25 @@
+schema: digital-twin-experiment-v1
+id: isaac_emission_probe_v1
+study: inspector_physics
+protocol: isaac_emission_probe_v1
+week_navigation: week_12
+task_cards: [G1-23, G1-26]
+inputs:
+  - role: container
+    path: /data/shared/containers/isaac-sim-6.1.0.sqsh, the pinned Isaac Sim image (DT_CONTAINER_IMAGE)
+outputs:
+  - outputs/isaac_emission_probe.json (static token scan, runtime annotator, node-type and extension lists, AOV readout, verdict)
+  - logs/isaac_emission_probe_container.log
+knobs:
+  DT_PROBE_ROOTS, DT_PROBE_TOKENS, DT_PROBE_SUFFIXES, DT_PROBE_MAX_FILE_BYTES, DT_PROBE_MAX_HITS: extension trees, names, file types, file size cap (default 4 MiB) and hits kept per token (default 200)
+  DT_PROBE_AOV, DT_PROBE_STEPS, DT_PROBE_POST_STEPS, DT_PROBE_RESOLUTION: AOV read (default PtSelfIllumination), warm-up steps (default 16), steps after the camera re-pose (default 8) and render product side (default 128 px)
+status: executed
+runs_of_record:
+  - attempt: isaac_emission_probe_v1__20261004T143555Z__apmc5__d873c8
+    slurm_job: 10249
+    commit: 31cd2bf4
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/inspector_physics/isaac_emission_probe_v1__20261004T143555Z__apmc5__d873c8/attempt
+    note: "Isaac emission probe: Kit has no thermal emission path, so LWIR is rendered outside Kit"
+source: tools/isaac_emission_probe.py
+entrypoint: sbatch/run_isaac_emission_probe.sbatch

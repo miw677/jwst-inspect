@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "reconstruction_comparison_v1_full_39650f",
+ "description": "Roman reconstruction comparison, job 8150, RC-01 to RC-06 pass: NASA delivered, first rebuild v0.2 and corrected v0.3 on chain attempt d5cb5d",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/reconstruction_comparison_v1__20260928T181311Z__apmc5__39650f",
+ "created_utc": "2026-09-28T18:28:17Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "reconstruction_comparison_v1_full_39650f/reconstruction_comparison_v1.ipynb",
+   "stage": "reconstruction_comparison_v1",
+   "kind": "ipynb",
+   "sha256": "bdd11c552a075c15af1186028a805372a3468a81f0a2fe3e79f3c31532db4a18",
+   "bytes": 4275242,
+   "run_id": "20260928T181330Z_reconstruction_comparison_v1_full",
+   "slurm_job_id": "8150",
+   "run_mode": "full",
+   "source_sha256": "227a2f55fd7af3f81ceb12b389be26d7ffd92b15ec65d94f310e9d672764cf77"
+  },
+  {
+   "path": "reconstruction_comparison_v1_full_39650f/reconstruction_comparison_v1.html",
+   "stage": "reconstruction_comparison_v1",
+   "kind": "html",
+   "sha256": "36509a6ce6c776d682c9a6e7353c78a6cb6a81e872d44875404c493d914f9604",
+   "bytes": 4735159,
+   "run_id": "20260928T181330Z_reconstruction_comparison_v1_full",
+   "slurm_job_id": "8150",
+   "run_mode": "full",
+   "source_sha256": "d0f1d2b11cdb200ff99a1a7fb04e260007defe9de8f111a70b1e42633b8f5744"
+  },
+  {
+   "path": "reconstruction_comparison_v1_full_39650f/reconstruction_comparison_v1.pdf",
+   "stage": "reconstruction_comparison_v1",
+   "kind": "pdf",
+   "sha256": "0a9f25d11a771e9fe86c1bcd366aa02a9b92354441df5da5f7e346beb88cb50f",
+   "bytes": 3126575,
+   "run_id": "20260928T181330Z_reconstruction_comparison_v1_full",
+   "slurm_job_id": "8150",
+   "run_mode": "full",
+   "source_sha256": "970b97cecd633cecddca5da4a11ddac17c0095e9bf6e660039d3b876016c1ba0"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "reconstruction_comparison_v1": {
+    "ipynb": 131,
+    "html": 118,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

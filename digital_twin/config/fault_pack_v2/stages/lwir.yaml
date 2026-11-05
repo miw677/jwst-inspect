@@ -1,0 +1,82 @@
+schema: fault-pack-v2-stage-card-v1
+stage: lwir
+task_card: G1-24
+owner: L7
+checkpoint:
+  id: cp3
+  decisions:
+  - D-apmc5-376
+  - D-apmc5-400
+  - D-apmc5-401
+  - D-apmc5-415
+  - D-apmc5-416
+  - D-apmc5-417
+  - D-apmc5-418
+notebook: tools/lwir_sensor_fixture.py
+entry_point: sbatch/run_lwir_sensor_fixture.sbatch
+target_knob: null
+lane:
+  branch: apmc5/fp2-lwir-spec
+  commit: 8219bcfb
+  related_branches: [apmc5/fp2-lwir-noise, apmc5/fp2-lwir-fpn]
+approval:
+  state: approved
+  detail: adopted
+  decisions: [D-apmc5-376, D-apmc5-400, D-apmc5-416]
+  note: the pack LWIR chain is lwir_sensor.camera_frame applied to lwir.render radiance (D-apmc5-376); the surround NETD estimator and the column and row terms are kept (D-apmc5-400, D-apmc5-416)
+runs:
+  jwst:
+  - attempt: lwir_sensor_fixture_v1__20261004T155155Z__apmc5__286c16
+    sealed_record: /data/groups/digital_twin/records/runs/inspector_physics/lwir_sensor_fixture_v1__20261004T155155Z__apmc5__286c16/attempt
+    role: run_of_record
+    primary: true
+    note: camera_frame fixture, job 10303, 20 gates
+    digests:
+      outputs/run_summary.json: f04befdac5e759cba22c083b26d7fc8feb4721b95569b1e256a8ab3c5a87d110
+      outputs/tables/gates.csv: 4f447de5f0f2f6a51f660af492b2d8c81a88eac1a63e4c93d676962841568a39
+      outputs/figures/lwir_fixture.png: 5b2f4ca67ad68c34b8f7094b9e9f0e5909b0f55b435af452e6464de46d3e5b9d
+  - attempt: lwir_chain_comparison_v1__20261004T160103Z__apmc5__1f7a42
+    sealed_record: /data/groups/digital_twin/records/runs/inspector_physics/lwir_chain_comparison_v1__20261004T160103Z__apmc5__1f7a42/attempt
+    role: comparison
+    notebook: tools/lwir_chain_comparison.py
+    note: camera_frame against session A's sensor_frame, job 10310, 11 gates
+    digests:
+      outputs/run_summary.json: 97dfe3f766300a182be43521aea2ec280a4f10b8501cd6c732afa8227f68fb03
+      outputs/tables/gates.csv: 9955e5f0e72dd7f275f61e4da90d3bf182de842ce180be5e55ddccd490e884fc
+      outputs/figures/lwir_chain_comparison.png: 223fad2915f512e12e83e0ec0062771601280f5a006beb0cd21c6d8da1328269
+  - attempt: lwir_noise_audit_v1__20261004T210348Z__apmc5__3239d3
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/lwir_noise_audit_v1__20261004T210348Z__apmc5__3239d3/attempt
+    role: audit
+    notebook: tools/lwir_noise_audit.py
+    job: 10463
+    note: perforation LWIR noise audit, job 10463, commit 728e1635 on apmc5/fp2-lwir-noise; writes three tables and no run summary
+    digests:
+      outputs/uniform_validation.csv: 81e47965ff34a84b3db17093d94e576fd074aa46414b2116eb2cc62d2ff57f2b
+      outputs/surround_noise_audit.csv: 64a58a97c87e3a3e4f285c3a3704c9ddf4427826eeb39cd0242eb4d5a895052b
+      outputs/observability_lwir_recomputed.csv: 01e0ddb7f7e383867255a79aeaeb271beed28cfce61c50549ad8f9aa2a44ff83
+gates: null
+summary: outputs/run_summary.json
+figure: outputs/figures/lwir_fixture.png
+gaps: null
+headline:
+- label: fixture passed
+  file: outputs/run_summary.json
+  key: passed
+- label: fixture job
+  file: outputs/run_summary.json
+  key: job
+- label: NETD industrial detected error
+  file: outputs/tables/gates.csv
+  column: detected
+  where:
+    gate: netd_industrial
+- label: NETD industrial tolerance
+  file: outputs/tables/gates.csv
+  column: configured
+  where:
+    gate: netd_industrial
+named_gaps:
+- The LWIR runs are tool scripts, not notebooks, so none has an executed notebook or proof set.
+- Their gates tables name the result column passed instead of pass, so the walkthrough gate reader would count 0 of N; gates is left null and the pass flag is read from the run summary.
+- G-LWIR-17 closed for the modelled terms only (D-apmc5-415); G-LWIR-18 residual fixed-pattern noise after flat-field correction stays open (D-apmc5-417); G-LWIR-16 is wrong and waits for the next inspector spec revision (D-apmc5-418).
+note: The three LWIR tools read no target knob; they test the inspector camera model, not a target.

@@ -1,0 +1,82 @@
+{
+  "schema": "interface_verification_v1",
+  "purpose": "verifies current interface bytes and measurements against the certified chain",
+  "chain_of_record": "4108,4118,4168",
+  "chain_runs": [
+    "20260905T114635Z_week_01_full",
+    "20260905T115015Z_week_02_full",
+    "20260905T115133Z_week_03_full",
+    "20260905T120722Z_week_04_full",
+    "20260905T141912Z_week_05_full",
+    "20260905T194650Z_week_06_full"
+  ],
+  "items": [
+    {
+      "id": "SO-01",
+      "subject": "semantic label taxonomy v1",
+      "plan_task": "G1-03",
+      "discharges": "label taxonomy agreed with the Benchmark group, sign-off recorded",
+      "artifact": "/data/groups/digital_twin/interface/semantic_labels_v1.json",
+      "check": "taxonomy_matches_measurement",
+      "corroborated_by": "W4-02",
+      "consumer_group": "benchmark",
+      "verdict": "VERIFIED",
+      "measured": "classes=17 classes_total=17 present_in_hierarchy=16 distinct_ids=17 zone_classes=5 reserved=1 agrees_with=W4-02",
+      "problems": []
+    },
+    {
+      "id": "SO-02",
+      "subject": "inspection zone semantics",
+      "plan_task": "G1-03",
+      "discharges": "zone semantics agreed with the Autonomous group, sign-off recorded",
+      "artifact": "/data/groups/digital_twin/interface/semantic_labels_v1.json",
+      "check": "zones_match_measurement",
+      "corroborated_by": "W2-04",
+      "consumer_group": "autonomous",
+      "verdict": "VERIFIED",
+      "measured": "zones=5 authored=5 composed=5 id_block=101-105 consumers=2 agrees_with=W2-04",
+      "problems": []
+    },
+    {
+      "id": "SO-03",
+      "subject": "glare consistency on the release masks",
+      "plan_task": "G1-05, G1-07",
+      "discharges": "glare behaviour on the gold segments consistent with the measured reflectances, recorded",
+      "artifact": "/data/groups/digital_twin/interface/glare_review_record.json",
+      "check": "glare_within_measured_tolerance",
+      "corroborated_by": "W6-04",
+      "consumer_group": "benchmark",
+      "verdict": "VERIFIED",
+      "measured": "measured_ratio=1.5034418115409294 expected_ratio=0.8644450788887192 renders=36/36 per_class=417 within_tol=True record_scene_sha=f3a9bc5c309b bytes_match=True agrees_with=W6-04",
+      "problems": []
+    },
+    {
+      "id": "SO-04",
+      "subject": "scene contract v1 non-author review",
+      "plan_task": "G1-06",
+      "discharges": "the contract is reviewed for discrimination and parameterisation, findings recorded",
+      "artifact": "/data/groups/digital_twin/interface/scene_contract_v1.yaml",
+      "check": "contract_discriminates_and_is_parameterised",
+      "corroborated_by": "W1-04, W5-01",
+      "consumer_group": "digital_twin",
+      "verdict": "VERIFIED",
+      "measured": "checks=19 dry_run_failures=16 discriminates=True frozen_contract=20/20 components_declared=8 agrees_with=W1-04,W5-01",
+      "problems": []
+    },
+    {
+      "id": "SO-05",
+      "subject": "downstream labeled sample and scripted episode",
+      "plan_task": "G1-07",
+      "discharges": "both published consumer paths execute against the release",
+      "artifact": "/data/groups/digital_twin/interface/downstream_smoke_records.json",
+      "check": "downstream_matches_measurement",
+      "corroborated_by": "W6-03",
+      "consumer_group": "benchmark,autonomous",
+      "verdict": "VERIFIED",
+      "measured": "frames=10/10 episodes=1 episodes_pass=True record_scene_sha=f3a9bc5c309b bytes_match=True agrees_with=W6-03",
+      "problems": []
+    }
+  ],
+  "verified": 5,
+  "total": 5
+}

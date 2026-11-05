@@ -1,0 +1,63 @@
+# Experiment layer for microgravity_experiments_v1; overridable with DT_<NAME>.
+layer: experiment
+experiment: microgravity_experiments_v1
+knobs:
+  MG_FLIGHT_STAGE:
+    value: /data/shared/assets/digital_twin/flight_stages_v1/flight_stage_jwst_epoch.usda
+    note: the published epoch flight stage whose physics scene declares zero gravity
+  MG_STEPS:
+    value: 600
+    note: steps for the free and residual phases; the rebase phase runs a third of them
+  MG_STEPS_TEST:
+    value: 120
+  MG_DT_S:
+    value: 0.016666666666666666
+    units: s
+    note: one step at the scene's declared 60 steps per second; the program refuses a step size that lands between the accumulator's substeps
+  MG_BODY_MASS_KG:
+    value: 12.0
+    units: kg
+    note: probe mass; an arbitrary small-body scale with no spacecraft meaning
+  MG_BODY_RADIUS_M:
+    value: 0.25
+    units: m
+  MG_SPAWN_OFFSET_M:
+    value: 60.0
+    units: m
+    note: spawn distance from the spacecraft along +x, far outside every collider so the phases stay contact-free
+  MG_V0_MPS:
+    value: 0.05
+    units: m/s
+    note: initial drift velocity of the free phase
+  MG_REBASE_OFFSET_M:
+    value: 25.0
+    units: m
+    note: the floating-origin teleport applied between phases
+  MG_FORCE_N:
+    value: 0.6
+    units: N
+    note: constant residual force of the third phase; 0.05 m/s^2 at the probe mass
+  MG_HOLD_TOL_MPS:
+    value: 1.0e-06
+    units: m/s
+    note: allowed velocity drift of the force-free body
+  MG_LINE_TOL_M:
+    value: 1.0e-05
+    units: m
+    note: absolute floor of the line budget; the suite adds the measured float32 position spacing at the phase's coordinate magnitude times its step count, because PhysX integrates single-precision positions
+  MG_REBASE_TOL_MPS:
+    value: 1.0e-06
+    units: m/s
+    note: allowed velocity change across the teleport
+  MG_ACCEL_TOL_FRACTION:
+    value: 1.0e-03
+    units: fraction
+    note: allowed relative error of the measured acceleration against force over mass
+  MG_REQUIRED_MIB:
+    value: 11602
+    units: MiB
+    note: the budget the Kit session asserts; matches the measured baseline the render stages assert
+  MG_TIMEOUT_S:
+    value: 3600.0
+    units: s
+    note: container step deadline the runner requires, sized from the measured Kit session baseline with headroom

@@ -1,0 +1,84 @@
+schema: fault-pack-v2-stage-card-v1
+stage: tear_scene
+task_card: G1-24
+owner: fp2-tear-scene
+checkpoint:
+  id: cp5b
+  decisions:
+  - D-apmc5-390
+  - D-apmc5-427
+  - D-apmc5-428
+  - D-apmc5-429
+  - D-apmc5-430
+notebook: notebooks/experiments/semantics_zones_anomalies/anomaly_scene_tear_v1.py
+entry_point: sbatch/run_anomaly_scene_tear_v1.sbatch
+target_knob: DT_TARGET
+cost:
+  # one row per view repeats its launch's wall time, so sum launch_elapsed_s once per launch
+  columns:
+  - launch_elapsed_s
+  per:
+  - state
+lane:
+  branch: apmc5/fp2-tear-scene
+  commit: bcb7618c
+approval:
+  state: pending
+  detail: run_of_record_unsealed
+  decisions:
+  - D-apmc5-390
+  - D-apmc5-427
+  note: rendered under the CP2 tear approval (D-apmc5-390); D-apmc5-430 extends the difference figure to every preset in the rerun that seals the scene, which has not run
+runs:
+  jwst:
+  - attempt: anomaly_scene_tear_v1__20261004T211335Z__apmc5__0275c8
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_tear_v1__20261004T211335Z__apmc5__0275c8/attempt
+    role: run_of_record
+    primary: true
+    note: job 10469, full mode, commit bcb7618c; matches test job 10449 row for row (D-apmc5-427)
+    digests:
+      outputs/run_summary.json: 30ff10db6edcd6b25aed6b0e195535a7deb35c3ea716d70a55db920bfa68d1f0
+      outputs/figures/healthy_torn_difference.png: 1a96a25eb89ec508e1a87d6db2c425e6fd99b87b208ca4943dee5daf02386c27
+      exports/anomaly_scene_tear_v1/anomaly_scene_tear_v1.ipynb: f1fda858df5b6d86d6177f3fbbba79f754094bc0cd7715b786da51e2820e5244
+  - attempt: anomaly_scene_tear_v1__20261005T022902Z__apmc5__9a9cb8
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_tear_v1__20261005T022902Z__apmc5__9a9cb8/attempt
+    role: run_of_record
+    note: full mode, job 10602, tear ids 23 and 24 on Layer_000 (D-apmc5-504)
+    digests:
+      outputs/run_summary.json: 3228e816326870045b19a04c7b60d7d0b643a49679b7ba482d7c01e37c6d1794
+      outputs/figures/healthy_torn_difference.png: 893e3d75a06c1a25b181068bdc2c309be3700787e7eddbc3eb8e95bc2290e536
+      exports/anomaly_scene_tear_v1/anomaly_scene_tear_v1.ipynb: 0d7dc4b3c61132cea670053c68c89abffd7fc0eb8e06e77587b18419fbe19a18
+  - attempt: anomaly_scene_tear_v1__20261005T042408Z__apmc5__8837f9
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_tear_v1__20261005T042408Z__apmc5__8837f9/attempt
+    role: run_of_record
+    note: full mode, job 10699, tear ids 25 and 26 on Layer_000 (D-apmc5-514)
+    digests:
+      outputs/run_summary.json: a5a900ddafbb26d13a1c84b66f7183a03becc75ad3c280437b7ada8eb4ee9110
+      outputs/figures/healthy_torn_difference.png: ff52be49f78dd592814354be6abe35fb8d90f56288bedd29585c12c187c02479
+      exports/anomaly_scene_tear_v1/anomaly_scene_tear_v1.ipynb: 26ff5bfb86f6973ff1a2d5157275bfa5dd9b2ee9148c4539f848db470f7253c7
+gates: null
+summary: outputs/run_summary.json
+figure: outputs/figures/healthy_torn_difference.png
+gaps: null
+headline:
+- label: run mode
+  file: outputs/run_summary.json
+  key: run_mode
+- label: tear attempt used
+  file: outputs/run_summary.json
+  key: tear_attempt
+- label: tear crossed the rip-stop strip
+  file: outputs/run_summary.json
+  key: arrest_check.passed_strip
+- label: right tip (m)
+  file: outputs/run_summary.json
+  key: arrest_check.right_tip_m
+- label: strip inner edge (m)
+  file: outputs/run_summary.json
+  key: arrest_check.strip_inner_m
+named_gaps:
+- The tears are unresolved in every capture of all three presets, three views and five image channels (D-apmc5-427).
+- The LWIR channel is not rendered because the lane has no scene thermal model (D-apmc5-429).
+- The difference figure covers one preset; the sealing rerun that extends it (D-apmc5-430) has not run.
+- The run writes no gates table or gaps table.
+note: Only the three published presets of the pinned scene are rendered, in full and test modes alike (D-apmc5-428).

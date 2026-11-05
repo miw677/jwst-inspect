@@ -1,0 +1,92 @@
+{
+  "derivation": "oa-v3 tools/make_start.py: physical_reset math (home + registered offset/attitude, atlas-139 aim)",
+  "indexed_noise_provenance": {
+    "action": "Full9000 original indexed stream; matched across allarms.",
+    "family": "final-mission-015",
+    "first_physical_step_index": 1,
+    "frozen_e6_index": "physical_tick k (1..300)",
+    "function": "evaluation.scenarios.disturbance",
+    "indexed_noise_step": "k",
+    "last_physical_step_index": 90000,
+    "original_visual_runner_index": "physical_tick k-1 (0..299)",
+    "source_discrepancy_requiring_ROOT_resolution": false
+  },
+  "initial_velocity_policy": "NativePlant's original reset semantics; no velocity setter or knownzero-v estimator prior",
+  "native_constructor_kwargs": {
+    "acceleration": 0.01,
+    "cruise": 0.1,
+    "dt": 0.1,
+    "initial_aim": [
+      0.44266116160560903,
+      -0.8916631012191647,
+      8.661714986638101
+    ],
+    "initial_position": [
+      3.953491253565529,
+      -15.897638550419252,
+      13.112416045312015
+    ],
+    "initial_quaternion_wxyz": [
+      0.9843664275764433,
+      -0.1368360998499219,
+      -0.013714974397143764,
+      0.11004779650469479
+    ],
+    "minimum_clearance": 2.0
+  },
+  "nominal_source": {
+    "HOME_J_m": [
+      4.063208754722529,
+      -16.080085626968252,
+      13.283687289421016
+    ],
+    "initial_arrive": false,
+    "mission": {
+      "path": "flights/mission-retained-full-v2.json",
+      "sha256": "da3d3fc0d240b0a8a5aab858aac4ed6f79908e7461d8dc0160cfd798398402a4"
+    },
+    "start_view": 139
+  },
+  "original_IMU_seed": 2062518447,
+  "original_indexed_noise_seed": "final-mission-015",
+  "registered_case": {
+    "id": "final-mission-015",
+    "family": "final-mission-015",
+    "split": "FINAL",
+    "index": 15,
+    "start_offset_world_m": [
+      -0.109717501157,
+      0.182447076549,
+      -0.171271244109
+    ],
+    "start_rotation_vector_body_rad": [
+      0.005258007054,
+      0.005083748815,
+      -0.006444895094
+    ],
+    "initial_velocity_world_mps": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "stream_sha256": "a7f05e3ccf2a9c929170bd9dae6b65872ed7678822418ca50f051707a2a3be3e",
+    "streams": {
+      "version": "option-a-indexed-stream-v1",
+      "root": "option-a-iteration2/fresh-20261020",
+      "family": "final-mission-015",
+      "physics_dt_s": 0.1,
+      "disturbance_function": "evaluation.scenarios.disturbance"
+    },
+    "arm_execution_order": [
+      "truth",
+      "fast",
+      "pt"
+    ],
+    "scope": "fresh independent mission family on fixed known scene; base home/aim supplied by frozen navigation mission",
+    "scenario_sha256": "7aef88af1ab80af29a8c718ecfc7d960aeb5b9f0a0f160fe24cf1aa5de722385"
+  },
+  "registered_case_sha256": "7aef88af1ab80af29a8c718ecfc7d960aeb5b9f0a0f160fe24cf1aa5de722385",
+  "role": "FINAL",
+  "schema": "mission098-registered-FINAL-private-reset-v1",
+  "state_role": "ENVIRONMENT_RESET_ONLY_NEVER_NAV_OR_ACTOR_PRIOR"
+}

@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "impact_environment_v1_full_a1bf8d",
+ "description": "impact environment clean rerun of 5a9592, job 10866 at 5687b080; 21 of 21 science outputs byte-identical (D-apmc5-521)",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/impact_environment_v1__20261005T151928Z__apmc5__a1bf8d",
+ "created_utc": "2026-10-05T15:53:24Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "impact_environment_v1": {
+    "ipynb": 12,
+    "html": 12,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "impact_environment_v1_full_a1bf8d/impact_environment_v1.ipynb",
+   "stage": "impact_environment_v1",
+   "kind": "ipynb",
+   "sha256": "3d887a4942f85241626bdfce29cf3f11e8402fd5abf801dfd498425804273373",
+   "bytes": 1487252,
+   "source_sha256": "89c0775d5cc21e9774a52a608468f001970b7d7baa3efc13ef6db8497456b2f1",
+   "run_id": "impact_environment_v1__20261005T151928Z__apmc5__a1bf8d",
+   "slurm_job_id": "10866",
+   "run_mode": "full"
+  },
+  {
+   "path": "impact_environment_v1_full_a1bf8d/impact_environment_v1.html",
+   "stage": "impact_environment_v1",
+   "kind": "html",
+   "sha256": "97d33382764a355c14ef26505f2e5421ea485d229a6aa3af9861c27cf25bbdae",
+   "bytes": 1914952,
+   "source_sha256": "b313cb53d1f6d639df036830819635197ad6c624986e323743d3054da460fa21",
+   "run_id": "impact_environment_v1__20261005T151928Z__apmc5__a1bf8d",
+   "slurm_job_id": "10866",
+   "run_mode": "full"
+  },
+  {
+   "path": "impact_environment_v1_full_a1bf8d/impact_environment_v1.pdf",
+   "stage": "impact_environment_v1",
+   "kind": "pdf",
+   "sha256": "360eed47039ec78b69df9467e4e6ad726f8d403538861dfd8f14132472778c3e",
+   "bytes": 938883,
+   "source_sha256": "e1e90ee2f13bea5c2a2a3930aa48430767bd3ceeef2efab9e6fa88c39bdc61b7",
+   "run_id": "impact_environment_v1__20261005T151928Z__apmc5__a1bf8d",
+   "slurm_job_id": "10866",
+   "run_mode": "full"
+  }
+ ]
+}

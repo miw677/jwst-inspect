@@ -1,0 +1,35 @@
+schema: digital-twin-experiment-v1
+id: frame_reference_v1
+study: lighting_epochs
+protocol: frame_reference_v1
+task_card: G1-22
+inputs:
+  - role: flight_stage_asset
+    path: /data/shared/assets/digital_twin/flight_stages/versions/v5
+  - role: jwst_calibration
+    path: data/calibration/mission_frames_jwst.json
+  - role: roman_calibration
+    path: data/calibration/mission_frames_roman.json
+  - role: inspector_frame_graph
+    path: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/frame_graph.json
+outputs:
+  - interface/frame_graph.json
+  - interface/transform_cases.csv
+  - interface/epoch_fixtures.csv
+  - interface/roman_arc_ladder.csv
+  - interface/jwst_real_pointing.csv
+  - interface/error_budget.csv
+  - reports/acceptance.json
+knobs:
+  DT_FLIGHT_STAGE_ROOT: the published flight stages under test, default documented at the call site
+  DT_TRANSFORM_CASES: generated transform cases, default documented at the call site
+  DT_EPOCH_HELD_OUT: held-out epochs per craft, default documented at the call site
+  DT_MAST_SAMPLE_DAYS: seeded days of JWST operations read from MAST, default documented at the call site
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+serves:
+  - G1-22 time, coordinate-frame and astrodynamics reference bundle, due 2026-09-25
+  - G1-10S epoch environment, whose Roman early arc it scores
+status: executed
+attempts:
+  - root: records/runs/lighting_epochs/frame_reference_v1__20260930T152847Z__apmc5__efca6d
+    note: "run of record: job 8720 at fca88631, CPU partition, 8 of 8 criteria PASS; proof set docs/notebooks/frame_reference_v1_full_efca6d; sealed under records/runs/lighting_epochs. Superseded before collection: job 8718 (attempt 2d3451, FR-06 failed because the ladder scored impulsive events it cannot bridge), job 8719 (attempt 59ede5, green, export stopped on a comment jupytext reads as the copy magic)"

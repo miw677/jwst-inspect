@@ -1,0 +1,40 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "native_observatory_v1_full_6afd75",
+ "description": "Solar System Observatory v3 candidate verification, commit 03fd13ed, job 8573",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260930T034542Z__apmc5__6afd75",
+ "created_utc": "2026-09-30T03:49:49Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "native_observatory_v1_full_6afd75/native_observatory_v1.ipynb",
+   "stage": "native_observatory_v1",
+   "kind": "ipynb",
+   "sha256": "5ce1ad3cdd04b347d2b5c49d7acace2c92d8fde42225dacb5fa48ddc7b9d4c40",
+   "bytes": 750165,
+   "run_id": "20260930T034746Z_native_observatory_v1_full",
+   "slurm_job_id": "8573",
+   "run_mode": "full"
+  },
+  {
+   "path": "native_observatory_v1_full_6afd75/native_observatory_v1.html",
+   "stage": "native_observatory_v1",
+   "kind": "html",
+   "sha256": "7601f1b949e6286cd2cdfd4f9b66e7f3ef62893fbe9d0aecb6fd530fa7cb12a9",
+   "bytes": 1146760,
+   "run_id": "20260930T034746Z_native_observatory_v1_full",
+   "slurm_job_id": "8573",
+   "run_mode": "full"
+  },
+  {
+   "path": "native_observatory_v1_full_6afd75/native_observatory_v1.pdf",
+   "stage": "native_observatory_v1",
+   "kind": "pdf",
+   "sha256": "174c9f82d751461d70b3b440a307cff5725a66e36e3e8547571bec04500db494",
+   "bytes": 605776,
+   "run_id": "20260930T034746Z_native_observatory_v1_full",
+   "slurm_job_id": "8573",
+   "run_mode": "full"
+  }
+ ]
+}

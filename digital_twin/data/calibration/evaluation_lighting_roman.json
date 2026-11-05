@@ -1,0 +1,69 @@
+{
+  "schema": "evaluation_lighting_v1",
+  "target": "roman",
+  "task_cards": [
+    "G1-04",
+    "G1-27"
+  ],
+  "open_item": "OI-20",
+  "stage": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/roman_inspect_scene_v4.usda",
+  "stage_sha256": "da12c1363d88eee5411b31dcd93bd6de48f7c0fb2f4ebe3bc5f0d91d8c0f5a25",
+  "mission_frames": "data/calibration/mission_frames_roman.json",
+  "sunward_asset": [
+    -0.000361,
+    1.0,
+    0.000169
+  ],
+  "ceiling": {
+    "contract": "interface/v2/mission_contract_v1_3.yaml",
+    "id": "shield_sun_angle_max",
+    "value_deg": 45.0,
+    "classification": "engineering_assumption",
+    "source": "config/experiments/flight_physics_validation.yaml#SHIELD_SUN_ANGLE_MAX_DEG"
+  },
+  "regimes": {
+    "flight_attitude": "the Sun within 45 deg of the sunward axis, the attitude the mission contract allows in flight",
+    "off_attitude_sunward": "the Sun past the 45 deg ceiling but still on the sunward hemisphere",
+    "cold_side_sunlit": "the Sun on the cold side, lighting the optics; unreachable in flight"
+  },
+  "presets": {
+    "grazing_relief": {
+      "to_sun_stage": [
+        -0.086308,
+        0.9865,
+        0.139173
+      ],
+      "sunward_angle_deg": 9.41,
+      "regime": "flight_attitude",
+      "flight_reachable": true
+    },
+    "mirror_specular": {
+      "to_sun_stage": [
+        0.519837,
+        0.242404,
+        0.819152
+      ],
+      "sunward_angle_deg": 75.97,
+      "regime": "off_attitude_sunward",
+      "flight_reachable": false
+    },
+    "sunshield_backlit": {
+      "to_sun_stage": [
+        -0.694272,
+        -0.323744,
+        -0.642788
+      ],
+      "sunward_angle_deg": 108.88,
+      "regime": "cold_side_sunlit",
+      "flight_reachable": false
+    }
+  },
+  "flight_reachable": [
+    "grazing_relief"
+  ],
+  "measured": {
+    "utc": "2026-10-19T17:27:19Z",
+    "slurm_job": "none",
+    "tool": "tools/preset_sun_geometry.py"
+  }
+}

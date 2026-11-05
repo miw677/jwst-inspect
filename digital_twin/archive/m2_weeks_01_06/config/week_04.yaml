@@ -1,0 +1,131 @@
+# Week 4 parameters. Every value is overridable at runtime with DT_<NAME>.
+week: week_04
+knobs:
+  RUN_MODE: {value: full, valid: full|test}
+  DATA_ROOT: {value: /data/shared/raw}
+  INTERFACE_DIR: {value: /data/groups/digital_twin/interface}
+  MODEL_A_STAGE: {value: /data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc}
+  SHADING_NETWORK_JSON: {value: /data/shared/raw/jwst_geometry/model_a/shading_network_model_a.json}
+  OPTICAL_CONSTANTS_DIR: {value: /data/shared/raw/env_lighting/optical_constants}
+  SUBTREE_SPEC: {value: /data/groups/digital_twin/config/subtree_spec.yaml, note: the shading-network and geometric selection rules for the component subtrees}
+  RESIDUAL_FRACTION_CEILING: {value: 0.05, units: fraction, note: largest share of measured meshes the residual component may hold; the decomposition target the contract gates on}
+
+  SUNSHIELD_LAYERS:
+    value: 5
+    units: prims
+    note: "hierarchy floor, five separate membrane meshes"
+  PRIMARY_MIRROR_SEGMENTS: {value: 18, units: prims}
+  LABEL_COVERAGE_FLOOR:
+    value: 1.0
+    units: fraction
+    note: every prim the contract applies to carries exactly one class; this is the week the floor becomes enforceable
+
+  MLI_ALUMINIUM_TABLE: {value: Al_McPeak, note: aluminium n and k grounding the MLI foil reflectance}
+  TRUSS_ALUMINIUM_TABLE: {value: Al_Mathewson, note: the second aluminium table; its 496 nm start is a recorded gap from week 1}
+  MATERIAL_REFERENCE_WAVELENGTH_NM: {value: 550.0, units: nm}
+  MLI_ROUGHNESS: {value: 0.35, units: dimensionless, note: crinkled foil scatters far more than a polished mirror; a parameter because week 6 tunes it against reference imagery}
+  TRUSS_ROUGHNESS: {value: 0.55, units: dimensionless, note: composite truss surfaces are matte}
+
+  CAMERA_RIG_VIEWS: {value: /data/groups/digital_twin/interface/camera_rig_v1.json, note: the canonical rig week 1 derives from the measured envelope; every capture reuses these transforms}
+  RENDER_VALIDATE_VIEW_NAMES:
+    value: ""
+    note: "empty renders every rig view; the quality floor is at least 12 path-traced renders per release, each with a complete sidecar"
+  RENDER_VALIDATE_VIEW_NAMES_TEST: {value: "mirror_face_on,sunshield_top,three_quarter_upper"}
+  RENDER_VALIDATE_WIDTH: {value: 1920, units: px, note: the floor is 1080p or higher}
+  RENDER_VALIDATE_HEIGHT: {value: 1080, units: px}
+  RENDER_VALIDATE_TOTAL_SPP: {value: 128, units: samples}
+  RENDER_VALIDATE_TIMEOUT_S: {value: 7200.0, units: s}
+  RENDER_VALIDATE_REQUIRED_MIB:
+    value: 11602
+    units: MiB
+    note: asserted before launch; a 1080p path-traced set is the largest GPU ask in phase 2 and a shortfall blocks it
+
+  LOD_CURVE_METRICS:
+    value: "faces,points,bytes"
+    note: "the compute axes available without a device; the fidelity axes need the sweep"
+
+  GEOMETRY_METRICS_SAMPLES: {value: 200000, units: points, note: area-weighted surface samples per direction of every comparison}
+  GEOMETRY_METRICS_SAMPLES_TEST: {value: 20000, units: points}
+  GEOMETRY_TOLERANCES_M: {value: "0.005,0.02,0.05", units: m, note: physical tolerances the F-score is reported at, millimetre to sunshield-wrinkle scale}
+  GEOMETRY_MAX_DISTANCE_FACTOR: {value: 4.0, units: ratio, note: query radius as a multiple of the measured envelope radius; a sample with no surface inside it fails the stage}
+  GEOMETRY_METRICS_REQUIRED_MIB: {value: 2048, units: MiB, note: budget asserted before the warp BVHs are built on the allocation device}
+  GEOMETRY_CHAMFER_CEILING_M: {value: 0.02, units: m, note: acceptance ceiling on the rebuilt-versus-reference chamfer distance}
+
+  CONTRACT_UP_AXIS: {value: Z, valid: X|Y|Z}
+  CONTRACT_METERS_PER_UNIT: {value: 1.0, units: m/unit}
+  CONTRACT_LABEL_ATTRIBUTE: {value: "semantic:class"}
+  FIGURE_DPI: {value: 140, units: dpi}
+  TELEMETRY_INTERVAL_S: {value: 5.0, units: s}
+
+  # Composition, exposure, cache and semantics knobs added by the composition-time fix (decisions D-039 to D-043).
+  LIBRARY_ROOT: {value: /World/Looks/MaterialLibrary, note: where the week 2 textured library composes; rebuilt meshes bind it by source material name}
+  LABEL_INSTANCE: {value: class, note: the UsdSemantics LabelsAPI instance name the renderer reads}
+  GROUP2_LABEL_ATTRIBUTE: {value: semanticClass, note: token attribute the Benchmark generator converts to renderer semantics}
+  COMPOSE_MIN_BOUND_FRACTION: {value: 1.0, units: fraction, note: every active rebuilt mesh must bind a material that resolves; a shortfall fails the composition}
+  EXPOSURE_TONEMAP_OP:
+    value: 1
+    note: "RTX tone mapping operator index; 1 is Linear, which keeps the exposure arithmetic invertible"
+  EXPOSURE_FILM_ISO: {value: 100.0, units: ISO}
+  EXPOSURE_F_NUMBER: {value: 5.0, units: f-stop}
+  EXPOSURE_RESPONSIVITY: {value: 1.0, units: dimensionless}
+  EXPOSURE_SRGB_TO_GAMMA: {value: true}
+  EXPOSURE_LADDER:
+    value: "2.0,2e-9,1"
+    note: "exposure-time bracket as max seconds, min seconds and the step in stops"
+  EXPOSURE_LADDER_TEST:
+    value: "2.0,2e-9,4"
+  EXPOSURE_LADDER_SPP: {value: 32, units: samples, note: reduced samples for bracket frames; the median is insensitive to sample noise at this count}
+  EXPOSURE_BAND_LOW: {value: 0.05, units: fraction}
+  EXPOSURE_BAND_HIGH: {value: 0.90, units: fraction}
+  EXPOSURE_TARGET_MEDIAN:
+    value: 0.2121
+    units: fraction
+    note: "the geometric centre of the band, where the bracket aims"
+  EXPOSURE_CLIPPED_MAX: {value: 0.25, units: fraction}
+  EXPOSURE_SUBJECT_MIN_FRACTION: {value: 0.02, units: fraction}
+  EXPOSURE_DEPTH_BACKGROUND_FACTOR: {value: 3.0, units: dimensionless}
+  EXPOSURE_PROBE_STOPS:
+    value: 2.0
+    units: stops
+    note: "the probe re-renders this many stops darker and requires the median to drop, proving the renderer honours the exposure"
+  EXPOSURE_SETTLE_STEPS: {value: 1, units: steps}
+  RENDER_DENOISER:
+    value: true
+    note: "the denoiser state declared for every release render, recorded in the contract and the sidecar"
+  KIT_EXPERIENCE: {value: /isaac-sim/apps/isaacsim.exp.base.kit}
+  KIT_WARMUP_STEPS: {value: 2, units: steps}
+  CACHE_ROOT: {value: /data/groups/digital_twin/runs/_cache, note: identity-keyed cache for finished renders; a hit is validated file by file}
+  CACHE_ENABLED: {value: true}
+  CACHE_REFRESH: {value: false, note: true forces every stage to recompute and re-store}
+  REQUIRE_SEMANTIC_CLASSES:
+    value: 2
+    units: classes
+    note: "a rendered semantic mask must carry at least this many distinct foreground class ids, which is what proves the labels reach the renderer"
+  MAX_UNLABELLED_FRACTION: {value: 0.01, units: fraction, note: share of non-background pixels the renderer may report as unlabelled}
+  RENDER_EXPOSURE_CALIBRATION_VIEW: {value: three_quarter_upper, note: the rig view the exposure bracket and the probe run on before the set renders}
+  RENDER_EXPOSURE_SCOPE:
+    value: view
+    note: "exposure ladder scope for the validation set; view brackets each camera under its own validationSun variant, set carries the calibration view's time to every view and fails on anti-sun views"
+  RENDER_SUN_AZIMUTH_OFFSET_DEG:
+    value: 30.0
+    units: deg
+    note: "validation sun azimuth offset from each camera direction; nonzero keeps shading form-revealing and steers the mirror's specular lobe off the lens"
+  RENDER_SUN_ELEVATION_OFFSET_DEG: {value: 15.0, units: deg, note: validation sun elevation offset from each camera direction}
+  RENDER_SUN_ELEVATION_LIMIT_DEG: {value: 85.0, units: deg, note: ceiling on the validation sun elevation magnitude, keeping the direction off the spherical parameterisation pole}
+  RENDER_VARIANT_SETTLE_UPDATES: {value: 8, units: updates, note: app updates after each validationSun switch so composition and the RTX scene settle before posing}
+  LOD_DETECT_RATIO:
+    value: 3.0
+    units: ratio
+    note: "ratified floor, carried for the curve assembly"
+  LOD_FIDELITY_THRESHOLD: {value: 0.02, units: fraction}
+  LOD_DELTA_REGION: {value: subject, valid: subject|frame}
+  LOD_SWEEP_SPP_LADDER:
+    value: "64,256,1024"
+    units: samples
+  LOD_SWEEP_SPP_LADDER_TEST: {value: 64, units: samples}
+
+  # Nsight Systems profiling of the representative capture step (one profile per chain run).
+  NSYS_STAGE: {value: validation_set, note: capture stage wrapped in an in-container Nsight Systems profile; empty disables profiling}
+  NSYS_STATS_REPORTS:
+    value: "nvtx_pushpop_sum,cuda_api_sum,osrt_sum"
+    note: nsys stats reports exported to CSV beside the profile; the RTX renderer submits GPU work via Vulkan so CUPTI kernel and memory reports carry no rows for this workload

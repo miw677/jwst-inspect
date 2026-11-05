@@ -1,0 +1,680 @@
+{
+  "schema_version": "split_registry_settings_v1",
+  "catalogue": {
+    "schema_version": "split_catalogue_v1",
+    "families": [
+      {
+        "family_id": "capture:3e6503455ff801cddb801599fbdbd5b8872857890d95f483288a7f525cd09ee9",
+        "target": "jwst",
+        "assignment_timing": "pre_generation",
+        "eligibility": "eligible",
+        "evidence": "/data/groups/benchmark/records/split_registry_7787_jume5fiz/generation-02/profile/group1_smoke.yaml sha256=a74bb64af7157f17645567daf0efc11e1f94bee56f258699d8a151e323ff6cce",
+        "asset_sha256": "f3a9bc5c309ba37312b91c0f20dcd78db16d85e986179f599016d51fcda31d29",
+        "generation_profile_sha256": "70849b787e395d90602c94a689e23977a503ff8aa082c104408742c2575d394f",
+        "lineage": {
+          "anomaly_realization": null,
+          "damage_history": null,
+          "trajectory_family": "3e6503455ff801cddb801599fbdbd5b8872857890d95f483288a7f525cd09ee9",
+          "environment_realization": "3e6503455ff801cddb801599fbdbd5b8872857890d95f483288a7f525cd09ee9",
+          "capture_session": "3e6503455ff801cddb801599fbdbd5b8872857890d95f483288a7f525cd09ee9"
+        },
+        "null_reasons": {
+          "anomaly_realization": "Published nominal scene; no injected anomaly",
+          "damage_history": "Independent nominal camera views; no damage evolution"
+        }
+      },
+      {
+        "family_id": "capture:443836b426543680c30aa5eb60bac8f81ea8b4e9c761f69c5e3c55109e5c182c",
+        "target": "jwst",
+        "assignment_timing": "pre_generation",
+        "eligibility": "eligible",
+        "evidence": "/data/groups/benchmark/records/split_registry_7787_jume5fiz/generation-01/profile/group1_smoke.yaml sha256=f56226ad0049ed700d1c20e9304cac2ff75518e72fc5d6222fbf8a8233b340b8",
+        "asset_sha256": "f3a9bc5c309ba37312b91c0f20dcd78db16d85e986179f599016d51fcda31d29",
+        "generation_profile_sha256": "70849b787e395d90602c94a689e23977a503ff8aa082c104408742c2575d394f",
+        "lineage": {
+          "anomaly_realization": null,
+          "damage_history": null,
+          "trajectory_family": "443836b426543680c30aa5eb60bac8f81ea8b4e9c761f69c5e3c55109e5c182c",
+          "environment_realization": "443836b426543680c30aa5eb60bac8f81ea8b4e9c761f69c5e3c55109e5c182c",
+          "capture_session": "443836b426543680c30aa5eb60bac8f81ea8b4e9c761f69c5e3c55109e5c182c"
+        },
+        "null_reasons": {
+          "anomaly_realization": "Published nominal scene; no injected anomaly",
+          "damage_history": "Independent nominal camera views; no damage evolution"
+        }
+      },
+      {
+        "family_id": "pilot:run_20260924T042017Z_f3b49a",
+        "target": "jwst",
+        "assignment_timing": "retrospective",
+        "eligibility": "quarantine",
+        "quarantine_reason": "Retrospective nominal pilot; no approved pre-generation scenario catalogue",
+        "evidence": "/data/groups/benchmark/records/b1_pilots/pilot_1/manifest.json",
+        "asset_sha256": "f3a9bc5c309ba37312b91c0f20dcd78db16d85e986179f599016d51fcda31d29",
+        "generation_profile_sha256": "f8e4c6d63f8a2afa4d90bc55e77461f1bbdbebd6138ab4e31c736f3677c295a9",
+        "lineage": {
+          "anomaly_realization": null,
+          "damage_history": null,
+          "trajectory_family": "7139ffa6b2a436ac89ff348d6a785b94b13c63019c1798ba9d6fd4aa8fe54ffc",
+          "environment_realization": "7139ffa6b2a436ac89ff348d6a785b94b13c63019c1798ba9d6fd4aa8fe54ffc",
+          "capture_session": "run_20260924T042017Z_f3b49a"
+        },
+        "null_reasons": {
+          "anomaly_realization": "Nominal pilot has no anomaly-realization contract",
+          "damage_history": "Nominal pilot has no damage-history contract"
+        }
+      },
+      {
+        "family_id": "pilot:run_20260924T062221Z_1ee744",
+        "target": "jwst",
+        "assignment_timing": "retrospective",
+        "eligibility": "quarantine",
+        "quarantine_reason": "Retrospective nominal pilot; no approved pre-generation scenario catalogue",
+        "evidence": "/data/groups/benchmark/records/b1_pilots/pilot_2/manifest.json",
+        "asset_sha256": "f3a9bc5c309ba37312b91c0f20dcd78db16d85e986179f599016d51fcda31d29",
+        "generation_profile_sha256": "f8e4c6d63f8a2afa4d90bc55e77461f1bbdbebd6138ab4e31c736f3677c295a9",
+        "lineage": {
+          "anomaly_realization": null,
+          "damage_history": null,
+          "trajectory_family": "7139ffa6b2a436ac89ff348d6a785b94b13c63019c1798ba9d6fd4aa8fe54ffc",
+          "environment_realization": "7139ffa6b2a436ac89ff348d6a785b94b13c63019c1798ba9d6fd4aa8fe54ffc",
+          "capture_session": "run_20260924T062221Z_1ee744"
+        },
+        "null_reasons": {
+          "anomaly_realization": "Nominal pilot has no anomaly-realization contract",
+          "damage_history": "Nominal pilot has no damage-history contract"
+        }
+      }
+    ]
+  },
+  "policy": {
+    "version": "g2-17-initial-proposal-v1",
+    "seed": 50,
+    "weights": {
+      "train": 0.7,
+      "validation": 0.15,
+      "final_hidden": 0.15
+    },
+    "status": "proposed",
+    "acceptance_reference": "Scope and freeze pending Crystal Huang and Yi-wei Liu; see docs/split_registry.md"
+  },
+  "provenance": {
+    "schema_version": "b3_catalogue_sources_v1",
+    "status": "proposal_not_accepted",
+    "scope_decision": "placeholder-first proposal in PR 86 per owner instruction; production scope and scientific acceptance remain pending",
+    "sources": [
+      {
+        "path": "/data/shared/assets/digital_twin/group1_handoff_20260925_r10/faults/fault_registry.yaml",
+        "sha256": "0a70965758b01b3846ec4972da5a941440fc2c9c494fc82b0b3fd2a84d37fe77",
+        "bytes": 10668,
+        "role": "published_definition_not_registered_episode"
+      },
+      {
+        "path": "/data/shared/assets/digital_twin/group1_handoff_20260925_r10/interface_v2/mission_contract_v1_1.yaml",
+        "sha256": "a10bba4ad939714493aff2ec6f0303d3ecaa5d4f75e8b1bd60ff03332a376c87",
+        "bytes": 32131,
+        "role": "published_definition_not_registered_episode"
+      },
+      {
+        "path": "/data/shared/assets/digital_twin/group1_handoff_20260925_r10/interface_v2/inspector_spec_v1.yaml",
+        "sha256": "85eda13fc5fc31b7d7664ef093dc57d88669d7a805e49b43e715f77bdcc5a772",
+        "bytes": 15993,
+        "role": "published_definition_not_registered_episode"
+      },
+      {
+        "path": "/data/shared/assets/digital_twin/group1_handoff_20260925_r10/interface_v2/label_zone_contract_v1.yaml",
+        "sha256": "541c6e7d780e2e451cd62d197c32d1a24b424c2eb2d100a4273f754c3330cd28",
+        "bytes": 14865,
+        "role": "published_definition_not_registered_episode"
+      },
+      {
+        "path": "/data/shared/assets/digital_twin/group1_handoff_20260925_r10/materials/adopted_ranges_jwst.json",
+        "sha256": "fa279ccddc0bd956452766159d03be42c8e2e36f99a1568de5c5707fda4213d3",
+        "bytes": 48330,
+        "role": "published_definition_not_registered_episode"
+      },
+      {
+        "path": "/data/shared/assets/digital_twin/group1_handoff_20260925_r10/provenance.json",
+        "sha256": "09580ca22564c29dc0c576f9cea7b26c39cf7954e6af04f6f1abcb9c626a222d",
+        "bytes": 27526,
+        "role": "source_pin"
+      },
+      {
+        "path": "/data/groups/benchmark/records/b3_split_lineage_7765_lpm67zpr/review/initial/pilot_inventory_verified.json",
+        "sha256": "b5fd4d6cd60fc5f93bc3f5d54eb77650697435ed90692c3b5b5b2283a58b407f",
+        "bytes": 2218939,
+        "role": "source_pin"
+      },
+      {
+        "path": "/data/groups/benchmark/records/b3_split_lineage_7765_lpm67zpr/review/generation-01/registry.json",
+        "sha256": "97d8256e7f51f553a4d18c5f1152deb1a01f8c45c708d915d2ab64b999ef7406",
+        "bytes": 1854,
+        "role": "source_pin"
+      },
+      {
+        "path": "/data/groups/benchmark/records/b3_split_lineage_7765_lpm67zpr/review/generation-02/registry.json",
+        "sha256": "af19c44d5d297879d156441d687aae396b7fe51d1c1260f64d55ad0c375f1850",
+        "bytes": 1843,
+        "role": "source_pin"
+      },
+      {
+        "path": "benchmark/interface/field_privilege_register_v2.json",
+        "sha256": "3fa189429b0cea5a8a653f3e09ee6818c764d8441ae8e5b82b5b9e7dd247f904",
+        "bytes": 13837,
+        "role": "source_pin_repo_path_at_commit",
+        "commit": "cef71d1aa374cd769c67409a5c5e664257a63e48"
+      },
+      {
+        "path": "benchmark/interface/synthetic_schema_v2.json",
+        "sha256": "258ec398512967ffdf39b57ebb87d3f518480e96086699cce3c48c7ffd037d6b",
+        "bytes": 37740,
+        "role": "source_pin_repo_path_at_commit",
+        "commit": "224c65eea81c40eea3621dd9c3a4ab44184448c2"
+      }
+    ],
+    "published_scenarios": [
+      {
+        "id": "nominal",
+        "description": "JWST survey at the declared clearance and speed envelope under constructed attitude",
+        "epoch": "release_epoch_jwst",
+        "inputs": [
+          "config/observatory/encounter_jwst.json",
+          "config/targets/jwst/target.yaml",
+          "/data/shared/assets/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda",
+          "/data/shared/assets/digital_twin/inspector_microsat_v2/inspector_spec.yaml"
+        ]
+      },
+      {
+        "id": "degraded_sensor",
+        "description": "the nominal survey with the camera noise model and range dropout of the measurement specification enabled",
+        "epoch": "release_epoch_jwst",
+        "inputs": [
+          "config/observatory/encounter_jwst.json",
+          "interface/v2/inspector_spec_v1.yaml#sensors.camera.noise_model",
+          "interface/v2/inspector_spec_v1.yaml#sensors.range.noise_model.dropout"
+        ]
+      },
+      {
+        "id": "damaged_target",
+        "description": "the nominal survey on a target carrying a declared fault variant with its truth record",
+        "epoch": "release_epoch_jwst",
+        "inputs": [
+          "config/observatory/encounter_jwst.json",
+          "config/targets/jwst/fault_registry.yaml#families.visual.mli_missing",
+          "src/programs/fault_inject.py",
+          "/data/shared/assets/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda"
+        ],
+        "note": "python -m programs.fault_inject inject --registry config/targets/jwst/fault_registry.yaml --family mli_missing --severity <band> --seed <episode seed> --stage /data/shared/assets/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda --out-dir <episode directory> authors the damaged stage and its truth record from the G1-24 registry; the families the registry marks specified follow with the G1-12S pilot of 2026-10-02 and join as further damaged-target variants"
+      },
+      {
+        "id": "transfer",
+        "description": "the same inspector and controller on the Roman target, untouched configuration",
+        "epoch": "release_epoch_roman",
+        "inputs": [
+          "config/observatory/encounter_roman.json",
+          "config/targets/roman/target.yaml",
+          "/data/shared/assets/digital_twin/roman_inspect_scene_v0_2/roman_inspect_scene_v0_2.usda"
+        ],
+        "note": "the relocatable Roman release; the validator walks its composition and finds nothing outside the published roots"
+      }
+    ],
+    "fault_capabilities": [
+      {
+        "category": "visual",
+        "id": "mli_missing",
+        "injection": {
+          "status": "implemented",
+          "program": "src/programs/fault_inject.py",
+          "min_faces_in_patch": 4,
+          "max_attempts": 64
+        },
+        "representable_bands": [
+          "minor",
+          "moderate",
+          "severe"
+        ],
+        "enrollment": "pending actual family/realization definition; not eligible by taxonomy alone"
+      },
+      {
+        "category": "visual",
+        "id": "sunshield_tear",
+        "injection": {
+          "status": "specified",
+          "reason": "the published membranes are too coarse for a tear inside the bands; the G1-12S pilot retessellates the torn region (2026-10-02)"
+        },
+        "representable_bands": [],
+        "enrollment": "pending actual family/realization definition; not eligible by taxonomy alone"
+      },
+      {
+        "category": "visual",
+        "id": "c3_micrometeoroid",
+        "injection": {
+          "status": "specified",
+          "reason": "segment faces are far larger than every band, so the pilot needs a displacement or decal representation (2026-10-02)"
+        },
+        "representable_bands": [],
+        "enrollment": "pending actual family/realization definition; not eligible by taxonomy alone"
+      },
+      {
+        "category": "temporal",
+        "id": "attitude_estimate_bias",
+        "injection": {
+          "status": "command",
+          "program": "src/programs/fault_inject.py",
+          "consumer": "Group 3 runtime applies the command (card G1-23)"
+        },
+        "representable_bands": null,
+        "enrollment": "pending actual family/realization definition; not eligible by taxonomy alone"
+      },
+      {
+        "category": "temporal",
+        "id": "thrust_underperformance",
+        "injection": {
+          "status": "command",
+          "program": "src/programs/fault_inject.py",
+          "consumer": "Group 3 runtime applies the command (card G1-23)"
+        },
+        "representable_bands": null,
+        "enrollment": "pending actual family/realization definition; not eligible by taxonomy alone"
+      },
+      {
+        "category": "temporal",
+        "id": "power_deviation",
+        "injection": {
+          "status": "command",
+          "program": "src/programs/fault_inject.py",
+          "consumer": "Group 3 runtime applies the command (card G1-23)"
+        },
+        "representable_bands": null,
+        "enrollment": "pending actual family/realization definition; not eligible by taxonomy alone"
+      }
+    ],
+    "registry_identity_note": "Compilation creates a new registry identity; prior run manifests remain bound to their original registries. Previous family content, roles and seeds were checked unchanged.",
+    "evidence_locators": {
+      "note": "Catalogue evidence paths point directly to sealed shared records. Historical registries retain their original locators; preservation permits only content-verified locator changes with identical SHA256 and otherwise identical family fields.",
+      "capture:3e6503455ff801cddb801599fbdbd5b8872857890d95f483288a7f525cd09ee9": "/data/groups/benchmark/records/split_registry_7787_jume5fiz/generation-02/profile/group1_smoke.yaml",
+      "capture:443836b426543680c30aa5eb60bac8f81ea8b4e9c761f69c5e3c55109e5c182c": "/data/groups/benchmark/records/split_registry_7787_jume5fiz/generation-01/profile/group1_smoke.yaml"
+    }
+  },
+  "proposals": {
+    "schema_version": "b3_decision_placeholders_v1",
+    "status": "proposed_not_accepted",
+    "purpose": "Reviewable proposals in PR 86; this file is not a split catalogue, registry or generator configuration.",
+    "executable": false,
+    "decisions": [
+      {
+        "id": "catalogue_scope",
+        "proposal": "Retain the four evidenced rows and describe nominal mission, degraded sensor, damaged target, temporal fault and Roman transfer as proposed extensions.",
+        "decision_needed": "Select the initial production scope and minimum family/class coverage.",
+        "decision_owners": [
+          "Crystal Huang",
+          "Yi-wei Liu"
+        ],
+        "resolve_before": "Accepting the initial production catalogue",
+        "status": "proposed",
+        "acceptance_reference": null
+      },
+      {
+        "id": "split_allocation",
+        "proposal": {
+          "policy_reference": "#/policy",
+          "unit": "complete causal component"
+        },
+        "decision_needed": "Approve the allocation and document any coverage exception or dated amendment.",
+        "decision_owners": [
+          "Crystal Huang",
+          "Yi-wei Liu"
+        ],
+        "resolve_before": "Freezing the production registry",
+        "status": "proposed",
+        "acceptance_reference": null
+      },
+      {
+        "id": "stress_families",
+        "proposal": "Keep unseen severity, lighting, sensor-fault and dynamics combinations separate from development families.",
+        "decision_needed": "Name the held-out conditions, family counts and explicit registry representation; the current three-weight allocator does not implement a stress partition.",
+        "decision_owners": [
+          "Crystal Huang",
+          "Yi-wei Liu"
+        ],
+        "consult": [
+          "Arturo M. Gamboa",
+          "Group 3 training owners"
+        ],
+        "resolve_before": "Generating or claiming a stress evaluation set",
+        "status": "proposed",
+        "acceptance_reference": null
+      },
+      {
+        "id": "leakage_screen",
+        "proposal": {
+          "descriptor": "RGB mean pooling, centering, normalization and cosine",
+          "descriptor_side": 32,
+          "near_cosine": 0.999
+        },
+        "decision_needed": "Review calibration evidence and candidate dispositions; the proposed threshold is not an independence guarantee.",
+        "decision_owners": [
+          "Yi-wei Liu",
+          "Crystal Huang"
+        ],
+        "resolve_before": "Accepting the leakage audit for a dataset release",
+        "status": "proposed",
+        "acceptance_reference": null
+      },
+      {
+        "id": "final_access",
+        "proposal": {
+          "steward": null,
+          "developer_access": "denied to final evaluation data",
+          "evaluation": "after checkpoint freeze",
+          "roman": "quarantined from JWST development"
+        },
+        "decision_needed": "Name the steward and access location, approve procedures and verify actual permissions.",
+        "decision_owners": [
+          "Crystal Huang",
+          "Yi-wei Liu"
+        ],
+        "consult": [
+          "Workstation administrator for permission changes"
+        ],
+        "resolve_before": "Locking the final evaluation set",
+        "status": "proposed",
+        "acceptance_reference": null
+      },
+      {
+        "id": "consumer_handoff",
+        "proposal": "Provide versioned manifests, API examples and a runnable receiving check.",
+        "decision_needed": "Record actual receiving results and designate the Group 3 receiving owner.",
+        "decision_owners": [
+          "Chloe Seo",
+          "Arturo M. Gamboa",
+          "Group 3 designated receiving owner (TBD)"
+        ],
+        "resolve_before": "Declaring downstream handoff complete",
+        "status": "proposed",
+        "acceptance_reference": null
+      },
+      {
+        "id": "predecessor_disposition",
+        "proposal": "Reference published G2-01/G2-16 contracts and retain any pending A3b receiving status.",
+        "decision_needed": "Record predecessor acceptance or a specifically approved limited-scope disposition.",
+        "decision_owners": [
+          "Crystal Huang",
+          "Yi-wei Liu"
+        ],
+        "consult": [
+          "G2-01/G2-16 owners and receiving stakeholders"
+        ],
+        "resolve_before": "Claiming the corresponding B3 dependency is satisfied",
+        "status": "proposed",
+        "acceptance_reference": null
+      },
+      {
+        "id": "smoke_quality",
+        "proposal": "Use generation-02 only as a structural lineage fixture; preserve the nominal quality failure.",
+        "decision_needed": "Record a G2-03/B2 disposition for this capture if it is to be called quality-accepted training data.",
+        "decision_owners": [
+          "Chi Chun Siu"
+        ],
+        "resolve_before": "Using this smoke as an accepted training release",
+        "status": "proposed",
+        "acceptance_reference": null
+      }
+    ],
+    "scenario_placeholders": [
+      {
+        "id": "nominal_mission",
+        "source": "mission_contract_v1_1.yaml#scenarios.nominal",
+        "proposal": "JWST survey under the published mission envelope",
+        "decision_owners": [
+          "Crystal Huang",
+          "Yi-wei Liu"
+        ],
+        "implementation_contact": "Arturo M. Gamboa",
+        "status": "proposed_placeholder",
+        "executable": false,
+        "proposed_parameters": {
+          "family_count": null,
+          "generation_profile_sha256": null,
+          "anomaly_realization": null,
+          "damage_history": null,
+          "trajectory_family": null,
+          "environment_realization": null,
+          "capture_session": null
+        },
+        "missing_value_meaning": "null means unresolved, not an eligible nominal null reason",
+        "resolve_before": "Enrollment in an executable registry; pin actual inputs and preserve control ancestry"
+      },
+      {
+        "id": "degraded_sensor",
+        "source": "mission_contract_v1_1.yaml#scenarios.degraded_sensor",
+        "proposal": "Pair the nominal mission with declared noise/dropout realizations; preserve shared ancestry",
+        "decision_owners": [
+          "Crystal Huang",
+          "Yi-wei Liu"
+        ],
+        "implementation_contact": "Chi Chun Siu and Group 3 sensor/runtime owners",
+        "status": "proposed_placeholder",
+        "executable": false,
+        "proposed_parameters": {
+          "family_count": null,
+          "generation_profile_sha256": null,
+          "anomaly_realization": null,
+          "damage_history": null,
+          "trajectory_family": null,
+          "environment_realization": null,
+          "capture_session": null
+        },
+        "missing_value_meaning": "null means unresolved, not an eligible nominal null reason",
+        "resolve_before": "Enrollment in an executable registry; pin actual inputs and preserve control ancestry"
+      },
+      {
+        "id": "damaged_target",
+        "source": "mission_contract_v1_1.yaml#scenarios.damaged_target",
+        "proposal": "Begin with published mli_missing capability and paired healthy controls; other fault types await supported realization evidence",
+        "decision_owners": [
+          "Crystal Huang",
+          "Yi-wei Liu"
+        ],
+        "implementation_contact": "Arturo M. Gamboa; consult Chenchen Shen for Group 1 fault definitions",
+        "status": "proposed_placeholder",
+        "executable": false,
+        "proposed_parameters": {
+          "family_count": null,
+          "generation_profile_sha256": null,
+          "anomaly_realization": null,
+          "damage_history": null,
+          "trajectory_family": null,
+          "environment_realization": null,
+          "capture_session": null
+        },
+        "missing_value_meaning": "null means unresolved, not an eligible nominal null reason",
+        "resolve_before": "Enrollment in an executable registry; pin actual inputs and preserve control ancestry"
+      },
+      {
+        "id": "temporal_fault",
+        "source": "fault_registry.yaml#families.temporal",
+        "proposal": "Plan episodes using the published attitude, thrust and power fault commands",
+        "decision_owners": [
+          "Crystal Huang",
+          "Yi-wei Liu"
+        ],
+        "implementation_contact": "Chi Chun Siu and Group 3 runtime/training owners",
+        "status": "proposed_placeholder",
+        "executable": false,
+        "proposed_parameters": {
+          "family_count": null,
+          "generation_profile_sha256": null,
+          "anomaly_realization": null,
+          "damage_history": null,
+          "trajectory_family": null,
+          "environment_realization": null,
+          "capture_session": null
+        },
+        "missing_value_meaning": "null means unresolved, not an eligible nominal null reason",
+        "resolve_before": "Enrollment in an executable registry; pin actual inputs and preserve control ancestry"
+      },
+      {
+        "id": "roman_transfer",
+        "source": "mission_contract_v1_1.yaml#scenarios.transfer",
+        "proposal": "Keep all future Roman captures quarantined from JWST model development",
+        "decision_owners": [
+          "Crystal Huang",
+          "Yi-wei Liu"
+        ],
+        "implementation_contact": "Group 2 transfer and Group 3 training owners",
+        "status": "proposed_placeholder",
+        "executable": false,
+        "proposed_parameters": {
+          "family_count": null,
+          "generation_profile_sha256": null,
+          "anomaly_realization": null,
+          "damage_history": null,
+          "trajectory_family": null,
+          "environment_realization": null,
+          "capture_session": null
+        },
+        "missing_value_meaning": "null means unresolved, not an eligible nominal null reason",
+        "resolve_before": "Enrollment in an executable registry; pin actual inputs and preserve control ancestry"
+      }
+    ]
+  },
+  "campaign_proposal": {
+    "schema_version": "split_campaign_proposal_v1",
+    "status": "proposed",
+    "executable": false,
+    "campaign_id": "nominal-10k-v1",
+    "target_valid_frames": 10000,
+    "default_valid_frames_per_family": 500,
+    "frame_unit": "One complete observation with both RT/PT outputs; renderer images are not separate frames.",
+    "scope": "Initial nominal JWST camera-view dataset; no temporal mission, anomaly or stress coverage claimed.",
+    "output_proposal": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "renderer": "counterfactual",
+      "required_outputs": "Use the reviewed full-output schema/profile, identical across splits."
+    },
+    "capture_proposal": "20 planned capture families using independent declared view/environment realizations within the approved nominal profile. Planned groups are hypotheses, not evidence of independence.",
+    "quality_policy_reference": "Resolve against the accepted G2-03 profile; provisional PR84 passing screens do not imply release acceptance.",
+    "replacement_policy": "Count only valid complete frames; retain rejected attempts and their lineage. Any replacement remains in the same family and split.",
+    "unresolved": {
+      "scene_sha256": null,
+      "generation_profile_sha256": null,
+      "quality_policy_sha256": null,
+      "repeatability_acceptance_reference": null,
+      "scientific_acceptance_reference": null
+    },
+    "family_defaults": {
+      "scenario": "nominal_camera_views",
+      "independence_status": "unverified",
+      "lineage": {
+        "anomaly_realization": null,
+        "damage_history": null,
+        "trajectory_family": null,
+        "environment_realization": null,
+        "capture_session": null
+      },
+      "null_meaning": "Unresolved proposal values; not executable nominal-null explanations."
+    },
+    "families": [
+      {
+        "family_id": "nominal-10k-v1:family:001",
+        "planning_group": "nominal-10k-v1:family:001"
+      },
+      {
+        "family_id": "nominal-10k-v1:family:002",
+        "planning_group": "nominal-10k-v1:family:002"
+      },
+      {
+        "family_id": "nominal-10k-v1:family:003",
+        "planning_group": "nominal-10k-v1:family:003"
+      },
+      {
+        "family_id": "nominal-10k-v1:family:004",
+        "planning_group": "nominal-10k-v1:family:004"
+      },
+      {
+        "family_id": "nominal-10k-v1:family:005",
+        "planning_group": "nominal-10k-v1:family:005"
+      },
+      {
+        "family_id": "nominal-10k-v1:family:006",
+        "planning_group": "nominal-10k-v1:family:006"
+      },
+      {
+        "family_id": "nominal-10k-v1:family:007",
+        "planning_group": "nominal-10k-v1:family:007"
+      },
+      {
+        "family_id": "nominal-10k-v1:family:008",
+        "planning_group": "nominal-10k-v1:family:008"
+      },
+      {
+        "family_id": "nominal-10k-v1:family:009",
+        "planning_group": "nominal-10k-v1:family:009"
+      },
+      {
+        "family_id": "nominal-10k-v1:family:010",
+        "planning_group": "nominal-10k-v1:family:010"
+      },
+      {
+        "family_id": "nominal-10k-v1:family:011",
+        "planning_group": "nominal-10k-v1:family:011"
+      },
+      {
+        "family_id": "nominal-10k-v1:family:012",
+        "planning_group": "nominal-10k-v1:family:012"
+      },
+      {
+        "family_id": "nominal-10k-v1:family:013",
+        "planning_group": "nominal-10k-v1:family:013"
+      },
+      {
+        "family_id": "nominal-10k-v1:family:014",
+        "planning_group": "nominal-10k-v1:family:014"
+      },
+      {
+        "family_id": "nominal-10k-v1:family:015",
+        "planning_group": "nominal-10k-v1:family:015"
+      },
+      {
+        "family_id": "nominal-10k-v1:family:016",
+        "planning_group": "nominal-10k-v1:family:016"
+      },
+      {
+        "family_id": "nominal-10k-v1:family:017",
+        "planning_group": "nominal-10k-v1:family:017"
+      },
+      {
+        "family_id": "nominal-10k-v1:family:018",
+        "planning_group": "nominal-10k-v1:family:018"
+      },
+      {
+        "family_id": "nominal-10k-v1:family:019",
+        "planning_group": "nominal-10k-v1:family:019"
+      },
+      {
+        "family_id": "nominal-10k-v1:family:020",
+        "planning_group": "nominal-10k-v1:family:020"
+      }
+    ],
+    "revision_rule": "Keep these identifiers and seed fixed. Resolve real ancestry before enrollment; shared ancestry can change component allocation and requires plan review, never seed/ID searching to obtain a desired role.",
+    "owners": {
+      "campaign": "Arturo M. Gamboa",
+      "split_policy": [
+        "Crystal Huang",
+        "Yi-wei Liu"
+      ],
+      "quality": "Chi Chun Siu"
+    },
+    "rationale": "Twenty equal-budget capture families provide multiple validation/final groups while keeping review and generation manageable; 500 is a proposed family budget, not evidence of statistical sufficiency or a scheduler chunk size.",
+    "operations": {
+      "family_vs_job": "A family may span interrupted/resumed jobs; preserve family ID, derived seed, config and frame ownership.",
+      "resume": "Use existing checkpoint-verified resume and watchdog; do not allocate a new family on retry.",
+      "capacity": "Measure valid-frame yield, throughput and storage for the resolved profile before the full campaign; resource allocation is not prescribed by this proposal.",
+      "final_access": "Final-hidden role is a planned routing allocation; resolve steward/location/access before generating a confidential final set."
+    }
+  }
+}

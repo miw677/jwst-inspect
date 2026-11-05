@@ -1,0 +1,29 @@
+# Experiment layer for inspector_v4_build_v1 (G1-03, G1-08); overridable with DT_<NAME>.
+# Inspector v4: the v3 vehicle rebuilt by the published builder with four braking ports (D-apmc5-919 and the owner's redesign of Nov 4, 2026); braking feasibility on v3 and v4, the record comparison, exterior renders and the v4 package.
+layer: experiment
+experiment: inspector_v4_build_v1
+knobs:
+  V4_V3_PACKAGE:
+    value: /data/shared/assets/digital_twin/inspector_microsat/versions/v3
+    note: the published v3 package whose payload design and record the build composes and whose record v4 is compared with
+  V4_SOURCE:
+    value: /data/shared/raw/observatory_inputs/veritas/supplied/VERITAS_H_Full_Scene.usdz
+    note: the supplied VERITAS H model; its digest must equal the engineering specification's source digest
+  V4_BRAKING_DESIGN:
+    value: config/observatory/inspector_braking_v4.json
+    note: the braking design the builder adds
+  V4_MISSION_SCENE:
+    value: /data/shared/assets/digital_twin/mission_scene/versions/v3/mission_scene_v3.usda
+    note: the mission Sun cloned into the showroom, as for the v3 build
+  V4_FEASIBILITY_ATTITUDES:
+    value: 4000
+    units: attitudes
+    note: Fibonacci attitudes the best-attitude capacity is taken over
+  V4_HERO_SPP:
+    value: 256
+    units: samples
+    note: the v3 build's exterior samples
+  V4_CAPTURE_WORKERS:
+    value: 1
+    units: workers
+    note: one showroom launch; the build and feasibility sweeps run on the host between device sweeps

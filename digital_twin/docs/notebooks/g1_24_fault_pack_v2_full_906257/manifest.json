@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "g1_24_fault_pack_v2_full_906257",
+ "description": "fault pack v3 from the rebuilt tear and perforation scenes and the v2 flagship, marking masks from jwst_anomaly_scenes v2's repeat verdicts, job 13081",
+ "attempt_root": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_fault_pack_v2__20261010T175441Z__apmc5__906257/attempt",
+ "created_utc": "2026-10-10T17:57:49Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "g1_24_fault_pack_v2": {
+    "ipynb": 0,
+    "html": 0,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "g1_24_fault_pack_v2_full_906257/g1_24_fault_pack_v2.ipynb",
+   "stage": "g1_24_fault_pack_v2",
+   "kind": "ipynb",
+   "sha256": "b423d9f9b70fa50d98e7632d813739c8dc8c60c2e3918953971aee85165546f9",
+   "bytes": 585691,
+   "source_sha256": "b423d9f9b70fa50d98e7632d813739c8dc8c60c2e3918953971aee85165546f9",
+   "run_id": "g1_24_fault_pack_v2__20261010T175441Z__apmc5__906257",
+   "slurm_job_id": "13081",
+   "run_mode": "full"
+  },
+  {
+   "path": "g1_24_fault_pack_v2_full_906257/g1_24_fault_pack_v2.html",
+   "stage": "g1_24_fault_pack_v2",
+   "kind": "html",
+   "sha256": "f12680e2aa9c3d165a0398b0bf45d426b671b2f61a332e996a474a84dfaf30dd",
+   "bytes": 1002658,
+   "source_sha256": "f12680e2aa9c3d165a0398b0bf45d426b671b2f61a332e996a474a84dfaf30dd",
+   "run_id": "g1_24_fault_pack_v2__20261010T175441Z__apmc5__906257",
+   "slurm_job_id": "13081",
+   "run_mode": "full"
+  },
+  {
+   "path": "g1_24_fault_pack_v2_full_906257/g1_24_fault_pack_v2.pdf",
+   "stage": "g1_24_fault_pack_v2",
+   "kind": "pdf",
+   "sha256": "e84b78fa6497b2495f62fbe7f4f279634c2b49e7f1687450b6f99350ce549a4d",
+   "bytes": 370590,
+   "source_sha256": "88057d9c0ecf1acabbf4afb43b2567139301d5ec3ae8dc58f863af60706d91c2",
+   "run_id": "g1_24_fault_pack_v2__20261010T175441Z__apmc5__906257",
+   "slurm_job_id": "13081",
+   "run_mode": "full"
+  }
+ ]
+}

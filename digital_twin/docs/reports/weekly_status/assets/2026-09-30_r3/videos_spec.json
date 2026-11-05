@@ -1,0 +1,1247 @@
+{
+ "report": "2026-09-30_r3_group1_weekly_status",
+ "videos": [
+  {
+   "id": "jwst_before_after",
+   "title": "JWST inspect scene: v1.1 against v2, same camera and light (mirror specular preset)",
+   "cards": [
+    "G1-05",
+    "G1-18"
+   ],
+   "hold_s": 3.0,
+   "slides": [
+    {
+     "caption": "approach: v2 binds 14 measured materials, the gold mirror reflects black space instead of glowing",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/mirror_specular/approach__rgb.png",
+       "label": "JWST v1.1"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/approach__rgb.png",
+       "label": "JWST v2"
+      }
+     ]
+    },
+    {
+     "caption": "three quarter upper: v2 binds 14 measured materials, the gold mirror reflects black space instead of glowing",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/mirror_specular/three_quarter_upper__rgb.png",
+       "label": "JWST v1.1"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/three_quarter_upper__rgb.png",
+       "label": "JWST v2"
+      }
+     ]
+    },
+    {
+     "caption": "three quarter lower: v2 binds 14 measured materials, the gold mirror reflects black space instead of glowing",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/mirror_specular/three_quarter_lower__rgb.png",
+       "label": "JWST v1.1"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/three_quarter_lower__rgb.png",
+       "label": "JWST v2"
+      }
+     ]
+    },
+    {
+     "caption": "mirror face on: v2 binds 14 measured materials, the gold mirror reflects black space instead of glowing",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/mirror_specular/mirror_face_on__rgb.png",
+       "label": "JWST v1.1"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/mirror_face_on__rgb.png",
+       "label": "JWST v2"
+      }
+     ]
+    },
+    {
+     "caption": "mirror oblique: v2 binds 14 measured materials, the gold mirror reflects black space instead of glowing",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/mirror_specular/mirror_oblique__rgb.png",
+       "label": "JWST v1.1"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/mirror_oblique__rgb.png",
+       "label": "JWST v2"
+      }
+     ]
+    },
+    {
+     "caption": "mirror closeup: v2 binds 14 measured materials, the gold mirror reflects black space instead of glowing",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/mirror_specular/mirror_closeup__rgb.png",
+       "label": "JWST v1.1"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/mirror_closeup__rgb.png",
+       "label": "JWST v2"
+      }
+     ]
+    },
+    {
+     "caption": "sunshield top: v2 binds 14 measured materials, the gold mirror reflects black space instead of glowing",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/mirror_specular/sunshield_top__rgb.png",
+       "label": "JWST v1.1"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/sunshield_top__rgb.png",
+       "label": "JWST v2"
+      }
+     ]
+    },
+    {
+     "caption": "sunshield backlit: v2 binds 14 measured materials, the gold mirror reflects black space instead of glowing",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/mirror_specular/sunshield_backlit__rgb.png",
+       "label": "JWST v1.1"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/sunshield_backlit__rgb.png",
+       "label": "JWST v2"
+      }
+     ]
+    },
+    {
+     "caption": "sunshield closeup: v2 binds 14 measured materials, the gold mirror reflects black space instead of glowing",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/mirror_specular/sunshield_closeup__rgb.png",
+       "label": "JWST v1.1"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/sunshield_closeup__rgb.png",
+       "label": "JWST v2"
+      }
+     ]
+    },
+    {
+     "caption": "bus detail: v2 binds 14 measured materials, the gold mirror reflects black space instead of glowing",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/mirror_specular/bus_detail__rgb.png",
+       "label": "JWST v1.1"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/bus_detail__rgb.png",
+       "label": "JWST v2"
+      }
+     ]
+    },
+    {
+     "caption": "secondary instrument side: v2 binds 14 measured materials, the gold mirror reflects black space instead of glowing",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/mirror_specular/secondary_instrument_side__rgb.png",
+       "label": "JWST v1.1"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/secondary_instrument_side__rgb.png",
+       "label": "JWST v2"
+      }
+     ]
+    },
+    {
+     "caption": "array antenna side: v2 binds 14 measured materials, the gold mirror reflects black space instead of glowing",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/mirror_specular/array_antenna_side__rgb.png",
+       "label": "JWST v1.1"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/array_antenna_side__rgb.png",
+       "label": "JWST v2"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "roman_before_after",
+   "title": "Roman inspect scene: v0.2, v2 and v3, same camera and light (grazing relief preset)",
+   "cards": [
+    "G1-05",
+    "G1-25"
+   ],
+   "hold_s": 3.0,
+   "slides": [
+    {
+     "caption": "approach: v2 fits flight geometry and photo-evidenced materials; v3 closes the sun-shield joints",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/validation_renders/grazing_relief/approach__rgb.png",
+       "label": "Roman v0.2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v2/validation_renders/grazing_relief/approach__rgb.png",
+       "label": "Roman v2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/validation_renders/grazing_relief/approach__rgb.png",
+       "label": "Roman v3"
+      }
+     ]
+    },
+    {
+     "caption": "three quarter upper: v2 fits flight geometry and photo-evidenced materials; v3 closes the sun-shield joints",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/validation_renders/grazing_relief/three_quarter_upper__rgb.png",
+       "label": "Roman v0.2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v2/validation_renders/grazing_relief/three_quarter_upper__rgb.png",
+       "label": "Roman v2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/validation_renders/grazing_relief/three_quarter_upper__rgb.png",
+       "label": "Roman v3"
+      }
+     ]
+    },
+    {
+     "caption": "three quarter lower: v2 fits flight geometry and photo-evidenced materials; v3 closes the sun-shield joints",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/validation_renders/grazing_relief/three_quarter_lower__rgb.png",
+       "label": "Roman v0.2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v2/validation_renders/grazing_relief/three_quarter_lower__rgb.png",
+       "label": "Roman v2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/validation_renders/grazing_relief/three_quarter_lower__rgb.png",
+       "label": "Roman v3"
+      }
+     ]
+    },
+    {
+     "caption": "mirror face on: v2 fits flight geometry and photo-evidenced materials; v3 closes the sun-shield joints",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/validation_renders/grazing_relief/mirror_face_on__rgb.png",
+       "label": "Roman v0.2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v2/validation_renders/grazing_relief/mirror_face_on__rgb.png",
+       "label": "Roman v2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/validation_renders/grazing_relief/mirror_face_on__rgb.png",
+       "label": "Roman v3"
+      }
+     ]
+    },
+    {
+     "caption": "mirror oblique: v2 fits flight geometry and photo-evidenced materials; v3 closes the sun-shield joints",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/validation_renders/grazing_relief/mirror_oblique__rgb.png",
+       "label": "Roman v0.2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v2/validation_renders/grazing_relief/mirror_oblique__rgb.png",
+       "label": "Roman v2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/validation_renders/grazing_relief/mirror_oblique__rgb.png",
+       "label": "Roman v3"
+      }
+     ]
+    },
+    {
+     "caption": "mirror closeup: v2 fits flight geometry and photo-evidenced materials; v3 closes the sun-shield joints",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/validation_renders/grazing_relief/mirror_closeup__rgb.png",
+       "label": "Roman v0.2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v2/validation_renders/grazing_relief/mirror_closeup__rgb.png",
+       "label": "Roman v2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/validation_renders/grazing_relief/mirror_closeup__rgb.png",
+       "label": "Roman v3"
+      }
+     ]
+    },
+    {
+     "caption": "sunshield top: v2 fits flight geometry and photo-evidenced materials; v3 closes the sun-shield joints",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/validation_renders/grazing_relief/sunshield_top__rgb.png",
+       "label": "Roman v0.2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v2/validation_renders/grazing_relief/sunshield_top__rgb.png",
+       "label": "Roman v2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/validation_renders/grazing_relief/sunshield_top__rgb.png",
+       "label": "Roman v3"
+      }
+     ]
+    },
+    {
+     "caption": "sunshield backlit: v2 fits flight geometry and photo-evidenced materials; v3 closes the sun-shield joints",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/validation_renders/grazing_relief/sunshield_backlit__rgb.png",
+       "label": "Roman v0.2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v2/validation_renders/grazing_relief/sunshield_backlit__rgb.png",
+       "label": "Roman v2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/validation_renders/grazing_relief/sunshield_backlit__rgb.png",
+       "label": "Roman v3"
+      }
+     ]
+    },
+    {
+     "caption": "sunshield closeup: v2 fits flight geometry and photo-evidenced materials; v3 closes the sun-shield joints",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/validation_renders/grazing_relief/sunshield_closeup__rgb.png",
+       "label": "Roman v0.2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v2/validation_renders/grazing_relief/sunshield_closeup__rgb.png",
+       "label": "Roman v2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/validation_renders/grazing_relief/sunshield_closeup__rgb.png",
+       "label": "Roman v3"
+      }
+     ]
+    },
+    {
+     "caption": "bus detail: v2 fits flight geometry and photo-evidenced materials; v3 closes the sun-shield joints",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/validation_renders/grazing_relief/bus_detail__rgb.png",
+       "label": "Roman v0.2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v2/validation_renders/grazing_relief/bus_detail__rgb.png",
+       "label": "Roman v2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/validation_renders/grazing_relief/bus_detail__rgb.png",
+       "label": "Roman v3"
+      }
+     ]
+    },
+    {
+     "caption": "secondary instrument side: v2 fits flight geometry and photo-evidenced materials; v3 closes the sun-shield joints",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/validation_renders/grazing_relief/secondary_instrument_side__rgb.png",
+       "label": "Roman v0.2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v2/validation_renders/grazing_relief/secondary_instrument_side__rgb.png",
+       "label": "Roman v2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/validation_renders/grazing_relief/secondary_instrument_side__rgb.png",
+       "label": "Roman v3"
+      }
+     ]
+    },
+    {
+     "caption": "array antenna side: v2 fits flight geometry and photo-evidenced materials; v3 closes the sun-shield joints",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/validation_renders/grazing_relief/array_antenna_side__rgb.png",
+       "label": "Roman v0.2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v2/validation_renders/grazing_relief/array_antenna_side__rgb.png",
+       "label": "Roman v2"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/validation_renders/grazing_relief/array_antenna_side__rgb.png",
+       "label": "Roman v3"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "jwst_v2_lookdev_tour",
+   "title": "JWST inspect scene v2, look-dev in the cleanroom preset (64 samples per pixel)",
+   "cards": [
+    "G1-05",
+    "G1-18"
+   ],
+   "hold_s": 2.0,
+   "slides": [
+    {
+     "caption": "approach",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/approach__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "array antenna side",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/array_antenna_side__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "bus detail",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/bus_detail__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "closeup backplane rear",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_backplane_rear__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "closeup booms",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_booms__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "closeup bus",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_bus__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "closeup isim",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_isim__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "closeup mirror edge",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_mirror_edge__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "closeup mirror segments",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_mirror_segments__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "closeup secondary mirror",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_secondary_mirror__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "closeup solar array",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_solar_array__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "closeup sunshield sun side",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_sunshield_sun_side__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "closeup sunshield telescope side",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_sunshield_telescope_side__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "closeup thermal blanket",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_thermal_blanket__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "closeup tower",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_tower__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "mirror closeup",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/mirror_closeup__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "mirror face on",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/mirror_face_on__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "mirror oblique",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/mirror_oblique__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "secondary instrument side",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/secondary_instrument_side__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "sunshield backlit",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/sunshield_backlit__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "sunshield closeup",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/sunshield_closeup__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "sunshield top",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/sunshield_top__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "three quarter lower",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/three_quarter_lower__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "three quarter upper",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/three_quarter_upper__rgb.png"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "roman_v3_lookdev_tour",
+   "title": "Roman inspect scene v3, look-dev in the cleanroom preset (64 samples per pixel)",
+   "cards": [
+    "G1-25"
+   ],
+   "hold_s": 2.0,
+   "slides": [
+    {
+     "caption": "approach",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/approach__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "array antenna side",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/array_antenna_side__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "bus detail",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/bus_detail__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "closeup antenna",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_antenna__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "closeup aperture cover",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_aperture_cover__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "closeup barrel interior",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_barrel_interior__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "closeup bus",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_bus__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "closeup instruments",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_instruments__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "closeup primary mirror",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_primary_mirror__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "closeup solar array",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_solar_array__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "closeup truss",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_truss__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "mirror closeup",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/mirror_closeup__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "mirror face on",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/mirror_face_on__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "mirror oblique",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/mirror_oblique__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "secondary instrument side",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/secondary_instrument_side__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "sunshield backlit",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/sunshield_backlit__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "sunshield closeup",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/sunshield_closeup__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "sunshield top",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/sunshield_top__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "three quarter lower",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/three_quarter_lower__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "three quarter upper",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/three_quarter_upper__rgb.png"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "microsat_v6_tour",
+   "title": "VERITAS H inspector v6, path traced in the mission light",
+   "cards": [
+    "G1-08"
+   ],
+   "hold_s": 2.0,
+   "slides": [
+    {
+     "caption": "front",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/front__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "oblique front left",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/oblique_front_left__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "oblique front right",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/oblique_front_right__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "orbit 00",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/orbit_00__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "orbit 01",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/orbit_01__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "orbit 02",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/orbit_02__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "orbit 03",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/orbit_03__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "orbit 04",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/orbit_04__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "orbit 05",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/orbit_05__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "orbit 06",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/orbit_06__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "orbit 07",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/orbit_07__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "top",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/top__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "underside",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/underside__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "rear",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/rear__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "oblique rear left",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/oblique_rear_left__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "close floodlight left top",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/close_floodlight_left_top__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "close floodlight right top side",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/close_floodlight_right_top_side__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "close thrusters left top",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/close_thrusters_left_top__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "close bus optics",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/close_bus_optics__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "close dish mast",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/close_dish_mast__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "close array right",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/close_array_right__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "close radiator right",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/close_radiator_right__rgb.png"
+      }
+     ]
+    },
+    {
+     "caption": "close ring left",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/close_ring_left__rgb.png"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "observatory_v3_director_tour",
+   "title": "Solar System Observatory v3, director tour in the native Isaac Sim window (15 of 15 steps passed)",
+   "cards": [
+    "G1-29",
+    "G1-08"
+   ],
+   "hold_s": 3.0,
+   "slides": [
+    {
+     "caption": "reset",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/00_reset.png",
+       "crop": [
+        0.037,
+        0.13,
+        0.69,
+        0.64
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "demo day",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/01_demo_day.png",
+       "crop": [
+        0.037,
+        0.13,
+        0.69,
+        0.64
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "inspect jwst",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/02_inspect_jwst.png",
+       "crop": [
+        0.037,
+        0.13,
+        0.69,
+        0.64
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "inspect roman",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/03_inspect_roman.png",
+       "crop": [
+        0.037,
+        0.13,
+        0.69,
+        0.64
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "photograph",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/04_photograph.png",
+       "crop": [
+        0.037,
+        0.13,
+        0.69,
+        0.64
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "reset to mission",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/05_reset_to_mission.png",
+       "crop": [
+        0.037,
+        0.13,
+        0.69,
+        0.64
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "veritas ascent",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/06_veritas_ascent.png",
+       "crop": [
+        0.037,
+        0.13,
+        0.69,
+        0.64
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "veritas leg a",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/07_veritas_leg_a.png",
+       "crop": [
+        0.037,
+        0.13,
+        0.69,
+        0.64
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "veritas dwell jwst",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/08_veritas_dwell_jwst.png",
+       "crop": [
+        0.037,
+        0.13,
+        0.69,
+        0.64
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "veritas leg b",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/09_veritas_leg_b.png",
+       "crop": [
+        0.037,
+        0.13,
+        0.69,
+        0.64
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "veritas dwell roman",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/10_veritas_dwell_roman.png",
+       "crop": [
+        0.037,
+        0.13,
+        0.69,
+        0.64
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "veritas leg c",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/11_veritas_leg_c.png",
+       "crop": [
+        0.037,
+        0.13,
+        0.69,
+        0.64
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "veritas captured coast",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/12_veritas_captured_coast.png",
+       "crop": [
+        0.037,
+        0.13,
+        0.69,
+        0.64
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "focus l2",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/13_focus_l2.png",
+       "crop": [
+        0.037,
+        0.13,
+        0.69,
+        0.64
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "focus earth telescopes",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/14_focus_earth_telescopes.png",
+       "crop": [
+        0.037,
+        0.13,
+        0.69,
+        0.64
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rasterized_lane_finding",
+   "title": "The rasterized lane: no RTX mode rasterizes; nvdiffrast rasterizes, casts shadows and holds the 0.5 px bar",
+   "cards": [
+    "G1-27"
+   ],
+   "hold_s": 5.0,
+   "fade_s": 0.75,
+   "slides": [
+    {
+     "caption": "GPU work per lane: every RTX mode resolves visibility by ray generation (26 of 26 lanes)",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/raster_verdict_v1__20260928T205909Z__apmc5__5db077/attempt/outputs/runs/20260928T225055Z_raster_verdict_v1_full/figures/gpu_share_by_class.png"
+      }
+     ]
+    },
+    {
+     "caption": "One camera, seven lanes on JWST v2: green titles rasterize",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/film/frames/frame_0360.png"
+      }
+     ]
+    },
+    {
+     "caption": "Worst fixture edge: nvdiffrast 0.222 px and Storm 0.111 px under the bar; Real-Time 2.0 0.93 px over it",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/scorecard.png"
+      }
+     ]
+    },
+    {
+     "caption": "Mirror specular: every lane against the path tracer",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/side_by_side__mirror_specular__mirror_oblique.png"
+      }
+     ]
+    },
+    {
+     "caption": "Sunshield backlit: every lane against the path tracer",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/side_by_side__sunshield_backlit__mirror_oblique.png"
+      }
+     ]
+    },
+    {
+     "caption": "nvdiffrast builds JWST v2 from 492,930 triangles",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/buildup_steps.png"
+      }
+     ]
+    },
+    {
+     "caption": "Fidelity against cost: nvdiffrast 4.14 levels from the reference on JWST v2 and 4.27 on Roman v3",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/raster_tradeoff_v1__20260929T171257Z__apmc5__6fff88/attempt/outputs/runs/20260929T211522Z_raster_tradeoff_v1_full/figures/pareto.png",
+       "label": "JWST v2"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/raster_tradeoff_v1__20260929T180848Z__apmc5__a91e2f/attempt/outputs/runs/20260929T220243Z_raster_tradeoff_v1_full/figures/pareto.png",
+       "label": "Roman v3"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

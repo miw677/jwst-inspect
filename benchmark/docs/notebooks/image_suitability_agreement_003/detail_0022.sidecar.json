@@ -1,0 +1,26 @@
+{
+  "pilot": "pilot_1",
+  "frame": "0022",
+  "bounds": [
+    {
+      "mode": "rt",
+      "xyxy": [
+        669,
+        329,
+        1306,
+        919
+      ]
+    },
+    {
+      "mode": "pt",
+      "xyxy": [
+        669,
+        329,
+        1306,
+        919
+      ]
+    }
+  ],
+  "image_sha256": "7a66c98194b11c2ca09e78eae59acaee8e96c5ecc5d1bc4101bca4463ea8d647",
+  "input_manifest_sha256": "5d6b637ca5380d7890aacf25869679639d52693769c97815810da04cd72a68c1"
+}

@@ -1,0 +1,47 @@
+schema: digital-twin-experiment-v1
+id: surface_thermal_states_v1
+study: semantics_zones_anomalies
+protocol: surface_thermal_states_v1
+week_navigation: week_14
+inputs:
+  - role: jwst_scene
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3/jwst_inspect_scene_v3.usda
+  - role: jwst_thermal_record
+    path: records/runs/semantics_zones_anomalies/sunshield_thermal_v1__20261004T151653Z__apmc5__1c0ee1, the CP3 run of record (D-apmc5-371, D-apmc5-372)
+  - role: roman_scene
+    path: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/roman_inspect_scene_v5.usda
+  - role: roman_sources
+    path: records/runs/semantics_zones_anomalies/damage_sources_v1__20261025T141654Z__apmc5__c586d3 (Henninger 1984, Davis et al. 2021, Mirror Technology Days 2022, ICES-2018-35, the NASA LISS page facts) and /data/shared/raw/roman_technical_information
+  - role: roman_attitude
+    path: data/calibration/mission_frames_roman_v5.json and the flight_stages v6 Roman state and its sealed Horizons record
+  - role: lwir_sheet
+    path: /data/shared/assets/digital_twin/inspector_microsat/versions/v3/inspector_spec_v1_2.yaml
+  - role: model_maps
+    path: config/thermal/sunshield_thermal_v1.yaml and config/thermal/roman_thermal_v1.yaml
+outputs:
+  - outputs/tables/{jwst_identity,jwst_bodies,coating_rows,coating_cases,roman_inputs,roman_network,patch_ladder,ray_ladder,cases,gates,preview}.csv
+  - outputs/states/{jwst,roman}/state.{npz,json}
+  - outputs/publish/digital_twin/surface_thermal_states/versions/v1
+  - outputs/figures/{jwst_state,roman_state,roman_bracket,lwir_preview,compute_usage}.png with sidecars
+knobs:
+  DT_SEED, DT_ATTEMPT_ROOT, DT_RUN_MODE: seed, attempt root and run mode
+  DT_SURFACE_PATCH_M, DT_SURFACE_SOLAR_RAYS, DT_SURFACE_IR_RAYS_PER_NODE, DT_SURFACE_SOLVER: production patch edge 0.125 m (test 1.0), solar rays 8e6 (test 2e5), infrared rays per patch side 16384 (test 256), GMRES at a 1e-12 residual (or direct)
+  DT_SURFACE_PATCH_LADDER, DT_SURFACE_RAY_LADDER: patch edges 0.25:0.125 m and rays per side 4096:16384 (test 1.0 and 128:256)
+  DT_SURFACE_ENCLOSED_FRAC: unresolved share above which a patch side is sealed inside a solid, default 0.5
+  DT_GATE_SURFACE_CLOSURE, DT_GATE_SURFACE_PATCH_K, DT_GATE_SURFACE_RAY_K, DT_GATE_SURFACE_RECIPROCITY_RATIO, DT_GATE_SURFACE_UNCONVERGED_AREA: 1e-9, 5 K, 2 K, 0.65 and 0.05
+  DT_STATES_CORE_BANDS: JWST core profile bands, default 24, the run of record's count
+  DT_PREVIEW_FRAMES, DT_PREVIEW_RANGE_JWST_M, DT_PREVIEW_RANGE_ROMAN_M: timed frames per camera, default 60; preview standoffs 40 m and 20 m
+status: executed
+attempts:
+  - root: records/runs/semantics_zones_anomalies/surface_thermal_states_v1__20261029T032235Z__apmc5__62fa6d
+    note: "run of record for surface_thermal_states v2: job 28365 at fbb7f7d6 on 8 admin-card slices, 8 CPUs and 128 GiB, all eleven gates green, with JWST rebuilt on jwst_inspect_scene v4 (D-apmc5-826), whose thermal-relevant roots are identical to v2's; the JWST state's triangles, temperatures, emittances and bodies equal v1's array for array and Roman's case set is solved again on v5; proof set docs/notebooks/surface_thermal_states_v1_full_62fa6d"
+  - root: records/runs/semantics_zones_anomalies/surface_thermal_states_v1__20261027T021340Z__apmc5__1ac5b0
+    note: "run of record for surface_thermal_states v1: job 26823 at 67f23dc with a clean worktree on 8 admin-card slices, 8 CPUs and 128 GiB, all eleven gates green; JWST 492,930 triangles with 87.2 percent of their area known from CP3 1c0ee1, Roman 311,941 triangles with 93.0 percent known; every one of 25 Roman cases solved to a residual of at most 4.4e-13 and an energy closure of at most 6.1e-13 after sealing the 12 cavity sides of /World/Instruments/WideFieldInstrument/Box_000; the published LISS +102 C and -135 C sit inside the bracket even over the 13 sourced-leak cases alone (hottest sunlit 295.3 to 896.1 K, coldest unlit 127.3 to 262.3 K); proof set docs/notebooks/surface_thermal_states_v1_full_1ac5b0"
+  - root: records/runs/semantics_zones_anomalies/surface_thermal_states_v1__20261027T014138Z__apmc5__5e01cb
+    note: "superseded, not a run of record: job 26797 at ac1eced was green 11/11 and sealed, then the notebook shape gate refused the source it ran (ten loops without a progress surface, two cells with one report line), so the run of record re-runs the corrected source"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/surface_thermal_states_v1__20261026T231201Z__apmc5__7e44ab
+    note: "failed, not a run of record: job 26679 at cc4df9a stopped in the bracket cases when GMRES stalled at a relative residual of 6.08e-08 against 1e-12; its ladders on 0.5 and 0.25 m patches with 1024 and 4096 rays moved the high-gain antenna, star trackers, aperture cover and secondary-mirror strut means by up to 13.1 and 14.6 K, which revised the convergence rule before the run of record"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/surface_thermal_states_v1__20261026T232356Z__apmc5__83d116
+    note: "failed, not a run of record: job 26690 at a50e513 passed its JWST checks and ladders (largest body-side change 4.87 K over patches, 6.54 K over rays on the 0.3 m2 secondary struts alone) and stopped when the direct solve of the coldest no-leak case reached a relative residual of 2.53e-08 against 1e-12, which moved the solver to GMRES at 1e-7 and the closure tolerance to 1e-8 before the run of record"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/surface_thermal_states_v1__20261027T002900Z__apmc5__4f6201
+    note: "failed, not a run of record: job 26744 at 8c8abfa passed its JWST checks, ladders and the LISS bracket and failed the energy closure (2.66e-08 against 1e-08) and negative-solution gates in the cold no-leak cases; the cause was 12 inner sides of /World/Instruments/WideFieldInstrument/Box_000 (1.35 m2), a non-manifold box assembly the closed-solid edge test leaves open, whose traced infrared never left them, which added the sealed-cavity rule before the run of record"

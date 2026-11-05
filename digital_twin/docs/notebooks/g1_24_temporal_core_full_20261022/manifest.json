@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "g1_24_temporal_core_full_20261022",
+ "description": "Full-mode G1-24 temporal core replay, attempt g1_24_core_fault_episodes_v1__20261022T234747Z__cshen__d31689, Slurm 25334",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/g1_24_core_fault_episodes_v1__20261022T234747Z__cshen__d31689",
+ "created_utc": "2026-10-23T00:22:56Z",
+ "collected_by": "cshen",
+ "portable": {
+  "replacements": {
+   "g1_24_fault_episodes_v1": {
+    "ipynb": 20,
+    "html": 20,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "g1_24_temporal_core_full_20261022/g1_24_fault_episodes_v1.ipynb",
+   "stage": "g1_24_fault_episodes_v1",
+   "kind": "ipynb",
+   "sha256": "d150736a74ed7f59bc664d65e6261f10effceab72ecb817bcee0e79f86b10f40",
+   "bytes": 601444,
+   "source_sha256": "7bee268afe8dc10743cf9ccfaffece1444afc1c3808180610a340d1487d899ab",
+   "run_id": "g1_24_core_fault_episodes_v1__20261022T234747Z__cshen__d31689",
+   "slurm_job_id": "25334",
+   "run_mode": "full"
+  },
+  {
+   "path": "g1_24_temporal_core_full_20261022/g1_24_fault_episodes_v1.html",
+   "stage": "g1_24_fault_episodes_v1",
+   "kind": "html",
+   "sha256": "54c32ab3860bce860729a57de814cdb23949bd348402f71c79f1cc24afcc77ba",
+   "bytes": 1026956,
+   "source_sha256": "93b4bfe89d8e430b418a91bfe5bc35c5e7e59543f22185a09961ae4777effe5c",
+   "run_id": "g1_24_core_fault_episodes_v1__20261022T234747Z__cshen__d31689",
+   "slurm_job_id": "25334",
+   "run_mode": "full"
+  },
+  {
+   "path": "g1_24_temporal_core_full_20261022/g1_24_fault_episodes_v1.pdf",
+   "stage": "g1_24_fault_episodes_v1",
+   "kind": "pdf",
+   "sha256": "215ce277a89d5faee0a09e11f0150e2e563838e759f0b6959d58f9b7a09a341e",
+   "bytes": 464162,
+   "source_sha256": "f8c79fe49366360bc2dc79effac279a3b6296ad78abc4a3a32763cd0e35dc679",
+   "run_id": "g1_24_core_fault_episodes_v1__20261022T234747Z__cshen__d31689",
+   "slurm_job_id": "25334",
+   "run_mode": "full"
+  }
+ ]
+}

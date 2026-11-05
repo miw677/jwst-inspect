@@ -1,0 +1,206 @@
+{
+ "provenance": {
+  "run_id": "20260808T204328Z_test",
+  "note": "the first run to reach the tier-2 physics step; the rotation rows failed here against the continuum reference"
+ },
+ "dt": 0.016666666666666666,
+ "steps": 24,
+ "authored_mass": {
+  "mass": 6200.0,
+  "diagonal_inertia": [
+   164187.9375,
+   393683.4375,
+   445429.0625
+  ],
+  "centre_of_mass": [
+   -1.158880352973938,
+   0.05452665314078331,
+   3.490450143814087
+  ]
+ },
+ "physx_mass": {
+  "mass": 6200.0,
+  "inertia": [
+   [
+    172583.703125,
+    866.316162109375,
+    47853.73046875
+   ],
+   [
+    866.316162109375,
+    393689.25,
+    515.27880859375
+   ],
+   [
+    47853.73046875,
+    515.27880859375,
+    437027.5625
+   ]
+  ],
+  "principal_moments": [
+   164187.94547308504,
+   393683.44725439977,
+   445429.1228975153
+  ],
+  "centre_of_mass": [
+   -1.158880352973938,
+   0.05452665314078331,
+   3.490450143814087
+  ]
+ },
+ "dynamics": [
+  {
+   "experiment": "linear_force",
+   "axis": "x",
+   "magnitude": 620.0,
+   "unit": "N",
+   "measured": 0.049999985843896866,
+   "closed_form": 0.05,
+   "quantity": "velocity_m_s",
+   "measured_vector": [
+    0.049999985843896866,
+    0.0,
+    0.0
+   ],
+   "closed_form_vector": [
+    0.05,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "experiment": "linear_force",
+   "axis": "x",
+   "magnitude": 620.0,
+   "unit": "N",
+   "measured": 0.012915849685668945,
+   "closed_form": 0.012916666666666668,
+   "continuum": 0.0125,
+   "quantity": "displacement_m"
+  },
+  {
+   "experiment": "ballistic_drift",
+   "axis": "x",
+   "magnitude": 0.049999985843896866,
+   "unit": "m/s",
+   "measured": 0.0500035285949707,
+   "closed_form": 0.049999985843896866,
+   "quantity": "displacement_m",
+   "residual_velocity": [
+    0.049999985843896866,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "experiment": "torque_x",
+   "axis": "x",
+   "magnitude": 7163.894427787907,
+   "unit": "N m",
+   "measured": 0.019999981073827056,
+   "closed_form": 0.02,
+   "quantity": "angular_velocity_rad_s",
+   "measured_vector": [
+    0.019999977201223373,
+    1.2444418644008692e-05,
+    -2.0107263765112293e-07
+   ],
+   "closed_form_vector": [
+    0.02,
+    0.0,
+    0.0
+   ],
+   "torque_vector": [
+    6903.348125,
+    34.652646484375,
+    1914.14921875
+   ]
+  },
+  {
+   "experiment": "torque_x",
+   "axis": "x",
+   "magnitude": 7163.894427787907,
+   "unit": "N m",
+   "measured": 0.005167484466785396,
+   "closed_form": 0.005,
+   "discrete": 0.0051666666666666675,
+   "quantity": "rotation_rad"
+  },
+  {
+   "experiment": "torque_y",
+   "axis": "y",
+   "magnitude": 15747.429776606044,
+   "unit": "N m",
+   "measured": 0.02000004612105944,
+   "closed_form": 0.02,
+   "quantity": "angular_velocity_rad_s",
+   "measured_vector": [
+    -2.2227024487619929e-07,
+    0.020000046119093895,
+    1.709327506205227e-07
+   ],
+   "closed_form_vector": [
+    0.0,
+    0.02,
+    0.0
+   ],
+   "torque_vector": [
+    24.94862675397654,
+    15747.405576051051,
+    11.821950687969524
+   ]
+  },
+  {
+   "experiment": "torque_y",
+   "axis": "y",
+   "magnitude": 15747.429776606044,
+   "unit": "N m",
+   "measured": 0.005221264279809534,
+   "closed_form": 0.005,
+   "discrete": 0.0051666666666666675,
+   "quantity": "rotation_rad"
+  },
+  {
+   "experiment": "torque_z",
+   "axis": "z",
+   "magnitude": 17572.11738570348,
+   "unit": "N m",
+   "measured": 0.01999996266785997,
+   "closed_form": 0.02,
+   "quantity": "angular_velocity_rad_s",
+   "measured_vector": [
+    2.627479318562109e-07,
+    -1.2792738743883092e-05,
+    0.01999995857477188
+   ],
+   "closed_form_vector": [
+    0.0,
+    0.0,
+    0.02
+   ],
+   "torque_vector": [
+    1967.843546981122,
+    11.695412260730068,
+    17461.579665336103
+   ]
+  },
+  {
+   "experiment": "torque_z",
+   "axis": "z",
+   "magnitude": 17572.11738570348,
+   "unit": "N m",
+   "measured": 0.005243068345357453,
+   "closed_form": 0.005,
+   "discrete": 0.0051666666666666675,
+   "quantity": "rotation_rad"
+  }
+ ],
+ "conservation": {
+  "samples": 13,
+  "steps": 120,
+  "momentum_drift": 0.0,
+  "angular_momentum_norm_drift": 4.1469794609832484e-06,
+  "angular_momentum_vector_drift": 0.00029571330895939455,
+  "energy_drift": 8.380661071666484e-06
+ }
+}

@@ -1,0 +1,120 @@
+{
+  "schema": "benchmark-v2-preparation-snapshot-v1",
+  "status": "review_candidate_only",
+  "observed_at_utc": "2026-10-10T18:58:48.664361+00:00",
+  "source_main_commit": "92fe8f75e2800c28e92cd30acfb5c64615857986",
+  "production_source_commit": "bd039e6ea722d8144106d7856c63c3af35a2f6f8",
+  "identity": {
+    "experiment_id": "scene_check_9993c758957a",
+    "run_id": "run_bd039e6_v2_w2_10k_20261005T132257Z",
+    "seed": 50,
+    "config_sha256": "69f22f44efe660667f059c2df0bfda46469b85c6e2ebaebd6063a6c17a66e2b9",
+    "scene_sha256": "318fda9d54f16e90e4083fe07edae9e7a3ae5381d47292b623f1cc168e314e9e",
+    "split_identity": null
+  },
+  "candidate_root": "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate",
+  "supporting_evidence_root": "/data/groups/benchmark/runs/group1_v2_10k_11173_evidence",
+  "dataset_files": 120000,
+  "artifact_counts": {
+    "bbox": 10000,
+    "checkpoint": 10000,
+    "counterfactual_pair": 10000,
+    "depth": 10000,
+    "depth_statistics": 10000,
+    "frame": 10000,
+    "refined_bbox": 10000,
+    "refined_bbox_preview": 10000,
+    "rgb_pt": 10000,
+    "rgb_rt": 10000,
+    "segmentation_classes": 10000,
+    "semantic_segmentation": 10000
+  },
+  "validation": {
+    "schema": "pass",
+    "nominal": "fail",
+    "launch": "fail",
+    "nominal_frame_counts": {
+      "pass": 9807,
+      "fail": 193
+    }
+  },
+  "producer_copy_verification": {
+    "files": 120004,
+    "bytes": 94754658788,
+    "status": "pass",
+    "scope": "Source/destination byte identity; not dataset quality acceptance"
+  },
+  "inspection": {
+    "account": "chuang",
+    "sample_frame_ids": [
+      0,
+      5000,
+      9999,
+      880,
+      3318,
+      3353,
+      4832,
+      6767,
+      8184,
+      8196
+    ],
+    "dataset_and_report_files_read_and_hash_checked": 124,
+    "supporting_files_read_and_hash_checked": 417,
+    "full_dataset_rehash_performed": false,
+    "image_quality_rerun": false
+  },
+  "pins": {
+    "COPY_VERIFICATION.json": {
+      "path": "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/COPY_VERIFICATION.json",
+      "sha256": "a5351c966a99dda21b88850b6320f7e2fee8ff3fa1dd32b87e54b1c41492823e",
+      "bytes": 1110
+    },
+    "run_manifest.json": {
+      "path": "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/run_manifest.json",
+      "sha256": "5fcb592994da2ff9e43d6280568a9d0dfccf9b17b2add32142c24952e6ac5b24",
+      "bytes": 979
+    },
+    "schema_validation.json": {
+      "path": "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/schema_validation.json",
+      "sha256": "ebb1e8338273bd19043f5d754b84bc864118e8f8fa4c5f39874488dcc36b084f",
+      "bytes": 217
+    },
+    "nominal_validation.json": {
+      "path": "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/nominal_validation.json",
+      "sha256": "7e832108bf4a980c556b60710e963f83e52151b7cfd19ebd47fc0fc0f21341a7",
+      "bytes": 10151449
+    },
+    "launch_result.json": {
+      "path": "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/launch_result.json",
+      "sha256": "760490411912ae0c104fdeae52b41d3ad01a61e8bb2c4b19dd30275fe1df6f28",
+      "bytes": 3567
+    },
+    "copy_verification/SHA256SUMS": {
+      "path": "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/copy_verification/SHA256SUMS",
+      "sha256": "6bee943fab5c1c6f180d4c461cf7988140c0e99ff6be01c0a65bec8808f6b5cd",
+      "bytes": 11590348
+    }
+  },
+  "supporting_manifest": {
+    "path": "/data/groups/benchmark/runs/group1_v2_10k_11173_evidence/COPY_MANIFEST.json",
+    "sha256": "5b570e157d46477793a9552e4c602e5c0771b8c49ff18eb718625eee8688dcd9",
+    "bytes": 225004
+  },
+  "integration_pr_snapshot": {
+    "143": {
+      "merged": false,
+      "head": "bef81ae89abf8cea12210c3aeaa427778c2f7938"
+    },
+    "144": {
+      "merged": false,
+      "head": "abcfb17f9ee58eccd46ea759ddf503d0d9587122"
+    },
+    "162": {
+      "merged": true,
+      "head": "3629f5cb5f1e4d28684e8466c5b8d5604153420d"
+    }
+  },
+  "release_split": null,
+  "v2_qualified_checkpoint": null,
+  "promoted_release": null
+}

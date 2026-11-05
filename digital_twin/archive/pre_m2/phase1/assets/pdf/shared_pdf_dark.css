@@ -1,0 +1,161 @@
+/* Canonical project print stylesheet - dark background, NVIDIA green accents (document_theme.mdc). */
+@page {
+  size: Letter;
+  margin: 0.55in;
+  background: #121212;
+  @bottom-right {
+    content: counter(page) " / " counter(pages);
+    color: #76b900;
+    font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
+    font-size: 8pt;
+  }
+}
+html {
+  background: #121212;
+}
+body {
+  font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
+  font-size: 10.2pt;
+  line-height: 1.38;
+  color: #e8e8e8;
+  background: #121212;
+  max-width: 100%;
+}
+h1 {
+  font-size: 20pt;
+  margin: 0.1em 0 0.35em 0;
+  color: #f2f2f2;
+  border-bottom: 2px solid #76b900;
+  padding-bottom: 0.12em;
+}
+h2 {
+  font-size: 14.5pt;
+  margin-top: 1.05em;
+  color: #f0f0f0;
+  border-bottom: 1px solid #3a3a3a;
+  padding-bottom: 0.1em;
+}
+h3 {
+  font-size: 12pt;
+  margin-top: 0.85em;
+  color: #ececec;
+}
+h4, h5, h6 {
+  color: #e0e0e0;
+}
+p {
+  margin: 0.42em 0;
+}
+ul, ol {
+  margin: 0.25em 0 0.55em 0;
+}
+li {
+  margin: 0.1em 0;
+}
+li::marker {
+  color: #76b900;
+}
+hr {
+  border: none;
+  border-top: 1px solid #3a3a3a;
+  margin: 1.2em 0;
+}
+ul.task-list {
+  list-style: none;
+  padding-left: 0.3em;
+}
+ul.task-list li {
+  margin: 0.18em 0;
+}
+ul.task-list li label {
+  display: inline;
+}
+ul.task-list li input[type="checkbox"] {
+  display: inline-block;
+  width: 0.75em;
+  height: 0.75em;
+  margin: 0 0.5em 0 0;
+  vertical-align: -0.04em;
+  border: 1.4px solid #76b900;
+  background: #1a1a1a;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 8.6pt;
+  margin: 0.6em 0;
+  page-break-inside: avoid;
+}
+th, td {
+  border: 1px solid #444444;
+  padding: 4px 6px;
+  vertical-align: top;
+  text-align: left;
+}
+th {
+  background: #1f2a14;
+  color: #d8f0a8;
+  font-weight: 700;
+}
+tr:nth-child(even) td {
+  background: #181818;
+}
+tr:nth-child(odd) td {
+  background: #141414;
+}
+img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 0.55em auto 0.35em auto;
+  page-break-inside: avoid;
+  border: 1px solid #333333;
+  border-radius: 3px;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #1a1a1a;
+  color: #d8d8d8;
+  padding: 8px 10px;
+  border: 1px solid #3a3a3a;
+  border-left: 3px solid #76b900;
+  border-radius: 4px;
+  font-size: 8.3pt;
+  page-break-inside: avoid;
+}
+code {
+  font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace;
+  font-size: 90%;
+  color: #b8e86a;
+  background: #1e1e1e;
+  padding: 0.05em 0.25em;
+  border-radius: 2px;
+}
+pre code {
+  font-size: 100%;
+  color: #d8d8d8;
+  background: transparent;
+  padding: 0;
+}
+a {
+  color: #8fd624;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+em, i {
+  color: #c8c8c8;
+}
+strong, b {
+  color: #f4f4f4;
+}
+blockquote {
+  border-left: 4px solid #76b900;
+  padding: 0.25em 12px;
+  color: #cccccc;
+  background: #1a2210;
+  margin: 0.65em 0;
+}
+.pagebreak {
+  page-break-before: always;
+}

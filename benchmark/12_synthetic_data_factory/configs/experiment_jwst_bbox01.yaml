@@ -1,0 +1,157 @@
+experiment_name: experiment_jwst_bbox01
+
+project:
+  root: /home/agamboa/omniverse-learning/12_synthetic_data_factory
+
+scene:
+  usd: /data/groups/benchmark/jwst_inspect/3D_world_baseline/satellite_and_telescope.usdz
+
+renderer:
+  mode: counterfactual
+
+  realtime:
+    renderer: RealTimePathTracing
+
+  pathtraced:
+    renderer: PathTracing
+    samples_per_pixel: 128
+    denoiser: false
+    max_bounces: 4
+
+semantics:
+  enabled: true
+
+  mappings:
+    /root/satellite: satellite
+    /root/Cube/Cube: spacecraft_bus
+
+  classification_mode: path_rules
+
+  path_rules:
+
+    - class: deployment_structure
+      contains:
+        - aft4bar
+        - fwd4bar
+        - a4bar_
+        - f4bar_
+
+    - class: sunshield
+      contains:
+        - shield
+        - shieldbooms
+        - aft_shield
+        - fwd_shield
+        - batwing
+
+    - class: mid_booms
+      contains:
+        - mid_boom
+        - midboom
+        - mboom
+
+    - class: solar_array
+      contains:
+        - sa_panels
+        - solar
+        - sacells
+
+    - class: radiators
+      contains:
+        - radiator
+        - radiators
+        - tower_rads
+        - _rad
+
+    - class: propulsion
+      contains:
+        - thruster
+        - prop_
+        - prop_delta
+
+    - class: communications
+      contains:
+        - _hga
+        - omni
+        - antenna
+
+    - class: guidance_sensors
+      contains:
+        - startracker
+        - star_tracker
+
+    - class: cryogenic_system
+      contains:
+        - cryocooler
+
+    - class: spacecraft_bus
+      contains:
+        - nu_jwst_sc
+        - bus_panel
+        - bus_ring
+        - ring_ssm
+        - ring_disk
+        - battery_box
+
+    - class: core_covers
+      contains:
+        - core_cover
+        - corecov
+
+    - class: optical_telescope
+      contains:
+        - mirror
+        - tower
+        - midstructure
+        - top_structure
+        - bottom_structure
+        - iec
+
+camera:
+  path: /root/Camera/Camera
+  resolution:
+    width: 1024
+    height: 1024
+
+lighting:
+  enabled: false
+
+dataset:
+  frames: 1
+  randomize_each_frame: true
+
+  sensors:
+    rgb: true
+    bounding_box_2d: true
+    semantic_segmentation: true
+    depth: true
+
+output:
+  directory: output
+
+randomization:
+  seed: 42
+
+  materials:
+    enabled: false
+
+  cameras:
+    enabled: true
+    target:
+      prim: /root/James_Webb_Space_Telescope_jwst_all
+
+    position:
+      x:
+        min: -20.0
+        max: 20.0
+
+      y:
+        min: -20.0
+        max: 20.0
+
+      z:
+        min: 10.0
+        max: 25.0
+
+  lights:
+    enabled: false

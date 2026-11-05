@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "raster_verdict_v1_full_5db077",
+ "description": "raster_verdict_v1 run of record, Slurm job 8248, 28 of 28 lanes traced with controls held",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/raster_verdict_v1__20260928T205909Z__apmc5__5db077",
+ "created_utc": "2026-09-29T01:12:00Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "raster_verdict_v1_full_5db077/raster_verdict_v1.ipynb",
+   "stage": "raster_verdict_v1",
+   "kind": "ipynb",
+   "sha256": "0a5e197a9c4de511aee4151b31a5fd1121acd7cd70007183cb043d418cc764be",
+   "bytes": 3922998,
+   "run_id": "20260928T225055Z_raster_verdict_v1_full",
+   "slurm_job_id": "8248",
+   "run_mode": "full",
+   "source_sha256": "70eea3bd1d22ce12ff6f04906bcc148c9bfdc6c21243e08dfaaf42edfa0606a8"
+  },
+  {
+   "path": "raster_verdict_v1_full_5db077/raster_verdict_v1.html",
+   "stage": "raster_verdict_v1",
+   "kind": "html",
+   "sha256": "cf06217b11339aee96520a60c9469ce192691c3494e614ff5044647b8e5f074f",
+   "bytes": 4232036,
+   "run_id": "20260928T225055Z_raster_verdict_v1_full",
+   "slurm_job_id": "8248",
+   "run_mode": "full",
+   "source_sha256": "eefa94d6940e50ff0c488c27c6bfacd9957e2dc8dedb10a0018b63fad20995ce"
+  },
+  {
+   "path": "raster_verdict_v1_full_5db077/raster_verdict_v1.pdf",
+   "stage": "raster_verdict_v1",
+   "kind": "pdf",
+   "sha256": "4738bf8fdcc33610db5e641d6cd724355ceec6b91a0f3986511768fa935edbae",
+   "bytes": 2963718,
+   "run_id": "20260928T225055Z_raster_verdict_v1_full",
+   "slurm_job_id": "8248",
+   "run_mode": "full",
+   "source_sha256": "24654ab46bc9ea34691d13796d8670e8e820218e540e9907d0024f0c72eca4dd"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "raster_verdict_v1": {
+    "ipynb": 258,
+    "html": 198,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

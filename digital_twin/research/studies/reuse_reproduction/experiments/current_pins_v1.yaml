@@ -1,0 +1,27 @@
+schema: digital-twin-experiment-v1
+id: current_pins_v1
+study: reuse_reproduction
+protocol: current_pins_v1
+task_cards: [G1-28, G1-29, G1-13]
+inputs:
+  - role: current_set
+    path: /data/shared/assets/CURRENT.csv
+  - role: legacy_aliases
+    path: /data/shared/assets/LEGACY_PATHS.csv
+  - role: configuration
+    path: config/currency/currency_rules.yaml
+outputs:
+  - reports/pins_branch.json
+  - reports/pins_main.json
+  - reports/summary.json
+  - reports/exit_codes.csv
+knobs:
+  DT_CURRENT_CSV: the current-version table the check reads
+  DT_LEGACY_PATHS_CSV: the legacy alias table the check reads
+  DT_CURRENCY_RULES: the scope, history, lineage and pending rules
+  DT_ASSETS_ROOT: the asset tree a release spec's published version is looked up in
+  DT_PINS_BASE_REF: the canonical commit the control archives, default the merge base with canonical/main
+serves:
+  - every live default on the current release set (JWST v4, Roman v5, inspector v3) before the November 6 freeze
+  - the November 6 review of legacy aliases kept only because canonical main cited them
+status: registered

@@ -1,0 +1,197 @@
+# Week 5 parameters. Every value is overridable at runtime with DT_<NAME>.
+week: week_05
+knobs:
+  RUN_MODE: {value: full, valid: full|test}
+  DATA_ROOT: {value: /data/shared/raw}
+  INTERFACE_DIR: {value: /data/groups/digital_twin/interface}
+  MODEL_A_STAGE: {value: /data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc}
+  SUBTREE_SPEC: {value: /data/groups/digital_twin/config/subtree_spec.yaml}
+  REFERENCE_DIMENSIONS: {value: /data/groups/digital_twin/config/reference_dimensions.yaml, note: published JWST dimensions with a citation per row}
+  LIGHTING_PRESETS: {value: /data/groups/digital_twin/config/lighting_presets.yaml, note: named sun directions the release ships}
+  OWNERS:
+    value: /data/groups/digital_twin/config/owners.yaml
+    note: "who owns an open item, from the plan responsibility table"
+
+  PRIMARY_MIRROR_SEGMENTS:
+    value: 18
+    units: prims
+    note: "ratified floor, each individually posable"
+  SUNSHIELD_LAYERS:
+    value: 5
+    units: prims
+    note: "ratified floor, five separate membranes"
+  LABEL_COVERAGE_FLOOR: {value: 1.0, units: fraction}
+
+  SCALE_TOLERANCE_FRACTION:
+    value: 0.05
+    units: fraction
+    note: how far a measured extent may sit from its published figure and still pass; a visual asset is not a metrology product, so the bar is a percentage rather than a millimetre
+  VALIDATOR_MAX_ERRORS: {value: 0, units: issues, note: error severity tolerated on the release candidate; warnings are counted against the allowlist instead}
+
+  CAMERA_RIG_VIEWS: {value: /data/groups/digital_twin/interface/camera_rig_v1.json, note: the canonical rig week 1 derives from the measured envelope; every capture reuses these transforms}
+  RELEASE_CALIBRATION_VIEW:
+    value: three_quarter_upper
+    note: "the filmstrip view bracketed first and probed; preset metering views are computed per preset from the sun geometry instead, because metering a backlit preset on a shadow-side camera returns zero at every ladder point"
+  FILMSTRIP_SUN_AZIMUTH_OFFSET_DEG:
+    value: 30.0
+    units: deg
+    note: "filmstrip sun azimuth offset from each camera direction; nonzero keeps shading form-revealing and steers the mirror's specular lobe off the lens"
+  FILMSTRIP_SUN_ELEVATION_OFFSET_DEG: {value: 15.0, units: deg, note: filmstrip sun elevation offset from each camera direction}
+  FILMSTRIP_SUN_ELEVATION_LIMIT_DEG: {value: 85.0, units: deg, note: ceiling on the filmstrip sun elevation magnitude, keeping the direction off the spherical parameterisation pole}
+  FILMSTRIP_VARIANT_SETTLE_UPDATES: {value: 8, units: updates, note: app updates after each validationSun switch so composition and the RTX scene settle before posing}
+  LIGHTING_WIDTH: {value: 1920, units: px, note: the release preset floor is 1080p or higher}
+  LIGHTING_HEIGHT: {value: 1080, units: px}
+  LIGHTING_TOTAL_SPP: {value: 128, units: samples}
+  LIGHTING_TIMEOUT_S: {value: 7200.0, units: s}
+  LIGHTING_REQUIRED_MIB: {value: 11602, units: MiB, note: asserted before launch; a shortfall blocks the stage rather than shrinking it}
+  RELEASE_CAPTURE_WORKERS: {value: 3, units: workers, note: one worker per independent lighting preset; all three reduced wall time without duplicating outputs}
+  RELEASE_CAPTURE_WORKERS_TEST: {value: 2, units: workers}
+  FILMSTRIP_CAPTURE_WORKERS: {value: 1, units: workers, note: the same-card eight-worker measurement increased per-capture time by six to ten times, so the compute-saturated reconstruction renderer stays serial}
+  FILMSTRIP_CAPTURE_WORKERS_TEST: {value: 1, units: workers}
+  CAPTURE_CPUS_PER_WORKER: {value: 4, units: CPU threads per worker}
+  LIGHTING_REPRODUCTION_CHECK:
+    value: true
+    note: "re-render one preset from its sidecar alone and compare, which is what makes the reproducibility claim measured rather than asserted"
+
+  EXPOSURE_DEPTH_BACKGROUND_FACTOR:
+    value: 3.0
+    units: dimensionless
+    note: multiples of the camera distance beyond which a depth sample is empty space rather than the target; exposure is measured on the target, because a frame that is mostly black sky would otherwise fail an exposure bar for being a picture of space
+  EXPOSURE_SUBJECT_MIN_FRACTION: {value: 0.02, units: fraction, note: the target must occupy this much of the frame before an exposure statistic about it means anything}
+  EXPOSURE_MEDIAN_MIN: {value: 0.05, units: fraction, note: the lower exposure bar on subject pixels; the v1 rig failed here by rendering near black}
+  EXPOSURE_MEDIAN_MAX:
+    value: 0.90
+    units: fraction
+    note: "the upper bar, above which the subject is washed out"
+  EXPOSURE_CLIPPED_MAX:
+    value: 0.25
+    units: fraction
+    note: "share of subject pixels at the top of the range; a specular asset is allowed real highlights, not a white silhouette"
+  EXPOSURE_REPRODUCTION_TOLERANCE: {value: 0.02, units: fraction, note: how far a re-render's median subject luminance may sit from the original before the sidecar is not sufficient to reproduce it}
+
+  LOD_FIDELITY_THRESHOLD:
+    value: 0.02
+    units: fraction
+    note: image difference against the highest-detail reference below which a candidate is indistinguishable, which is what makes a coarser level the working level
+
+  ACCEPTANCE_MIN_RENDERS: {value: 12, units: renders, note: the release floor on sidecar-complete validation renders}
+  ACCEPTANCE_MIN_BOUND_FRACTION: {value: 0.95, units: fraction, note: share of meshes that must reach a material that resolves}
+  OPEN_ITEM_DUE:
+    value: '2026-09-04'
+    note: "the M2 date every week 5 open item is dated to, from the frozen plan"
+
+  CONTRACT_UP_AXIS: {value: Z, valid: X|Y|Z}
+  CONTRACT_METERS_PER_UNIT: {value: 1.0, units: m/unit}
+  CONTRACT_LABEL_ATTRIBUTE: {value: "semantic:class"}
+  FIGURE_DPI: {value: 140, units: dpi}
+  TELEMETRY_INTERVAL_S: {value: 5.0, units: s}
+
+  # Composition, exposure, cache and semantics knobs added by the composition-time fix (decisions D-039 to D-043, D-046).
+  LIBRARY_ROOT: {value: /World/Looks/MaterialLibrary, note: where the week 2 textured library composes; rebuilt meshes bind it by source material name}
+  LABEL_INSTANCE: {value: class, note: the UsdSemantics LabelsAPI instance name the renderer reads}
+  GROUP2_LABEL_ATTRIBUTE: {value: semanticClass, note: token attribute the Benchmark generator converts to renderer semantics}
+  COMPOSE_MIN_BOUND_FRACTION: {value: 1.0, units: fraction, note: every active rebuilt mesh must bind a material that resolves; a shortfall fails the composition}
+  EXPOSURE_TONEMAP_OP:
+    value: 1
+    note: "RTX tone mapping operator index; 1 is Linear, which keeps the exposure arithmetic invertible"
+  EXPOSURE_FILM_ISO: {value: 100.0, units: ISO}
+  EXPOSURE_F_NUMBER: {value: 5.0, units: f-stop}
+  EXPOSURE_RESPONSIVITY: {value: 1.0, units: dimensionless}
+  EXPOSURE_SRGB_TO_GAMMA: {value: true}
+  EXPOSURE_LADDER:
+    value: "2.0,2e-9,1"
+    note: "exposure-time bracket as max seconds, min seconds and the step in stops"
+  EXPOSURE_LADDER_TEST:
+    value: "2.0,2e-9,4"
+  EXPOSURE_LADDER_SPP: {value: 32, units: samples, note: reduced samples for bracket frames; the median is insensitive to sample noise at this count}
+  EXPOSURE_BAND_LOW: {value: 0.05, units: fraction}
+  EXPOSURE_BAND_HIGH: {value: 0.90, units: fraction}
+  EXPOSURE_TARGET_MEDIAN:
+    value: 0.2121
+    units: fraction
+    note: "the geometric centre of the band, where the bracket aims"
+  EXPOSURE_PROBE_STOPS:
+    value: 2.0
+    units: stops
+    note: "the probe re-renders this many stops darker and requires the median to drop, proving the renderer honours the exposure"
+  EXPOSURE_SETTLE_STEPS: {value: 1, units: steps}
+  RENDER_DENOISER:
+    value: true
+    note: "the denoiser state declared for every release render, recorded in the contract and the sidecar"
+  KIT_EXPERIENCE: {value: /isaac-sim/apps/isaacsim.exp.base.kit}
+  KIT_WARMUP_STEPS: {value: 2, units: steps}
+  CACHE_ROOT: {value: /data/groups/digital_twin/runs/_cache, note: identity-keyed cache for finished renders; a hit is validated file by file}
+  CACHE_ENABLED: {value: true}
+  CACHE_REFRESH: {value: false, note: true forces every stage to recompute and re-store}
+  REQUIRE_SEMANTIC_CLASSES:
+    value: 2
+    units: classes
+    note: "a rendered semantic mask must carry at least this many distinct foreground class ids, which is what proves the labels reach the renderer"
+  MAX_UNLABELLED_FRACTION: {value: 0.01, units: fraction, note: share of non-background pixels the renderer may report as unlabelled}
+  VALIDATOR_ALLOWLIST:
+    value: /data/groups/digital_twin/config/validator_allowlist.yaml
+    note: "the curated list of warning rules carried from the delivered export, with a reason each"
+  VALIDATOR_ISSUE_SAMPLE: {value: 25, units: messages, note: issue messages kept per rule so a failing rule names its prims}
+  RELEASE_RENDER_VIEW_NAMES:
+    value: ""
+    note: "empty renders every rig view per preset; the package floor is 12 renders in total"
+  RELEASE_RENDER_VIEW_NAMES_TEST: {value: "mirror_face_on,sunshield_top,three_quarter_upper"}
+  RELEASE_RENDER_PRESETS_TEST: {value: 1, units: presets, note: test mode renders the first preset only}
+  LIGHTING_TOTAL_SPP_TEST: {value: 16, units: samples}
+  LIGHTING_WIDTH_TEST: {value: 640, units: px}
+  LIGHTING_HEIGHT_TEST: {value: 360, units: px}
+  LOD_DETECT_RATIO: {value: 3.0, units: ratio, note: ratified floor; the working level is decided against it}
+  PHYSICS_LEVELS:
+    value: "convexHull,boundingCube,boundingSphere"
+    note: "collider levels measured per class before one is chosen"
+  PHYSICS_DEFAULT_APPROXIMATION: {value: convexHull}
+  PHYSICS_CLASS_APPROXIMATIONS:
+    value: "primary_mirror_segment=convexHull,sunshield_membrane=meshSimplification"
+  PHYSICS_CLASS_FIDELITY_LIMITS:
+    value: "primary_mirror_segment=0.05,sunshield_membrane=0.02"
+  PHYSICS_DEFAULT_FIDELITY_LIMIT: {value: 0.1, units: fraction, note: ratified floor}
+  PHYSICS_FIDELITY_FLOOR_M: {value: 0.25, units: m, note: ratified floor}
+  PHYSICS_MIN_LEVELS: {value: 2, units: levels, note: ratified floor}
+  PHYSICS_COLLIDER_COVERAGE_FLOOR: {value: 1.0, units: fraction, note: ratified floor}
+  PHYSICS_MASS_BUDGET:
+    value: /data/groups/digital_twin/config/mass_budget.yaml
+    note: "cited per-group mass budget; group masses distribute by hull-volume share and group inertia integrates from world-space hulls"
+  PHYSICS_DEVICE: {value: cpu, valid: cpu|gpu}
+  RELEASE_RENDER_PRESETS: {value: 0, units: presets, note: how many lighting presets the release set renders; zero renders every preset}
+  ACCEPTANCE_MIN_RENDERS_TEST:
+    value: 3
+    units: renders
+    note: "the dry-run render floor in test mode, matching the test view count"
+  LOD_TARGET_RATIOS:
+    value: "0.1,0.25,0.5"
+    units: fraction
+    note: "quadric-edge-collapse target face ratios for the release level-of-detail overlays, coarse to fine"
+  LOD_TARGET_RATIOS_TEST: {value: "0.1,0.5", units: fraction}
+  LOD_MIN_FACES:
+    value: 8
+    units: faces
+    note: "the triangle floor below which a mesh is left at full resolution instead of collapsed into a degenerate sliver"
+  LOD_PROTECT_PATTERNS:
+    value: "/World/PrimaryMirror,/World/Sunshield,/World/SecondarySupport"
+    note: "composed path prefixes held at full resolution in every candidate"
+  LOD_REQUIRE_PROTECTED:
+    value: "/World/PrimaryMirror,/World/Sunshield/Layer_000,/World/Sunshield/Layer_001,/World/Sunshield/Layer_002,/World/Sunshield/Layer_003,/World/Sunshield/Layer_004,/World/SecondarySupport"
+    note: "prefixes that must each protect at least one mesh on the release candidate, counted independently so the mirror, every sunshield layer and the secondary support are proven present and untouched"
+  GEOMETRY_HEATMAP_SAMPLES:
+    value: 200000
+    units: points
+    note: "area-weighted surface samples painted per geometry-error heatmap panel"
+  GEOMETRY_HEATMAP_SAMPLES_TEST: {value: 20000, units: points}
+  GEOMETRY_HEATMAP_CEILING_M:
+    value: 0.05
+    units: m
+    note: "the shared colour-scale ceiling of the heatmap panels; distances above it saturate and are reported as an over-ceiling fraction"
+  GEOMETRY_MAX_DISTANCE_FACTOR:
+    value: 4.0
+    units: ratio
+    note: "query radius as a multiple of the measured envelope radius; a sample with no surface inside it fails the stage"
+  GEOMETRY_METRICS_REQUIRED_MIB:
+    value: 2048
+    units: MiB
+    note: "budget asserted before the warp BVHs behind the heatmap are built on the allocation device"
+  GROUP2_LABEL_ATTRIBUTE: {value: semanticClass, note: the token attribute the Benchmark generator bridge reads}

@@ -1,0 +1,59 @@
+# Look-dev framing and evidence for the Roman candidate: the close-ups a reviewer inspects, the views where an optical face must be the surface seen, and the photograph crops each material family's rendered colour is checked against.
+# Boxes are fractions of the photograph (x0, y0, x1, y1 from the top left). Every crop carries a white box on a neutral surface of the same photograph (walls, garments, bags) so its colour is compared white-balanced.
+# A crop names the appearance families (bound material leaf names) whose rendered colour it evidences; the render side is aggregated over every look-dev view of the evidence presets (the clean-room preset by default), or of the presets the crop names itself.
+# A crop marked gating: false is measured and shown but decides nothing.
+# A crop over a pattern finer than most views resolve names feature_m (the pattern's feature in metres) and feature_photo_px (its span in the full-size photograph); it is judged only in views that sample the feature at least as finely as the check samples the photograph.
+schema: lookdev_target_v1
+target: roman
+photos_dir: /data/shared/raw/telescope_photos/roman
+closeups:
+  - {name: closeup_barrel_interior, class: optical_barrel, azimuth_deg: 180, elevation_deg: 0, distance_factor: 1.2, focal_length_mm: 24}
+  # between the secondary and the primary, 0.9 m above and 0.3 m to the anti-sun side of the barrel axis with a 24 mm lens: V004 has no central baffle tube, so the v3 offset put the camera against the barrel wall, while here the mirror dominates (share 0.87) with the barrel wall beside it (0.13), which the two-class guard needs (visible-face probe over 300 placements)
+  - {name: closeup_primary_mirror, class: primary_mirror, azimuth_deg: 180, elevation_deg: 0, distance_factor: 1.14, focal_length_mm: 24, position_offset_m: [0.0, -0.3, 0.9]}
+  # aimed 1.5 m aft of the panels' centre, so with the joints closed (D-apmc5-201) the frame holds the aft panel edge and the body beyond it: 90 percent panel and 9 percent bus on the v3 candidate
+  - {name: closeup_solar_array, class: solar_array_sunshield, azimuth_deg: 90, elevation_deg: 10, distance_factor: 1.0, focal_length_mm: 24, look_offset_m: [1.5, 0.0, 0.0]}
+  - {name: closeup_bus, class: spacecraft_bus, azimuth_deg: 30, elevation_deg: 20, distance_factor: 1.2, focal_length_mm: 24}
+  - {name: closeup_antenna, class: high_gain_antenna, azimuth_deg: 0, elevation_deg: 10, distance_factor: 4.0, focal_length_mm: 35}
+  # V004 carries the wide-field instrument boxes on the anti-sun side below the coronagraph (census centroid about 1.9, -1.7, -1.4 m), so the camera sits off -Y slightly aft and below; the v3 azimuth of 60 deg looked through the solar array
+  - {name: closeup_instruments, class: wide_field_instrument, azimuth_deg: -80, elevation_deg: -15, distance_factor: 3.0, focal_length_mm: 35}
+  - {name: closeup_truss, class: support_truss, azimuth_deg: 300, elevation_deg: -20, distance_factor: 1.2, focal_length_mm: 24}
+  - {name: closeup_aperture_cover, class: aperture_cover, azimuth_deg: 90, elevation_deg: 30, distance_factor: 1.5, focal_length_mm: 24}
+  # the sun-side cell field head-on with a 50 mm lens, about 3.5 m off the panel face, where a 40 mm cell spans about 26 px (twice the 12.3 px the colour check samples photo_sass_panel at); every other view samples the cells at 9 px or fewer, where the 2 mm red substrate gaps blend into most pixels; it frames the cell field alone, as the photograph does, so it declares one labelled class (job 13253 refused it under the run's floor of two)
+  - {name: closeup_sass_cells, class: solar_array_sunshield, azimuth_deg: 90, elevation_deg: 0, distance_factor: 0.7, focal_length_mm: 50, require_semantic_classes: 1}
+optical_views:
+  - {view: closeup_primary_mirror, class: primary_mirror, rivals: [], min_share: 0.0, dominant: true}
+crops:
+  - id: sunshield_cells
+    photo: KSC-20260714-PH-SER01_0001.jpg
+    box: [0.36, 0.12, 0.60, 0.32]
+    white_box: [0.03, 0.15, 0.15, 0.48]
+    families: [solar_cells]
+    presets: [mirror_specular, sunshield_backlit, grazing_relief]
+    feature_m: 0.040
+    feature_photo_px: 91
+    note: "the solar array sun shield's cell field, near-black cells on an orange substrate, photographed head-on; judged under the flight presets, where the cover glass mirrors black space and only the cell body shows as in the photograph, because in the clean-room preset the glass mirrors the uniform white shell and greys the cells to a 0.05 reflectance (look-dev run 20260928T051635Z, D-apmc5-182)"
+  - id: barrel_mli
+    photo: KSC-20260708-PH-JMT02_0001.jpg
+    box: [0.37, 0.21, 0.58, 0.33]
+    white_box: [0.05, 0.02, 0.25, 0.10]
+    families: [silver_mli]
+    note: the aluminised MLI wrapping the outer barrel; balanced on the white ceiling panel, the most neutral surface in the frame, because the walls are lit warm
+  - id: bus_top_mli
+    photo: KSC-20260821-PH-SER01_0002.jpg
+    box: [0.43, 0.21, 0.60, 0.28]
+    white_box: [0.92, 0.30, 0.99, 0.68]
+    families: [silver_mli]
+    note: the aluminised MLI over the instrument carrier inside the fairing
+  - id: antenna_dish
+    photo: GSFC_20250612_RST_034435.jpg
+    box: [0.73, 0.87, 0.80, 0.93]
+    white_box: [0.72, 0.30, 0.82, 0.46]
+    families: [carbon_composite]
+    note: the high-gain antenna dish below the bus, dark composite
+  - id: bus_side_brackets
+    photo: KSC-20260708-PH-JMT02_0001.jpg
+    box: [0.26, 0.40, 0.30, 0.55]
+    white_box: [0.03, 0.15, 0.22, 0.39]
+    families: [amber_kapton]
+    gating: false
+    note: amber-wrapped launch brackets on the bus sides; ground support hardware as much as flight, shown for comparison only

@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "closeout_evidence_v1_full_993a5e",
+ "description": "G1-28 close-out evidence figures of September 25, job 7282 at 2c9b8d2: each figure recomputes its check from published packages, sealed records and named gate runs, acceptance 7/7",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/closeout_evidence_v1__20260925T123617Z__apmc5__993a5e",
+ "created_utc": "2026-09-25T12:39:04Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "closeout_evidence_v1_full_993a5e/closeout_evidence_v1.ipynb",
+   "stage": "closeout_evidence_v1",
+   "kind": "ipynb",
+   "sha256": "fc543e510e2bc2173de13c6aa4fcadb25344790a24b0ec04d20dc14ce6de6e97",
+   "bytes": 1782477,
+   "run_id": "20260925T123623Z_closeout_evidence_v1_full",
+   "slurm_job_id": "7282",
+   "run_mode": "full",
+   "source_sha256": "1f7603e03264b91f5c364a218027f3aa9719c1f2e964e8efed7c9021d7864c39"
+  },
+  {
+   "path": "closeout_evidence_v1_full_993a5e/closeout_evidence_v1.html",
+   "stage": "closeout_evidence_v1",
+   "kind": "html",
+   "sha256": "882635566ded2baea44595675b710de3b8a76171cdc1cf5ddc09491a271a4d97",
+   "bytes": 2220055,
+   "run_id": "20260925T123623Z_closeout_evidence_v1_full",
+   "slurm_job_id": "7282",
+   "run_mode": "full",
+   "source_sha256": "5e44b034aa049a22c59f33cf302acdb589f6a7b87ce8da1ad0bfdbe4f8ea7b9e"
+  },
+  {
+   "path": "closeout_evidence_v1_full_993a5e/closeout_evidence_v1.pdf",
+   "stage": "closeout_evidence_v1",
+   "kind": "pdf",
+   "sha256": "37f93507685784d2a24ac4faf36e61db734c6f0cb1fdecca476872957bbe8017",
+   "bytes": 1333435,
+   "run_id": "20260925T123623Z_closeout_evidence_v1_full",
+   "slurm_job_id": "7282",
+   "run_mode": "full",
+   "source_sha256": "1ac1136d6e67e798d0b5e103aa7fc1d478ecdb48135ef7ce5cd89e5e44b028e9"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "closeout_evidence_v1": {
+    "ipynb": 39,
+    "html": 32,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Seat: JWST Flight Replay (true scale) - native window, display card
+Comment=JWST at L2 in one true-scale scene: Sun, Earth, Moon and the telescope at physical size and position; the show flies from the Sun-Earth scale onto the spacecraft and back with the validated telemetry on the HUD; native Isaac Sim window on the workstation console from a card the X server can present from (the team card first), never a stream; live Kit log kept in this terminal
+Exec=bash -c "env JWST_GUI_SEAT=direct JWST_GUI_DEVICE=auto JWST_GUI_LIVE_LOG=1 JWST_OPEN_STAGE=/data/scratch/ov-pool/demo_data/truescale_jwst.usdc JWST_DEMO_PRESET=solar_overview JWST_DEMO_EXPOSURE=sunward JWST_DEMO_EPOCH='2026-09-12 00:00:00' JWST_DEMO_SCRIPT=truescale_jwst /data/shared/bin/jwst-gui seat"
+Terminal=true
+Icon=applications-science
+Categories=Science;

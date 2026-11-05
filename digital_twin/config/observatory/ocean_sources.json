@@ -1,0 +1,16 @@
+{
+  "provider": "NOAA CoastWatch distribution of ESA OC-CCI v6.0 monthly products",
+  "metadata_url": "https://coastwatch.pfeg.noaa.gov/erddap/info/pmlEsaCCI60OceanColorMonthly/index.json",
+  "data_url": "https://coastwatch.pfeg.noaa.gov/erddap/griddap/pmlEsaCCI60OceanColorMonthly",
+  "description_url": "https://climate.esa.int/en/projects/ocean-colour/data/",
+  "radiometric_definition_url": "https://modis.gsfc.nasa.gov/data/dataprod/Rrs.php",
+  "brdf_reference_url": "https://oceancolor.gsfc.nasa.gov/files/resources/docs/technical/NASA-TM-2016-217551.pdf",
+  "reflectance_standard_name": "surface_ratio_of_upwelling_radiance_emerging_from_sea_water_to_downwelling_radiative_flux_in_air",
+  "unit": "sr-1",
+  "observation_count_standard_name": "",
+  "observation_count_variable": "total_nobs_sum",
+  "selection": "All spectral reflectance variables with the declared standard name, every declared ancillary uncertainty variable, and observation counts, at native global spacing for the explicitly selected monthly time coordinate.",
+  "interpretation": "Atmosphere-corrected water-leaving reflectance, excluding sun glint and whitecap contributions. It is neither a processed RGB map nor a complete bidirectional water model.",
+  "time_convention": "Retain the exact provider time coordinate and monthly composite duration. Do not interpret it as simulated-date ocean conditions; verify observation interval conventions against upstream product files before temporal claims.",
+  "missing_policy": "Retain fill values, negative retrievals and uncertainties in raw files. Audit them before any derived material; never fabricate missing ocean measurements."
+}

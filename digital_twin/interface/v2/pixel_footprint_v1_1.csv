@@ -1,0 +1,6 @@
+range_m,range_source,ifov_rad,footprint_m,resolvable_m,thermal_ifov_rad,thermal_footprint_m,thermal_resolvable_m,thermal_swath_h_m,thermal_in_focus_as_shipped,thermal_in_focus_refocused,thermal_focus_m,thermal_defocus_blur_m,thermal_defocus_blur_px,thermal_within_coc
+5,interface/v2/mission_contract_v1.yaml#minimum_clearance,0.000215625,0.001078125,0.00215625,0.000857142857,0.00428571429,0.00857142857,2.86745386,False,True,8,1.47257701e-05,1.22714751,True
+10,inspector_spec.yaml#exclusions.safety.surface_standoff_m[0],0.000215625,0.00215625,0.0043125,0.000857142857,0.00857142857,0.0171428571,5.73490772,False,True,8,4.90859003e-06,0.409049169,True
+25,interface/v2/mission_contract_v1.yaml#survey_clearance,0.000215625,0.005390625,0.01078125,0.000857142857,0.0214285714,0.0428571429,14.3372693,True,True,8,1.66892061e-05,1.39076718,True
+30,inspector_spec.yaml#exclusions.safety.surface_standoff_m[1],0.000215625,0.00646875,0.0129375,0.000857142857,0.0257142857,0.0514285714,17.2047231,True,True,8,1.79981635e-05,1.49984695,True
+60,interface/v2/mission_contract_v1.yaml#initial_clearance,0.000215625,0.0129375,0.025875,0.000857142857,0.0514285714,0.102857143,34.4094463,True,True,8,2.12705568e-05,1.7725464,True

@@ -1,0 +1,22 @@
+{
+  "schema": "g2_group3_environment_v1",
+  "container": "/data/shared/containers/isaac-sim-6.0.1.sqsh",
+  "container_sha256": "fd80247bb92db40cf41710c4de8a340dc2c9d45f4d1b836052fdc3259b963264",
+  "container_provenance": "/data/shared/containers/import_6.0.1.provenance",
+  "python": "/isaac-sim/python.sh",
+  "isaaclab_site_packages": "/data/shared/env/IsaacLab/env_isaaclab/lib/python3.12/site-packages",
+  "observed_environment": {
+    "python": "3.12.13",
+    "packages": {
+      "isaacsim": "6.0.1.0",
+      "isaaclab": "6.1.11",
+      "torch": "2.10.0+cu128",
+      "numpy": "2.3.1",
+      "Pillow": "12.2.0",
+      "jsonschema": "4.26.0",
+      "referencing": "0.37.0",
+      "PyYAML": "6.0.3"
+    }
+  },
+  "purpose": "Native projection replay uses the same pinned renderer and package ordering as the retained Group 3 capture. This is a static projection diagnostic, not a new flight."
+}

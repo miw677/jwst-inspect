@@ -1,0 +1,131 @@
+{
+ "schema": "brief-figures-v1",
+ "note": "Every figure the executive brief cites, by id, with its source under the root the stage command binds: brief is the brief attempt's outputs directory. Each source's sidecar sits beside it.",
+ "figures": [
+  {
+   "id": "hero_director",
+   "source": "{brief}/demo/stills/JWST_survey.png",
+   "evidence": "demo/demo_drive.json step JWST_survey: the Director window during the live JWST survey"
+  },
+  {
+   "id": "triptych_jwst_chamber_a_2017",
+   "source": "{brief}/triptychs/jwst_chamber_a_2017/jwst_chamber_a_2017_triptych.png",
+   "evidence": "jwst_chamber_a_2017_triptych.sidecar.json beside the image"
+  },
+  {
+   "id": "triptych_jwst_upright_owner",
+   "source": "{brief}/triptychs/jwst_upright_owner/jwst_upright_owner_triptych.png",
+   "evidence": "jwst_upright_owner_triptych.sidecar.json beside the image"
+  },
+  {
+   "id": "triptych_jwst_northrop_owner",
+   "source": "{brief}/triptychs/jwst_northrop_owner/jwst_northrop_owner_triptych.png",
+   "evidence": "jwst_northrop_owner_triptych.sidecar.json beside the image"
+  },
+  {
+   "id": "triptych_roman_top_cover_owner",
+   "source": "{brief}/triptychs/roman_top_cover_owner/roman_top_cover_owner_triptych.png",
+   "evidence": "roman_top_cover_owner_triptych.sidecar.json beside the image"
+  },
+  {
+   "id": "explode_jwst",
+   "source": "{brief}/exploded/jwst/jwst_exploded_labelled.png",
+   "evidence": "jwst_exploded.sidecar.json beside the image"
+  },
+  {
+   "id": "explode_roman",
+   "source": "{brief}/exploded/roman/roman_exploded_labelled.png",
+   "evidence": "roman_exploded.sidecar.json beside the image"
+  },
+  {
+   "id": "version_strip_jwst",
+   "source": "{brief}/figures/version_strip_jwst.png",
+   "evidence": "version_strip_jwst.sidecar.json beside the image"
+  },
+  {
+   "id": "version_strip_roman",
+   "source": "{brief}/figures/version_strip_roman.png",
+   "evidence": "version_strip_roman.sidecar.json beside the image"
+  },
+  {
+   "id": "inspector_views",
+   "source": "{brief}/figures/version_strip_inspector.png",
+   "evidence": "version_strip_inspector.sidecar.json beside the image: the current inspector from its front and back views at one camera scale"
+  },
+  {
+   "id": "stills_jwst",
+   "source": "{brief}/figures/stills_jwst.png",
+   "evidence": "stills_jwst.sidecar.json and each still's .still.sidecar.json; selection.json records every probed candidate's area fraction"
+  },
+  {
+   "id": "stills_roman",
+   "source": "{brief}/figures/stills_roman.png",
+   "evidence": "stills_roman.sidecar.json and each still's .still.sidecar.json; selection.json records every probed candidate's area fraction"
+  },
+  {
+   "id": "thermal_confirmation",
+   "source": "{brief}/figures/thermal_confirmation.png",
+   "evidence": "thermal_confirmation.sidecar.json: the damage study's wide and zoom thermal verdicts at the site range"
+  },
+  {
+   "id": "thermal_windows",
+   "source": "{brief}/figures/thermal_windows.png",
+   "evidence": "thermal_windows.sidecar.json: the windows of the sites it names"
+  },
+  {
+   "id": "thermal_live",
+   "source": "{brief}/figures/thermal_live.png",
+   "evidence": "thermal_live.sidecar.json: the live session's thermal zoom snapshots"
+  },
+  {
+   "id": "live_approach",
+   "source": "{brief}/demo/stills/JWST_approach.png",
+   "evidence": "demo/demo_drive.json step JWST_approach"
+  },
+  {
+   "id": "live_area",
+   "source": "{brief}/demo/stills/JWST_area_sunshield_membrane.png",
+   "evidence": "demo/demo_drive.json step JWST_area_sunshield_membrane"
+  },
+  {
+   "id": "live_roman",
+   "source": "{brief}/demo/stills/Roman_area_solar_array_sunshield.png",
+   "evidence": "demo/demo_drive.json step Roman_area_solar_array_sunshield"
+  },
+  {
+   "id": "performance",
+   "source": "{brief}/figures/performance.png",
+   "evidence": "performance.sidecar.json: the demo session heartbeat over the recorded inspections"
+  },
+  {
+   "id": "tracking_error",
+   "source": "{brief}/figures/tracking_error.png",
+   "evidence": "tracking_error.sidecar.json: the publishing session's track acceptance"
+  },
+  {
+   "id": "damage_families",
+   "source": "{brief}/figures/damage_families.png",
+   "evidence": "damage_families.sidecar.json: the published damage gallery"
+  },
+  {
+   "id": "perception_transfer",
+   "source": "{brief}/figures/perception_transfer.png",
+   "evidence": "perception_transfer.sidecar.json: the sealed raster-arm comparison"
+  },
+  {
+   "id": "factory_throughput",
+   "source": "{brief}/figures/factory_throughput.png",
+   "evidence": "factory_throughput.sidecar.json: the published factory results"
+  },
+  {
+   "id": "autonomy_gate",
+   "source": "{brief}/figures/autonomy_gate.png",
+   "evidence": "autonomy_gate.sidecar.json: every gated flight's record"
+  },
+  {
+   "id": "behaviour_cloning",
+   "source": "{brief}/figures/behaviour_cloning.png",
+   "evidence": "behaviour_cloning.sidecar.json: the behaviour-cloning comparison"
+  }
+ ]
+}

@@ -1,0 +1,5 @@
+semantic_class,meshes,faces_median,area_m2_median,face_edge_m_p05,face_edge_m_median,face_edge_m_p95,stage,stage_sha256
+primary_mirror,1,1962,4.83862,0.0738098,0.0738098,0.0738098,/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/roman_inspect_scene_v3.usda,72e8da51571e5fa0968493252de7f57c2b8cde26e91e39feeb80b8f830eda463
+solar_array_sunshield,6,6,10.4873,0.815304,0.815304,0.815304,/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/roman_inspect_scene_v3.usda,72e8da51571e5fa0968493252de7f57c2b8cde26e91e39feeb80b8f830eda463
+spacecraft_bus:silver_mli,3,46794,31.5893,0.00335198,0.00787211,0.00945035,/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/roman_inspect_scene_v3.usda,72e8da51571e5fa0968493252de7f57c2b8cde26e91e39feeb80b8f830eda463
+optical_barrel:silver_mli,2,2723,46.0011,0.0661912,0.0901067,0.114022,/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/roman_inspect_scene_v3.usda,72e8da51571e5fa0968493252de7f57c2b8cde26e91e39feeb80b8f830eda463

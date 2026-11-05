@@ -1,0 +1,1136 @@
+{
+  "schema": "observatory-film-v1",
+  "title": "VERITAS H mission with both surveys: Earth launch, a full rotation around JWST and around Roman with the floodlights on their shadowed sides, the return home and the solar system",
+  "purpose": "The connected inspector mission in under eight minutes as one native take on the RTX real-time renderer (owner 2026-09-25): the recorded archive flies VERITAS from liftoff through ascent, arrivals, departures and the Earth capture; at each telescope the archive carries the retained v6 survey's first pass (survey_playback: every 5 s interval the proximity encounter recorded, served beside the live target with its flown attitude), so VERITAS H flies one full rotation through its own camera. In the darkest stretch of each shadowed side (the survey_playback events measured from the retained survey photographs) the view switches to the floodlights' design exposure, f/1.6, ISO 100, 0.2 s, 1000 times the survey exposure (the v6 lamps are sized for it, I/logs/veritas_controls/jobs/live_proof_v6/shadow_proof.sidecar.json), and shows the floodlights off and then on. The film ends on the solar system under the dark-sky camera. The floodlights are presentation over the recorded lamps-off flight: the lamp load does not change the trajectory, and the recorded battery does not carry it.",
+  "transport": {
+    "require_playing": true,
+    "require_encounter_complete": false
+  },
+  "years": [
+    2026
+  ],
+  "playback": {
+    "rate_s_per_s": 3600.0,
+    "label": "Coast hour/s",
+    "chapter_rates": {
+      "ascent_and_burns": 180.0,
+      "survey_approach": 120.0,
+      "survey_ring": 150.0,
+      "survey_detail": 30.0,
+      "survey_floodlight": 90.0
+    },
+    "note": "Cruise chapters request the Director's Coast hour/s rate; ascent, arrivals, departures, the capture burn and the survey ring after the deep shadow request 180 s/s; the survey approach 120 s/s, the ring up to the deep shadow and JWST's floodlight comparison 90 s/s, Roman's short floodlight comparison 30 s/s. One JWST rotation is 13725 recorded seconds and one Roman rotation 10940."
+  },
+  "sky_rule": {
+    "default": "daylight camera, physical sky",
+    "planet": "a chapter that arrives at a body, a telescope or VERITAS at physical dimensions opens with the daylight camera and the physical sky",
+    "shadowed_side": "a chapter on a telescope's shadowed side runs the floodlights' design exposure under the physical sky, right after a daylight arrival there",
+    "zoomed_out": "a chapter framed on Earth and the telescopes together, the transfer context or the solar system runs the dark-sky camera and the enhanced sky"
+  },
+  "chapters": [
+    {
+      "id": "overview",
+      "title": "Solar system overview before the mission, dark-sky camera and enhanced sky",
+      "sky": "zoomed_out",
+      "actions": [
+        [
+          "renderer",
+          {
+            "mode": "realtime"
+          }
+        ],
+        [
+          "frame",
+          {
+            "frame": "heliocentric"
+          }
+        ],
+        [
+          "rate",
+          {
+            "value": 3600.0
+          }
+        ],
+        [
+          "play",
+          {}
+        ],
+        [
+          "exposure",
+          {
+            "mode": "dark_sky"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": true
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "Sun",
+            "transition_s": 3.0,
+            "preset": "solar_system"
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 6.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 2.5,
+          "pitch_deg_per_s": 0.3
+        }
+      }
+    },
+    {
+      "id": "mission-start",
+      "title": "Earth thirty seconds before liftoff: the recorded mission with both survey passes is loaded, daylight camera",
+      "sky": "planet",
+      "actions": [
+        [
+          "mission",
+          {
+            "running": true,
+            "archive": "survey_playback"
+          }
+        ],
+        [
+          "seek",
+          {
+            "utc": "2026-06-10T11:29:30"
+          }
+        ],
+        [
+          "reseed",
+          {}
+        ],
+        [
+          "rate",
+          {
+            "value": 180.0
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "daylight"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": false
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "Earth",
+            "transition_s": 3.0,
+            "preset": "terminator"
+          }
+        ],
+        [
+          "play",
+          {}
+        ]
+      ],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.0,
+          "pitch_deg_per_s": 0.0
+        }
+      },
+      "until": {
+        "kind": "mission_event",
+        "event": "liftoff"
+      }
+    },
+    {
+      "id": "ascent",
+      "title": "Liftoff and ascent to upper stage separation, chase camera on VERITAS H; the transfer is a replay of archived trajectories, not a navigation solution",
+      "sky": "planet",
+      "actions": [
+        [
+          "rate",
+          {
+            "value": 180.0
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "transition_s": 3.0,
+            "preset": "inspector_chase"
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.5,
+          "pitch_deg_per_s": 0.2
+        }
+      },
+      "until": {
+        "kind": "mission_event",
+        "event": "upper stage separation"
+      }
+    },
+    {
+      "id": "cruise-a",
+      "title": "Leg A cruise: Earth and the telescopes with the VERITAS path, dark-sky camera and enhanced sky; the transfer is a replay of archived trajectories, not a navigation solution",
+      "sky": "zoomed_out",
+      "actions": [
+        [
+          "rate",
+          {
+            "value": 3600.0
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "dark_sky"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": true
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "EarthTelescopes",
+            "transition_s": 3.0
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 6.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.0,
+          "pitch_deg_per_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "leg-a-arrival",
+      "title": "Leg A arrival at the JWST station, chase camera; the transfer is a replay of archived trajectories, not a navigation solution",
+      "sky": "planet",
+      "actions": [
+        [
+          "seek",
+          {
+            "utc": "2026-07-16T11:57:50"
+          }
+        ],
+        [
+          "reseed",
+          {}
+        ],
+        [
+          "rate",
+          {
+            "value": 180.0
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "daylight"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": false
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "transition_s": 3.0,
+            "preset": "inspector_chase"
+          }
+        ],
+        [
+          "play",
+          {}
+        ]
+      ],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.0,
+          "pitch_deg_per_s": 0.1
+        }
+      },
+      "until": {
+        "kind": "mission_event",
+        "event": "leg_a arrival at JWST"
+      }
+    },
+    {
+      "id": "jwst-approach",
+      "title": "JWST station: VERITAS H leaves its station hold and closes on the survey ring, chase camera (the recorded v6 survey, played back)",
+      "sky": "planet",
+      "actions": [
+        [
+          "seek",
+          {
+            "utc": "2026-07-16T12:10:55"
+          }
+        ],
+        [
+          "reseed",
+          {}
+        ],
+        [
+          "rate",
+          {
+            "value": 120.0
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "daylight"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": false
+          }
+        ],
+        [
+          "paths",
+          {
+            "visible": false
+          }
+        ],
+        [
+          "veritas_lamp",
+          {
+            "lamp": "all",
+            "on": false
+          }
+        ],
+        [
+          "veritas_lamp",
+          {
+            "lamp": "all",
+            "center": true
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "transition_s": 3.0,
+            "preset": "inspector_chase"
+          }
+        ],
+        [
+          "play",
+          {}
+        ]
+      ],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "none"
+        }
+      },
+      "until": {
+        "kind": "mission_event",
+        "event": "JWST survey ring start"
+      }
+    },
+    {
+      "id": "jwst-ring-sunlit",
+      "title": "JWST survey ring on the sunlit side, through the VERITAS H camera at its survey exposure",
+      "sky": "planet",
+      "actions": [
+        [
+          "rate",
+          {
+            "value": 150.0
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "transition_s": 0.2,
+            "preset": "inspector_camera"
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "none"
+        }
+      },
+      "until": {
+        "kind": "mission_event",
+        "event": "JWST survey deep shadow"
+      }
+    },
+    {
+      "id": "jwst-shadow-lamps-off",
+      "title": "JWST shadowed side with the floodlights off, at the floodlights' design exposure (f/1.6, ISO 100, 0.2 s)",
+      "sky": "shadowed_side",
+      "actions": [
+        [
+          "exposure",
+          {
+            "mode": "custom",
+            "fstop": 1.6,
+            "iso": 100.0,
+            "seconds": 0.2
+          }
+        ],
+        [
+          "veritas_lamp",
+          {
+            "lamp": "all",
+            "on": false
+          }
+        ],
+        [
+          "rate",
+          {
+            "value": 90.0
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 4.0,
+        "motion": {
+          "kind": "none"
+        }
+      }
+    },
+    {
+      "id": "jwst-shadow-lamps-on",
+      "title": "JWST shadowed side with the four floodlights on, same exposure",
+      "sky": "shadowed_side",
+      "actions": [
+        [
+          "veritas_lamp",
+          {
+            "lamp": "all",
+            "on": true
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "none"
+        }
+      },
+      "until": {
+        "kind": "mission_event",
+        "event": "JWST survey deep shadow end"
+      }
+    },
+    {
+      "id": "jwst-ring-return",
+      "title": "JWST survey ring back toward sunlight, floodlights off, survey exposure",
+      "sky": "planet",
+      "actions": [
+        [
+          "exposure",
+          {
+            "mode": "daylight"
+          }
+        ],
+        [
+          "veritas_lamp",
+          {
+            "lamp": "all",
+            "on": false
+          }
+        ],
+        [
+          "rate",
+          {
+            "value": 180.0
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "transition_s": 0.2,
+            "preset": "inspector_camera"
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "none"
+        }
+      },
+      "until": {
+        "kind": "mission_event",
+        "event": "JWST survey sunlit side"
+      }
+    },
+    {
+      "id": "jwst-ring-close",
+      "title": "JWST in sunlight: VERITAS H closes its full rotation, chase camera",
+      "sky": "planet",
+      "actions": [
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "transition_s": 3.0,
+            "preset": "inspector_chase"
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "none"
+        }
+      },
+      "until": {
+        "kind": "mission_event",
+        "event": "JWST survey full rotation"
+      }
+    },
+    {
+      "id": "hop-to-roman-departure",
+      "title": "Leg B departure burn from the JWST station, chase camera; the transfer is a replay of archived trajectories, not a navigation solution",
+      "sky": "planet",
+      "actions": [
+        [
+          "seek",
+          {
+            "utc": "2026-08-25T13:00:20"
+          }
+        ],
+        [
+          "reseed",
+          {}
+        ],
+        [
+          "paths",
+          {
+            "visible": true
+          }
+        ],
+        [
+          "rate",
+          {
+            "value": 180.0
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "transition_s": 3.0,
+            "preset": "inspector_chase"
+          }
+        ],
+        [
+          "play",
+          {}
+        ]
+      ],
+      "dwell": {
+        "seconds": 6.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.0,
+          "pitch_deg_per_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "cruise-b",
+      "title": "Leg B cruise between the two telescopes, dark-sky camera and enhanced sky; the transfer is a replay of archived trajectories, not a navigation solution",
+      "sky": "zoomed_out",
+      "actions": [
+        [
+          "rate",
+          {
+            "value": 3600.0
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "dark_sky"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": true
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "EarthTelescopes",
+            "transition_s": 3.0
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 6.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.0,
+          "pitch_deg_per_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "leg-b-arrival",
+      "title": "Leg B arrival at the Roman station, chase camera; the transfer is a replay of archived trajectories, not a navigation solution",
+      "sky": "planet",
+      "actions": [
+        [
+          "seek",
+          {
+            "utc": "2026-10-06T11:57:50"
+          }
+        ],
+        [
+          "reseed",
+          {}
+        ],
+        [
+          "rate",
+          {
+            "value": 180.0
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "daylight"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": false
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "transition_s": 3.0,
+            "preset": "inspector_chase"
+          }
+        ],
+        [
+          "play",
+          {}
+        ]
+      ],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.0,
+          "pitch_deg_per_s": 0.1
+        }
+      },
+      "until": {
+        "kind": "mission_event",
+        "event": "leg_b arrival at Roman"
+      }
+    },
+    {
+      "id": "roman-approach",
+      "title": "Roman station: VERITAS H leaves its station hold and closes on the survey ring, chase camera (the recorded v6 survey, played back)",
+      "sky": "planet",
+      "actions": [
+        [
+          "seek",
+          {
+            "utc": "2026-10-06T12:30:00"
+          }
+        ],
+        [
+          "reseed",
+          {}
+        ],
+        [
+          "rate",
+          {
+            "value": 120.0
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "daylight"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": false
+          }
+        ],
+        [
+          "paths",
+          {
+            "visible": false
+          }
+        ],
+        [
+          "veritas_lamp",
+          {
+            "lamp": "all",
+            "on": false
+          }
+        ],
+        [
+          "veritas_lamp",
+          {
+            "lamp": "all",
+            "center": true
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "transition_s": 3.0,
+            "preset": "inspector_chase"
+          }
+        ],
+        [
+          "play",
+          {}
+        ]
+      ],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "none"
+        }
+      },
+      "until": {
+        "kind": "mission_event",
+        "event": "Roman survey ring start"
+      }
+    },
+    {
+      "id": "roman-ring-sunlit",
+      "title": "Roman survey ring on the sunlit side, through the VERITAS H camera at its survey exposure",
+      "sky": "planet",
+      "actions": [
+        [
+          "rate",
+          {
+            "value": 150.0
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "transition_s": 0.2,
+            "preset": "inspector_camera"
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "none"
+        }
+      },
+      "until": {
+        "kind": "mission_event",
+        "event": "Roman survey deep shadow"
+      }
+    },
+    {
+      "id": "roman-shadow-lamps-off",
+      "title": "Roman shadowed side with the floodlights off, at the floodlights' design exposure (f/1.6, ISO 100, 0.2 s)",
+      "sky": "shadowed_side",
+      "actions": [
+        [
+          "exposure",
+          {
+            "mode": "custom",
+            "fstop": 1.6,
+            "iso": 100.0,
+            "seconds": 0.2
+          }
+        ],
+        [
+          "veritas_lamp",
+          {
+            "lamp": "all",
+            "on": false
+          }
+        ],
+        [
+          "rate",
+          {
+            "value": 30.0
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 3.0,
+        "motion": {
+          "kind": "none"
+        }
+      }
+    },
+    {
+      "id": "roman-shadow-lamps-on",
+      "title": "Roman shadowed side with the four floodlights on, same exposure",
+      "sky": "shadowed_side",
+      "actions": [
+        [
+          "veritas_lamp",
+          {
+            "lamp": "all",
+            "on": true
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "none"
+        }
+      },
+      "until": {
+        "kind": "mission_event",
+        "event": "Roman survey deep shadow end"
+      }
+    },
+    {
+      "id": "roman-ring-return",
+      "title": "Roman survey ring back toward sunlight, floodlights off, survey exposure",
+      "sky": "planet",
+      "actions": [
+        [
+          "exposure",
+          {
+            "mode": "daylight"
+          }
+        ],
+        [
+          "veritas_lamp",
+          {
+            "lamp": "all",
+            "on": false
+          }
+        ],
+        [
+          "rate",
+          {
+            "value": 180.0
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "transition_s": 0.2,
+            "preset": "inspector_camera"
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "none"
+        }
+      },
+      "until": {
+        "kind": "mission_event",
+        "event": "Roman survey sunlit side"
+      }
+    },
+    {
+      "id": "roman-ring-close",
+      "title": "Roman in sunlight: VERITAS H closes its full rotation, chase camera",
+      "sky": "planet",
+      "actions": [
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "transition_s": 3.0,
+            "preset": "inspector_chase"
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "none"
+        }
+      },
+      "until": {
+        "kind": "mission_event",
+        "event": "Roman survey full rotation"
+      }
+    },
+    {
+      "id": "return-departure",
+      "title": "Leg C departure burn from the Roman station toward Earth, chase camera; the transfer is a replay of archived trajectories, not a navigation solution",
+      "sky": "planet",
+      "actions": [
+        [
+          "seek",
+          {
+            "utc": "2026-10-09T13:00:20"
+          }
+        ],
+        [
+          "reseed",
+          {}
+        ],
+        [
+          "paths",
+          {
+            "visible": true
+          }
+        ],
+        [
+          "rate",
+          {
+            "value": 180.0
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "transition_s": 3.0,
+            "preset": "inspector_chase"
+          }
+        ],
+        [
+          "play",
+          {}
+        ]
+      ],
+      "dwell": {
+        "seconds": 6.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.0,
+          "pitch_deg_per_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "cruise-c",
+      "title": "Leg C cruise back toward Earth, dark-sky camera and enhanced sky; the transfer is a replay of archived trajectories, not a navigation solution",
+      "sky": "zoomed_out",
+      "actions": [
+        [
+          "rate",
+          {
+            "value": 3600.0
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "dark_sky"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": true
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "EarthTelescopes",
+            "transition_s": 3.0
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 6.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.0,
+          "pitch_deg_per_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "earth-capture",
+      "title": "Earth capture burn at perigee: VERITAS H is home, chase camera; the transfer is a replay of archived trajectories, not a navigation solution",
+      "sky": "planet",
+      "actions": [
+        [
+          "seek",
+          {
+            "utc": "2026-11-11T19:15:00"
+          }
+        ],
+        [
+          "reseed",
+          {}
+        ],
+        [
+          "rate",
+          {
+            "value": 180.0
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "daylight"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": false
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "transition_s": 3.0,
+            "preset": "inspector_chase"
+          }
+        ],
+        [
+          "play",
+          {}
+        ]
+      ],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.0,
+          "pitch_deg_per_s": 0.1
+        }
+      },
+      "until": {
+        "kind": "mission_event",
+        "event": "leg_c arrival at Earth"
+      }
+    },
+    {
+      "id": "captured-coast",
+      "title": "The captured orbit at home, Earth and the telescopes, dark-sky camera and enhanced sky",
+      "sky": "zoomed_out",
+      "actions": [
+        [
+          "rate",
+          {
+            "value": 3600.0
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "dark_sky"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": true
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "EarthTelescopes",
+            "transition_s": 3.0
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 6.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.0,
+          "pitch_deg_per_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "finale",
+      "title": "The solar system under the dark-sky camera and the enhanced sky, the stars out",
+      "sky": "zoomed_out",
+      "actions": [
+        [
+          "frame",
+          {
+            "frame": "heliocentric"
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "dark_sky"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": true
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "Sun",
+            "transition_s": 3.0,
+            "preset": "solar_system"
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 12.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 2.5,
+          "pitch_deg_per_s": 0.3
+        }
+      }
+    }
+  ]
+}

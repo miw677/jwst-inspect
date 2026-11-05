@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "render_throughput_v1_full_52a8ff",
+ "description": "G1-27 render cost on the admin card under the power governor's cap, job 13043, attempt 52a8ff",
+ "attempt_root": "/data/groups/digital_twin/records/runs/render_fidelity_regression/render_throughput_v1__20261010T162946Z__apmc5__52a8ff/attempt",
+ "created_utc": "2026-10-10T23:55:30Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "render_throughput_v1": {
+    "ipynb": 0,
+    "html": 0,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "render_throughput_v1_full_52a8ff/render_throughput_v1.ipynb",
+   "stage": "render_throughput_v1",
+   "kind": "ipynb",
+   "sha256": "69f95eeebd71441c96ca12f5d5d4b82a2a6c587cd7ab1989f00ac6115914f3dd",
+   "bytes": 1072452,
+   "source_sha256": "69f95eeebd71441c96ca12f5d5d4b82a2a6c587cd7ab1989f00ac6115914f3dd",
+   "run_id": "20261010T233830Z_render_throughput_v1_full",
+   "slurm_job_id": "13043",
+   "run_mode": "full"
+  },
+  {
+   "path": "render_throughput_v1_full_52a8ff/render_throughput_v1.html",
+   "stage": "render_throughput_v1",
+   "kind": "html",
+   "sha256": "bc50f65f227f7af334b144c18d4d5f0c30f07dbf416dadf739e1ef0e16520e78",
+   "bytes": 1300683,
+   "source_sha256": "bc50f65f227f7af334b144c18d4d5f0c30f07dbf416dadf739e1ef0e16520e78",
+   "run_id": "20261010T233830Z_render_throughput_v1_full",
+   "slurm_job_id": "13043",
+   "run_mode": "full"
+  },
+  {
+   "path": "render_throughput_v1_full_52a8ff/render_throughput_v1.pdf",
+   "stage": "render_throughput_v1",
+   "kind": "pdf",
+   "sha256": "3257e7e61d2e7fcab3cbd261aae760fbff9bd7822271805c891f7f651ada69cc",
+   "bytes": 724294,
+   "source_sha256": "b333bd0b41fdc60913d121a4bad373da76987809948413a037499bdecf732bf1",
+   "run_id": "20261010T233830Z_render_throughput_v1_full",
+   "slurm_job_id": "13043",
+   "run_mode": "full"
+  }
+ ]
+}

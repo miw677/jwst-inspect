@@ -1,0 +1,72 @@
+# Multilayer-insulation constructions and damage relations for the MLI damage model (lane L5, task cards G1-24 and G1-12S).
+# No value is typed here: every number or material is a reference [source_id, fact_id, group index] into the facts table of the
+# damage_sources_v1 attempt of config/damage/sources_mli_v1.yaml, resolved by src/dtlib/mli_damage.py. A stack whose construction
+# is not published carries status gap and the reason, and no damage is simulated for it.
+schema: mli_stacks_v1
+task_cards: [G1-24, G1-12S]
+relations:
+  neish_kibe:
+    constant: [neish_kibe_2001, constant, 0]
+    a: [neish_kibe_2001, a_and_b, 0]
+    b: [neish_kibe_2001, a_and_b, 1]
+    reference_speed_kms: [neish_kibe_2001, reference_shot, 1]
+    reference_density_gcc: [neish_kibe_2001, glass_density, 0]
+    reference_projectile: [neish_kibe_2001, reference_shot, 0]
+  damage_equation:
+    # equation 1 of the Bay 5 paper, Table 2: dh = c dp^alpha rho^beta (v cos theta)^gamma for the inner and outer through-hole
+    inner_through_hole: {c: [hst_mli_bay5_2019, eq1_ith, 0], alpha: [hst_mli_bay5_2019, eq1_ith, 1], beta: [hst_mli_bay5_2019, eq1_ith, 2], gamma: [hst_mli_bay5_2019, eq1_ith, 3]}
+    outer_through_hole: {c: [hst_mli_bay5_2019, eq1_oth, 0], alpha: [hst_mli_bay5_2019, eq1_oth, 1], beta: [hst_mli_bay5_2019, eq1_oth, 2], gamma: [hst_mli_bay5_2019, eq1_oth, 3]}
+  clean_hole_ratio: [hst_mli_bay5_2019, clean_hole_ratio, 0]
+  completeness:
+    through_hole_um: [hst_mli_bay5_2019, th_complete_um, 0]
+    # samples 1, 3 and 4 are complete to the upper end of the stated range, sample 2 to its own limit
+    crater_um_by_sample_group: [[hst_mli_bay5_2019, crater_complete_um, 1], [hst_mli_bay5_2019, crater_complete_um, 2]]
+    crater_sample_groups: [3, 1]
+  crater_max_layer1_um: [hst_mli_bay5_2019, crater_range_um, 1]
+  crack_evidence:
+    material: [hst_mli19_2015, outer_al_fep, 2]
+    thickness_um: [hst_mli19_2015, outer_al_fep, 1]
+    statement: [hst_mli19_2015, impact_cracking, 0]
+    fracture_strain_pct: [hst_mli19_2015, fracture_strain_pct, 1]
+  evaluation_densities_gcc: [[hst_mli_bay5_2019, eval_densities, 0], [hst_mli_bay5_2019, eval_densities, 1]]
+observations:
+  stack: hst_bay5
+  table: hst_mli_bay5_2019__features_by_layer.csv
+  deepest_feature_layer: [hst_mli_bay5_2019, deepest, 0]
+  stack_layers: [hst_mli_bay5_2019, deepest, 1]
+  no_full_penetration_layers: [hst_mli_bay5_2019, no_full_penetration, 0]
+  layer1_through_hole_max_um: [hst_mli_bay5_2019, layer1_through_hole_um, 1]
+stacks:
+  hst_bay5:
+    target: hst
+    status: sourced
+    hosts: []
+    use: validation stack; the only blanket whose layer count, materials and thicknesses are published with a per-layer impact record
+    construction:
+      layout: outer_inner_outer
+      total_layers: [hst_mli_bay5_2019, outer_layers, 0]
+      outer:
+        material: [hst_mli19_2015, outer_al_fep, 2]
+        material_as_named_in_bay5: [hst_mli_bay5_2019, outer_layers, 3]
+        thickness_um: [hst_mli_bay5_2019, outer_layers, 2]
+        morphology: [hst_mli_bay5_2019, petaling_observed, 0]
+      inner:
+        count: [hst_mli_bay5_2019, inner_layers, 0]
+        material: [hst_mli_bay5_2019, inner_layers, 3]
+        thickness_um: [hst_mli_bay5_2019, inner_layers, 2]
+        morphology: [hst_mli_bay5_2019, layer2_smooth, 0]
+  jwst_thermal_blanket:
+    target: jwst
+    status: gap
+    hosts: [thermal_blanket]
+    known:
+      outer_material: [tfaws_2023, ote_mli_outer, 0]
+      kind: [tfaws_2023, cryo_mli, 0]
+      pieces: [tfaws_2023, mli_pieces, 0]
+    gap: no public source in the catalog gives the layer count, layer materials below the outer layer, thicknesses or spacing of the JWST blankets; TFAWS 2023 names only the OTE outer layer and that cryogenic MLI and SLI are used
+  roman_silver_mli:
+    target: roman
+    status: gap
+    hosts: [spacecraft_bus, optical_barrel]
+    known: {}
+    gap: no Roman blanket construction is in the catalog; lane L1 sources Roman MLI in config/damage/sources_targets_v1.yaml and this entry is filled from it

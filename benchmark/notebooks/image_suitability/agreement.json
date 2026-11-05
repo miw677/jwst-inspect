@@ -1,0 +1,48 @@
+{
+  "title": "example & agreement for the generated images are suitable",
+  "dataset_root": "/data/groups/benchmark/records/b1_pilots",
+  "decision_source": "Chi Chun Siu's revised instructions in this session",
+  "agreement_status": "V1 owner rejection decisions recorded; reviewer confirmation pending; inspector-lighting correction deferred to V2 handoff",
+  "selection_rule": "Include exactly the four frame identifiers requested by the owner, in each retained pilot and both delivered rendering modes. This is an illustrative review, not a statistically selected acceptance set.",
+  "correction": "Defer inspector-lighting changes and matched corrected captures to the V2 handoff. Reject the failing V1 captures now. V2 improvements require fresh validation before acceptance and are not a prerequisite for documenting a correct V1 rejection.",
+  "examples": [
+    {
+      "frame": "0194",
+      "requested_label": "Published low-clipping example",
+      "decision": "Rejected for V1; inspector-lighting correction deferred to V2",
+      "owner_observation": "Detail is missing in the middle section of the solar panel and most of the JWST optical mirror area is not visible. Other details remain visible, but the missing detail may affect diagnosis.",
+      "nominal_acceptance": "Rejected under the current V1 acceptance criteria; no failed-test waiver",
+      "special_case_retention": "Retain only as rejected-capture or difficult-case evidence; exclude from accepted nominal captures",
+      "requested_action": "V2 handoff: Turn on inspector lighting and recapture; distinguish shadow from geometric occlusion. No lighting correction or corrected-capture acceptance is claimed for V1."
+    },
+    {
+      "frame": "0189",
+      "requested_label": "High-clipping example",
+      "decision": "Rejected for V1; inspector-lighting correction deferred to V2",
+      "owner_observation": "Most detail is not visible in dark areas, while bright areas remove information from the JWST gold mirror region.",
+      "nominal_acceptance": "Rejected under the current V1 acceptance criteria; no failed-test waiver",
+      "special_case_retention": "Retain only as rejected-capture or difficult-case evidence; exclude from accepted nominal captures",
+      "requested_action": "V2 handoff: Turn on inspector lighting and tune capture exposure or light direction so shadow recovery does not worsen clipping. No lighting correction or corrected-capture acceptance is claimed for V1."
+    },
+    {
+      "frame": "0118",
+      "requested_label": "Component detail can be hidden",
+      "decision": "Rejected for V1; inspector-lighting correction deferred to V2",
+      "owner_observation": "Detail is missing in the middle section of the solar panel rather than its end. The owner does not expect this particular location to raise a safe-zone warning, but missing detail in other sections may hide an issue.",
+      "nominal_acceptance": "Rejected under the current V1 acceptance criteria; no failed-test waiver",
+      "special_case_retention": "Retain only as rejected-capture or difficult-case evidence; exclude from accepted nominal captures",
+      "requested_action": "V2 handoff: Turn on inspector lighting and recheck diagnostic component detail. Safe-zone warning behavior requires its own geometry/controller check and is not established by this image review. No lighting correction or corrected-capture acceptance is claimed for V1."
+    },
+    {
+      "frame": "0022",
+      "requested_label": "Original nonblack-floor failure",
+      "decision": "Rejected for V1; inspector-lighting correction deferred to V2",
+      "owner_observation": "The intended V2 handoff includes inspector lighting. A capture in which required target detail is effectively black is a failed nominal capture.",
+      "nominal_acceptance": "Rejected under the current V1 acceptance criteria; no failed-test waiver",
+      "special_case_retention": "Retain only as rejected-capture or difficult-case evidence; exclude from accepted nominal captures",
+      "requested_action": "V2 handoff: Turn on inspector lighting, recapture, and demonstrate that the required features are observable. No lighting correction or corrected-capture acceptance is claimed for V1."
+    }
+  ],
+  "acceptance_rule": "Keep the existing pre-v6 acceptance criteria unchanged. Reject a V1 image if any applicable required test fails. Missing, unrun or inconsistent required evidence cannot establish acceptance. Retaining a difficult case is evidence retention only, never an acceptance waiver.",
+  "notebook": "image_suitability_agreement"
+}

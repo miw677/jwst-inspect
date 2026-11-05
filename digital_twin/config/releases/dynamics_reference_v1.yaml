@@ -1,0 +1,27 @@
+schema: dt-record-bundle-v1
+deliverable: dynamics_reference
+version: v1
+task_cards: [G1-22, G1-23]
+record: inspector_physics/dynamics_reference_v1__20261002T192153Z__apmc5__f2328d
+tracked:
+  docs/handoffs/dynamics_reference_v1/README.md: README.md
+  docs/handoffs/notices/h02_dynamics_reference_v1_notice.md: notices/h02_dynamics_reference_v1_notice.md
+  src/dtlib/dynamicsreference.py: code/dynamicsreference.py
+  research/studies/inspector_physics/protocols/dynamics_reference_v1.md: protocol/dynamics_reference_v1.md
+  config/experiments/dynamics_reference_v1.yaml: config/dynamics_reference_v1.yaml
+proof_sets:
+  - {set: dynamics_reference_v1_full_f2328d, to: notebook}
+record_subtrees:
+  - {from: attempt/outputs/interface, to: interface}
+  - {from: attempt/outputs/runs/20261002T192558Z_dynamics_reference_v1_full/raw, to: horizons}
+inputs:
+  - {path: /data/shared/assets/digital_twin/flight_stages/versions/v5/ephemeris_states.parquet, sha256: 14e41ca61bdc1a8856a693797552b19677124d55e726bf567f516740cc15eaf9}
+  - {path: /data/shared/raw/roman_ephemeris/roman_horizons_vectors_sun.csv, sha256: 7415aac7eb13254115d07f6ef5b29c74cf52947553387fd63c2e186fe815b57b}
+  - {path: /data/shared/assets/digital_twin/frame_reference/versions/v1/interface/roman_impulsive_events.csv, sha256: 0f3e9bff91096d975bcb580ea089faa64d5b362089978bc7718ecead48fb935f}
+  - {path: /data/shared/assets/digital_twin/frame_reference/versions/v1/interface/frame_graph.json, sha256: cd9d86e8357c679d44c1f56995116b93c2e65fe4b2d95d63bac6c8446cbfaa62}
+  - {path: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml, sha256: efebf5ab09cc08623e9e622332f7486a290af40d2c096f480d91bc2ec5fb21bc}
+  - {path: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/engineering.json, sha256: 9b974ff437c1562c21f10f045a3580417e44b5dacc805c2525435c3953de585f}
+  - {path: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/frame_graph.json, sha256: a7bc06485f9c44f8fe4a8f5355567798d52e67c7ef44ac5c25e2f8792291ab97}
+  - {path: /data/shared/raw/naif_spice/naif0012.tls, sha256: 678e32bdb5a744117a467cd9601cd6b373f0e9bc9bbde1371d5eee39600a039b}
+entry_point: "git-temu clone && cd jwst_inspect/digital_twin && git checkout {commit} && ROOT=$(python tools/allocate_attempt.py --study inspector_physics --experiment dynamics_reference_v1 | tail -1) && DT_ATTEMPT_ROOT=\"$ROOT\" sbatch --gres=shard:user:1 --comment=\"$(jwst-gpu-plan comment <measured plan>)\" sbatch/run_dynamics_reference.sbatch"
+environment: "kernel jwst-dt from the shared Miniforge with the pins in environment/jwst-dt.requirements.lock at the commit; one GPU slice for the fused fixed-step ladders; the JPL Horizons API reachable; the mission contract and calibrations it reads are files of the package at the commit"

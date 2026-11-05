@@ -1,0 +1,147 @@
+# Experiment layer for flight_physics_validation; overridable with DT_<NAME>.
+layer: experiment
+experiment: flight_physics_validation
+knobs:
+  FLIGHT_STAGE_ROOT:
+    value: /data/shared/assets/digital_twin/flight_stages/versions/v5
+    note: the published flight-stage asset under validation, pinned by version; its manifest names the raw Roman and Moon vector CSVs in the sealed record of attempt 4e2b79
+  AU_IN_METRES:
+    value: 149597870700.0
+    units: m
+    note: the IAU definition of the astronomical unit
+  GM_SUN_M3_S2:
+    value: 1.32712440041279419e20
+    units: m^3/s^2
+    note: DE440 solar gravitational parameter, matching flight_epoch_replay
+  GM_EARTH_M3_S2:
+    value: 3.98600435507e14
+    units: m^3/s^2
+  GM_MOON_M3_S2:
+    value: 4.902800118e12
+    units: m^3/s^2
+  PERTURBERS:
+    value: "199:2.203186855e13,299:3.24858592e14,499:4.2828375662e13,599:1.266865319e17,699:3.7931206234e16,799:5.7939506103e15,899:6.83509997e15"
+    note: Horizons body id and GM in m^3/s^2 for Mercury, Venus, Mars, Jupiter, Saturn, Uranus, Neptune, read from each body's Horizons object header on 2026-09-16 (planet centres; the planet-minus-system GM difference is below the residual floor)
+  HORIZONS_API_URL:
+    value: "https://ssd.jpl.nasa.gov/api/horizons.api"
+  HORIZONS_TIMEOUT_S:
+    value: 120.0
+    units: s
+    note: HTTP client deadline the transport requires, far above the observed sub-second response
+  HORIZONS_STEP:
+    value: "6 h"
+  SOLAR_CONSTANT_REFERENCE_W_M2:
+    value: 1361.0
+    units: W/m^2
+  SUN_RADIUS_M:
+    value: 6.957e8
+    units: m
+  SRP_CR_AREA_OVER_MASS_JWST_M2_KG:
+    value: 0.0633
+    units: m^2/kg
+    note: illustrative cannonball C_R A/m for JWST (C_R 1.3, 300 m^2 sunward area, 6161 kg calibrated mass); a modelled comparison scale, not a calibrated coefficient
+  SRP_CR_AREA_OVER_MASS_ROMAN_M2_KG:
+    value: 0.01
+    units: m^2/kg
+    note: illustrative cannonball C_R A/m for Roman (C_R 1.3, 60 m^2, 8000 kg calibrated mass); modelled comparison scale only
+  RESIDUAL_FRACTION_MAX:
+    value: 1.0e-4
+    units: fraction
+    note: PV-01 ceiling on the median ratio of the finite-difference-minus-gravity residual to the modelled acceleration; measured 3.7e-5 on the v3 JWST track on 2026-09-16
+  RESIDUAL_ANTISUN_ANGLE_MAX_DEG:
+    value: 30.0
+    units: deg
+    note: PV-01 ceiling on the median angle between the quiet-epoch residual and the anti-sun direction; radiation pressure pushes away from the Sun (measured 5.7 deg)
+  RESIDUAL_SRP_RATIO_BAND:
+    value: "0.33,3.0"
+    note: PV-01 band for the quiet-epoch median residual over the cannonball estimate; a factor of three either way absorbs the unmodelled area, reflectivity, and attitude (measured 0.76)
+  MANEUVER_RESIDUAL_M_S2:
+    value: 2.0e-6
+    units: m/s^2
+    note: residual above which an epoch is reported as a maneuver-like event rather than counted as quiet; a 6 h step at this level is a 0.04 m/s velocity change
+  REQUERY_EPOCHS:
+    value: 12
+    note: seeded count of epochs re-queried from Horizons with a different centre for PV-02 and PV-04
+  REQUERY_CENTER:
+    value: "500@0"
+    note: solar-system barycentre; the parquet is sun-centred, so agreement proves the frame arithmetic, not a repeat of the same query
+  REQUERY_POSITION_TOLERANCE_M:
+    value: 1000.0
+    units: m
+    note: PV-02 position agreement between the barycentre re-query differenced against the Sun and the parquet
+  REQUERY_VELOCITY_TOLERANCE_M_S:
+    value: 0.001
+    units: m/s
+  INTERPOLANT_TOLERANCE_M:
+    value: 100.0
+    units: m
+    note: PV-04 ceiling on the Hermite interpolant error at mid-grid epochs against a Horizons query at those epochs; the physics guide's suggested replay target
+  JWST_EARTH_DISTANCE_BAND_KM:
+    value: "600000,1900000"
+    units: km
+    note: PV-03 descriptive band for JWST's distance from Earth; the documented maximum is about 1.8 million km and the floor follows from the L2 distance (about 1.5 million km) minus the documented 832,000 km loop amplitude (measured minimum 696,105 km on the v3 track)
+  ROMAN_INTERPOLANT_FROM_TDB:
+    value: "2026-09-05 00:00:00"
+    note: first Roman epoch PV-04 scores; the 6 h grid cannot hold the replay tolerance through the first days of the near-Earth transfer (104 m at 2026-09-01 21:00 measured 2026-09-16), so those epochs are reported, not scored; a finer Roman fetch is the fix when predictive work needs the early arc
+  JWST_LOOP_PERIOD_BAND_DAYS:
+    value: "150,210"
+    units: days
+    note: PV-03 band for the rotating-frame loop period estimated from the vertical excursion zero crossings; the documented loop is about six months
+  ROMAN_MONOTONIC_FRACTION_MIN:
+    value: 0.98
+    units: fraction
+    note: PV-03 floor on the fraction of Roman transfer steps whose Earth distance grows; a transfer never closes into a loop inside its arc
+  SHIELD_SUN_ANGLE_MAX_DEG:
+    value: 45.0
+    units: deg
+    note: PV-05 ceiling on the angle between the sunward body axis and the Sun for the constructed attitude; the JWST elongation window is 85 to 135 deg, so the transverse axis stays within 45 deg of the Sun
+  DUAL_CONSISTENCY_TOLERANCE_M:
+    value: 1000.0
+    units: m
+    note: PV-06 agreement between the JWST-Roman separation from sun-centred and from earth-centred vectors on the shared grid
+  SEAT:
+    value: spare
+    note: the warm seat PV-07 and PV-08 read the composed stage back from; the caller must hold its lease
+  READBACK_TIMECODES:
+    value: "first,middle,last"
+    note: replay time codes read back from the live stage for PV-07
+  READBACK_ANGLE_TOLERANCE_RAD:
+    value: 1.0e-6
+    units: rad
+    note: PV-07 ceiling on the angle between the composed state or sun orientation and the provider's values at the same epoch
+  READBACK_POSITION_TOLERANCE_M:
+    value: 1.0
+    units: m
+    note: PV-07 ceiling on the floating-origin state translation
+  TELEMETRY_IDENTITY_TOLERANCE:
+    value: 1.0e-9
+    units: fraction
+    note: PV-09 relative agreement between telemetry columns and their independent recomputation from raw rows
+  TARGET_RA_DEG:
+    value: 270.0
+    units: deg
+  TARGET_DEC_DEG:
+    value: 66.5607206
+    units: deg
+  ROLL_DEG:
+    value: 0.0
+    units: deg
+  OBLIQUITY_J2000_DEG:
+    value: 23.4392794444
+    units: deg
+  JWST_ELONGATION_WINDOW_DEG:
+    value: "85,135"
+    units: deg
+  ROMAN_ELONGATION_WINDOW_DEG:
+    value: "54,126"
+    units: deg
+  CALIBRATION_JSON_JWST:
+    value: data/calibration/mission_frames_jwst.json
+  CALIBRATION_JSON_ROMAN:
+    value: data/calibration/mission_frames_roman.json
+  FIGURE_DPI:
+    value: 140
+    units: dpi
+  TELEMETRY_INTERVAL_S:
+    value: 5.0
+    units: s

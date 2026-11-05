@@ -1,0 +1,10 @@
+{
+  "config_sha256": "44c3ce6e0f906a25c029c8d73678d998610d88bac4100e2091c8a3423ecf7933",
+  "experiment_id": "scene_check_3297183736a1",
+  "release_manifest_sha256": "69e6de4e91338257483e8f82643140a50738b44bc8cfbf1c50d62dc42e450bad",
+  "run_id": "run_1f99d76_prod10k_1080p_w4_20260929T161010Z",
+  "scene_sha256": "8d078b2407efe209ff107ad5f6fb572e432dc12b1955936ad9d7cde72e20bc18",
+  "schema": "b5-release-candidate-v1",
+  "seed": 50,
+  "split_identity": null
+}

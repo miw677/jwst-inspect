@@ -1,0 +1,84 @@
+# Choices tools/build_fault_registry_v3.py composes with the damage profile, the impact severity table, the temporal fault proposal and inspector_spec_v1_1 into config/targets/<target>/fault_registry_v3.yaml.
+# Numbers never live here; this file maps each profile family to its class, severity basis, sensor channels and the decisions that govern it, and names the physics runs of record per target.
+# A run under /data/scratch is unsealed: the registry lists it under unsealed_references so a sealed record can replace it later.
+schema: fault_registry_v3_basis
+task_cards: [G1-24, G1-12S]
+target_swap_decision: D-apmc5-336
+truth_fields:
+  visual: [prim, severity_band, impact_energy_j, severity_achieved, resolvable_at_ranges_m, below_resolution_at_ranges_m]
+  temporal: [channel, onset_s, duration_s, severity]
+observability: {rule: observability is measured per capture against the frame's footprint, never assumed from the band, decision: D-apmc5-346}
+visual:
+  mirror_crater:
+    family_class: micrometeoroid_crater
+    severity_basis: impact_energy_by_recurrence
+    channels: [visible]
+    decisions: [D-apmc5-336, D-apmc5-344, D-apmc5-346, D-apmc5-351, D-apmc5-358]
+    note: fused silica is the stand-in for ULE wherever a glass mirror substrate or overcoat has no sourced record (D-apmc5-344)
+  film_perforation_spray:
+    family_class: film_perforation
+    severity_basis: impact_energy_by_recurrence
+    channels: [visible]
+    decisions: [D-apmc5-336, D-apmc5-346, D-apmc5-351, D-apmc5-358]
+  membrane_tear:
+    family_class: membrane_or_panel_tear
+    severity_basis: tear_length
+    severity_gap: no run maps an impact energy band to a propagated tear length yet
+    channels: [visible]
+    decisions: [D-apmc5-336, D-apmc5-346]
+  mli_damage:
+    family_class: blanket_loss
+    severity_basis: impact_energy_by_recurrence
+    channels: [visible, thermal_lwir]
+    decisions: [D-apmc5-336, D-apmc5-346, D-apmc5-351, D-apmc5-358, D-apmc5-363]
+    note: modelled as blanket loss over the impacted patch until the blanket construction is sourced (D-apmc5-363)
+  thermal_spot:
+    family_class: thermal_anomaly
+    severity_basis: surface_temperature_contrast
+    severity_gap: the one sunshield_thermal_v1 run of record is the unsealed JWST run, which misses 2 of its 24 gates (published layer 5 maximum and minimum outside the model bracket, outputs/tables/gates.csv); no Roman run exists
+    channels: [thermal_lwir]
+    decisions: [D-apmc5-336, D-apmc5-346, D-apmc5-368]
+  leak_plume:
+    family_class: leak_plume
+    severity_basis: leak_mass_rate
+    severity_gap: no source gives a target line or valve leak location and rate (damage profile nozzle_and_leak_site), and no target-side plume has been run; leak_plume_v2 models the inspector's own cold-gas jet and is evidence for the temporal family cold_gas_seal_leak, not for this target family
+    channels: [dynamics, column_density]
+    decisions: [D-apmc5-336, D-apmc5-369]
+    note: dynamics plus far-field column density unless a rarefied-flow reference verifies (D-apmc5-369)
+temporal:
+  # the inspector families come from config/targets/<target>/temporal_faults_v2.yaml; the shared inspector flies them on every target
+  profile_family: inspector_temporal
+  decisions: [D-apmc5-352, D-apmc5-353, D-apmc5-354, D-apmc5-355, D-apmc5-356, D-apmc5-374]
+  family_class:
+    star_tracker_loss_of_track: attitude_estimate_fault
+    star_tracker_straylight: attitude_estimate_fault
+    star_tracker_anomaly: attitude_estimate_fault
+    cold_gas_valve_stuck: thrust_fault
+    cold_gas_seal_leak: thrust_fault
+    battery_fade: power_fault
+  # cold_gas_seal_leak plume evidence on every target: leak_plume_v2 run of record leak_plume_v2__20261004T164527Z__apmc5__0b0bdf (job 10355, unsealed)
+  extra_decisions: {cold_gas_seal_leak: [D-apmc5-369, D-apmc5-382]}
+  severity_keys: [severity, outcomes, exclusion_deg]
+  injection: {status: specified, module: src/dtlib/inspector_faults.py, reason: the v2 families are proposals awaiting the CP5 review and src/programs/fault_inject.py still emits the v1 commands}
+impact_severity:
+  bands_recurrence_years: [1.0, 10.0, 100.0]
+  decisions: [D-apmc5-351, D-apmc5-358]
+thermal_channel:
+  sensor: sensors.thermal_camera
+  mount: mounts.thermal_camera
+  sampling: timing.sampling_chart.thermal_camera
+  truth_only: [simulator_truth.temperature_map, simulator_truth.emissivity_map]
+physics_runs:
+  jwst:
+    mirror_crater:
+      - {experiment: sph_crater_cp1b, attempt: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_crater_cp1b__20261003T145851Z__apmc5__b96d3b/attempt, role: identity check --cp1b-attempt, verified_by: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/snapshots_20261005/fault_pack_v2_identity_checks/directory/dp_identity_fp2int.json}
+    film_perforation_spray:
+      - {experiment: sph_perforation_v1, attempt: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_perforation_v1__20261004T001051Z__apmc5__258cf4/attempt, role: identity check --perforation-attempt, verified_by: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/snapshots_20261005/fault_pack_v2_identity_checks/directory/dp_identity_fp2int.json}
+      - {experiment: sph_perforation_v1, attempt: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_perforation_v1__20261004T021419Z__apmc5__c29e53/attempt, role: identity check --cp2-attempt, verified_by: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/snapshots_20261005/fault_pack_v2_identity_checks/directory/dp_identity_fp2int.json}
+    membrane_tear:
+      - {experiment: pd_tear_v1, attempt: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/pd_tear_v1__20261004T010512Z__apmc5__5c4f4e/attempt, role: identity check --tear-attempt, verified_by: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/snapshots_20261005/fault_pack_v2_identity_checks/directory/dp_identity_fp2int.json}
+    thermal_spot:
+      - {experiment: sunshield_thermal_v1, attempt: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sunshield_thermal_v1__20261004T144719Z__apmc5__3f9a3f/attempt, role: session A run approved at CP3, decision: D-apmc5-368, slurm_job: '10254'}
+  roman:
+    mirror_crater:
+      - {experiment: sph_crater_cp1b, attempt: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_crater_cp1b__20261004T160149Z__apmc5__a5a8b7/attempt, role: flight-energy case heliospace_a8, slurm_job: '10312'}

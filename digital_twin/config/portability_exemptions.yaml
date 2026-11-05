@@ -1,0 +1,30 @@
+schema: dt-portability-exemptions-v1
+rule: >-
+  A tracked default that names one account's home or scratch folder cannot be reproduced by another member. Each
+  entry below names a file, the exact text it carries, and why that text stays; tests/test_portability.py fails on any
+  other occurrence and on any entry that no longer matches, so the list shrinks as each reason is resolved.
+exemptions:
+  - path: environment/jwst-dt.requirements.lock
+    contains: file:///home/conda/feedstock_root/build_artifacts/
+    reason: the conda-forge build path pip records for a wheel built by the feedstock; a package origin string, not a path on this workstation
+  - path: src/exts/dt.demo.director/dt_demo_director/director.py
+    contains: /data/scratch/ov-pool/demo_data
+    reason: the seat pool service's own scratch, shared by every seat, not one member's folder
+  - path: src/exts/dt.demo.director/dt_demo_director/record.py
+    contains: /data/scratch/ov-pool/recordings
+    reason: the seat pool service's own scratch, shared by every seat, not one member's folder
+  - path: tools/build_demo_stages.py
+    contains: /data/scratch/ov-pool/demo_data
+    reason: the seat pool service's own scratch, shared by every seat, not one member's folder
+  - path: tools/make_demo_film.py
+    contains: /data/scratch/ov-pool/demo_data
+    reason: the seat pool service's own scratch, shared by every seat, not one member's folder
+  - path: tools/make_show_film.py
+    contains: /data/scratch/ov-pool/demo_data
+    reason: the seat pool service's own scratch, shared by every seat, not one member's folder
+  - path: src/dtlib/seatcontrol.py
+    contains: ~/.local/state/jwst-gui/direct.json
+    reason: per-user runtime state of the seat controller, written in each member's own home; not a data input
+  - path: src/exts/dt.solar.observatory/dt_solar_observatory/handlers/simulation.py
+    contains: ~/.nvidia-omniverse/logs/Kit/
+    reason: Kit's own per-user log directory, read to report the running session's log; not a data input

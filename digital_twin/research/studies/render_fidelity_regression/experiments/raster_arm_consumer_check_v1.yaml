@@ -1,0 +1,28 @@
+schema: digital-twin-experiment-v1
+id: raster_arm_consumer_check_v1
+study: render_fidelity_regression
+protocol: raster_arm_consumer_check_v1
+week_navigation: week_12
+inputs:
+  - role: published_interface
+    path: /data/shared/assets/digital_twin/rasterized_arm/versions/v1
+  - role: certified_capture
+    path: /data/groups/digital_twin/records/runs/render_fidelity_regression/lane_fixtures_v1__20260929T032911Z__apmc5__e42b5e
+  - role: certified_capture
+    path: /data/groups/digital_twin/records/runs/render_fidelity_regression/lane_fixtures_v1__20260929T164642Z__apmc5__f986d5
+outputs:
+  - outputs/consumer_check.json
+knobs:
+  DT_RASTER_ENV_PYTHON: interpreter of the environment the published lock pins
+  DT_RASTER_ARM_CHECK_TIMED_RENDERS: timed renders per view after the one whose buffers are compared
+serves:
+  - G1-27 rasterized arm published as a versioned interface
+status: executed
+attempts:
+  - root: records/runs/render_fidelity_regression/raster_arm_consumer_check_v1__20261026T142235Z__apmc5__801649
+    note: "check of record for rasterized_arm v2_r1: job 26537 on the interactive tier with four admin slices, the published rasterized_arm v2 program run in the published environment, whose bundled files are byte-identical to v2_r1's, 100 of 100 buffer digests of the JWST v3 and Roman v5 certified captures in lane_fixtures_v1 attempts 7eadf3 and c675ca, PASSED"
+  - root: records/runs/render_fidelity_regression/raster_arm_consumer_check_v1__20261026T010645Z__apmc5__aa0933
+    note: "check of record for rasterized_arm v2 after the Group 3 fixes: job 26298 on the interactive tier with four slices, the bundle tools/build_raster_arm_interface.py wrote from commit 03957277 run in the published environment, 100 of 100 buffer digests of the JWST v2 and Roman v4 certified captures in lane_fixtures_v1 attempts 8d6f5f and a33e5e, PASSED"
+  - root: records/runs/render_fidelity_regression/raster_arm_consumer_check_v1__20260929T235121Z__apmc5__04b1af
+    note: "run of record for rasterized_arm v1 (manifest e9b650d7): job 8524 on the interactive tier with four slices, the published program in the environment the published builder built (job 8522, freeze equal to the published lock), 50 of 50 buffer digests of the JWST v2 and Roman v3 certified captures, peak 10,144 MiB; tools/check_raster_arm_interface.py as this request carries it; sealed under records/runs/render_fidelity_regression"
+

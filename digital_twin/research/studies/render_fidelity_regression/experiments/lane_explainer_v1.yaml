@@ -1,0 +1,55 @@
+schema: digital-twin-experiment-v1
+id: lane_explainer_v1
+study: render_fidelity_regression
+protocol: lane_explainer_v1
+week_navigation: week_12
+inputs:
+  - role: release_scene
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda
+  - role: retained_views
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders
+  - role: fixture_certificate
+    path: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_fixtures_v1__20260929T032911Z__apmc5__e42b5e/outputs/runs/20260929T033517Z_lane_fixtures_v1_full/reports/fixture_certificate.json
+  - role: lane_catalogue
+    path: config/lanes/raster_lanes_v1.yaml
+outputs:
+  - reports/per_view.csv
+  - reports/window.csv
+  - reports/ladders.csv
+  - reports/signatures.csv
+  - reports/fixture_edges.csv
+  - reports/scorecard.csv
+  - reports/film_frames.csv
+  - reports/buildup_steps.csv
+  - reports/display_gain.csv
+  - reports/launches.csv
+  - figures/side_by_side__<view>.png, one view per preset
+  - figures/pixel_window.png
+  - figures/raster_stages.png
+  - figures/storm_buffers.png
+  - figures/buildup_steps.png
+  - figures/ladders.png
+  - figures/trace_signatures.png
+  - figures/fixture_edges.png
+  - figures/scorecard.png
+  - figures/film_path.png
+  - figures/film_frames.png
+  - figures/compute_usage.png
+  - film/buildup.mp4
+  - film/lane_film.mp4
+knobs:
+  EXPLAINER_LANES: catalogue ids rendered, the reference first and the preview path tracer second
+  EXPLAINER_FOCUS_VIEW: the view the window, stage buffers, ladders, build-up and traces use
+  EXPLAINER_WINDOWS: pixel windows on the focus view
+  EXPLAINER_SPP_LADDER: path tracer sample rungs
+  EXPLAINER_SETTLE_LADDER: Real-Time 2.0 settle rungs
+  EXPLAINER_FILM_KEYFRAMES: retained views the film camera passes through
+  EXPLAINER_FILM_SECONDS: film length at EXPLAINER_FILM_FPS
+  EXPLAINER_FIXTURE_CERTIFICATE: the v2 lane_fixtures_v1 certificate setting the raster lanes' display gain
+serves:
+  - G1-27 sensor and renderer alignment, what each render lane does and how its frames differ from the reference
+  - G1-15S hero renders and cinematics, a labelled seven-lane comparison shot
+status: executed
+attempts:
+  - root: records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a
+    note: "run of record: run 20260929T085618Z_lane_explainer_v1_full, job 8397 at 5f83a1c8, interactive tier with four slices, every capture a cache hit of job 8382, the film re-composed byte-identical to 8382's (720 frames at 24 fps), seven of seven lanes, LE-01 to LE-06 met, PASSED in 10 min 11 s with preflight GO; proof set docs/notebooks/lane_explainer_v1_full_228b5a. Job 8395 at 39952973 passed the same way and was superseded when the notebook shape gate found loops without progress lines. Job 8382 at 0f705ccf rendered every capture and passed in 3 h 37 min (run 20260929T044904Z); job 8394 at 0c44aa08 was cancelled after 8 min, superseded by the scorecard title fix (liveness probe in the agent log); test jobs 8374, 8375 and 8378 failed on defects fixed in the protocol revision and code, test job 8381 passed"

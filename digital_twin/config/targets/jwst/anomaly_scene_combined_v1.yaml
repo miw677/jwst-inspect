@@ -1,0 +1,49 @@
+# Combined anomaly scene configuration for the JWST target, read by notebooks/experiments/semantics_zones_anomalies/anomaly_scene_combined_v1.py (cards G1-24 and G1-12S, D-apmc5-301).
+# The scene composes the isolated layers of anomaly-scene runs of record over the pinned jwst_inspect_scene; it runs no physics. Attempts are named by environment knobs, never here.
+# Every approval state and gap below cites the decision that sets it; the notebook copies them into each truth record unchanged.
+schema: anomaly_scene_combined_v1
+target: jwst
+scene_name: jwst_combined_anomalies
+selection:
+  # records carrying a seeded severity draw: per family class and recurrence band, the draw whose percentile is nearest this value (DT_COMBINED_PERCENTILE overrides)
+  draw_percentile: 50
+  # records without a draw: per source scene and family class, the primary record (lowest global anomaly id) or every record (DT_COMBINED_SCENE_RECORD overrides)
+  scene_record: primary
+  # when two layers replace the same host faces, the family earlier in this order is drawn and the later one becomes a not-drawn truth row (DT_COMBINED_PRIORITY overrides)
+  host_conflict_priority: [micrometeoroid_crater, film_perforation, membrane_or_panel_tear, segment_figure]
+  # first global anomaly id of the combined scene; anomaly i takes this plus i, and every sensor draw seeds from the project seed plus that id (DT_COMBINED_FIRST_ID overrides)
+  first_global_id: 101
+families:
+  micrometeoroid_crater:
+    approval: {state: held, decision: D-apmc5-389, note: "CP4 crater held for revision; the owner chose revise over approve-with-caveat"}
+    gaps:
+      - {decision: D-apmc5-404, gap: "crater diameter and lateral time unconverged at c3_a20 (20 across); a 30-across, larger-domain C3 run must settle the diameter before CP4"}
+      - {decision: D-apmc5-389, gap: "the crater inherits the CP1b C3 wavefront overprediction against flight"}
+  film_perforation:
+    approval: {state: test_content, decision: D-apmc5-398, note: "every severity draw lies outside CP2 in speed, film thickness and incidence"}
+    gaps:
+      - {decision: D-apmc5-398, gap: "CP2 must be extended before any perforation number is cited outside test content"}
+  membrane_or_panel_tear:
+    approval: {state: approved, decision: D-apmc5-390, note: "CP2 tear approved by the owner for scene production; run of record per D-apmc5-427"}
+    gaps:
+      - {decision: D-apmc5-427, gap: "the recorded tear opening is unresolved in every capture, preset, view and image channel of the run of record"}
+  segment_figure:
+    approval: {state: test_content, decision: D-apmc5-462, note: "C3 flight figure run of record; not observable on RGB, camera or range at 5 m and 25 m"}
+    gaps: []
+  thermal_anomaly:
+    approval: {state: approved, decision: D-apmc5-368, note: "CP3 hot spot and LWIR frame approved by the owner"}
+    gaps:
+      - {decision: D-apmc5-368, gap: "healthy layer 5 cold side below NASA until the blanket and deployed tower temperatures are sourced"}
+not_drawn:
+  - family_class: blanket_loss
+    decision: D-apmc5-379
+    reason: "not applicable for JWST: no JWST blanket construction is sourced, so MLI modelling stops at the v3 empirical fit for HST-like Al-FEP over thin Kapton, and no blanket-loss scene run of record is among the inputs"
+  - family_class: leak_plume
+    decision: D-apmc5-382
+    evidence_attempt_knob: DT_COMBINED_LEAK_ATTEMPT
+    evidence_table: outputs/tables/signatures.csv
+    evidence_channels: [optical column, LWIR, range]
+    reason: "the nitrogen plume has no RGB or LWIR signature in its run of record, so it is carried as truth and not drawn"
+lwir:
+  # an anomaly whose LWIR window has a mean unsourced fraction above this share reads as unsourced rather than measured (DT_COMBINED_LWIR_UNSOURCED_MAX overrides)
+  unsourced_window_max: 0.5

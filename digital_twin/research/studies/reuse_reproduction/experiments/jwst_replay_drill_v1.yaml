@@ -1,0 +1,37 @@
+schema: digital-twin-experiment-v1
+id: jwst_replay_drill_v1
+study: reuse_reproduction
+protocol: jwst_replay_drill_v1
+week_navigation: week_12
+task_cards: [G1-19]
+inputs:
+  - role: published_release
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2
+  - role: reproduction_record
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/REPRODUCE.json
+  - role: member_checkout
+    path: a worktree of the member's own clone at the commit the reproduction record names
+outputs:
+  - outputs/runs/ledger.csv
+  - outputs/runs/<run>/ of each stage of the chain
+  - comparison/comparison.json and comparison/comparison.csv from tools/compare_rebuilt_package.py
+  - reports/acceptance_report.json and reports/named_checks.json on the rebuild
+  - regression/<candidate>/<preset>/check_report.json and view_verdicts.csv from programs.regression_check against the pinned golden set, and regression_vs_published/ against the published renders
+  - the defect list and stage timings as a finding
+knobs:
+  DT_REPLAY_RENDERED_SUFFIXES, DT_REPLAY_RECORD_SUFFIXES, DT_REPLAY_CUSTODY_FILES, DT_REPLAY_MANIFEST, DT_REPLAY_TEXT_DIFF_MAX_BYTES, DT_REPLAY_PROVENANCE_KEYS: see tools/compare_rebuilt_package.py
+  DT_TARGET, DT_RELEASE_NAME, DT_RUN_MODE, DT_STAGES: see sbatch/run_pipeline.sbatch
+  REGRESSION_DETECT_RATIO, REGRESSION_TIE_DEPTH_M, REGRESSION_RELABEL_MIN_PIXELS, REGRESSION_EMBED_*: see src/programs/regression_check.py and the golden set's thresholds
+serves:
+  - G1-19 JWST expanded replay, October 16 handoff to the card's reviewer
+status: executed
+attempts:
+  - root: records/runs/reuse_reproduction/target_build_v1__20261011T130440Z__sbaral__e49d13
+    note: "the drill: full mode at 1472c82f from a clean worktree on 6 member slices, jobs 13389 and 13462; sealed October 21 without the validation stage's two Nsight profiles, which embed the job environment; finding docs/findings/g1_19_jwst_replay_drill_finding.md; proof set docs/notebooks/jwst_full_e49d13"
+  - root: records/runs/reuse_reproduction/jwst_replay_drill_v1__20261021T232552Z__apmc5__f9af74
+    note: "the judgement of the sealed copy: compare_rebuilt_package (job 25120) and the provenance check (job 25121) at main 30ed5c82, and the frozen G1-18 regression check of e49d13 and of the publisher's drill 6181fa against render_regression_golden v3 and against the published validation renders (job 25116)"
+test_runs:
+  - "records/runs/reuse_reproduction/target_build_v1__20261010T104316Z__sbaral__36449a (slurm 12980, interactive, test mode at 1472c82f from a clean worktree, fault-finding pass and not the drill: seven stages green in 10,445 s, the release gate stopped by the 3 h interactive limit 380 s in; needed six slices and an exported PLAYWRIGHT_BROWSERS_PATH, both defects of the recorded entry point; ran without DT_EXPORT_ONLY, so each stage ran as a script and again as its executed notebook)"
+controls:
+  - "records/runs/reuse_reproduction/snapshots_20261014/g1_19_receiving_check: receiving check of October 14 (request 208): the receiving test passes 4 of 4 (job 15487); a fresh clone of main 13d3f301 materializes all 209 LFS files of the package (job 15486); the recorded entry point is refused at submission without a plan comment, and run_pipeline.sbatch at 1472c82f on 6 member slices of batch with jwst_replay_drill_v1.plan.json (one ordered chain, 8,598 MiB, 28,044 s from b9880e) is accepted; the drill itself is still to run"
+  - "records/runs/reuse_reproduction/snapshots_20261011/g1_19_comparison_controls_v2: the comparison tool on published v2 against itself, the sealed pre-staging package of 26d016, the GATE-09 rebuilds 7feefc and b9880e, and Roman v3 against 4e69be"

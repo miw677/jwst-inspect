@@ -1,0 +1,2 @@
+-r g2_18_review_requirements.txt
+tqdm==4.68.3

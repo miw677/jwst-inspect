@@ -1,0 +1,221 @@
+{
+  "subject": "the path tracer's sample ladder raw and denoised, Real-Time 2.0's settle ladder and Legacy with and without reconstruction on the detail crop of the focus view",
+  "figure": "ladders.png",
+  "crop": {
+    "x0": 900,
+    "y0": 690,
+    "side": 200
+  },
+  "rows": [
+    {
+      "ladder": "legacy_reconstruction",
+      "rung": 0,
+      "effective_spp": NaN,
+      "reached": NaN,
+      "mapd_levels_vs_last": 3.833779,
+      "mapd_levels_vs_reference": 5.913034,
+      "renderer_s": 0.347651,
+      "note": "every reconstruction switch off"
+    },
+    {
+      "ladder": "legacy_reconstruction",
+      "rung": 1,
+      "effective_spp": NaN,
+      "reached": NaN,
+      "mapd_levels_vs_last": 0.0,
+      "mapd_levels_vs_reference": 3.995198,
+      "renderer_s": 0.576268,
+      "note": "held reconstruction"
+    },
+    {
+      "ladder": "path_tracer_samples_denoised",
+      "rung": 1,
+      "effective_spp": 1.0,
+      "reached": true,
+      "mapd_levels_vs_last": 1.038177,
+      "mapd_levels_vs_reference": 0.759204,
+      "renderer_s": 0.18254,
+      "note": NaN
+    },
+    {
+      "ladder": "path_tracer_samples_denoised",
+      "rung": 4,
+      "effective_spp": 4.0,
+      "reached": true,
+      "mapd_levels_vs_last": 0.77333,
+      "mapd_levels_vs_reference": 0.473196,
+      "renderer_s": 0.258012,
+      "note": NaN
+    },
+    {
+      "ladder": "path_tracer_samples_denoised",
+      "rung": 16,
+      "effective_spp": 16.0,
+      "reached": true,
+      "mapd_levels_vs_last": 0.645219,
+      "mapd_levels_vs_reference": 0.277572,
+      "renderer_s": 0.149937,
+      "note": NaN
+    },
+    {
+      "ladder": "path_tracer_samples_denoised",
+      "rung": 64,
+      "effective_spp": 64.0,
+      "reached": true,
+      "mapd_levels_vs_last": 0.558861,
+      "mapd_levels_vs_reference": 0.130035,
+      "renderer_s": 0.17841,
+      "note": NaN
+    },
+    {
+      "ladder": "path_tracer_samples_denoised",
+      "rung": 128,
+      "effective_spp": 128.0,
+      "reached": true,
+      "mapd_levels_vs_last": 0.528637,
+      "mapd_levels_vs_reference": 0.0,
+      "renderer_s": 9.385736,
+      "note": "the reference still"
+    },
+    {
+      "ladder": "path_tracer_samples_denoised",
+      "rung": 256,
+      "effective_spp": 256.0,
+      "reached": true,
+      "mapd_levels_vs_last": 0.0,
+      "mapd_levels_vs_reference": 0.528637,
+      "renderer_s": 0.311232,
+      "note": NaN
+    },
+    {
+      "ladder": "path_tracer_samples_raw",
+      "rung": 1,
+      "effective_spp": 1.0,
+      "reached": true,
+      "mapd_levels_vs_last": 10.128027,
+      "mapd_levels_vs_reference": 9.91913,
+      "renderer_s": 0.232793,
+      "note": NaN
+    },
+    {
+      "ladder": "path_tracer_samples_raw",
+      "rung": 4,
+      "effective_spp": 4.0,
+      "reached": true,
+      "mapd_levels_vs_last": 4.084847,
+      "mapd_levels_vs_reference": 3.89407,
+      "renderer_s": 0.172361,
+      "note": NaN
+    },
+    {
+      "ladder": "path_tracer_samples_raw",
+      "rung": 16,
+      "effective_spp": 16.0,
+      "reached": true,
+      "mapd_levels_vs_last": 2.366379,
+      "mapd_levels_vs_reference": 2.239107,
+      "renderer_s": 0.227309,
+      "note": NaN
+    },
+    {
+      "ladder": "path_tracer_samples_raw",
+      "rung": 64,
+      "effective_spp": 64.0,
+      "reached": true,
+      "mapd_levels_vs_last": 1.350116,
+      "mapd_levels_vs_reference": 1.341528,
+      "renderer_s": 0.081749,
+      "note": NaN
+    },
+    {
+      "ladder": "path_tracer_samples_raw",
+      "rung": 128,
+      "effective_spp": 128.0,
+      "reached": true,
+      "mapd_levels_vs_last": 0.937839,
+      "mapd_levels_vs_reference": 1.017382,
+      "renderer_s": 0.205309,
+      "note": NaN
+    },
+    {
+      "ladder": "path_tracer_samples_raw",
+      "rung": 256,
+      "effective_spp": 256.0,
+      "reached": true,
+      "mapd_levels_vs_last": 0.0,
+      "mapd_levels_vs_reference": 0.947533,
+      "renderer_s": 0.326554,
+      "note": NaN
+    },
+    {
+      "ladder": "rt2_settle_frames",
+      "rung": 0,
+      "effective_spp": NaN,
+      "reached": NaN,
+      "mapd_levels_vs_last": 0.633903,
+      "mapd_levels_vs_reference": 3.611787,
+      "renderer_s": 0.1376,
+      "note": NaN
+    },
+    {
+      "ladder": "rt2_settle_frames",
+      "rung": 1,
+      "effective_spp": NaN,
+      "reached": NaN,
+      "mapd_levels_vs_last": 0.561346,
+      "mapd_levels_vs_reference": 3.564052,
+      "renderer_s": 0.21502,
+      "note": NaN
+    },
+    {
+      "ladder": "rt2_settle_frames",
+      "rung": 2,
+      "effective_spp": NaN,
+      "reached": NaN,
+      "mapd_levels_vs_last": 0.734527,
+      "mapd_levels_vs_reference": 3.716277,
+      "renderer_s": 0.134171,
+      "note": NaN
+    },
+    {
+      "ladder": "rt2_settle_frames",
+      "rung": 4,
+      "effective_spp": NaN,
+      "reached": NaN,
+      "mapd_levels_vs_last": 0.550165,
+      "mapd_levels_vs_reference": 3.558904,
+      "renderer_s": 0.170303,
+      "note": NaN
+    },
+    {
+      "ladder": "rt2_settle_frames",
+      "rung": 8,
+      "effective_spp": NaN,
+      "reached": NaN,
+      "mapd_levels_vs_last": 0.563865,
+      "mapd_levels_vs_reference": 3.585608,
+      "renderer_s": 0.221037,
+      "note": NaN
+    },
+    {
+      "ladder": "rt2_settle_frames",
+      "rung": 16,
+      "effective_spp": NaN,
+      "reached": NaN,
+      "mapd_levels_vs_last": 0.537934,
+      "mapd_levels_vs_reference": 3.543895,
+      "renderer_s": 0.159958,
+      "note": NaN
+    },
+    {
+      "ladder": "rt2_settle_frames",
+      "rung": 32,
+      "effective_spp": NaN,
+      "reached": NaN,
+      "mapd_levels_vs_last": 0.0,
+      "mapd_levels_vs_reference": 3.538344,
+      "renderer_s": 0.175304,
+      "note": NaN
+    }
+  ]
+}

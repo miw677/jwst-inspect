@@ -9,7 +9,7 @@ Per 0.1 s tick (same order as resources/frozen-ppo-native-smoke-v1/runtime.py:25
 Arms: truth = oracle NavEstimate from plant state (truth_reference.py:93-119 semantics);
       camera = NavSource.estimate_step(now, imu, frame, tick) seam (plug your EKF in oa/navsource.py).
 """
-import argparse, collections, copy, json, math, sys, time, types
+import argparse, base64, collections, copy, json, math, sys, time, types
 from pathlib import Path
 import numpy as np
 from oa import oldstack as S
@@ -152,10 +152,22 @@ def with_return_rule(producer, emit):
     return wrapped
 
 
+def with_obs_log(producer, emit):
+    """--log-obs: write every PPO input (float32 little-endian, base64) before the forward. Logging only."""
+    def wrapped(observation_f32_LE, *, control_tick=None, nav_identity=None):
+        emit('observations', dict(control_tick=control_tick, forward=producer.state['forwards'],
+                                  obs_f32_LE_b64=base64.b64encode(observation_f32_LE).decode()))
+        return producer(observation_f32_LE, control_tick=control_tick, nav_identity=nav_identity)
+    wrapped.state = producer.state
+    return wrapped
+
+
 def with_skip_rule(producer, emit, skip, last_view):
     """Optional (--skip-view-after-backoff, plan T3): a view the vehicle had to back off from is not dispatched
     again. If the PPO's top action is a skipped view, or a capture while the last view is skipped, the best other
-    action is dispatched. The PPO forward still runs; an override is logged. The return rule still wins."""
+    view or capture is dispatched; never RETURN (31 Oct: PT dev009 returned 1,700 s early when the override's
+    best other action was RETURN), so the mission ends only by the PPO's own RETURN or the return rule. The PPO
+    forward still runs; an override is logged. The return rule still wins."""
     def wrapped(observation_f32_LE, *, control_tick=None, nav_identity=None):
         out = producer(observation_f32_LE, control_tick=control_tick, nav_identity=nav_identity)
         if skip:
@@ -163,7 +175,7 @@ def with_skip_rule(producer, emit, skip, last_view):
             bad = sorted(skip) + ([192] if last_view() in skip else [])
             a0 = int(np.argmax(p))
             if a0 in bad:
-                p[bad] = -1; a = int(np.argmax(p))
+                p[bad + [RETURN_ACTION]] = -1; a = int(np.argmax(p))
                 emit('events', dict(t=control_tick/10, event='skip_view_override', ppo_action=a0, dispatched=a, skipped=sorted(skip)))
                 q = np.zeros_like(p); q[a] = 1; b = q.astype('<f4').tobytes()
                 out = dict(probabilities_f32_LE=b, forward_receipt_sha256=S.sha_bytes(observation_f32_LE+b))
@@ -199,6 +211,8 @@ def main(argv=None):
     ap.add_argument('--nav-seed', type=int, default=0)
     ap.add_argument('--save-sci', action='store_true', help='write SCI PNGs')
     ap.add_argument('--traj-every', type=int, default=10, help='trajectory log period in ticks (1 = every 0.1 s)')
+    ap.add_argument('--log-imu', action='store_true', help='also write imu.jsonl, every IMU sample (input of the L1 navigation replay; logging only)')
+    ap.add_argument('--log-obs', action='store_true', help='also write observations.jsonl, every PPO input (input of the L2 decision replay; logging only)')
     ap.add_argument('--nav-renderer', choices=['fast', 'pt'], default='fast',
                     help='nav frames: fast = iteration-2 FAST raster (SharedRaster); pt = Isaac RTX PT128 (oa/pt_sensor.py, original PT arm)')
     ap.add_argument('--floods-pt', type=float, default=None,
@@ -230,6 +244,8 @@ def main(argv=None):
     if args.skip_view_after_backoff:
         producer = with_skip_rule(producer, lambda k, r: emit(k, r), skip, lambda: holder['nav'].actor.last_view)
     producer = with_return_rule(producer, lambda k, r: emit(k, r))
+    if args.log_obs:
+        producer = with_obs_log(producer, lambda k, r: emit(k, r))
     nav, actor, atlas, body = build(args, plant, producer); holder['nav'] = nav
     geom = S.TargetGeometry()
     raster = S.SharedRaster(args.floods, args.flood_cone, args.sci_gain, args.sci_profile)   # one raster for nav + SCI
@@ -260,7 +276,8 @@ def main(argv=None):
                       shell_radius_m=plant.safe_radius-plant.minimum_clearance, guard_k=args.guard_k, guard_margin_m=args.guard_margin,
                       hold_aim=atlas.center if args.hold_aim == 'center' else None)
     unet = None
-    files = {k: open(out/f'{k}.jsonl', 'w') for k in ('trajectory', 'decisions', 'captures', 'events')}
+    files = {k: open(out/f'{k}.jsonl', 'w') for k in ('trajectory', 'decisions', 'captures', 'events')
+             + (('imu',) if args.log_imu else ()) + (('observations',) if args.log_obs else ())}
     def emit(k, row): files[k].write(json.dumps(plain(row), separators=(',', ':'))+'\n'); files[k].flush()
     meta = dict(arm=args.arm, start=start, argv=sys.argv, plant=dict(mass=plant.mass, com=plant.com, inertia=plant.inertia,
                 angular_damping=plant.angular_damping, gyroscopic=plant.gyroscopic, safe_radius=plant.safe_radius),
@@ -290,6 +307,7 @@ def main(argv=None):
                 imu = dict(t_s=m.t_s, available_t_s=m.available_t_s, sequence=m.sequence, epoch=m.epoch,
                            acceleration_B_mps2=np.asarray(m.acceleration_B_mps2).tolist(), omega_B_radps=np.asarray(m.omega_B_radps).tolist(),
                            covariance=np.asarray(m.covariance).tolist(), model_id=m.model_id)
+                if args.log_imu: emit('imu', imu)
                 st = {k: after[k] for k in ('t_s', 'actual_position_m', 'actual_quaternion_wxyz', 'velocity_m_s', 'omega_world_rad_s', 'clearance_lower_bound_m')}
                 history.append(st); min_clear = min(min_clear, st['clearance_lower_bound_m'])
                 if after['hard_events']:

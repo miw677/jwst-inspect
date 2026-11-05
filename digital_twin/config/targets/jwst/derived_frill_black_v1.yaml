@@ -1,0 +1,12 @@
+# Derived correction for the JWST scene: the primary-mirror frill and the centre wrap behind the mirror are black Kapton MLI, as data.
+# tools/derive_scene_release.py applies every rule to the published version, edits only the binding specs it names and proves nothing else changed.
+schema: 1
+target: jwst
+correction: rebind
+rules:
+  - class: thermal_blanket
+    source_layer: nasa-jwst-model-a.usdc
+    source_components: [James_Webb_Space_Telescope_wing1, James_Webb_Space_Telescope_wing2, James_Webb_Space_Telescope_topfrill, James_Webb_Space_Telescope_bttmfrill, James_Webb_Space_Telescope_centerwrap]
+    from_material: /World/Looks/MeasuredMaterials/silver_mli
+    to_material: /World/Looks/MeasuredMaterials/black_kapton_mli
+    evidence: NASA photographs of the assembled primary mirror (Goddard 2016 and 2017, Northrop Grumman 2021) show the frill black around the whole segment perimeter, wings included, and the backplane closeout behind the segments black; NASA Model A carries part of each frill piece and the centre wrap as silver MLI, which the recipe kept, so the clean-room renders showed a pale silver edge on both wings and the black covering only around the central column

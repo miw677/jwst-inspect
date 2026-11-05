@@ -1,0 +1,36 @@
+{
+  "schema": "benchmark-notebook-proof-set-v1",
+  "set": "b3_split_lineage_evidence_full_1cd9c5",
+  "description": "Full-mode notebook executed in job 7846; standard nbconvert HTML and PDF exports, all 19 PDF pages visually reviewed. Historical receipts preserve original job identifiers.",
+  "attempt_root": "/data/groups/benchmark/records/split_shards_7846_h8gbpkyn",
+  "records_read": "/data/groups/benchmark/records/b1_pilots and /data/groups/benchmark/records/split_shards_7846_h8gbpkyn",
+  "sealed_manifest_sha256": "927822f371b1dd9dba39d4ce68074f375733b491a6602f37deab04a14c7b5d01",
+  "created_utc": "2026-09-26T20:38:12.467403+00:00",
+  "collected_by": "chuang",
+  "files": [
+    {
+      "path": "b3_split_lineage_evidence_full_1cd9c5/b3_split_lineage_evidence.ipynb",
+      "kind": "ipynb",
+      "sha256": "1cd9c535a631d26b39326e63351f18b103040b6ee8d29813d9242fc366882702",
+      "bytes": 160392,
+      "slurm_job_id": "7846",
+      "run_mode": "full"
+    },
+    {
+      "path": "b3_split_lineage_evidence_full_1cd9c5/b3_split_lineage_evidence.html",
+      "kind": "html",
+      "sha256": "ce5a30d0ec9586bb3b81aef8c92adf1a9ad081e3e1bf97d975c42fe61565dc3d",
+      "bytes": 479557,
+      "slurm_job_id": "7846",
+      "run_mode": "full"
+    },
+    {
+      "path": "b3_split_lineage_evidence_full_1cd9c5/b3_split_lineage_evidence.pdf",
+      "kind": "pdf",
+      "sha256": "461353afe964a985287232c744a6b36016f16454a36be2b6e3f5e4a915fd11c3",
+      "bytes": 170200,
+      "slurm_job_id": "7846",
+      "run_mode": "full"
+    }
+  ]
+}

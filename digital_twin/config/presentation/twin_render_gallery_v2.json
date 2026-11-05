@@ -1,0 +1,9 @@
+{
+ "schema": "dt-twin-render-gallery-spec-v1",
+ "note": "The rebuild D-apmc5-258 names: the rebuilt JWST v2 and Roman v3 scenes, which every member can compose; the pair subjects join when the side-by-side stages are rebuilt on these versions (G1-25).",
+ "fill_intensity": 15000.0,
+ "subjects": {
+  "jwst_rebuilt": {"stage": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda", "kind": "axes", "target": "jwst"},
+  "roman_rebuilt": {"stage": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/roman_inspect_scene_v3.usda", "kind": "axes", "target": "roman"}
+ }
+}

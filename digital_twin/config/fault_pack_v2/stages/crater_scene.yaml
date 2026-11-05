@@ -1,0 +1,121 @@
+schema: fault-pack-v2-stage-card-v1
+stage: crater_scene
+task_card: G1-24
+owner: L6
+checkpoint:
+  id: cp4
+  decisions:
+  - D-apmc5-380
+  - D-apmc5-389
+  - D-apmc5-404
+  - D-apmc5-405
+  - D-apmc5-406
+  - D-apmc5-423
+  - D-apmc5-424
+  - D-apmc5-425
+  - D-apmc5-446
+  - D-apmc5-488
+notebook: notebooks/experiments/semantics_zones_anomalies/anomaly_scene_composer_v2.py
+entry_point: sbatch/run_anomaly_scene_composer_v2.sbatch
+target_knob: DT_TARGET
+cost:
+  # one row per view repeats its launch's wall time, so sum launch_elapsed_s once per launch
+  columns:
+  - launch_elapsed_s
+  per:
+  - state
+lane:
+  branch: apmc5/fp2-scenes
+  commit: 325000f5
+approval:
+  state: held
+  decisions:
+  - D-apmc5-389
+  - D-apmc5-404
+  note: CP4 is held for revision (D-apmc5-389) and the hold stays until a 30-across, larger-domain C3 run settles the diameter (D-apmc5-404); D-apmc5-488 ships the crater family at the C3 energy with rim
+    non-convergence and unmodelled facesheet penetration as named gaps
+runs:
+  jwst:
+  - attempt: anomaly_scene_composer_v2__20261004T200104Z__apmc5__7da1f7
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_composer_v2__20261004T200104Z__apmc5__7da1f7/attempt
+    role: run_of_record
+    primary: true
+    note: full mode at commit 325000f5; layers reproduced byte for byte on integration by test attempt b19ec9 (D-apmc5-446)
+    digests:
+      outputs/run_summary.json: f479a203c68f61e0de1e3b6e6d62c029ec83e2f3ce534852007ea8457e931e51
+      outputs/figures/cp4_panel.png: 1d27215f1438fb877094ed9169868ffdc79a1b81b8596fc08346cfcc7cad7b73
+      exports/anomaly_scene_composer_v2/anomaly_scene_composer_v2.ipynb: d1c4663e87a4a596ebcff77df266572a9532437c484e769f617ec8f0b1f83eb9
+  - attempt: anomaly_scene_composer_v2__20261005T023201Z__apmc5__9db9a5
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_composer_v2__20261005T023201Z__apmc5__9db9a5/attempt
+    role: run_of_record
+    note: full mode, job 10604, commit f610aece, laboratory-energy microcrater record 2 on Segment_13 (D-apmc5-504)
+    digests:
+      outputs/run_summary.json: 75396deae5f3c0dc730052159bf575ce157e60cedb19a24a0b4573aa3fe851d6
+      outputs/figures/cp4_panel.png: f5171334699b25772e2d29f524f359894b7b61d142496a6ca9f206994013bbf0
+      exports/anomaly_scene_composer_v2/anomaly_scene_composer_v2.ipynb: 624009bc0a2063ff1ddf978934ed79efbafa029da6d3fb56982b67dea6a0719e
+  - attempt: anomaly_scene_composer_v2__20261005T030339Z__apmc5__63581a
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_composer_v2__20261005T030339Z__apmc5__63581a/attempt
+    role: run_of_record
+    note: full mode, job 10624, commit 103a7cee, C3-energy crater record 3, seeded on Segment_13 (D-apmc5-507, D-apmc5-510)
+    digests:
+      outputs/run_summary.json: 8fea269f428f74abe9df30725aa93d7c37b6c26b04ea5759faa1de09df0b44ba
+      outputs/figures/cp4_panel.png: e8f412e312397243939dd2f90e20c74bc18b4bcc56e4e369865ae51198a1fea4
+      exports/anomaly_scene_composer_v2/anomaly_scene_composer_v2.ipynb: a6537beef95565a4367a6f25eab5a76fbdcc31f1974d1962b4c27ec2b975a56c
+  - attempt: anomaly_scene_composer_v2__20261005T030339Z__apmc5__6467c8
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_composer_v2__20261005T030339Z__apmc5__6467c8/attempt
+    role: run_of_record
+    note: full mode, job 10625, commit 103a7cee, microcrater record 4 on Segment_05 (D-apmc5-507)
+    digests:
+      outputs/run_summary.json: 77fec5df034195575ee1e7e0dd01fc43d8ee8355ba86b1ffa4a880ec11cdfd39
+      outputs/figures/cp4_panel.png: 1862755b056cb1d1143f1587932c72e842bf6dee53d62caaa1ffb89526ef5c24
+      exports/anomaly_scene_composer_v2/anomaly_scene_composer_v2.ipynb: e6c630e7318630a9fbb7792127ed59dc7518cbfbb2821d7aa94ad77db52d182e
+  - attempt: anomaly_scene_composer_v2__20261005T032836Z__apmc5__030795
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_composer_v2__20261005T032836Z__apmc5__030795/attempt
+    role: run_of_record
+    note: full mode, job 10656, commit 067927a9, C3-energy crater record 5 on Segment_17 (D-apmc5-510)
+    digests:
+      outputs/run_summary.json: bd33c3187d1beb8fa6ac0c4da32a0162530ddf3cad59c16aae17c199f02e43bc
+      outputs/figures/cp4_panel.png: e01fc74d2d88e713ccd936d5b0a2ed5de063197be0ab181989367c7fc656b1f9
+      exports/anomaly_scene_composer_v2/anomaly_scene_composer_v2.ipynb: e1e5cdfa0fe2347730cd04e12a9559f0b78a789e95620eedd4aa1099998ba0ec
+  - attempt: anomaly_scene_composer_v2__20261005T042408Z__apmc5__eb3b45
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_composer_v2__20261005T042408Z__apmc5__eb3b45/attempt
+    role: run_of_record
+    note: full mode, job 10697, commit 74ae5e97, C3-energy crater record 6 on Segment_06 (D-apmc5-514)
+    digests:
+      outputs/run_summary.json: 30f7928b24efebf6c45bd23b4d39246d6e0612d1406aebdc544283d8cf7387c6
+      outputs/figures/cp4_panel.png: a229c964d483fe030161e0ec444887690f8c7cabe6f7e704adc3b60255a48f9b
+      exports/anomaly_scene_composer_v2/anomaly_scene_composer_v2.ipynb: 6b5c8f214e46ec2d850fadd06605553ab3107e40ee4acef2b3acf104e3ec347b
+  - attempt: anomaly_scene_composer_v2__20261005T042408Z__apmc5__2d9489
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_composer_v2__20261005T042408Z__apmc5__2d9489/attempt
+    role: run_of_record
+    note: full mode, job 10698, commit 74ae5e97, C3-energy crater record 7 on Segment_01 (D-apmc5-514)
+    digests:
+      outputs/run_summary.json: 98e1957450f995cd6bd7fcf9af5f0ae9cacd1d3771e6f221391ba38a75922682
+      outputs/figures/cp4_panel.png: 90bae26ef9c6410202cfc98cd79fc7d185bc2dc44832cb1a8411f4fa0508b777
+      exports/anomaly_scene_composer_v2/anomaly_scene_composer_v2.ipynb: a9fba0553dc0c1bab54415f1873181270cf70d124c1ec7a1e706de4ca794d728
+gates: null
+summary: outputs/run_summary.json
+figure: outputs/figures/cp4_panel.png
+gaps: null
+headline:
+- label: run mode
+  file: outputs/run_summary.json
+  key: run_mode
+- label: scene pin
+  file: outputs/run_summary.json
+  key: scene_pin
+- label: C3 layer depth (m)
+  file: outputs/tables/damage_fields.csv
+  column: depth_m
+  where:
+    case: c3_a20
+- label: C3 layer level diameter (m)
+  file: outputs/tables/damage_fields.csv
+  column: level_diameter_m
+  where:
+    case: c3_a20
+named_gaps:
+- CP4 not approved: the c3_a20 crater is unconverged in diameter and lateral time (D-apmc5-404) and fails the equation (1) depth band at 1.169 mm against 0.898 to 1.097 mm (D-apmc5-425).
+- The C3 wavefront row compares against a different phenomenon and is marked not comparable (D-apmc5-405, D-apmc5-424).
+- The run writes no gates table or gaps table; its verdicts are per-view observability rows.
+note: The composer carries the crater and ripple layers onto the pinned JWST v2 scene; coating loss is unobservable at every view and relief only at 5 m under glare (D-apmc5-380).

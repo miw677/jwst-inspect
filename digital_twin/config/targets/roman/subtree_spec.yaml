@@ -1,0 +1,93 @@
+# Component selection rules for the Roman subtree assembly over NASA's RST_Model_V004.glb (roman_inspect_scene v4).
+# V004 carries 49 mesh instances and 15 glTF materials, and many components share a material family (the MLI blankets
+# dress the bus, the barrel and the antenna boom alike), so the authoring-time identity is the mesh itself: each rule
+# claims meshes by their converted prim name. The mapping is the owner-approved census of 2026-10-10
+# (D-apmc5-576, whose entry names the census tables and contact sheets), 22 rows high or medium and
+# 27 low confidence. The primary mirror is claimed by the segment overlay through SEGMENT_CLAIM_MATERIALS, so it has
+# no rule here; the four fragments the census left as residual stay unclaimed and label as unclassified_structure.
+exclude_source_paths: []
+components:
+  solar_array_sunshield:
+    prim: /World/SolarArraySunShield
+    semantic_class: solar_array_sunshield
+    member_prefix: Panel
+    required: 1
+    name_pattern: ^(Mesh_2507|Mesh_2787|Mesh_2785|Mesh_020|Cube|Mesh_3195)$
+    note: the six-panel cell mesh (1724 cell islands; gap segmentation and the census regions both find six panels), its top skin, edge and the plates below the cell plane
+  high_gain_antenna:
+    prim: /World/HighGainAntenna
+    semantic_class: high_gain_antenna
+    member_prefix: Dish
+    required: 1
+    name_pattern: ^(Mesh_3034|Mesh_3076|Mesh_3184|Mesh_3038)$
+    note: the deployed dish (Aged_Scratched_Metal_MAT), its feed and hub, and the boom from the bus
+  secondary_mirror:
+    prim: /World/SecondaryMirror
+    semantic_class: secondary_mirror
+    member_prefix: Element
+    required: 1
+    name_pattern: ^Mesh_3033$
+    note: the assembly on the boresight 1.85 m ahead of the primary, 0.66 m across at the adopted scale
+  secondary_support:
+    prim: /World/SecondarySupport
+    semantic_class: secondary_support_strut
+    member_prefix: Strut
+    required: 1
+    name_pattern: ^(Mesh_440|Mesh_442|Mesh_444|Mesh_4625)$
+    note: four small cylinders on a circle at the mirror plane (low confidence in the census)
+  optical_barrel:
+    prim: /World/OpticalBarrel
+    semantic_class: optical_barrel
+    member_prefix: Barrel
+    required: 1
+    name_pattern: ^(Cylinder|Mesh_3211|Mesh_3991|Mesh_3193|Mesh_3194|Mesh_3190|Mesh_3885|Mesh_4727|Mesh_3208|Mesh_2983|Mesh_445)$
+    note: the inner Kapton tube, the outer shells, the rings and baffles between the primary and the aperture
+  aperture_cover:
+    prim: /World/ApertureCover
+    semantic_class: aperture_cover
+    member_prefix: Cover
+    required: 1
+    name_pattern: ^(Mesh|Mesh_008|Cylinder_003)$
+    note: the deployed cover at the aperture end (NASA reported it deployed on 2026-09-01)
+  support_truss:
+    prim: /World/SupportTruss
+    semantic_class: support_truss
+    member_prefix: Truss
+    required: 1
+    name_pattern: ^Mid_section_2250608_BOND_LINE_1_body1_157_001$
+    note: the welded cage behind the primary, one contiguous assembly of 23876 parts even at a 5 mm gap
+  spacecraft_bus:
+    prim: /World/Bus
+    semantic_class: spacecraft_bus
+    member_prefix: Panel
+    required: 1
+    name_pattern: ^(Comms|Mesh_003)$
+    note: the 3.2 m rear cylinder (mesh named Comms) and the large shell ahead of it
+  instrument_module:
+    prim: /World/Instruments
+    semantic_class: instrument_module
+    member_prefix: Shell
+    required: 1
+    name_pattern: ^(Mesh_013|Mesh_006)$
+    note: the MLI shells around the cage behind the primary; the instruments inside separate only by position and colour
+  wide_field_instrument:
+    prim: /World/Instruments/WideFieldInstrument
+    semantic_class: wide_field_instrument
+    member_prefix: Box
+    required: 1
+    name_pattern: ^(Mesh_049|Mesh_5423)$
+    note: the boxes on the anti-sun side behind the primary (low confidence)
+  coronagraph:
+    prim: /World/Instruments/Coronagraph
+    semantic_class: coronagraph
+    member_prefix: Box
+    required: 1
+    name_pattern: ^(Mesh_5368|Mesh_5370|Mesh_5371)$
+    note: the yellow dielectric box and the black boxes beside it on the anti-sun upper side (low confidence)
+  star_tracker:
+    prim: /World/StarTracker
+    semantic_class: star_tracker
+    member_prefix: Head
+    required: 1
+    name_pattern: ^(Mesh_2993|Mesh_2994|Mesh_3029|Mesh_3031|Mesh_3032)$
+    note: the small blocks near the mirror plane (low confidence)

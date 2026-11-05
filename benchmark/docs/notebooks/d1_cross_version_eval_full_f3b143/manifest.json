@@ -1,0 +1,41 @@
+{
+ "schema": "benchmark-notebook-proof-set-v1",
+ "set": "d1_cross_version_eval_full_f3b143",
+ "description": "d1_cross_version_eval full-mode run, job 11567",
+ "attempt_root": "/data/scratch/<member>/d1/full",
+ "records_read": "/data/groups/benchmark/records/b6_split_10k_1080p_8470",
+ "created_utc": "2026-10-06T21:49:36Z",
+ "collected_by": "cseo",
+ "files": [
+  {
+   "path": "d1_cross_version_eval_full_f3b143/d1_cross_version_eval.ipynb",
+   "kind": "ipynb",
+   "sha256": "43e6494d74f4f9ac972c55fbae3369d72e08a978618ea9999630d68a136c57e8",
+   "bytes": 832222,
+   "slurm_job_id": "11567",
+   "run_mode": "full"
+  },
+  {
+   "path": "d1_cross_version_eval_full_f3b143/d1_cross_version_eval.html",
+   "kind": "html",
+   "sha256": "75a5155ff9b711cdda560b32486037206a0587ae2269450068def4643cf6a436",
+   "bytes": 1272279,
+   "slurm_job_id": "11567",
+   "run_mode": "full"
+  },
+  {
+   "path": "d1_cross_version_eval_full_f3b143/d1_cross_version_eval.pdf",
+   "kind": "pdf",
+   "sha256": "21d6fcce4bd704b1517280c82f10457c641c133402f04001410a7e249f8ed3d2",
+   "bytes": 1846355,
+   "slurm_job_id": "11567",
+   "run_mode": "full"
+  }
+ ],
+ "redaction": {
+  "rule": "private-path gate: local account folder names in notebook text replaced by /data/scratch/<member>; no other byte changed in the ipynb and html, the pdf was re-printed from the redacted html",
+  "unredacted_executed_notebook": "/data/groups/benchmark/records/d1_cross_version_eval_11567",
+  "redacted_utc": "2026-10-08T19:22:07Z",
+  "set_name_sha6": "the executed, unredacted notebook's sha256 prefix, as sealed"
+ }
+}

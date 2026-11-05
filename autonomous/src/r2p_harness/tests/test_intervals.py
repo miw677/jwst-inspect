@@ -16,7 +16,7 @@ import pytest
 from r2p_harness import cli, intervals
 
 # the 1-worker v3 ladder attempt of Slurm job 27323: three accepted null pairs, scored by the perception step
-LADDER_ATTEMPT = Path("/data/scratch/jwei/jwst_output/r2p_harness/_g309_v3_ladder/r2p_20261027T142010Z_f76e19c7")
+LADDER_ATTEMPT = Path("/data/scratch2/<member>/jwst_output/r2p_harness/_g309_v3_ladder/r2p_20261027T142010Z_f76e19c7")
 # a folder holding the five attempts of one gate pilot (proof run J3), read only; the treatment is the enforced own-stream plan
 GATE_PILOT = os.environ.get("R2P_TEST_GATE_PILOT", "")
 J3_TREATMENT = "r2p_20261027T182819Z_3034f9fa"

@@ -1,0 +1,496 @@
+{
+  "schema": "observatory-film-v1",
+  "title": "Phase 1 verification: non-mission chapters with continuous motion",
+  "purpose": "Prove the film pipeline on a fresh session before the mission film: every camera action waited on, transport playing throughout, camera moving in every dwell, terrain prefetched, zero Console errors, zero cancellations; the sky rule exercised in both directions (daylight camera at every planet or telescope arrival, dark-sky camera and enhanced sky in every zoomed-out chapter, an explicit compare at Earth, the Moon and JWST).",
+  "transport": {
+    "require_playing": true
+  },
+  "years": [
+    2026,
+    2027
+  ],
+  "chapters": [
+    {
+      "id": "overview",
+      "title": "Solar system overview, dark-sky camera and enhanced sky",
+      "sky": "zoomed_out",
+      "actions": [
+        [
+          "renderer",
+          {
+            "mode": "pathtraced"
+          }
+        ],
+        [
+          "frame",
+          {
+            "frame": "heliocentric"
+          }
+        ],
+        [
+          "rate",
+          {
+            "value": 3600.0
+          }
+        ],
+        [
+          "play",
+          {}
+        ],
+        [
+          "sky",
+          {
+            "enhanced": true
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "dark_sky"
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "Sun",
+            "preset": "solar_system",
+            "transition_s": 6.0
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 12.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 2.5,
+          "pitch_deg_per_s": 0.3
+        }
+      }
+    },
+    {
+      "id": "earth-orbit",
+      "title": "Earth: orbit around the Sun, dark-sky camera and enhanced sky",
+      "sky": "zoomed_out",
+      "actions": [
+        [
+          "focus",
+          {
+            "target": "Earth",
+            "preset": "orbit_oblique"
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 10.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 3.0,
+          "pitch_deg_per_s": 0.0
+        }
+      }
+    },
+    {
+      "id": "earth-body",
+      "title": "Earth at physical dimensions, daylight camera",
+      "sky": "planet",
+      "actions": [
+        [
+          "exposure",
+          {
+            "mode": "daylight"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": false
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "Earth",
+            "preset": "body"
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 10.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 4.0,
+          "pitch_deg_per_s": 0.5
+        }
+      }
+    },
+    {
+      "id": "earth-body-dark-sky",
+      "title": "Earth: dark-sky camera",
+      "sky": "planet_compare",
+      "actions": [
+        [
+          "exposure",
+          {
+            "mode": "dark_sky"
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 5.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 4.0,
+          "pitch_deg_per_s": 0.5
+        }
+      }
+    },
+    {
+      "id": "earth-body-enhanced-sky",
+      "title": "Earth: dark-sky camera with enhanced sky",
+      "sky": "planet_compare",
+      "actions": [
+        [
+          "sky",
+          {
+            "enhanced": true
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 5.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 4.0,
+          "pitch_deg_per_s": 0.5
+        }
+      }
+    },
+    {
+      "id": "earth-body-daylight",
+      "title": "Earth: back to the daylight camera",
+      "sky": "planet",
+      "actions": [
+        [
+          "exposure",
+          {
+            "mode": "daylight"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": false
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 5.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 4.0,
+          "pitch_deg_per_s": 0.5
+        }
+      }
+    },
+    {
+      "id": "earth-terminator",
+      "title": "Earth: day and night, daylight camera",
+      "sky": "planet",
+      "actions": [
+        [
+          "focus",
+          {
+            "target": "Earth",
+            "preset": "terminator"
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 10.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 2.0,
+          "pitch_deg_per_s": 0.0
+        }
+      }
+    },
+    {
+      "id": "moon-body",
+      "title": "Moon at physical dimensions, daylight camera",
+      "sky": "planet",
+      "actions": [
+        [
+          "focus",
+          {
+            "target": "Moon",
+            "preset": "body"
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 8.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 4.0,
+          "pitch_deg_per_s": 0.0
+        }
+      }
+    },
+    {
+      "id": "moon-body-compare",
+      "title": "Moon: dark-sky camera with enhanced sky",
+      "sky": "planet_compare",
+      "actions": [
+        [
+          "sky",
+          {
+            "enhanced": true
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "dark_sky"
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 5.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 4.0,
+          "pitch_deg_per_s": 0.0
+        }
+      }
+    },
+    {
+      "id": "moon-body-daylight",
+      "title": "Moon: back to the daylight camera",
+      "sky": "planet",
+      "actions": [
+        [
+          "exposure",
+          {
+            "mode": "daylight"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": false
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 4.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 4.0,
+          "pitch_deg_per_s": 0.0
+        }
+      }
+    },
+    {
+      "id": "jwst-context",
+      "title": "JWST: Earth and transfer context, dark-sky camera and enhanced sky",
+      "sky": "zoomed_out",
+      "actions": [
+        [
+          "frame",
+          {
+            "frame": "earth"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": true
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "dark_sky"
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "JWST",
+            "preset": "orbit_oblique"
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 10.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 3.0,
+          "pitch_deg_per_s": 0.0
+        }
+      }
+    },
+    {
+      "id": "jwst-inspection",
+      "title": "JWST at physical dimensions, daylight camera",
+      "sky": "planet",
+      "actions": [
+        [
+          "exposure",
+          {
+            "mode": "daylight"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": false
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "JWST",
+            "preset": "sunward_three_quarter"
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 10.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 5.0,
+          "pitch_deg_per_s": 0.5
+        }
+      }
+    },
+    {
+      "id": "jwst-inspection-compare",
+      "title": "JWST: dark-sky camera with enhanced sky",
+      "sky": "planet_compare",
+      "actions": [
+        [
+          "sky",
+          {
+            "enhanced": true
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "dark_sky"
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 5.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 5.0,
+          "pitch_deg_per_s": 0.5
+        }
+      }
+    },
+    {
+      "id": "jwst-inspection-daylight",
+      "title": "JWST: back to the daylight camera",
+      "sky": "planet",
+      "actions": [
+        [
+          "exposure",
+          {
+            "mode": "daylight"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": false
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 4.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 5.0,
+          "pitch_deg_per_s": 0.5
+        }
+      }
+    },
+    {
+      "id": "roman-inspection",
+      "title": "Roman at physical dimensions, daylight camera",
+      "sky": "planet",
+      "actions": [
+        [
+          "focus",
+          {
+            "target": "Roman",
+            "preset": "sunward_three_quarter"
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 10.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 5.0,
+          "pitch_deg_per_s": -0.5
+        }
+      }
+    },
+    {
+      "id": "return",
+      "title": "Return to the solar system, dark-sky camera and enhanced sky",
+      "sky": "zoomed_out",
+      "actions": [
+        [
+          "frame",
+          {
+            "frame": "heliocentric"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": true
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "dark_sky"
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "Sun",
+            "preset": "solar_system",
+            "transition_s": 6.0
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 8.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 2.0,
+          "pitch_deg_per_s": 0.0
+        }
+      }
+    }
+  ],
+  "sky_rule": {
+    "default": "daylight camera, physical sky",
+    "planet": "a chapter that arrives at a body or telescope at physical dimensions opens with the daylight camera and the physical sky",
+    "planet_compare": "after the daylight arrival, the dark-sky camera and the enhanced sky are switched on to show the difference, then switched back",
+    "zoomed_out": "a chapter framed on an orbit, the transfer context or the solar system runs the dark-sky camera and the enhanced sky"
+  },
+  "playback": {
+    "rate_s_per_s": 3600.0,
+    "label": "Coast hour/s",
+    "note": "the owner runs the demo at the Director's Coast hour/s rate throughout; every chapter that sets a rate sets this one"
+  }
+}

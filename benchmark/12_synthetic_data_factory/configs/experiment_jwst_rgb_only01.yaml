@@ -1,0 +1,74 @@
+experiment_name: experiment_jwst020
+
+project:
+  root: /home/agamboa/omniverse-learning/12_synthetic_data_factory
+
+scene:
+  usd: /data/groups/benchmark/jwst_inspect/3D_world_baseline/satellite_and_telescope.usdz
+
+renderer:
+  mode: realtime
+
+  realtime:
+    renderer: RealTimePathTracing
+
+  pathtraced:
+    renderer: PathTracing
+    samples_per_pixel: 128
+    denoiser: false
+    max_bounces: 4
+
+semantics:
+  enabled: true
+  mappings:
+    /root/James_Webb_Space_Telescope_jwst_all: telescope
+    /root/satellite: satellite
+
+camera:
+  path: /root/Camera/Camera
+  resolution:
+    width: 1024
+    height: 1024
+
+lighting:
+  enabled: false
+
+dataset:
+  frames: 1
+  randomize_each_frame: true
+
+  sensors:
+    rgb: false
+    bounding_box_2d: false
+    semantic_segmentation: false
+    depth: false
+
+output:
+  directory: output
+
+randomization:
+  seed: 42
+
+  materials:
+    enabled: false
+
+  cameras:
+    enabled: true
+    target:
+      prim: /root/James_Webb_Space_Telescope_jwst_all
+
+    position:
+      x:
+        min: -20.0
+        max: 20.0
+
+      y:
+        min: -20.0
+        max: 20.0
+
+      z:
+        min: 10.0
+        max: 25.0
+
+  lights:
+    enabled: false

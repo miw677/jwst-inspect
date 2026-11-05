@@ -1,0 +1,172 @@
+{
+  "version": "inspector_sensor_reference_v1",
+  "source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml",
+  "source_sha256": "e498af83749e288d742cc3f4301aa94afbf957fd14cec8e837b08164feda52c1",
+  "status": "published_reference_received_optics_smoke_passed_consumer_agreement_pending",
+  "spec": {
+    "schema": "inspector-spec-v1",
+    "qualification": "simulation engineering reference; inferred exterior scale and assumed internal design; one vehicle for transfer and proximity phases; not flight certification",
+    "frame": {
+      "meters_per_unit": 1.0,
+      "optical_front": "+Y",
+      "origin": "unaltered supplied model origin",
+      "right": "+X",
+      "source": "root.usda customLayerData.axisConvention",
+      "up_axis": "Z"
+    },
+    "camera": {
+      "reference_hardware": "Allied Vision Alvium 1800 U-507 global shutter and Edmund Optics 16 mm C Series C-mount reference lens",
+      "resolution_pixels": [
+        2464,
+        2056
+      ],
+      "pixel_pitch_m": 3.45e-06,
+      "focal_length_m": 0.016,
+      "maximum_rate_hz": 34.0,
+      "resolved": {
+        "entrance_pupil_clearance_m": 0.001,
+        "exposure_s": 0.005,
+        "f_number": 8.0,
+        "far_clip_m": 1000000.0,
+        "focus_distance_m": 20.0,
+        "iso": 100.0,
+        "near_clip_m": 0.01
+      },
+      "intrinsics_pixels": [
+        [
+          4637.68115942029,
+          0,
+          1232.0
+        ],
+        [
+          0,
+          4637.68115942029,
+          1028.0
+        ],
+        [
+          0,
+          0,
+          1
+        ]
+      ],
+      "horizontal_fov_rad": 0.5193059632018294,
+      "vertical_fov_rad": 0.4362710006852191,
+      "mounts": [
+        {
+          "camera_to_body_rotation": [
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              -1
+            ],
+            [
+              0,
+              1,
+              0
+            ]
+          ],
+          "name": "PortNavigation",
+          "optical_axis_body": [
+            0,
+            1,
+            0
+          ],
+          "position_body_m": [
+            -0.31199999153614044,
+            0.274499995470047,
+            0.02499999984866008
+          ],
+          "source_prim": "/World/VeritasH/CenterBusPivot/Bus/Sensors/PortNavigation",
+          "up_body": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "camera_to_body_rotation": [
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              -1
+            ],
+            [
+              0,
+              1,
+              0
+            ]
+          ],
+          "name": "StarboardNavigation",
+          "optical_axis_body": [
+            0,
+            1,
+            0
+          ],
+          "position_body_m": [
+            0.3139999955892563,
+            0.274499995470047,
+            0.02499999984866008
+          ],
+          "source_prim": "/World/VeritasH/CenterBusPivot/Bus/Sensors/StarboardNavigation",
+          "up_body": [
+            0,
+            0,
+            1
+          ]
+        }
+      ],
+      "unmodeled": [
+        "measured distortion and MTF",
+        "spectral response outside sourced summary",
+        "shot/read noise and hot pixels",
+        "radiation and thermal qualification",
+        "time-integrated motion blur"
+      ],
+      "other_visible_sensors": "multispectral and lidar housings are geometry only; no certified measurement channel is invented"
+    },
+    "observable_fields": [
+      "camera rgb at the declared mounts",
+      "range from the declared lidar surrogate windows (geometry only, no certified channel)",
+      "inertial attitude and rate estimates supplied by the consumer's estimator"
+    ],
+    "truth_only_fields": [
+      "exact relative state",
+      "depth and segmentation buffers",
+      "target telemetry"
+    ]
+  },
+  "remaining": [
+    "flight-body mounts and transform integration",
+    "Group 3 selected channels/renderer and calibration access",
+    "operating clock/rate and latency/staleness/dropout budgets",
+    "Chi Chun measurement/error validation",
+    "geometry-only lidar/multispectral measurement models"
+  ],
+  "optical_frame_axes": {
+    "right": "+X",
+    "down": "+Y",
+    "forward": "+Z"
+  },
+  "camera_bindings": [
+    {
+      "camera_id": "PortNavigation",
+      "mount_name": "PortNavigation",
+      "camera_frame": "PortNavigation-optical"
+    },
+    {
+      "camera_id": "StarboardNavigation",
+      "mount_name": "StarboardNavigation",
+      "camera_frame": "StarboardNavigation-optical"
+    }
+  ]
+}

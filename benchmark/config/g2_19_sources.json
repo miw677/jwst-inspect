@@ -1,0 +1,56 @@
+{
+  "version": "g2_19_sources_v1",
+  "publication": "/data/shared/assets/digital_twin/group1_handoff/versions/20260925_r10/PUBLICATION.json",
+  "publication_sha256": "d50ae19fb1d5197bf8f3229f57af08a67000e3e0e6766836613b91b9529aed53",
+  "sources": {
+    "registry": {
+      "path": "/data/shared/assets/digital_twin/group1_handoff/versions/20260925_r10/faults/fault_registry.yaml",
+      "sha256": "0a70965758b01b3846ec4972da5a941440fc2c9c494fc82b0b3fd2a84d37fe77"
+    },
+    "footprint": {
+      "path": "/data/shared/assets/digital_twin/group1_handoff/versions/20260925_r10/interface_v2/pixel_footprint_v1.csv",
+      "sha256": "97ea0577c52eb17e37f306f4daf6a20505393573939ad5a1fe6de84f0e565ca3"
+    },
+    "surface_survey": {
+      "path": "/data/shared/assets/digital_twin/group1_handoff/versions/20260925_r10/faults/fault_surface_survey_v1.csv",
+      "sha256": "8bf17bcdebe020b09d349ef068f8b067160fd3aae9f3ae2af6cdf454990b95e4"
+    },
+    "sensor_spec": {
+      "path": "/data/shared/assets/digital_twin/group1_handoff/versions/20260925_r10/interface_v2/inspector_spec_v1.yaml",
+      "sha256": "85eda13fc5fc31b7d7664ef093dc57d88669d7a805e49b43e715f77bdcc5a772"
+    },
+    "label_contract": {
+      "path": "/data/shared/assets/digital_twin/group1_handoff/versions/20260925_r10/interface_v2/label_zone_contract_v1.yaml",
+      "sha256": "541c6e7d780e2e451cd62d197c32d1a24b424c2eb2d100a4273f754c3330cd28"
+    },
+    "injector": {
+      "path": "/data/shared/assets/digital_twin/group1_handoff/versions/20260925_r10/programs/fault_inject.py",
+      "sha256": "c111a7a7a0718d2b1ad3f595bfcf9c3be11062e28c3f9f54a7ef69fd1fb73bac"
+    },
+    "semantic_labels": {
+      "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/semantic_labels_v1.json",
+      "sha256": "58feaa1e7f8aa4f2cd492dcc7df38e5661e5e09b466c7dc8f888cd89d34ed2f0"
+    },
+    "owner_taxonomy": {
+      "path": "interface/damage_taxonomy_v1.yaml",
+      "sha256": "2057a235a666e662ac939659b1b5f45916bd04e484f2c086878955f310334728",
+      "repository": "http://jwst-ws.tail95855c.ts.net:3970/ygonzalez/jwst_inspect",
+      "ref": "ygonzalez/g2-19-anomaly-taxonomy",
+      "commit": "b980f5a4dac417a15c4a72d12a2ed917f110983d",
+      "repository_path": "benchmark/interface/damage_taxonomy_v1.yaml",
+      "upstream_sha256": "7a60dcf23747275404f296dba5ad6a54763179a60b31ca0555a3e6ad0b4b1170",
+      "normalization": "Trailing whitespace only; YAML content unchanged"
+    },
+    "pilot_review": {
+      "path": "config/g2_19_pilot_review.json",
+      "sha256": "27c30494670747d7ab65fa712ecea349d04e5392673fa8e90b3b130f40432a31",
+      "usage": "review_only_not_operational_adoption"
+    },
+    "owner_reconciliation": {
+      "path": "interface/g2_19_owner_reconciliation_draft.yaml",
+      "sha256": "0b8a8de9ca1352302ea032222ceefe89ada4875318fcc7b75288e1d8d9e69e3b",
+      "usage": "review_only_not_operational_adoption"
+    }
+  },
+  "usage": "historical_r10_contract_planning_with_separate_producer_review"
+}

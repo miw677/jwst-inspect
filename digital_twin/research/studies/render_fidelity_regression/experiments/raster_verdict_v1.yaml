@@ -1,0 +1,39 @@
+schema: digital-twin-experiment-v1
+id: raster_verdict_v1
+study: render_fidelity_regression
+protocol: raster_verdict_v1
+week_navigation: week_10
+inputs:
+  - role: release_scene
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/jwst_inspect_scene_v1_1.usda
+  - role: retained_views
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/mirror_specular/capture_report.json
+  - role: lane_catalogue
+    path: config/lanes/raster_lanes_v1.yaml
+outputs:
+  - probes/<lane>/lane_probe.json
+  - probes/<lane>/settings_<phase>.json
+  - probes/<lane>/<lane>_profile.nsys-rep
+  - reports/pass_census.csv
+  - reports/lane_verdicts.csv
+  - reports/reconstruction.csv
+  - reports/convergence.csv
+  - reports/settings_search.csv
+  - reports/raster_verdict.json
+  - figures/pass_census.png
+  - figures/convergence.png
+knobs:
+  DT_VERDICT_LANES: catalogue ids probed and traced, the path tracer among them as the negative control
+  DT_VERDICT_RASTER_CONTROLS: catalogue ids of the rasterizing positive controls
+  DT_VERDICT_VIEWS: retained views each lane renders
+  DT_VERDICT_CAPTURE_FRAMES: frame indices at a still pose whose buffers are kept
+  DT_VERDICT_WIDTH: frame width in pixels
+  DT_VERDICT_HEIGHT: frame height in pixels
+  DT_VERDICT_NSYS_TRACE: Nsight Systems trace list for the RTX lanes
+serves:
+  - G1-27 sensor and renderer alignment, the renderer verdict plan section 3.1 requires
+  - open item 6, fast and reference render modes
+status: executed
+attempts:
+  - root: records/runs/render_fidelity_regression/raster_verdict_v1__20260928T205909Z__apmc5__5db077
+    note: "run of record: run 20260928T225055Z_raster_verdict_v1_full, job 8248, 28 of 28 lanes traced with the controls held (D-apmc5-196); proof set docs/notebooks/raster_verdict_v1_full_5db077; finding docs/findings/rasterized_lane_finding.md; sealed under records/runs/render_fidelity_regression (D-apmc5-218)"

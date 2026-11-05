@@ -1,0 +1,7 @@
+{
+  "status": "pass",
+  "schema_version": "synthetic_schema_v2",
+  "expected_frames": 1000,
+  "failures": [],
+  "scope": "Nominal G1 frame/pair/label/run contract; temporal sensor and GPU replay acceptance pending"
+}

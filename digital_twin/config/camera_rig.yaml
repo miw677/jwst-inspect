@@ -1,0 +1,87 @@
+# Canonical validation camera rig. Twelve named views defined by geometry, not by stored coordinates: each view
+# holds a look-at point as a fraction of the measured envelope half-extent and a direction as azimuth/elevation
+# about the stage Z axis (azimuth zero along +X, matching interface/coordinate_frames.md). camera_rig.py derives
+# world positions at runtime from dtlib.scene.envelope() of the stage being rigged, so the same file rigs the raw
+# import, the working scene and the release candidate, and before/after captures stay pixel-comparable.
+# Fractions cite component centres measured on interface/scene_v1_1_release_candidate.usda (envelope centre
+# [-4.46, 0.0, 5.23] m, extent [28.36, 14.77, 12.03] m, radius 17.08 m; run 20260819T214635Z_week_05_full lineage).
+rig:
+  version: 1
+  azimuth_zero_axis: "+X"
+  focal_length_mm: 18.0
+  horizontal_aperture_mm: 20.955
+  clip_near_factor: 0.01
+  clip_far_factor: 10.0
+views:
+  - name: mirror_face_on
+    look_at_fraction: [0.39, 0.0, 0.17]
+    azimuth_deg: 0.0
+    elevation_deg: 5.0
+    distance_factor: 0.9
+    note: primary mirror centre measured at fraction [0.389, 0.0, 0.174]; segment centroids show the mirror plane facing +X
+  - name: mirror_oblique
+    look_at_fraction: [0.39, 0.0, 0.17]
+    azimuth_deg: 35.0
+    elevation_deg: 20.0
+    distance_factor: 0.9
+    note: same mirror look-at from a raised off-axis direction so segment gaps and the secondary tripod read in depth
+  - name: mirror_closeup
+    look_at_fraction: [0.39, 0.0, 0.17]
+    azimuth_deg: 12.0
+    elevation_deg: 8.0
+    distance_factor: 0.45
+    note: half-distance framing of the 6.1 m tall segment array for per-segment material and seam inspection
+  - name: sunshield_top
+    look_at_fraction: [0.30, 0.0, -0.32]
+    azimuth_deg: 160.0
+    elevation_deg: 62.0
+    distance_factor: 1.0
+    note: sunshield centre measured at fraction [0.298, -0.001, -0.324]; high elevation shows the five-layer membrane outline
+  - name: sunshield_backlit
+    look_at_fraction: [0.30, 0.0, -0.32]
+    azimuth_deg: -57.0
+    elevation_deg: -12.0
+    distance_factor: 1.0
+    note: camera opposite the sun azimuth of 123.3 deg from interface/sun_vector_at_epoch.json so the membrane is lit from behind
+  - name: sunshield_closeup
+    look_at_fraction: [0.30, 0.0, -0.32]
+    azimuth_deg: 140.0
+    elevation_deg: 35.0
+    distance_factor: 0.4
+    note: close framing of the membrane wrinkle texture and layer separations
+  - name: bus_detail
+    look_at_fraction: [0.32, 0.0, -0.72]
+    azimuth_deg: -60.0
+    elevation_deg: -18.0
+    distance_factor: 0.5
+    note: spacecraft bus centre measured at fraction [0.318, 0.0, -0.722], below the shield plane, viewed from below the sun side
+  - name: secondary_instrument_side
+    look_at_fraction: [0.34, 0.0, 0.01]
+    azimuth_deg: 90.0
+    elevation_deg: 12.0
+    distance_factor: 0.7
+    note: midpoint of the secondary support at fraction [0.385, 0.0, -0.078] and ISIM at [0.291, 0.0, 0.097], side-on along +Y
+  - name: three_quarter_upper
+    look_at_fraction: [0.0, 0.0, 0.0]
+    azimuth_deg: 45.0
+    elevation_deg: 30.0
+    distance_factor: 1.1
+    note: whole-observatory hero framing from above the mirror side
+  - name: three_quarter_lower
+    look_at_fraction: [0.0, 0.0, 0.0]
+    azimuth_deg: -135.0
+    elevation_deg: -20.0
+    distance_factor: 1.1
+    note: whole-observatory framing from below the anti-mirror side so the cold side of the shield reads
+  - name: array_antenna_side
+    look_at_fraction: [-0.64, 0.01, -0.30]
+    azimuth_deg: -120.0
+    elevation_deg: 15.0
+    distance_factor: 0.9
+    note: solar array centre measured at fraction [-0.636, 0.013, -0.303] with the antenna in the wide frame
+  - name: approach
+    look_at_fraction: [0.0, 0.0, 0.0]
+    azimuth_deg: 0.0
+    elevation_deg: 0.0
+    distance_factor: 1.8
+    note: inspector approach axis along +X toward the mirror face at standoff distance

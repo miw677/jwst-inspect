@@ -1,0 +1,19 @@
+# The crater variant for graded-resolution targets with Steinberg beryllium strength. Same overrides as crater.defines, plus a
+# smoothing length read per particle and paired symmetrically with h_ij = (h_i + h_j) / 2. The solver accepts VARIABLE_SML only
+# with FIXED_NOI or INTEGRATE_SML; with INTEGRATE_SML and factor_sml_min = factor_sml_max = 1 in material.cfg, check_sml_boundary
+# resets every h to its file value at the start of each right-hand side, so the forces always see the initial h.
+rk2adaptive.h RK2_USE_ENERGY_ERROR 0
+patch energy_sign.patch
+patch strength_v2.patch
+VON_MISES_PLASTICITY 1
+COLLINS_PLASTICITY_SIMPLE 0
+PALPHA_POROSITY 0
+STRESS_PALPHA_POROSITY 0
+MAX_NUM_INTERACTIONS 512
+VARIABLE_SML 1
+FIXED_NOI 0
+INTEGRATE_SML 1
+READ_INITIAL_SML_FROM_PARTICLE_FILE 1
+TOO_MANY_INTERACTIONS_KILL_PARTICLE 0
+MORE_OUTPUT 1
+FAST_INTEGRATION_SCHEME 0

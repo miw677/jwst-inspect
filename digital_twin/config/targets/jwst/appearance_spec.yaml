@@ -1,0 +1,221 @@
+# Appearance specification for the JWST target (schema 2), read by the measured-materials stage from release v1.3 on.
+# It replaces the one-family-per-class rule of measured_materials.yaml: every (semantic class, source shading group)
+# the rebuilt hierarchy carries names the physical family it renders with, and every family states how its
+# appearance is derived and on what basis. The basis vocabulary is the measured-optics one: measured (a measured
+# optical-constant table), public_source (a cited public statement), design_assumption (our choice, stated as such)
+# and derived (computed in the run from a table or the mesh). Photographs are appearance evidence only; they never
+# set a number. Numeric values resolve through the named knob so a reviewer can retune without editing this file.
+schema: 2
+target: jwst
+
+sources:
+  menzel2023:
+    kind: paper
+    path: /data/shared/raw/appearance_refs/menzel_2023_jwst_design_verification_performance.pdf
+    citation: Menzel et al. 2023, The Design, Verification and Performance of the James Webb Space Telescope, PASP 135 058002 (NTRS 20230009106)
+    statements:
+      - "The PMSAs are coated with gold and topped with a protective overcoating of silicon oxide"
+      - "segments were made from light-weighted Beryllium"
+      - "The PMSAs are mounted on an M55J composite-tube Primary Mirror Backplane Support Structure"
+      - "Layer 1, the hot Sun-facing layer is 0.002 thick and coated on the Sun side with metallized silicon ... Its back side is coated with vapor deposited aluminum (VDA)"
+      - "Layers 3-5, with 5 facing the telescope, are 0.001 thick and coated with VDA on both sides"
+      - "The mask is painted black"
+  webb_mirrors_page:
+    kind: public_page
+    url: https://science.nasa.gov/mission/webb/webbs-mirrors/
+    statements: ["a thin layer of amorphous SiO2 is deposited on top of the gold"]
+  webb_sunshield_page:
+    kind: public_page
+    url: https://science.nasa.gov/mission/webb/webbs-sunshield/
+    statements: ["reinforcing strips are thermal spot bonded about every 6 feet, forming a grid of rip-stops"]
+  photo_mirror:
+    kind: photo
+    path: /data/shared/raw/telescope_photos/jwst/GSFC_20171208_Archive_e000368.jpg
+    shows: gold segments; black backplane frame and black secondary-mirror struts
+  photo_secondary:
+    kind: photo
+    path: /data/shared/raw/telescope_photos/jwst/GSFC_20171208_Archive_e000398.jpg
+    shows: the gold secondary mirror face on its dark mount
+  photo_sunshield_layers:
+    kind: photo
+    path: /data/shared/raw/telescope_photos/jwst/GSFC_20171208_Archive_e001285.jpg
+    shows: the five membrane layers, silver with a violet sheen on the coated faces
+  photo_sunshield_stack:
+    kind: photo
+    path: /data/shared/raw/telescope_photos/jwst/GSFC_20171208_Archive_e001023.jpg
+    shows: the telescope-facing top layer, silver aluminised Kapton
+  photo_spacecraft_element:
+    kind: photo
+    path: /data/shared/raw/telescope_photos/jwst/img_0247.jpg
+    shows: the spacecraft element and stowed sunshield hardware wrapped in violet-sheened coated blankets
+  photo_tower:
+    kind: photo
+    path: /data/shared/raw/telescope_photos/jwst/GSFC_20171208_Archive_e000618.jpg
+    shows: the deployable tower assembly, black composite tube
+  model_a_network:
+    kind: artist_model
+    path: /data/shared/raw/jwst_geometry/model_a/shading_network_model_a.json
+    note: the NASA outreach model's Maya shading network; its colours are artist values, cited as intent, never as measurement
+
+layers:
+  measured_materials_v1.usda: {slot: primary optics}
+  mli_and_truss_v1.usda: {slot: structure}
+  bus_surface_v1.usda: {slot: body}
+
+families:
+  gold_overcoated:
+    layer: measured_materials_v1.usda
+    optics: overcoated_metal
+    metal_table: {value: Au_Johnson, basis: measured, knob: MIRROR_TABLE, source: /data/shared/raw/env_lighting/optical_constants/Au_Johnson.yml}
+    film_table: {value: SiO2_Malitson, basis: measured, knob: MIRROR_OVERCOAT_TABLE, source: /data/shared/raw/env_lighting/optical_constants/SiO2_Malitson.yml}
+    film_thickness_nm: {value: 25.0, basis: design_assumption, knob: MIRROR_OVERCOAT_NM, range: [10.0, 50.0], note: Menzel 2023 and the NASA mirrors page state the silicon oxide overcoat but not its thickness}
+    metallic: {value: 1.0, basis: derived, note: a metal under a transparent film, coloured by its normal-incidence reflectance}
+    roughness: {value: 0.08, basis: design_assumption, knob: GOLD_ROUGHNESS, range: [0.04, 0.16], note: polished optical surface; no measured scatter}
+    evidence: [menzel2023, webb_mirrors_page, photo_mirror, photo_secondary]
+  beryllium_substrate:
+    layer: measured_materials_v1.usda
+    optics: metal_table
+    metal_table: {value: Be_Rakic-LD, basis: measured, knob: SEGMENT_BODY_TABLE, source: /data/shared/raw/env_lighting/optical_constants/Be_Rakic-LD.yml}
+    metallic: {value: 1.0, basis: derived}
+    roughness: {value: 0.40, basis: design_assumption, knob: SEGMENT_BODY_ROUGHNESS, range: [0.25, 0.6], note: machined light-weighted substrate behind the coating}
+    evidence: [menzel2023]
+  si_coated_kapton_membrane:
+    layer: measured_materials_v1.usda
+    optics: tinted_metal
+    metal_table: {value: Al_McPeak, basis: measured, knob: SI_KAPTON_BACKING_TABLE, source: /data/shared/raw/env_lighting/optical_constants/Al_McPeak.yml}
+    tint: {value: [1.0, 0.721, 0.882], basis: derived, knob: SI_KAPTON_TINT, note: the white-balanced colour of the stowed-sunshield crop of photo_spacecraft_element (lookdev.yaml coated_kapton_pallets; hue 325.4 deg, saturation 0.279) normalised to its brightest channel; neither a silicon film on bare Kapton nor one over the aluminium-backed Kapton reproduces that hue and saturation together with the intrinsic-silicon table, so the photographed film colour tints the measured aluminium it is backed by (decision D-apmc5-173)}
+    metallic: {value: 1.0, basis: derived, note: the coated face reflects specularly with the film's colour}
+    roughness: {value: 0.25, basis: design_assumption, knob: SI_KAPTON_ROUGHNESS, range: [0.15, 0.35]}
+    thin_walled: true
+    detail: {kind: height_map, map: {value: 09_jwst_a_shield_wrinkled_v4_2k.png, basis: derived, note: the NASA model's wrinkle height map converted to a tangent-space normal map in the run}, p99_tilt_deg: {value: 25.0, basis: design_assumption, knob: MEMBRANE_WRINKLE_P99_TILT_DEG, range: [10.0, 40.0], note: the map carries wrinkle shape but no depth; the deployed membranes show creases catching light at steep angles}}
+    evidence: [menzel2023, photo_sunshield_layers, photo_spacecraft_element]
+  aluminised_kapton_membrane:
+    layer: measured_materials_v1.usda
+    optics: metal_table
+    metal_table: {value: Al_McPeak, basis: measured, knob: KAPTON_ALUMINIUM_TABLE, source: /data/shared/raw/env_lighting/optical_constants/Al_McPeak.yml}
+    metallic: {value: 1.0, basis: derived}
+    roughness: {value: 0.25, basis: design_assumption, knob: KAPTON_ROUGHNESS, range: [0.15, 0.354], note: upper bound from the material_ranges_v1 sweep}
+    thin_walled: true
+    detail: {kind: height_map, map: {value: 09_jwst_a_shield_wrinkled_v4_2k.png, basis: derived}, p99_tilt_deg: {value: 25.0, basis: design_assumption, knob: MEMBRANE_WRINKLE_P99_TILT_DEG, range: [10.0, 40.0]}}
+    evidence: [menzel2023, photo_sunshield_stack]
+  si_coated_kapton_blanket:
+    layer: mli_and_truss_v1.usda
+    optics: tinted_metal
+    metal_table: {value: Al_McPeak, basis: measured, knob: SI_KAPTON_BACKING_TABLE, source: /data/shared/raw/env_lighting/optical_constants/Al_McPeak.yml}
+    tint: {value: [1.0, 0.721, 0.882], basis: derived, knob: SI_KAPTON_TINT, note: the white-balanced colour of the stowed-sunshield crop of photo_spacecraft_element (lookdev.yaml coated_kapton_pallets; hue 325.4 deg, saturation 0.279) normalised to its brightest channel; neither a silicon film on bare Kapton nor one over the aluminium-backed Kapton reproduces that hue and saturation together with the intrinsic-silicon table, so the photographed film colour tints the measured aluminium it is backed by (decision D-apmc5-173)}
+    metallic: {value: 1.0, basis: derived}
+    roughness: {value: 0.35, basis: design_assumption, knob: MLI_ROUGHNESS, range: [0.2, 0.495], note: upper bound from the material_ranges_v1 sweep}
+    detail: {kind: crinkle, crinkle_correlation_m: {value: 0.006, basis: design_assumption, knob: MLI_CRINKLE_CORRELATION_M, range: [0.003, 0.012], note: outer-layer film crinkle at centimetre wavelength as the photos show it}, crinkle_rms_height_m: {value: 0.0006, basis: design_assumption, knob: MLI_CRINKLE_RMS_HEIGHT_M, range: [0.0002, 0.0015]}, stitch_period_m: {value: 0.30, basis: design_assumption, knob: MLI_STITCH_PERIOD_M, range: [0.15, 0.5], note: blanket tack and stitch pitch}, stitch_width_m: {value: 0.004, basis: design_assumption, knob: MLI_STITCH_WIDTH_M}, stitch_depth_m: {value: 0.0008, basis: design_assumption, knob: MLI_STITCH_DEPTH_M, range: [0.0003, 0.002]}}
+    evidence: [photo_spacecraft_element, model_a_network]
+  silver_mli:
+    layer: mli_and_truss_v1.usda
+    optics: metal_table
+    metal_table: {value: Al_McPeak, basis: measured, knob: MLI_ALUMINIUM_TABLE, source: /data/shared/raw/env_lighting/optical_constants/Al_McPeak.yml}
+    metallic: {value: 1.0, basis: derived}
+    roughness: {value: 0.35, basis: design_assumption, knob: MLI_ROUGHNESS, range: [0.2, 0.495]}
+    detail: {kind: crinkle, crinkle_correlation_m: {value: 0.006, basis: design_assumption, knob: MLI_CRINKLE_CORRELATION_M, range: [0.003, 0.012], note: outer-layer film crinkle at centimetre wavelength as the photos show it}, crinkle_rms_height_m: {value: 0.0006, basis: design_assumption, knob: MLI_CRINKLE_RMS_HEIGHT_M, range: [0.0002, 0.0015]}, stitch_period_m: {value: 0.30, basis: design_assumption, knob: MLI_STITCH_PERIOD_M, range: [0.15, 0.5], note: blanket tack and stitch pitch}, stitch_width_m: {value: 0.004, basis: design_assumption, knob: MLI_STITCH_WIDTH_M}, stitch_depth_m: {value: 0.0008, basis: design_assumption, knob: MLI_STITCH_DEPTH_M, range: [0.0003, 0.002]}}
+    evidence: [menzel2023, photo_sunshield_stack]
+  black_kapton_mli:
+    layer: mli_and_truss_v1.usda
+    optics: declared_grey
+    reflectance: {value: 0.021, basis: measured, source: /data/shared/raw/telescope_photos/jwst/GSFC_20171208_Archive_e000368.jpg, knob: BLACK_KAPTON_REFLECTANCE, range: [0.02, 0.08], note: "diffuse floor of the lookdev.yaml floor black_kapton_floor (10th-percentile white-balanced luminance), re-measured by every look-dev run in reports/black_floor.csv; the assumed 0.05 rendered the blankets grey (D-apmc5-180)"}
+    metallic: {value: 0.0, basis: design_assumption}
+    roughness: {value: 0.35, basis: design_assumption, knob: BLACK_KAPTON_ROUGHNESS, range: [0.2, 0.5], note: glossy film seen in photo_tower}
+    detail: {kind: crinkle, crinkle_correlation_m: {value: 0.006, basis: design_assumption, knob: MLI_CRINKLE_CORRELATION_M, range: [0.003, 0.012], note: outer-layer film crinkle at centimetre wavelength as the photos show it}, crinkle_rms_height_m: {value: 0.0006, basis: design_assumption, knob: MLI_CRINKLE_RMS_HEIGHT_M, range: [0.0002, 0.0015]}, stitch_period_m: {value: 0.30, basis: design_assumption, knob: MLI_STITCH_PERIOD_M, range: [0.15, 0.5], note: blanket tack and stitch pitch}, stitch_width_m: {value: 0.004, basis: design_assumption, knob: MLI_STITCH_WIDTH_M}, stitch_depth_m: {value: 0.0008, basis: design_assumption, knob: MLI_STITCH_DEPTH_M, range: [0.0003, 0.002]}}
+    evidence: [photo_tower, photo_mirror, model_a_network]
+  m55j_composite:
+    layer: mli_and_truss_v1.usda
+    optics: declared_grey
+    reflectance: {value: 0.031, basis: measured, source: /data/shared/raw/telescope_photos/jwst/GSFC_20171208_Archive_e000368.jpg, knob: COMPOSITE_REFLECTANCE, range: [0.03, 0.08], note: "diffuse floor of the lookdev.yaml floor composite_strut_floor, the secondary-support strut body, re-measured by every look-dev run in reports/black_floor.csv (D-apmc5-180)"}
+    metallic: {value: 0.0, basis: design_assumption}
+    roughness: {value: 0.50, basis: design_assumption, knob: COMPOSITE_ROUGHNESS, range: [0.35, 0.7]}
+    evidence: [menzel2023, photo_mirror, photo_tower]
+  black_paint:
+    layer: mli_and_truss_v1.usda
+    optics: declared_grey
+    reflectance: {value: 0.024, basis: measured, source: /data/shared/raw/telescope_photos/jwst/GSFC_20171208_Archive_e000368.jpg, knob: BLACK_PAINT_REFLECTANCE, range: [0.02, 0.06], note: "diffuse floor of the lookdev.yaml floor black_paint_floor, the aft-optics box side the model paints, re-measured by every look-dev run in reports/black_floor.csv (D-apmc5-180)"}
+    metallic: {value: 0.0, basis: design_assumption}
+    roughness: {value: 0.70, basis: design_assumption, knob: BLACK_PAINT_ROUGHNESS, range: [0.5, 0.9]}
+    evidence: [menzel2023, photo_mirror, model_a_network]
+  aluminium_structure:
+    layer: mli_and_truss_v1.usda
+    optics: metal_table
+    metal_table: {value: Al_Mathewson, basis: measured, knob: TRUSS_ALUMINIUM_TABLE, source: /data/shared/raw/env_lighting/optical_constants/Al_Mathewson.yml}
+    metallic: {value: 1.0, basis: derived}
+    roughness: {value: 0.45, basis: design_assumption, knob: STRUCTURE_ROUGHNESS, range: [0.3, 0.6], note: brushed or machined aluminium hardware as the model draws it}
+    evidence: [model_a_network]
+  amber_kapton:
+    layer: bus_surface_v1.usda
+    optics: tinted_metal
+    metal_table: {value: Al_McPeak, basis: measured, knob: AMBER_KAPTON_BACKING_TABLE, source: /data/shared/raw/env_lighting/optical_constants/Al_McPeak.yml, note: the aluminium backing seen through the polyimide}
+    tint: {value: [1.0, 0.78, 0.40], basis: design_assumption, knob: AMBER_KAPTON_TINT, note: two-pass amber transmission of polyimide over the backing; no measured polyimide table, the tint follows the model's gilded-edge colour intent}
+    metallic: {value: 1.0, basis: derived}
+    roughness: {value: 0.30, basis: design_assumption, knob: AMBER_KAPTON_ROUGHNESS, range: [0.2, 0.45]}
+    evidence: [model_a_network]
+  second_surface_mirror:
+    layer: bus_surface_v1.usda
+    optics: covered_metal
+    metal_table: {value: Ag_Johnson, basis: measured, knob: SSM_METAL_TABLE, source: /data/shared/raw/env_lighting/optical_constants/Ag_Johnson.yml}
+    cover_table: {value: SiO2_Malitson, basis: measured, knob: SSM_COVER_TABLE, source: /data/shared/raw/env_lighting/optical_constants/SiO2_Malitson.yml}
+    cover_thickness_um: {value: 150.0, basis: design_assumption, knob: SSM_COVER_UM, range: [50.0, 250.0], note: an optical solar reflector is silver behind a fused-silica cover tens to hundreds of micrometres thick, far beyond the coherence length, so its reflections add in intensity; a thin coherent film of 100 nm tinted the silver magenta and the appearance gate refused it}
+    metallic: {value: 1.0, basis: derived}
+    roughness: {value: 0.05, basis: design_assumption, knob: SSM_ROUGHNESS, range: [0.02, 0.1]}
+    evidence: [model_a_network]
+  white_paint:
+    layer: bus_surface_v1.usda
+    optics: declared_grey
+    reflectance: {value: 0.80, basis: design_assumption, knob: WHITE_PAINT_REFLECTANCE, range: [0.7, 0.9]}
+    metallic: {value: 0.0, basis: design_assumption}
+    roughness: {value: 0.75, basis: design_assumption, knob: WHITE_PAINT_ROUGHNESS, range: [0.6, 0.9]}
+    evidence: [model_a_network]
+  solar_cells:
+    layer: bus_surface_v1.usda
+    optics: colour_map
+    colour_map: {value: 09_jwst_a_sa_c3.png, basis: derived, note: the NASA model's only colour map, the cell layout, converted and published in the run}
+    metallic: {value: 0.0, basis: design_assumption}
+    roughness: {value: 0.15, basis: design_assumption, knob: SOLAR_COVER_ROUGHNESS, range: [0.05, 0.3], note: cover glass over the cells}
+    evidence: [model_a_network]
+
+# Every (class, shading group) the rebuilt hierarchy carries resolves here; "*" is the class default. A group listed
+# for a class the rebuild never assigns it to is inert. verdict records how the family was chosen for groups whose
+# delivered colour misleads (the pink and violet MLI families above all).
+bindings:
+  - {class: primary_mirror_segment, groups: ["*"], family: gold_overcoated}
+  - {class: secondary_mirror, groups: ["*"], family: gold_overcoated, verdict: the secondary optical face; its back subset binds below}
+  - {class: secondary_mirror, groups: [secondary_back], family: m55j_composite, verdict: the mount side of the secondary disc faces away from the primary}
+  - {class: mirror_backplane_support, groups: [mirror_blinnSG], family: beryllium_substrate, verdict: the 18 segment bodies behind the optical faces are the beryllium substrates; the delivered material fed a reflection map into their normals}
+  - {class: mirror_backplane_support, groups: [bipod_post_pmliSG, "*"], family: m55j_composite, verdict: the bipod posts behind the segments read black in photo_mirror; the model's pink MLI there is not supported}
+  - {class: secondary_support_strut, groups: [linn3SG, "*"], family: m55j_composite}
+  - {class: secondary_support_strut, groups: [blinn2SG], family: black_paint}
+  - {class: sunshield_membrane, groups: [shld_pink1SG], family: si_coated_kapton_membrane, verdict: the model's pink shield is the Sun side of layers 1 and 2, metallized silicon per Menzel 2023}
+  - {class: sunshield_membrane, groups: [shld_silv1SG, layeredShader1SG, "*"], family: aluminised_kapton_membrane}
+  - {class: sunshield_boom, groups: [mboom_sml_pinkmliSG, mboom_sml_pinkmliSG1, mboom_boom_pinkmliSG, mboom_boom_pinkmliSG1], family: si_coated_kapton_blanket, verdict: coated blankets on the Sun-side hardware carry the violet sheen in photo_spacecraft_element; the delivered flat pink diffuse dropped the model's specular colour}
+  - {class: sunshield_boom, groups: [mboom_blkmliSG], family: black_kapton_mli}
+  - {class: sunshield_boom, groups: [mboon_silvermliSG, silver_mliSG, silver_mliSG1], family: silver_mli}
+  - {class: sunshield_boom, groups: [mboom_alumSG, "asm_covrcleats_hr_car_v001:mboom_alumSG", "*"], family: aluminium_structure}
+  - {class: deployment_tower, groups: [tower_blkmli_tubesSG, twrblkmliSG, "*"], family: black_kapton_mli}
+  - {class: deployment_tower, groups: ["asm_covrcleats_hr_car_v001:twr_blkpaintSG"], family: black_paint}
+  - {class: spacecraft_bus, groups: [sc_sml_pmliSG, sc_sml_pmliSG1, sc_post_pmliSG, sc_post_pmliSG1, sc_panels_pmliSG, sc_panels_pmliSG1], family: si_coated_kapton_blanket, verdict: the bus blankets carry the violet sheen in photo_spacecraft_element}
+  - {class: spacecraft_bus, groups: [sc_ring_ssmSG], family: second_surface_mirror}
+  - {class: spacecraft_bus, groups: [sc_rad_smliSG, sc_rad_smliSG1], family: silver_mli}
+  - {class: spacecraft_bus, groups: [omnimirror_blinnSG], family: aluminium_structure, verdict: the cryocooler plate the omni mirror group also draws}
+  - {class: spacecraft_bus, groups: [lambert1], family: aluminium_structure, verdict: the bus corner fittings and launch adapter ring carry only the exporter default material; bare metal fittings are the declared assumption}
+  - {class: mirror_backplane_support, groups: [lambert1], family: aluminium_structure, verdict: the bipod hinge block and cylinder beside a segment mount are metal fittings carrying only the exporter default material}
+  - {class: spacecraft_bus, groups: ["*"], family: si_coated_kapton_blanket}
+  - {class: thermal_blanket, groups: [pinkmliSG, iec_pnkmli_smlSG], family: si_coated_kapton_blanket}
+  - {class: thermal_blanket, groups: [blk_mliSG, blk_mliSG1], family: black_kapton_mli}
+  - {class: thermal_blanket, groups: [silver_mliSG, silver_mliSG1, "asm_corecovrs_hr_car_v002:corecov_smliSG", "*"], family: silver_mli}
+  - {class: isim_enclosure, groups: [blk_mliSG, tower_blkmli_tubesSG, "*"], family: black_kapton_mli}
+  - {class: isim_enclosure, groups: ["asm_covrcleats_hr_car_v001:twr_blkpaintSG"], family: black_paint}
+  - {class: antenna_dish, groups: [whitepaintSG, "*"], family: white_paint}
+  - {class: antenna_dish, groups: [omnimirror_blinnSG], family: aluminium_structure, verdict: the omni antenna pieces the delivered model shades with the omni mirror group}
+  - {class: star_tracker, groups: ["*"], family: black_paint}
+  - {class: propulsion_component, groups: [prop_alumSG, prop_drkalumSG, "*"], family: aluminium_structure}
+  - {class: propulsion_component, groups: [black0_SG], family: black_paint}
+  - {class: stray_light_baffle, groups: [straylgt_blkmliSG], family: black_kapton_mli}
+  - {class: stray_light_baffle, groups: [bafl_graphiteSG], family: m55j_composite}
+  - {class: stray_light_baffle, groups: [bafl_black0SG, black0_SG, "*"], family: black_paint}
+  - {class: solar_array_panel, groups: [sacellsSG], family: solar_cells}
+  - {class: solar_array_panel, groups: [sa_edge_goldSG, sa_edge_goldSG1], family: amber_kapton}
+  - {class: solar_array_panel, groups: [sc_rad_smliSG, sc_rad_smliSG1, "*"], family: silver_mli}
+  - {class: unclassified_structure, groups: ["*"], family: aluminium_structure, verdict: provisional; the exporter's default material carries no source identity, so these parts take the structural default until they are classified}

@@ -1,0 +1,394 @@
+{
+ "schema": "dt-weekly-status-figures-v1",
+ "report": "2026-09-26_group1_weekly_status",
+ "built_utc": "2026-09-26T14:29:23Z",
+ "max_width_px": 1600,
+ "figures": [
+  {
+   "file": "f01_three_render_lanes.png",
+   "caption": "The same JWST mirror close-up in the three render lanes of job 7746.",
+   "role": "report",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    327
+   ],
+   "bytes": 342606,
+   "sha256": "5fc2485dd67a5f0f96ef59e7504e387d0308346cb27704b1470858893665b843",
+   "sources": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/paired_render_v1__20260926T132346Z__apmc5__5f6d2a/outputs/runs/20260926T132351Z_paired_render_v1_full/renders/reference/mirror_closeup__rgb.png",
+     "sha256": "36a48267ce6b8181e8d5fbfa4d1e6c2dcb81accde396bf2e562751dc7bdd9d44",
+     "bytes": 707680,
+     "access": "private capture"
+    },
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/paired_render_v1__20260926T132346Z__apmc5__5f6d2a/outputs/runs/20260926T132351Z_paired_render_v1_full/renders/fast/mirror_closeup__rgb.png",
+     "sha256": "02d9c9bdd48dc608bc3d3e2385ed21e15dd8dd669a5cfcced09e09eb454e5204",
+     "bytes": 876988,
+     "access": "private capture"
+    },
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/paired_render_v1__20260926T132346Z__apmc5__5f6d2a/outputs/runs/20260926T132351Z_paired_render_v1_full/renders/compare_realtimepathtracing/mirror_closeup__rgb.png",
+     "sha256": "3995775eeeb72ca0a577e865bfbcca23b0a24b99a376d7c0a1ae79c43d6f34b0",
+     "bytes": 935114,
+     "access": "private capture"
+    }
+   ],
+   "shows": {
+    "job": 7746,
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/paired_render_v1_full_5f6d2a/manifest.json",
+    "finding": "/data/groups/digital_twin/docs/findings/render_mode_naming_finding.md",
+    "view": "mirror_closeup",
+    "samples_per_pixel": 128,
+    "card": "G1-27"
+   }
+  },
+  {
+   "file": "f02_three_lanes_sunshield.png",
+   "caption": "The same sunshield close-up in the three render lanes of job 7746.",
+   "role": "report",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    327
+   ],
+   "bytes": 353429,
+   "sha256": "3194fd29e40d0293438588698e788ced9e4cf1ad5305c44ffbf19a4aee27cd5e",
+   "sources": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/paired_render_v1__20260926T132346Z__apmc5__5f6d2a/outputs/runs/20260926T132351Z_paired_render_v1_full/renders/reference/sunshield_closeup__rgb.png",
+     "sha256": "5f08d3744087cc316e6a5c1cd2a214e4dc663fb2ed6ae6059b2681e5c0d3a994",
+     "bytes": 961846,
+     "access": "private capture"
+    },
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/paired_render_v1__20260926T132346Z__apmc5__5f6d2a/outputs/runs/20260926T132351Z_paired_render_v1_full/renders/fast/sunshield_closeup__rgb.png",
+     "sha256": "8d2ff7408770989a12b19ff8d7fcefa3040aa1d69dcffb255f1a936f594fd030",
+     "bytes": 676210,
+     "access": "private capture"
+    },
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/paired_render_v1__20260926T132346Z__apmc5__5f6d2a/outputs/runs/20260926T132351Z_paired_render_v1_full/renders/compare_realtimepathtracing/sunshield_closeup__rgb.png",
+     "sha256": "7ad9b4d201beab3b24905d2e963062e5a9fa8a94c473310888183b958f9cdbdd",
+     "bytes": 796152,
+     "access": "private capture"
+    }
+   ],
+   "shows": {
+    "job": 7746,
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/paired_render_v1_full_5f6d2a/manifest.json",
+    "finding": "/data/groups/digital_twin/docs/findings/render_mode_naming_finding.md",
+    "view": "sunshield_closeup",
+    "samples_per_pixel": 128,
+    "card": "G1-27"
+   }
+  },
+  {
+   "file": "f03_swept_clearance.png",
+   "caption": "v6 JWST survey path in the release target frame and its clearance over every recorded step.",
+   "role": "report",
+   "kind": "copy",
+   "crop": [
+    0.0,
+    0.0,
+    1.0,
+    0.975
+   ],
+   "px": [
+    1600,
+    585
+   ],
+   "bytes": 258420,
+   "sha256": "edeed3ac6bfdf22e07b53c9506cda36ff1a0ded17bcfb98ba5c4c867cf60d482",
+   "sources": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/closeout_evidence_v1__20260925T135114Z__apmc5__ef2a5a/outputs/runs/20260925T135134Z_closeout_evidence_v1_full/figures/swept_clearance.png",
+     "sha256": "0c1c7694ced904f6006a9a369469e4388b278de8113c1b71c5f846a0b44b8728",
+     "bytes": 338278,
+     "access": "private capture"
+    }
+   ],
+   "shows": {
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/closeout_evidence_v1_full_ef2a5a/manifest.json",
+    "contract": "/data/shared/assets/digital_twin/label_zone_contract_v1_r4/PUBLICATION.json",
+    "run_of_record": "labels_and_zones_v2 attempt 4c8339, job 7292, 57 of 57 gates",
+    "minimum_clearance_m": 27.41,
+    "gate_headroom_m": 14.74,
+    "policy_clearance_m": 5.0,
+    "card": "G1-03"
+   }
+  },
+  {
+   "file": "f04_material_endpoints_jwst.png",
+   "caption": "JWST material range endpoints against the nominal render, job 7555; red failed the render check and was narrowed.",
+   "role": "report",
+   "kind": "copy",
+   "crop": [
+    0.0,
+    0.628,
+    1.0,
+    1.0
+   ],
+   "px": [
+    1600,
+    440
+   ],
+   "bytes": 93330,
+   "sha256": "3bac8e057d1e9a02f660089aaa310b052d9c15911f3a0d487f88bfd0b67a18fc",
+   "sources": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/material_ranges_v1__20260925T130945Z__apmc5__369f17/outputs/runs/20260925T232214Z_material_ranges_v1_full/figures/endpoint_effects.png",
+     "sha256": "cb351a06726942dfe868767054a4af2330691c2b46a2adc7b618226e81d22c14",
+     "bytes": 200613,
+     "access": "private capture"
+    }
+   ],
+   "shows": {
+    "job": 7555,
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/material_ranges_v1_full_369f17_r3/manifest.json",
+    "acceptance": "MR-01 to MR-09 green",
+    "narrowed_upper_roughness": {
+     "jwst_aluminised_kapton": 0.354,
+     "jwst_mli_foil": 0.495
+    },
+    "bundle": "/data/shared/assets/digital_twin/group1_handoff_20260925_r9/PUBLICATION.json",
+    "card": "G1-05"
+   }
+  },
+  {
+   "file": "f05_frozen_contracts.png",
+   "caption": "Frozen contracts of September 25: G1-21 scenarios, G1-23 pixel footprint against range, G1-24 fault families by severity band.",
+   "role": "report",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    433
+   ],
+   "bytes": 125044,
+   "sha256": "68fb47a5da6607b1da5fbddd18fda70eb6be319a472d799acf19c8db2100bde0",
+   "sources": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/closeout_evidence_v1__20260925T135114Z__apmc5__ef2a5a/outputs/runs/20260925T135134Z_closeout_evidence_v1_full/figures/frozen_contracts.png",
+     "sha256": "bff1c31454c364bfe2f7fde049aab81889e57aa10834b1530f0fb498f9a98f20",
+     "bytes": 113742,
+     "access": "private capture"
+    }
+   ],
+   "shows": {
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/closeout_evidence_v1_full_ef2a5a/manifest.json",
+    "cards": [
+     "G1-21",
+     "G1-23",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "o01_paired_lanes.png",
+   "caption": "Cost per view and difference from the path tracer across twelve views, job 7746.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    549
+   ],
+   "bytes": 160207,
+   "sha256": "d8449a838b210c7b7a128abe3502b1c684ae11f520e6773300ee150dbaf181aa",
+   "sources": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/paired_render_v1__20260926T132346Z__apmc5__5f6d2a/outputs/runs/20260926T132351Z_paired_render_v1_full/figures/paired_lanes.png",
+     "sha256": "2abb70695c35b9961d4ed378cef21b705a842d17ed4a8e97a376a31da3e3a080",
+     "bytes": 104588,
+     "access": "private capture"
+    }
+   ],
+   "shows": {
+    "job": 7746,
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/paired_render_v1_full_5f6d2a/manifest.json",
+    "finding": "/data/groups/digital_twin/docs/findings/render_mode_naming_finding.md",
+    "renderer_time_median_s": {
+     "RaytracedLighting": 0.15,
+     "RealTimePathTracing": 0.143,
+     "PathTracing": 2.54
+    },
+    "median_difference_of_255": {
+     "RaytracedLighting": 10.54,
+     "RealTimePathTracing": 7.35
+    },
+    "card": "G1-27"
+   }
+  },
+  {
+   "file": "o02_mode_probe.png",
+   "caption": "Render mode probe: response to the sample knobs and cost of the launch sample count, job 7746.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    554
+   ],
+   "bytes": 161674,
+   "sha256": "50ab594291adcbfa9a6717c11ea0222c3366fb4f3087c92172a05f67e904d165",
+   "sources": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/paired_render_v1__20260926T132346Z__apmc5__5f6d2a/outputs/runs/20260926T132351Z_paired_render_v1_full/figures/mode_probe.png",
+     "sha256": "2cef047631d423dc3cda92980512d259e9b8a740bee98849a23db1a5d8b14473",
+     "bytes": 114811,
+     "access": "private capture"
+    }
+   ],
+   "shows": {
+    "job": 7746,
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/paired_render_v1_full_5f6d2a/manifest.json",
+    "card": "G1-27"
+   }
+  },
+  {
+   "file": "o03_packaged_root_frames.png",
+   "caption": "JWST v1.2 candidate frames rendered from the packaged root beside their difference from the certified v1.1 frame.",
+   "role": "option",
+   "kind": "copy",
+   "crop": [
+    0.11,
+    0.105,
+    0.97,
+    0.905
+   ],
+   "px": [
+    1600,
+    1414
+   ],
+   "bytes": 923206,
+   "sha256": "4a42535f1480aeca929be97ffa0aee0bb81bd80bffc556f3515b09b28babf755",
+   "sources": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/closeout_evidence_v1__20260925T135114Z__apmc5__ef2a5a/outputs/runs/20260925T135134Z_closeout_evidence_v1_full/figures/jwst_packaged_root_montage.png",
+     "sha256": "8a04d8f6c6c6861a2a200e40ee496bd498874f3ee5e985a1f2e3e46cda8b5a09",
+     "bytes": 1215010,
+     "access": "private capture"
+    }
+   ],
+   "shows": {
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/closeout_evidence_v1_full_ef2a5a/manifest.json",
+    "gate_run": "job 7234, proof set jwst_full_959e27_r3, 7 of 7 with 0 package escapes, GATE-06 at -7.44e-5 stops",
+    "card": "G1-06"
+   }
+  },
+  {
+   "file": "o04_telescope_packages.png",
+   "caption": "Roman v0.1 against v0.2 self-containment, and v0.2 frames against certified.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    503
+   ],
+   "bytes": 86770,
+   "sha256": "09d7d1d25e4b6bc85f535b8620ea9334ce9edaad8bd223f814e89dc0d3565dd0",
+   "sources": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/closeout_evidence_v1__20260925T135114Z__apmc5__ef2a5a/outputs/runs/20260925T135134Z_closeout_evidence_v1_full/figures/telescope_packages.png",
+     "sha256": "b24f0d480794a8298044b139c89102faf957dd2554cde5a5b54172cbadb082de",
+     "bytes": 71049,
+     "access": "private capture"
+    }
+   ],
+   "shows": {
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/closeout_evidence_v1_full_ef2a5a/manifest.json",
+    "frames_identical": "36 of 36",
+    "card": "G1-25"
+   }
+  },
+  {
+   "file": "o05_material_draws.png",
+   "caption": "64 seeded episode draws per continuous material range, job 7555.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    517
+   ],
+   "bytes": 151906,
+   "sha256": "cea4f0cb2241073d09e00944e4f7ef491748647a7c95a9f5fe2e26a87bbbc122",
+   "sources": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/material_ranges_v1__20260925T130945Z__apmc5__369f17/outputs/runs/20260925T232214Z_material_ranges_v1_full/figures/sample_draws.png",
+     "sha256": "fdc6933ddef5494f8bf5386d770f4ba1244084f2a109ed3e7e885b0df9485ae0",
+     "bytes": 152972,
+     "access": "private capture"
+    }
+   ],
+   "shows": {
+    "job": 7555,
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/material_ranges_v1_full_369f17_r3/manifest.json",
+    "card": "G1-05"
+   }
+  },
+  {
+   "file": "o06_zones_v2.png",
+   "caption": "Label and zone contract run of record, attempt 4c8339.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    896,
+    672
+   ],
+   "bytes": 130606,
+   "sha256": "d9c54b17ccba3e1984faca0163df077b365d063ea3b60d45b348c5f5315834f6",
+   "sources": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/labels_and_zones_v2__20260925T130721Z__apmc5__4c8339/outputs/runs/20260925T130721Z_labels_and_zones_v2_full/zones_v2.png",
+     "sha256": "13d15cfc72aad12823d0bf4c0828f8acf949482ca041a66060f14709d51b6d04",
+     "bytes": 147771,
+     "access": "private capture"
+    }
+   ],
+   "shows": {
+    "job": 7292,
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/labels_and_zones_v2_full_4c8339/manifest.json",
+    "card": "G1-03"
+   }
+  },
+  {
+   "file": "o07_material_endpoints_all.png",
+   "caption": "Material range endpoints against the nominal render, job 7555; red failed the render check and was narrowed.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    1184
+   ],
+   "bytes": 251694,
+   "sha256": "970b52420275d5904bb069b33cd1d3523757de50dc73386d5b9f05865fe1c6f3",
+   "sources": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/material_ranges_v1__20260925T130945Z__apmc5__369f17/outputs/runs/20260925T232214Z_material_ranges_v1_full/figures/endpoint_effects.png",
+     "sha256": "cb351a06726942dfe868767054a4af2330691c2b46a2adc7b618226e81d22c14",
+     "bytes": 200613,
+     "access": "private capture"
+    }
+   ],
+   "shows": {
+    "job": 7555,
+    "proof_set": "/data/groups/digital_twin/docs/notebooks/material_ranges_v1_full_369f17_r3/manifest.json",
+    "acceptance": "MR-01 to MR-09 green",
+    "narrowed_upper_roughness": {
+     "jwst_aluminised_kapton": 0.354,
+     "jwst_mli_foil": 0.495
+    },
+    "bundle": "/data/shared/assets/digital_twin/group1_handoff_20260925_r9/PUBLICATION.json",
+    "card": "G1-05"
+   }
+  }
+ ]
+}

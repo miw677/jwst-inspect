@@ -1,0 +1,82 @@
+{
+ "target": "roman",
+ "root": "/World",
+ "up": [
+  0.0,
+  0.0,
+  1.0
+ ],
+ "exposure_from": "set by roman_commissioning_model_v1 from ROMAN_LOOKDEV_EXPOSURE_REPORT",
+ "scenes": {
+  "nasa_model_a_2015": {
+   "path": "/data/shared/raw/roman_geometry/nasa-roman-model-a.usdc",
+   "root": "/World",
+   "require_semantic_classes": 0,
+   "max_unlabelled_fraction": 1.0,
+   "annotators": "rgb,distance_to_camera,normals,instance_segmentation"
+  },
+  "v0_1": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_1/roman_inspect_scene_v0_1.usda",
+  "v0_2": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/roman_inspect_scene_v0_2.usda",
+  "v2": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v2/roman_inspect_scene_v2.usda",
+  "v3": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/roman_inspect_scene_v3.usda"
+ },
+ "views": [
+  {
+   "name": "aperture_three_quarter_sun",
+   "direction": [
+    -0.75,
+    0.85,
+    0.45
+   ]
+  },
+  {
+   "name": "aperture_three_quarter_antisun",
+   "direction": [
+    -0.75,
+    -0.85,
+    0.45
+   ]
+  },
+  {
+   "name": "broadside_antisun",
+   "direction": [
+    0.0,
+    -1.0,
+    0.2
+   ]
+  },
+  {
+   "name": "broadside_sun",
+   "direction": [
+    0.0,
+    1.0,
+    0.2
+   ]
+  },
+  {
+   "name": "rear_three_quarter_antisun",
+   "direction": [
+    0.8,
+    -0.75,
+    0.45
+   ]
+  },
+  {
+   "name": "top_antisun",
+   "direction": [
+    0.0,
+    -0.35,
+    1.0
+   ]
+  }
+ ],
+ "labels": {
+  "nasa_model_a_2015": "NASA model A (2015 conversion)",
+  "v0_1": "roman_inspect_scene v0.1",
+  "v0_2": "roman_inspect_scene v0.2",
+  "v2": "roman_inspect_scene v2",
+  "v3": "roman_inspect_scene v3",
+  "roman_reference_model_v1": "roman_reference_model v1 (NASA V004, 2025)",
+  "roman_inspect_scene_v4": "roman_inspect_scene v4 (from V004)"
+ }
+}

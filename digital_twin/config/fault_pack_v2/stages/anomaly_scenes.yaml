@@ -1,0 +1,74 @@
+schema: fault-pack-v2-stage-card-v1
+stage: anomaly_scenes
+task_card: G1-24
+owner: session_a
+checkpoint:
+  id: cp5b
+  decisions:
+  - D-apmc5-301
+  - D-apmc5-486
+  - D-apmc5-520
+notebook: notebooks/experiments/semantics_zones_anomalies/anomaly_scene_combined_v1.py
+entry_point: tools/assemble_anomaly_scenes.py --release config/targets/jwst/anomaly_scenes_release_v1.yaml
+target_knob: DT_TARGET
+approval:
+  state: pending
+  detail: release_directed_by_owner
+  decisions:
+  - D-apmc5-497
+  - D-apmc5-502
+  - D-apmc5-520
+  note: jwst_anomaly_scenes v1 assembles the 16 scene runs named in the release spec; CP5b is enacted by the owner's approval of the asset request
+runs:
+  jwst:
+  - attempt: anomaly_scene_combined_v1__20261005T064357Z__apmc5__35e4d9
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_combined_v1__20261005T064357Z__apmc5__35e4d9/attempt
+    role: run_of_record
+    primary: true
+    note: 'flagship combined_full: job 10788, full mode, commit 4b9c2e99, 19 drawn damages (D-apmc5-517, D-apmc5-519)'
+    digests:
+      outputs/run_summary.json: f05f11904efcac6eaef4552152bfc34e08c0481e36dea1528686f45c68a7954a
+      outputs/tables/anomaly_table.csv: a483a673158e96ba25aebb6101a6bc0cdc4a8410a1417e97f7758e4d955f36af
+  - attempt: anomaly_scene_combined_v1__20261005T031729Z__apmc5__3c9b59
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_combined_v1__20261005T031729Z__apmc5__3c9b59/attempt
+    role: run_of_record
+    note: 'combined_p50: job 10713, full mode, commit 103a7cee, 50th-percentile draws (D-apmc5-509)'
+    digests:
+      outputs/run_summary.json: c7930b97e59da126aa73df48f5f1326171098164c7dd944ca680251c9d91ffd4
+      outputs/tables/anomaly_table.csv: 5cb97006668e90711be0611ff80664f99948d96b2ed3da5959bfa64dc1ac9bcf
+  - attempt: anomaly_scene_combined_v1__20261005T031729Z__apmc5__ccf522
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_combined_v1__20261005T031729Z__apmc5__ccf522/attempt
+    role: run_of_record
+    note: 'combined_p90: job 10714, full mode, commit 103a7cee, 90th-percentile draws (D-apmc5-509)'
+    digests:
+      outputs/run_summary.json: 9a587097c9dc7ffd4e90f5637ea90ac8a176bddb9a01b08e62cef0c04c6df3c3
+      outputs/tables/anomaly_table.csv: aa3a02a787565299c32c8d819714de45f1519a70df7326860be18fb45fdaacd6
+renders:
+- view: A0501_closeup_grazing_relief
+  label: C3-energy crater on Segment_13
+  healthy: outputs/renders/healthy__grazing_relief__A0501_closeup__rgb.png
+  damaged: outputs/renders/combined__grazing_relief__A0501_closeup__rgb.png
+- view: A0501_diagnostic_grazing_relief
+  label: C3-energy crater on Segment_13
+  healthy: outputs/renders/healthy__grazing_relief__A0501_diagnostic__rgb.png
+  damaged: outputs/renders/combined__grazing_relief__A0501_diagnostic__rgb.png
+- view: A0508_closeup_sunshield_backlit
+  label: layer 1 perforation
+  healthy: outputs/renders/healthy__sunshield_backlit__A0508_closeup__rgb.png
+  damaged: outputs/renders/combined__sunshield_backlit__A0508_closeup__rgb.png
+- view: A0508_diagnostic_sunshield_backlit
+  label: layer 1 perforation
+  healthy: outputs/renders/healthy__sunshield_backlit__A0508_diagnostic__rgb.png
+  damaged: outputs/renders/combined__sunshield_backlit__A0508_diagnostic__rgb.png
+- view: A0517_closeup_sunshield_backlit
+  label: layer 1 tear
+  healthy: outputs/renders/healthy__sunshield_backlit__A0517_closeup__rgb.png
+  damaged: outputs/renders/combined__sunshield_backlit__A0517_closeup__rgb.png
+- view: A0517_diagnostic_sunshield_backlit
+  label: layer 1 tear
+  healthy: outputs/renders/healthy__sunshield_backlit__A0517_diagnostic__rgb.png
+  damaged: outputs/renders/combined__sunshield_backlit__A0517_diagnostic__rgb.png
+gates: null
+summary: outputs/run_summary.json
+figure: outputs/figures/anomaly_map.png
+gaps: null

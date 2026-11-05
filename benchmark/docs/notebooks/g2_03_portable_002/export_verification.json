@@ -1,0 +1,31 @@
+{
+  "scientific_summary_equal_fields": [
+    "gates",
+    "run_mode",
+    "validation_passed",
+    "release_accepted",
+    "policy_status",
+    "suite_checks_passed",
+    "pilot_identities",
+    "failure_census"
+  ],
+  "measurement_cache_unchanged": true,
+  "measurement_sha256": "5bc8bd48ebadb28857688778fc2daeb897f3fee8f443d27d7969fc6e91f3ced8",
+  "notebook_job_id": "7855",
+  "pilot_audit_job_id": "7851",
+  "pdf_export_job_id": "7859",
+  "visual_review": "All figure pages inspected; complete panels, readable result tables and no MathJax loading labels",
+  "pdf_pages": {
+    "g2_03_sensor_validation": 14,
+    "image_suitability_agreement": 25
+  },
+  "inline_figures": {
+    "g2_03_sensor_validation": 1,
+    "image_suitability_agreement": 13
+  },
+  "copied_proof_clean_environment": {
+    "exit_code": 1,
+    "stdout": "gate=fixtures derived_status=pass\ngate=corruptions derived_status=pass\ngate=pilot_1 derived_status=fail\ngate=pilot_2 derived_status=fail\nvalidation_passed=False release_accepted=False reason=Release is permanently held until a reviewed acceptance-record contract is implemented; failed V1 captures remain rejected\n",
+    "stderr": ""
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "subject": "the appearance and behavior layers of the rebuild through one camera, from an unshaded hierarchy to the lit release candidate",
+  "figure": "progression_appearance.png",
+  "chain_job": "3523",
+  "columns": 2,
+  "cell_width_px": 1280,
+  "px": [
+    2602,
+    1550
+  ],
+  "sources": [
+    {
+      "week": "week_05",
+      "path": "/data/groups/digital_twin/runs/20260821T193657Z_week_05_full/renders/rebuild/topology_repaired/three_quarter_upper__rgb.png",
+      "label": "5. topology_repaired: zero-area faces removed, normals fixed, points welded",
+      "sha256": "1b610f24e1b567e852e7a589a90f1a497a764ab6e849ef4c49b4033ee499684c"
+    },
+    {
+      "week": "week_05",
+      "path": "/data/groups/digital_twin/runs/20260821T193657Z_week_05_full/renders/rebuild/materials_bound/three_quarter_upper__rgb.png",
+      "label": "6. materials_bound: measured surfaces, no image maps yet",
+      "sha256": "299b8ddf0817b20f7486590782de41fef6c0559575d43de664f715aa8fae439c"
+    },
+    {
+      "week": "week_05",
+      "path": "/data/groups/digital_twin/runs/20260821T193657Z_week_05_full/renders/rebuild/textures_bound/three_quarter_upper__rgb.png",
+      "label": "7. textures_bound: the converted maps arrive and the gold appears",
+      "sha256": "b70d14acc769b9112b88a8404d08894e6e50696680eb6fde68d6e85b4071cf72"
+    },
+    {
+      "week": "week_05",
+      "path": "/data/groups/digital_twin/runs/20260821T193657Z_week_05_full/renders/rebuild/final/three_quarter_upper__rgb.png",
+      "label": "11. final: the release candidate at its calibrated exposure",
+      "sha256": "c4070b3457fe7048cce9145a6df62b2a2a74b810341aa96bbcfd06625a674619"
+    }
+  ],
+  "built_utc": "2026-08-22T02:48:10.060634Z"
+}

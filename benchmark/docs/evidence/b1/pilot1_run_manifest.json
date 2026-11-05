@@ -1,0 +1,11 @@
+{
+    "experiment_id": "b1_pilot_1_ec1932a21ba1",
+    "run_id": "run_20260924T042017Z_f3b49a",
+    "seed": 50,
+    "created_utc": "2026-09-24T04:20:17.098324+00:00",
+    "experiment_directory": "/data/scratch/cseo/b1_pilot_1/outputs/experiments/b1_pilot_1_ec1932a21ba1",
+    "run_directory": "/data/scratch/cseo/b1_pilot_1/outputs/experiments/b1_pilot_1_ec1932a21ba1/runs/run_20260924T042017Z_f3b49a",
+    "dataset_directory": "/data/scratch/cseo/b1_pilot_1/outputs/experiments/b1_pilot_1_ec1932a21ba1/runs/run_20260924T042017Z_f3b49a/dataset",
+    "config_sha256": "8873e4d541248a095d8edb31bcec4d71e219e8aab3d0761804f440d98bf37a95",
+    "scene_sha256": "8d078b2407efe209ff107ad5f6fb572e432dc12b1955936ad9d7cde72e20bc18"
+}

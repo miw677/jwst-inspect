@@ -1,0 +1,56 @@
+# G1-25 transfer evaluation specification, read by tools/build_transfer_configs.py, which derives eval_untouched.yaml and
+# eval_limited_adaptation.yaml from the mission contract, the pinned releases, the target layers and the label contracts
+# named here. This file holds the policy text and the source paths only; every number in the generated configs is read
+# from its source by the tool, so a change to a source is followed by regenerating the configs, never by editing them.
+schema: dt-transfer-evaluation-spec-v1
+task_card: G1-25
+target: roman
+source_target: jwst
+mission_contract: interface/v2/mission_contract_v1_3.yaml
+scenario: transfer
+inspector_spec: interface/v2/inspector_spec_v1_1.yaml
+mission_state: config/targets/roman/mission_state_2026.yaml
+mission_state_attributes: [launch_epoch, mission_phase, l2_orbit_insertion]
+reference_dimensions: config/targets/roman/reference_dimensions.yaml
+discrepancy_card: docs/findings/roman_source_discrepancy_card.md
+fidelity_processes:
+  trajectory: target reference trajectory
+  attitude: target attitude
+  dynamics: inspector relative dynamics
+scored_from_quantity: roman_scored_from
+zone_floor_quantity: minimum_clearance
+survey_quantity: survey_clearance
+controller_scale:
+  gain_parameter: position_gain_s2
+  offset_parameter: arrival_position_tolerance_m
+consumers: [G2-25, G3-21]
+ownership: Group 1 supplies the environment below; Group 2 (G2-25) and Group 3 (G3-21) own training and test isolation, every adaptation budget and every learned-model result, per the G1-25 card
+environment_rule: the environment block is identical in both modes and nothing in it adapts; a change to any of its inputs is a new Group 1 release or contract version, announced as one
+safety_rule: the contract's clearance quantities, sourced from the target's encounter parameters, are the frozen safety constraints of the closed-loop scenario; the release's zone shells are the scene-authored zone geometry the labels and zone masks carry, sized as envelope ratios of the bounding radius, and their height above the bounding sphere is reported against the contract floor rather than reconciled here
+sensor_rule: the transfer scenario flies the nominal scenario's inspector, sensors and mounts; no exposure, gain, mount or noise setting is adapted per target, so the sensor and episode schemas are unchanged
+taxonomy_rule: the crosswalk is derived from the two published label contracts; a family present on one target only, and a class name the two contracts place in different families, is listed for the consumer's class map to resolve, never folded into another family here
+modes:
+  untouched:
+    file: config/targets/roman/eval_untouched.yaml
+    summary: models and policies trained and selected on JWST run on Roman exactly as frozen for JWST
+    learned_parameters: frozen at the JWST checkpoint
+    decision_thresholds: as selected on JWST validation data
+    roman_data_for_learning: none; no Roman image, episode or seed enters JWST training or checkpoint selection (G2-25 acceptance)
+    model_inputs: the contract's policy-observable and sensor-estimated fields only
+    class_map_use: applied at scoring, after prediction, never as a model input
+  limited_adaptation:
+    file: config/targets/roman/eval_limited_adaptation.yaml
+    summary: the same environment, with consumer-owned learned parameters updated on a declared Roman adaptation pool
+    learned_parameters: may update within the consumer's declared budget
+    decision_thresholds: may be re-selected on the adaptation pool only
+    roman_data_for_learning: an adaptation pool the consumer declares, disjoint from every episode, frame and seed scored in the untouched mode
+    model_inputs: the untouched inputs, plus the target label contract and the taxonomy crosswalk below for remapping or fine-tuning a head
+    class_map_use: may inform a remapped or fine-tuned head; scoring still applies the consumer's class map after prediction
+    budget:
+      owners: [G2-25, G3-21]
+      value: null
+      rule: set and ratified in the consumer's transfer protocol before any Roman output is seen; Group 1 sets no rollout, transition or frame count
+reporting:
+  - the Roman asset build (release gate) is reported separately from learned-model transfer performance (G1-25 acceptance)
+  - untouched, limited-adaptation and native-Roman results are reported separately and never averaged (G2-25 acceptance; G3-21 optional separately budgeted adaptation result)
+  - transfer gaps and failed floors are reported as measured; two targets do not establish universal telescope generalization (G3-21 completion)

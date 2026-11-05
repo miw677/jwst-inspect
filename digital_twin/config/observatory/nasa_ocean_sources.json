@@ -1,0 +1,20 @@
+{
+  "reflectance": {
+    "collection": "C3380709369-OB_CLOUD",
+    "short_name": "MODISA_L3m_RRS",
+    "version": "2022.0",
+    "standard_name": "surface_ratio_of_upwelling_radiance_emerging_from_sea_water_to_downwelling_radiative_flux_in_air",
+    "units": "sr^-1",
+    "definition": "https://modis.gsfc.nasa.gov/data/dataprod/Rrs.php",
+    "interpretation": "Water-leaving reflectance with glint and atmospheric contributions removed; preserve actual per-file observation bounds and processing revision."
+  },
+  "wind": {
+    "collection": "C1276812863-GES_DISC",
+    "short_name": "M2T1NXSLV",
+    "version": "5.12.4",
+    "components": {"eastward": "U10M", "northward": "V10M"},
+    "units": "m s-1",
+    "definition": "https://gmao.gsfc.nasa.gov/gmao-products/merra-2/wmo-data-access_merra-2/",
+    "interpretation": "Hourly time-averaged assimilated wind at ten metres; timestamps identify interval centers, not instantaneous measured waves."
+  }
+}

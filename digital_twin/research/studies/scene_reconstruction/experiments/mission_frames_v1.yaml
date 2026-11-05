@@ -1,0 +1,26 @@
+schema: digital-twin-experiment-v1
+id: mission_frames_v1
+study: scene_reconstruction
+protocol: mission_frames_v1
+week_navigation: week_07
+inputs:
+  - role: jwst_scene_package
+    path: /data/shared/assets/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda
+  - role: roman_scene_package
+    path: /data/shared/assets/digital_twin/roman_inspect_scene_v0_2/roman_inspect_scene_v0_2.usda
+outputs:
+  - interface/mission_frames_jwst.json
+  - interface/mission_frames_roman.json
+  - reports/acceptance.json
+knobs:
+  DT_MF_ELONGATION_STEPS: sweep grid size per window, default documented at the call site
+  DT_MF_COLD_SAMPLES: cold-surface sample count, default documented at the call site
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: executed
+attempts:
+  - root: records/runs/scene_reconstruction/mission_frames_v1__20261026T200857Z__apmc5__89b6be
+    note: "calibrations of the current releases: export run 20261026T201208Z_mission_frames_v1_full, job 26646 at 61dca0d with a clean worktree, acceptance green 5/5, on jwst_inspect_scene v3 and roman_inspect_scene v5; alignment quaternion, centre of mass, mass, boresight, sunward axis and mirror span equal the v2 and v4 calibrations to 0.0, and the two files are promoted as data/calibration/mission_frames_jwst_v3.json and mission_frames_roman_v5.json for flight_stages v6, while mission_frames_jwst.json and mission_frames_roman.json stay the calibrations of the releases the frozen mission contract v1.3 names; proof set docs/notebooks/mission_frames_v1_full_89b6be"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/mission_frames_v1__20260925T030152Z__apmc5__31b7ee
+    note: "run of record, full run 20260925T030457Z_mission_frames_v1_full, job 7071 at c806093 with a clean worktree, acceptance green 5/5 in 119.8 s: JWST v1.1 and Roman v0.2 frames, the Roman calibration promoted against v0.2; the job's earlier run 20260925T030153Z is also green 5/5; proof set docs/notebooks/mission_frames_v1_full_31b7ee"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/mission_frames_v1__20260913T014202Z__apmc5__93f898
+    note: "superseded by 31b7ee: full run 20260913T014457Z_mission_frames_v1_full, job 4831 at 638db1e, against Roman v0.1; proof set docs/notebooks/mission_frames_v1_full_93f898"

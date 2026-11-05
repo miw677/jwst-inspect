@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "sph_perforation_v1_full_258cf4",
+ "description": "perforation CP2 run, job 10018",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/sph_perforation_v1__20261004T001051Z__apmc5__258cf4",
+ "created_utc": "2026-10-05T15:54:37Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "sph_perforation_v1": {
+    "ipynb": 9,
+    "html": 9,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "sph_perforation_v1_full_258cf4/sph_perforation_v1.ipynb",
+   "stage": "sph_perforation_v1",
+   "kind": "ipynb",
+   "sha256": "909bf5f4df2da7ad8eaddd2731a0a5f18b95a80ac6df3644b5db3cd69a458fd2",
+   "bytes": 2821228,
+   "source_sha256": "5f0d75a20dc74a7086f6b4babeab896cc217ee80d07adc19ac2e9bb1cb7ff357",
+   "run_id": "sph_perforation_v1__20261004T001051Z__apmc5__258cf4",
+   "slurm_job_id": "10018",
+   "run_mode": "full"
+  },
+  {
+   "path": "sph_perforation_v1_full_258cf4/sph_perforation_v1.html",
+   "stage": "sph_perforation_v1",
+   "kind": "html",
+   "sha256": "8ccbda62b9409dab37910a9212522f257cb86eda498ac423cc3d485568da96a2",
+   "bytes": 3189339,
+   "source_sha256": "a67cacfe52186408a540f79a0bc82bce40315982f4b0bc4189be4703e3c78980",
+   "run_id": "sph_perforation_v1__20261004T001051Z__apmc5__258cf4",
+   "slurm_job_id": "10018",
+   "run_mode": "full"
+  },
+  {
+   "path": "sph_perforation_v1_full_258cf4/sph_perforation_v1.pdf",
+   "stage": "sph_perforation_v1",
+   "kind": "pdf",
+   "sha256": "3614275ef4c1959493ddf97e8cce5da31b54d06b3d5846e09e2d2d477deab5f7",
+   "bytes": 1911175,
+   "source_sha256": "d6e47a237851e1569c238ba8811645ad36f78378a6b9a043c87fe9a4ef3ff9a6",
+   "run_id": "sph_perforation_v1__20261004T001051Z__apmc5__258cf4",
+   "slurm_job_id": "10018",
+   "run_mode": "full"
+  }
+ ]
+}

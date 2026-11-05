@@ -1,0 +1,27 @@
+# Experiment layer for inspector_faults_v2 (G1-24, G1-23); every knob is overridable with DT_IF_<NAME>. The targets and their recorded encounters come from here, never from the physics module.
+# No published asset carries an encounter recording (CURRENT.csv lists flight_stages, solar_system_observatory and the scenes, none with interval receipts), so the encounters are the retained
+# native_observatory_v1 recordings the G1-24 v1 episodes replayed: JWST from its sealed reuse_reproduction record, Roman from the observatory session cache, copied into the attempt and hashed.
+layer: experiment
+experiment: inspector_faults_v2
+knobs:
+  TARGETS:
+    value: jwst roman
+    note: targets flown, each with its recorded encounter below
+  ENCOUNTER_JWST:
+    value: /data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260924T223821Z__apmc5__ece217/attempt/outputs/encounters/d033d2371e154994b2aeeb8d617bc8cd/5352ff168e9f4ec5a7cbc4f2a1e4266a
+    note: sealed JWST encounter, read in place
+  ENCOUNTER_ROMAN:
+    value: /data/shared/ov-cache/observatory-sessions/apmc5/native_observatory_v1__20260930T223509Z__apmc5__2c523a/outputs/encounters/af22b502026841e99c003287e07fac83/f7bb290f5c04493988437868bb55f2a4
+    note: unsealed Roman v3 encounter, copied into the attempt inputs and hashed so it is sealed with the attempt
+  SEALED_ROOTS:
+    value: /data/groups/digital_twin/records
+    note: an encounter under these roots is read in place; any other is copied
+  INSPECTOR_SPEC:
+    value: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml
+    note: published inspector sheet, pinned by version (mass, propellant centre, specific impulse, camera mount)
+  MEASUREMENT_SPEC:
+    value: interface/v2/inspector_spec_v1.yaml
+    note: frozen G1-23 measurement specification
+  FAULT_REGISTRY:
+    value: config/targets/{target}/fault_registry.yaml
+    note: the v1 registry, read for its episode horizon and to list the families v2 replaces

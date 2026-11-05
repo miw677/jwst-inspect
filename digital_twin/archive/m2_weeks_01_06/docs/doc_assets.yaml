@@ -1,0 +1,328 @@
+# Curation for the weeks 1 to 6 report and findings documents.
+# The chain below is the ledger-certified green run of every week under one allocation
+# (runs/ledger.csv, job 4025). Every image the documents show is copied from it, so the
+# figures and the prose numbers cite the same runs.
+
+chain:
+  job: "4025"
+  ledger: runs/ledger.csv
+  weeks:
+    week_01: 20260905T000114Z_week_01_full
+    week_02: 20260905T000808Z_week_02_full
+    week_03: 20260905T001038Z_week_03_full
+    week_04: 20260905T004253Z_week_04_full
+    week_05: 20260905T005344Z_week_05_full
+    week_06: 20260905T014622Z_week_06_full
+
+# Figures and renders copied verbatim into docs/assets/, dest name prefixed by week.
+copy:
+  - week: week_01
+    src: figures/corpus_composition.png
+    dest: w1_corpus_composition.png
+  - week: week_01
+    src: figures/texture_inventory.png
+    dest: w1_texture_inventory.png
+  - week: week_01
+    src: figures/converted_map_gallery.png
+    dest: w1_converted_map_gallery.png
+  - week: week_01
+    src: figures/firstlook_pair.png
+    dest: w1_firstlook_pair.png
+  - week: week_01
+    src: figures/firstlook_buffers.png
+    dest: w1_firstlook_buffers.png
+  - week: week_01
+    src: figures/camera_rig.png
+    dest: w1_camera_rig.png
+  - week: week_01
+    src: figures/optical_constants.png
+    dest: w1_optical_constants.png
+  - week: week_01
+    src: figures/solar_spectrum.png
+    dest: w1_solar_spectrum.png
+  - week: week_01
+    src: figures/taxonomy_coverage.png
+    dest: w1_taxonomy_coverage.png
+  - week: week_01
+    src: figures/contract_dry_run.png
+    dest: w1_contract_dry_run.png
+  - week: week_02
+    src: figures/regeneration_drill.png
+    dest: w2_regeneration_drill.png
+  - week: week_02
+    src: figures/material_binding.png
+    dest: w2_material_binding.png
+  - week: week_02
+    src: figures/zone_geometry.png
+    dest: w2_zone_geometry.png
+  - week: week_02
+    src: figures/render_baseline.png
+    dest: w2_render_baseline.png
+  - week: week_02
+    src: figures/asset_validator.png
+    dest: w2_asset_validator.png
+  - week: week_02
+    src: figures/structural_verdict.png
+    dest: w2_structural_verdict.png
+  - week: week_02
+    src: figures/ephemeris.png
+    dest: w2_ephemeris.png
+  - week: week_03
+    src: figures/segment_extraction.png
+    dest: w3_segment_extraction.png
+  - week: week_03
+    src: figures/scene_composition.png
+    dest: w3_scene_composition.png
+  - week: week_03
+    src: figures/measured_materials.png
+    dest: w3_measured_materials.png
+  - week: week_03
+    src: figures/environment_radiometry.png
+    dest: w3_environment_radiometry.png
+  - week: week_03
+    src: figures/lighting_calibration.png
+    dest: w3_lighting_calibration.png
+  - week: week_03
+    src: figures/physics_overlay.png
+    dest: w3_physics_overlay.png
+  - week: week_03
+    src: figures/lod_candidates.png
+    dest: w3_lod_candidates.png
+  - week: week_03
+    src: figures/lod_sweep_curve.png
+    dest: w3_lod_sweep_curve.png
+  - week: week_03
+    src: figures/sweep_reference_frames.png
+    dest: w3_sweep_reference_frames.png
+  - week: week_03
+    src: figures/cie_reference_data.png
+    dest: w3_cie_reference_data.png
+  - week: week_03
+    src: figures/contract_v1_gaps.png
+    dest: w3_contract_v1_gaps.png
+  - week: week_04
+    src: figures/subtree_assembly.png
+    dest: w4_subtree_assembly.png
+  - week: week_04
+    src: figures/render_montage.png
+    dest: w4_render_montage.png
+  - week: week_04
+    src: figures/geometry_metrics.png
+    dest: w4_geometry_metrics.png
+  - week: week_04
+    src: figures/mli_truss_materials.png
+    dest: w4_mli_truss_materials.png
+  - week: week_04
+    src: figures/render_exposure.png
+    dest: w4_render_exposure.png
+  - week: week_04
+    src: figures/lod_curve.png
+    dest: w4_lod_curve.png
+  - week: week_04
+    src: figures/gate_progress.png
+    dest: w4_gate_progress.png
+  - week: week_05
+    src: figures/reconstruction_filmstrip.png
+    dest: w5_reconstruction_filmstrip.png
+  - week: week_05
+    src: figures/raw_vs_final.png
+    dest: w5_raw_vs_final.png
+  - week: week_05
+    src: figures/reconstruction_deltas.png
+    dest: w5_reconstruction_deltas.png
+  - week: week_05
+    src: figures/topology_repair.png
+    dest: w5_topology_repair.png
+  - week: week_05
+    src: figures/scale_measurement_overlay.png
+    dest: w5_scale_measurement_overlay.png
+  - week: week_05
+    src: figures/scale_validation.png
+    dest: w5_scale_validation.png
+  - week: week_05
+    src: figures/geometry_error_heatmap.png
+    dest: w5_geometry_error_heatmap.png
+  - week: week_05
+    src: figures/exposure_evidence.png
+    dest: w5_exposure_evidence.png
+  - week: week_05
+    src: figures/exposure_ladder_mirror_specular.png
+    dest: w5_exposure_ladder_mirror_specular.png
+  - week: week_05
+    src: figures/preset_frames.png
+    dest: w5_preset_frames.png
+  - week: week_05
+    src: figures/working_lod_decision.png
+    dest: w5_working_lod_decision.png
+  - week: week_05
+    src: figures/rebuild_closure.png
+    dest: w5_rebuild_closure.png
+  - week: week_05
+    src: figures/gate_dry_run.png
+    dest: w5_gate_dry_run.png
+  - week: week_05
+    src: renders/rebuild/final/three_quarter_upper__rgb.png
+    dest: hero_release_three_quarter_upper.png
+  - week: week_05
+    src: renders/rebuild/final/mirror_face_on__rgb.png
+    dest: hero_release_mirror_face_on.png
+  - week: week_06
+    src: figures/release_gate.png
+    dest: w6_release_gate.png
+  - week: week_06
+    src: figures/assembly_frames.png
+    dest: w6_assembly_frames.png
+  - week: week_06
+    src: figures/benchmark_sample.png
+    dest: w6_benchmark_sample.png
+  - week: week_06
+    src: figures/physx_episode.png
+    dest: w6_physx_episode.png
+  - week: week_06
+    src: figures/glare_consistency.png
+    dest: w6_glare_consistency.png
+  - week: week_06
+    src: figures/material_library.png
+    dest: w6_material_library.png
+  - week: week_06
+    src: figures/downstream_smoke.png
+    dest: w6_downstream_smoke.png
+  - week: week_06
+    src: figures/compute_usage.png
+    dest: w6_compute_usage.png
+
+# Grid composites assembled from run renders. Each cell names its week, its path
+# inside that run and the caption drawn above it.
+composites:
+  - name: progression_geometry.png
+    subject: >-
+      the four geometry stages of the rebuild through one camera, from the delivered
+      export to the repaired component hierarchy
+    columns: 2
+    cells:
+      - week: week_05
+        src: renders/rebuild/source_reference/three_quarter_upper__rgb.png
+        label: "1. source_reference: the delivered NASA export as it arrives"
+      - week: week_05
+        src: renders/rebuild/raw_import/three_quarter_upper__rgb.png
+        label: "2. raw_import: our own conversion, axes and scale untouched"
+      - week: week_05
+        src: renders/rebuild/normalized/three_quarter_upper__rgb.png
+        label: "3. normalized: rotated to the contract up axis, scaled onto the envelope"
+      - week: week_05
+        src: renders/rebuild/hierarchy_rebuilt/three_quarter_upper__rgb.png
+        label: "4. hierarchy_rebuilt: named components, source copies deactivated"
+  - name: progression_appearance.png
+    subject: >-
+      the appearance and behavior layers of the rebuild through one camera, from an
+      unshaded hierarchy to the lit release candidate
+    columns: 2
+    cells:
+      - week: week_05
+        src: renders/rebuild/topology_repaired/three_quarter_upper__rgb.png
+        label: "5. topology_repaired: zero-area faces removed, normals fixed, points welded"
+      - week: week_05
+        src: renders/rebuild/materials_bound/three_quarter_upper__rgb.png
+        label: "6. materials_bound: measured surfaces, no image maps yet"
+      - week: week_05
+        src: renders/rebuild/textures_bound/three_quarter_upper__rgb.png
+        label: "7. textures_bound: the converted maps arrive and the gold appears"
+      - week: week_05
+        src: renders/rebuild/final/three_quarter_upper__rgb.png
+        label: "11. final: the release candidate at its calibrated exposure"
+  - name: progression_mirror_closeup.png
+    subject: >-
+      the same primary mirror close-up at four rebuild stages, showing what each
+      appearance layer contributes
+    columns: 2
+    cells:
+      - week: week_05
+        src: renders/rebuild/hierarchy_rebuilt/mirror_closeup__rgb.png
+        label: "hierarchy_rebuilt: geometry only, default shading"
+      - week: week_05
+        src: renders/rebuild/materials_bound/mirror_closeup__rgb.png
+        label: "materials_bound: measured gold surface, flat"
+      - week: week_05
+        src: renders/rebuild/textures_bound/mirror_closeup__rgb.png
+        label: "textures_bound: the converted maps give the segments their finish"
+      - week: week_05
+        src: renders/rebuild/final/mirror_closeup__rgb.png
+        label: "final: the published release candidate"
+  - name: weeks_hero_strip.png
+    subject: >-
+      six stages of the rebuild ladder through the face-on mirror camera, each labeled
+      with the week whose work the stage carries
+    columns: 3
+    cells:
+      - week: week_05
+        src: renders/rebuild/raw_import/mirror_face_on__rgb.png
+        label: "raw_import (week 1): the decoded GLB conversion, axes untouched"
+      - week: week_05
+        src: renders/rebuild/segments_extracted/mirror_face_on__rgb.png
+        label: "segments_extracted (week 3): 18 posable segments, nothing else"
+      - week: week_05
+        src: renders/rebuild/hierarchy_rebuilt/mirror_face_on__rgb.png
+        label: "hierarchy_rebuilt (week 4): 16 component subtrees, unshaded"
+      - week: week_05
+        src: renders/rebuild/materials_bound/mirror_face_on__rgb.png
+        label: "materials_bound (weeks 3 and 4): measured surfaces, no maps"
+      - week: week_05
+        src: renders/rebuild/textures_bound/mirror_face_on__rgb.png
+        label: "textures_bound (week 2): the converted maps, gold and kapton"
+      - week: week_05
+        src: renders/rebuild/final/mirror_face_on__rgb.png
+        label: "final (weeks 5 and 6): calibrated, gated and published"
+  - name: lighting_presets_grid.png
+    subject: >-
+      the three shipped lighting presets through the metering view each one was
+      calibrated on, every cell at its own measured exposure
+    columns: 3
+    cells:
+      - week: week_05
+        src: renders/validation/mirror_specular/three_quarter_upper__rgb.png
+        label: "mirror_specular, three_quarter_upper: sun on the gold, the glare case"
+      - week: week_05
+        src: renders/validation/sunshield_backlit/three_quarter_lower__rgb.png
+        label: "sunshield_backlit, three_quarter_lower: sun behind the membranes"
+      - week: week_05
+        src: renders/validation/grazing_relief/secondary_instrument_side__rgb.png
+        label: "grazing_relief, secondary_instrument_side: low sun, relief by shadow"
+  - name: assembly_strip.png
+    subject: >-
+      six frames of the assembly animation, each adding the next component subtree
+      to the scene
+    columns: 3
+    cells:
+      - week: week_06
+        src: renders/assembly/step_00_primary_mirror_segment__rgb.png
+        label: "step 00: 18 primary mirror segments"
+      - week: week_06
+        src: renders/assembly/step_02_secondary_mirror__rgb.png
+        label: "step 02: secondary mirror on its struts, 73 meshes"
+      - week: week_06
+        src: renders/assembly/step_04_sunshield_membrane__rgb.png
+        label: "step 04: five sunshield membranes, 406 meshes"
+      - week: week_06
+        src: renders/assembly/step_08_deployment_tower__rgb.png
+        label: "step 08: deployment tower, 859 meshes"
+      - week: week_06
+        src: renders/assembly/step_14_thermal_blanket__rgb.png
+        label: "step 14: thermal blankets, 1,565 meshes"
+      - week: week_06
+        src: renders/assembly/final__rgb.png
+        label: "final: 1,600 meshes, lit and textured"
+  # The semantic and instance mask PNGs ship as integer id images, which read as
+  # near-black and near-white on a page, so the colorized masks are shown through the
+  # week 4 montage and the week 6 labelled sample instead of a composite here.
+  - name: label_buffers_pair.png
+    subject: >-
+      one validation view as color and as surface normals, the two directly viewable
+      buffers of the five every release render carries
+    columns: 2
+    cells:
+      - week: week_04
+        src: renders/three_quarter_upper__rgb.png
+        label: "rgb: what a camera would see, path traced at 128 spp"
+      - week: week_04
+        src: renders/three_quarter_upper__normals.png
+        label: "normals: the surface direction encoded per pixel"

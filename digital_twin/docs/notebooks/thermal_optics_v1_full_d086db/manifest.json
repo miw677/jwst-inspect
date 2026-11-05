@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "thermal_optics_v1_full_d086db",
+ "description": "thermal_optics_v1 full-mode run, job 4830",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/thermal_optics_v1__20260913T014202Z__apmc5__d086db",
+ "created_utc": "2026-09-13T04:14:33Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "thermal_optics_v1_full_d086db/thermal_optics_v1.ipynb",
+   "stage": "thermal_optics_v1",
+   "kind": "ipynb",
+   "sha256": "d0b5a78d99bfe133af2f7b2dee7e29521c61db171a55a9bed8dd25c652352103",
+   "bytes": 661671,
+   "run_id": "20260913T014357Z_thermal_optics_v1_full",
+   "slurm_job_id": "4830",
+   "run_mode": "full",
+   "source_sha256": "18e9f738930ea819bc9175a766c09391742b178ccf926c0358dd1af09afaca41"
+  },
+  {
+   "path": "thermal_optics_v1_full_d086db/thermal_optics_v1.html",
+   "stage": "thermal_optics_v1",
+   "kind": "html",
+   "sha256": "280c73179a0f53bb5361402ce9ab6c6a74f089c57270460ca041900c03b8bed2",
+   "bytes": 1018096,
+   "run_id": "20260913T014357Z_thermal_optics_v1_full",
+   "slurm_job_id": "4830",
+   "run_mode": "full",
+   "source_sha256": "5ea2ccaf513caf6e19d06f62de8c307014789a359f394aa2aa8693d7ee4a2737"
+  },
+  {
+   "path": "thermal_optics_v1_full_d086db/thermal_optics_v1.pdf",
+   "stage": "thermal_optics_v1",
+   "kind": "pdf",
+   "sha256": "9c1cd343bc48b8e3211ae4ff9f0ff02b7cf84538528f7f16d84a928025f987e7",
+   "bytes": 628707,
+   "run_id": "20260913T014357Z_thermal_optics_v1_full",
+   "slurm_job_id": "4830",
+   "run_mode": "full",
+   "source_sha256": "d4afb5b0e9624e65107118b28ae528000548ee56b3b005aebd97350f867294d3"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "thermal_optics_v1": {
+    "ipynb": 31,
+    "html": 22,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:48Z"
+ }
+}

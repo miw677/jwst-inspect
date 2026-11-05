@@ -1,0 +1,78 @@
+{
+  "stage": "/data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc",
+  "stage_sha256": "2ef613a2213de7b26a12a6e36ff80e536b4c096fa03d85ceae7e0755f04faf65",
+  "meters_per_unit": 1.0,
+  "up_axis": "Z",
+  "default_prim": "/root",
+  "layers": [
+    "/data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc"
+  ],
+  "resolved_assets": [],
+  "unresolved_assets": [
+    "/data/shared/raw/jwst_geometry/model_a/textures/color_0C0C0C.exr"
+  ],
+  "materials": 47,
+  "meshes": 1601,
+  "meshes_with_bound_material": 1601,
+  "meshes_with_uv_primvar": 1549,
+  "shader_asset_inputs": 0,
+  "shader_asset_unresolved": [],
+  "method": "UsdUtils.ComputeAllDependencies over the composed stage plus a UsdShade asset-input traversal, every path resolved through the stage asset resolver",
+  "diagnostics": [
+    "Warning: in _EnqueueDependency at line 104 of /opt/USD/pxr/usd/usdUtils/assetLocalization.cpp -- Failed to resolve reference @./textures/color_0C0C0C.exr@ with computed asset path @/data/shared/raw/jwst_geometry/model_a/textures/color_0C0C0C.exr@ found in layer @/data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc@."
+  ],
+  "classification_counts": {
+    "referenced_by_usdc": 0,
+    "bound_by_authored_material": 13,
+    "intentionally_unused": 0,
+    "unresolved": 1
+  },
+  "unresolved_files": [
+    "color_0C0C0C.exr"
+  ],
+  "supplemental_archive_scan": {
+    "method": "printable ASCII run scan of the archived authoring scene, supplemental lower bound, gates nothing",
+    "names": [
+      "09_jwst_a_brushed02_1k.iff",
+      "09_jwst_a_f1_b_1k.iff",
+      "09_jwst_a_f3_b_1k.iff",
+      "09_jwst_a_refl_beams01.hdr",
+      "09_jwst_a_refl_beams01.iff",
+      "09_jwst_a_refl_black02.iff",
+      "09_jwst_a_refl_gold01.iff",
+      "09_jwst_a_refl_pink01.iff",
+      "09_jwst_a_refl_silver01.iff",
+      "09_jwst_a_sa_b3.iff",
+      "09_jwst_a_sa_c3.iff",
+      "09_jwst_a_shield_wrinkled_v4_2k.iff",
+      "09_jwst_a_ssm.iff"
+    ],
+    "udim_patterns_seen": []
+  },
+  "controls": [
+    {
+      "control": "unresolved_shader_asset",
+      "detected_count": 1,
+      "diagnostics": 1,
+      "caught": true
+    },
+    {
+      "control": "unresolved_reference",
+      "detected_count": 1,
+      "diagnostics": 2,
+      "caught": true
+    },
+    {
+      "control": "unbound_material",
+      "detected_count": 1,
+      "diagnostics": 0,
+      "caught": true
+    },
+    {
+      "control": "missing_uv_primvar",
+      "detected_count": 1,
+      "diagnostics": 0,
+      "caught": true
+    }
+  ]
+}

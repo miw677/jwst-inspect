@@ -2,7 +2,7 @@
 from pathlib import Path
 import argparse,json,hashlib,tarfile,csv,statistics,io
 p=argparse.ArgumentParser();p.add_argument('--archive',required=True);p.add_argument('--archive-sha256',required=True);p.add_argument('--output',required=True);a=p.parse_args()
-archive=Path(a.archive).resolve();base=Path('/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001').resolve();archive.relative_to(base);out=Path(a.output).resolve();out.relative_to(base);assert not out.exists()
+archive=Path(a.archive).resolve();base=Path('/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001').resolve();archive.relative_to(base);out=Path(a.output).resolve();out.relative_to(base);assert not out.exists()
 sha=lambda p:hashlib.file_digest(p.open('rb'),'sha256').hexdigest();assert sha(archive)==a.archive_sha256
 import matplotlib
 matplotlib.use('Agg')

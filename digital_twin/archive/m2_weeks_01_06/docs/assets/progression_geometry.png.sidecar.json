@@ -1,0 +1,38 @@
+{
+  "subject": "the four geometry stages of the rebuild through one camera, from the delivered export to the repaired component hierarchy",
+  "figure": "progression_geometry.png",
+  "chain_job": "4025",
+  "columns": 2,
+  "cell_width_px": 1280,
+  "px": [
+    2602,
+    1550
+  ],
+  "sources": [
+    {
+      "week": "week_05",
+      "path": "/data/groups/digital_twin/runs/20260905T005344Z_week_05_full/renders/rebuild/source_reference/three_quarter_upper__rgb.png",
+      "label": "1. source_reference: the delivered NASA export as it arrives",
+      "sha256": "3b236577c6423079383f0c045bafb07762c9586a17d3d47afa58da3221deff56"
+    },
+    {
+      "week": "week_05",
+      "path": "/data/groups/digital_twin/runs/20260905T005344Z_week_05_full/renders/rebuild/raw_import/three_quarter_upper__rgb.png",
+      "label": "2. raw_import: our own conversion, axes and scale untouched",
+      "sha256": "803636a7ebc6884a6d068c90bfc0f40dc4c725c5b722465cbe4d8d3acb2e2753"
+    },
+    {
+      "week": "week_05",
+      "path": "/data/groups/digital_twin/runs/20260905T005344Z_week_05_full/renders/rebuild/normalized/three_quarter_upper__rgb.png",
+      "label": "3. normalized: rotated to the contract up axis, scaled onto the envelope",
+      "sha256": "78a85bd62aac9353f7df18ca1c18799f3077c4c47dd24b5c243891a236eb019a"
+    },
+    {
+      "week": "week_05",
+      "path": "/data/groups/digital_twin/runs/20260905T005344Z_week_05_full/renders/rebuild/hierarchy_rebuilt/three_quarter_upper__rgb.png",
+      "label": "4. hierarchy_rebuilt: named components, source copies deactivated",
+      "sha256": "f9c8a804ad8d1eb86ed0362fccb1d5a7d9948875c9abdcceaab5331c5f0b81fe"
+    }
+  ],
+  "built_utc": "2026-09-05T01:59:33.772487Z"
+}

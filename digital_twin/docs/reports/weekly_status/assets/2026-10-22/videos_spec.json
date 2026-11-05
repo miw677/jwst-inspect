@@ -1,0 +1,854 @@
+{
+ "report": "2026-10-22_group1_weekly_status",
+ "videos": [
+  {
+   "id": "rebuild_drills",
+   "title": "Both telescopes rebuilt by another member and compared with the published releases",
+   "cards": [
+    "G1-19"
+   ],
+   "hold_s": 2.6,
+   "fade_s": 0.4,
+   "caption": "Twelve validation views of JWST and Roman, each showing the published release, the scene a second team member rebuilt from its recorded sources, and their difference amplified 200 times; black means identical, and the faint specks are pixels one or two brightness levels apart.",
+   "purpose": "Lets a viewer see on many views that the rebuilt telescopes match the published ones, the reproducibility result of the week.",
+   "slides": [
+    {
+     "caption": "JWST, mirror, oblique: black means identical",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/mirror_oblique__rgb.png",
+       "label": "JWST published"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261011T130440Z__sbaral__e49d13/attempt/outputs/runs/20261011T180407Z_release_gate_v1_full/package/jwst_inspect_scene_v2/validation_renders/mirror_specular/mirror_oblique__rgb.png",
+       "label": "rebuilt by another member"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/mirror_oblique__rgb.png",
+        "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261011T130440Z__sbaral__e49d13/attempt/outputs/runs/20261011T180407Z_release_gate_v1_full/package/jwst_inspect_scene_v2/validation_renders/mirror_specular/mirror_oblique__rgb.png"
+       ],
+       "gain": 200.0,
+       "label": "difference x200"
+      }
+     ]
+    },
+    {
+     "caption": "JWST, three quarters from above: black means identical",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/three_quarter_upper__rgb.png",
+       "label": "JWST published"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261011T130440Z__sbaral__e49d13/attempt/outputs/runs/20261011T180407Z_release_gate_v1_full/package/jwst_inspect_scene_v2/validation_renders/mirror_specular/three_quarter_upper__rgb.png",
+       "label": "rebuilt by another member"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/three_quarter_upper__rgb.png",
+        "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261011T130440Z__sbaral__e49d13/attempt/outputs/runs/20261011T180407Z_release_gate_v1_full/package/jwst_inspect_scene_v2/validation_renders/mirror_specular/three_quarter_upper__rgb.png"
+       ],
+       "gain": 200.0,
+       "label": "difference x200"
+      }
+     ]
+    },
+    {
+     "caption": "JWST, mirror, face on: black means identical",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/mirror_face_on__rgb.png",
+       "label": "JWST published"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261011T130440Z__sbaral__e49d13/attempt/outputs/runs/20261011T180407Z_release_gate_v1_full/package/jwst_inspect_scene_v2/validation_renders/mirror_specular/mirror_face_on__rgb.png",
+       "label": "rebuilt by another member"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/mirror_face_on__rgb.png",
+        "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261011T130440Z__sbaral__e49d13/attempt/outputs/runs/20261011T180407Z_release_gate_v1_full/package/jwst_inspect_scene_v2/validation_renders/mirror_specular/mirror_face_on__rgb.png"
+       ],
+       "gain": 200.0,
+       "label": "difference x200"
+      }
+     ]
+    },
+    {
+     "caption": "JWST, approach: black means identical",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/approach__rgb.png",
+       "label": "JWST published"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261011T130440Z__sbaral__e49d13/attempt/outputs/runs/20261011T180407Z_release_gate_v1_full/package/jwst_inspect_scene_v2/validation_renders/mirror_specular/approach__rgb.png",
+       "label": "rebuilt by another member"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/approach__rgb.png",
+        "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261011T130440Z__sbaral__e49d13/attempt/outputs/runs/20261011T180407Z_release_gate_v1_full/package/jwst_inspect_scene_v2/validation_renders/mirror_specular/approach__rgb.png"
+       ],
+       "gain": 200.0,
+       "label": "difference x200"
+      }
+     ]
+    },
+    {
+     "caption": "JWST, sunshield from above: black means identical",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/sunshield_top__rgb.png",
+       "label": "JWST published"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261011T130440Z__sbaral__e49d13/attempt/outputs/runs/20261011T180407Z_release_gate_v1_full/package/jwst_inspect_scene_v2/validation_renders/mirror_specular/sunshield_top__rgb.png",
+       "label": "rebuilt by another member"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/sunshield_top__rgb.png",
+        "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261011T130440Z__sbaral__e49d13/attempt/outputs/runs/20261011T180407Z_release_gate_v1_full/package/jwst_inspect_scene_v2/validation_renders/mirror_specular/sunshield_top__rgb.png"
+       ],
+       "gain": 200.0,
+       "label": "difference x200"
+      }
+     ]
+    },
+    {
+     "caption": "JWST, instrument side: black means identical",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/secondary_instrument_side__rgb.png",
+       "label": "JWST published"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261011T130440Z__sbaral__e49d13/attempt/outputs/runs/20261011T180407Z_release_gate_v1_full/package/jwst_inspect_scene_v2/validation_renders/mirror_specular/secondary_instrument_side__rgb.png",
+       "label": "rebuilt by another member"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/secondary_instrument_side__rgb.png",
+        "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261011T130440Z__sbaral__e49d13/attempt/outputs/runs/20261011T180407Z_release_gate_v1_full/package/jwst_inspect_scene_v2/validation_renders/mirror_specular/secondary_instrument_side__rgb.png"
+       ],
+       "gain": 200.0,
+       "label": "difference x200"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, mirror close-up: black means identical",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/sunshield_backlit/mirror_closeup__rgb.png",
+       "label": "Roman published"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261021T014909Z__sdaingade__001f91/attempt/outputs/runs/20261021T064834Z_release_gate_v1_full/package/roman_inspect_scene_v4/validation_renders/sunshield_backlit/mirror_closeup__rgb.png",
+       "label": "rebuilt by another member"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/sunshield_backlit/mirror_closeup__rgb.png",
+        "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261021T014909Z__sdaingade__001f91/attempt/outputs/runs/20261021T064834Z_release_gate_v1_full/package/roman_inspect_scene_v4/validation_renders/sunshield_backlit/mirror_closeup__rgb.png"
+       ],
+       "gain": 200.0,
+       "label": "difference x200"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, mirror, face on: black means identical",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/sunshield_backlit/mirror_face_on__rgb.png",
+       "label": "Roman published"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261021T014909Z__sdaingade__001f91/attempt/outputs/runs/20261021T064834Z_release_gate_v1_full/package/roman_inspect_scene_v4/validation_renders/sunshield_backlit/mirror_face_on__rgb.png",
+       "label": "rebuilt by another member"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/sunshield_backlit/mirror_face_on__rgb.png",
+        "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261021T014909Z__sdaingade__001f91/attempt/outputs/runs/20261021T064834Z_release_gate_v1_full/package/roman_inspect_scene_v4/validation_renders/sunshield_backlit/mirror_face_on__rgb.png"
+       ],
+       "gain": 200.0,
+       "label": "difference x200"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, three quarters from below: black means identical",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/sunshield_backlit/three_quarter_lower__rgb.png",
+       "label": "Roman published"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261021T014909Z__sdaingade__001f91/attempt/outputs/runs/20261021T064834Z_release_gate_v1_full/package/roman_inspect_scene_v4/validation_renders/sunshield_backlit/three_quarter_lower__rgb.png",
+       "label": "rebuilt by another member"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/sunshield_backlit/three_quarter_lower__rgb.png",
+        "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261021T014909Z__sdaingade__001f91/attempt/outputs/runs/20261021T064834Z_release_gate_v1_full/package/roman_inspect_scene_v4/validation_renders/sunshield_backlit/three_quarter_lower__rgb.png"
+       ],
+       "gain": 200.0,
+       "label": "difference x200"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, three quarters from above: black means identical",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/grazing_relief/three_quarter_upper__rgb.png",
+       "label": "Roman published"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261021T014909Z__sdaingade__001f91/attempt/outputs/runs/20261021T064834Z_release_gate_v1_full/package/roman_inspect_scene_v4/validation_renders/grazing_relief/three_quarter_upper__rgb.png",
+       "label": "rebuilt by another member"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/grazing_relief/three_quarter_upper__rgb.png",
+        "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261021T014909Z__sdaingade__001f91/attempt/outputs/runs/20261021T064834Z_release_gate_v1_full/package/roman_inspect_scene_v4/validation_renders/grazing_relief/three_quarter_upper__rgb.png"
+       ],
+       "gain": 200.0,
+       "label": "difference x200"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, antenna and solar array: black means identical",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/grazing_relief/array_antenna_side__rgb.png",
+       "label": "Roman published"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261021T014909Z__sdaingade__001f91/attempt/outputs/runs/20261021T064834Z_release_gate_v1_full/package/roman_inspect_scene_v4/validation_renders/grazing_relief/array_antenna_side__rgb.png",
+       "label": "rebuilt by another member"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/grazing_relief/array_antenna_side__rgb.png",
+        "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261021T014909Z__sdaingade__001f91/attempt/outputs/runs/20261021T064834Z_release_gate_v1_full/package/roman_inspect_scene_v4/validation_renders/grazing_relief/array_antenna_side__rgb.png"
+       ],
+       "gain": 200.0,
+       "label": "difference x200"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, sunshield from above: black means identical",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/grazing_relief/sunshield_top__rgb.png",
+       "label": "Roman published"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261021T014909Z__sdaingade__001f91/attempt/outputs/runs/20261021T064834Z_release_gate_v1_full/package/roman_inspect_scene_v4/validation_renders/grazing_relief/sunshield_top__rgb.png",
+       "label": "rebuilt by another member"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/grazing_relief/sunshield_top__rgb.png",
+        "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261021T014909Z__sdaingade__001f91/attempt/outputs/runs/20261021T064834Z_release_gate_v1_full/package/roman_inspect_scene_v4/validation_renders/grazing_relief/sunshield_top__rgb.png"
+       ],
+       "gain": 200.0,
+       "label": "difference x200"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "regression_check",
+   "title": "The release check refuses an unintended change: three deliberate changes per telescope",
+   "cards": [
+    "G1-18"
+   ],
+   "hold_s": 3.5,
+   "fade_s": 0.5,
+   "caption": "The regression check now built into every JWST and Roman release, shown three deliberate changes on each telescope (the Sun turned by 2 degrees, the mirror coating made twice as rough, one mirror tilted by 1 degree): the locked reference image, the changed render and the difference the check measures; every change is flagged.",
+   "purpose": "Shows what kind of unintended change the release check now catches before a scene reaches the other teams.",
+   "slides": [
+    {
+     "caption": "JWST, instrument side: Sun turned 2 degrees, flagged by the check",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/golden/secondary_instrument_side__rgb.png",
+       "label": "locked reference"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/sun/secondary_instrument_side__rgb.png",
+       "label": "Sun turned 2 degrees"
+      },
+      {
+       "diff": [
+        "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/golden/secondary_instrument_side__rgb.png",
+        "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/sun/secondary_instrument_side__rgb.png"
+       ],
+       "gain": 2.0,
+       "label": "difference x2"
+      }
+     ]
+    },
+    {
+     "caption": "JWST, mirror close-up: gold coating twice as rough, flagged by the check",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/golden/mirror_closeup__rgb.png",
+       "label": "locked reference"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/gold_roughness/mirror_closeup__rgb.png",
+       "label": "gold coating twice as rough"
+      },
+      {
+       "diff": [
+        "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/golden/mirror_closeup__rgb.png",
+        "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/gold_roughness/mirror_closeup__rgb.png"
+       ],
+       "gain": 1.0,
+       "label": "difference x1"
+      }
+     ]
+    },
+    {
+     "caption": "JWST, mirror, face on: one mirror segment tilted 1 degree, flagged by the check",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/golden/mirror_face_on__rgb.png",
+       "label": "locked reference"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/segment_tilt/mirror_face_on__rgb.png",
+       "label": "one mirror segment tilted 1 degree"
+      },
+      {
+       "diff": [
+        "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/golden/mirror_face_on__rgb.png",
+        "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/segment_tilt/mirror_face_on__rgb.png"
+       ],
+       "gain": 12.0,
+       "label": "difference x12"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, three quarters from below: Sun turned 2 degrees, flagged by the check",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/golden/three_quarter_lower__rgb.png",
+       "label": "locked reference"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/sun/three_quarter_lower__rgb.png",
+       "label": "Sun turned 2 degrees"
+      },
+      {
+       "diff": [
+        "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/golden/three_quarter_lower__rgb.png",
+        "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/sun/three_quarter_lower__rgb.png"
+       ],
+       "gain": 2.0,
+       "label": "difference x2"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, mirror close-up: mirror coating twice as rough, flagged by the check",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/golden/mirror_closeup__rgb.png",
+       "label": "locked reference"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/gold_roughness/mirror_closeup__rgb.png",
+       "label": "mirror coating twice as rough"
+      },
+      {
+       "diff": [
+        "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/golden/mirror_closeup__rgb.png",
+        "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/gold_roughness/mirror_closeup__rgb.png"
+       ],
+       "gain": 4.0,
+       "label": "difference x4"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, mirror, face on: primary mirror tilted 1 degree, flagged by the check",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/golden/mirror_face_on__rgb.png",
+       "label": "locked reference"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/segment_tilt/mirror_face_on__rgb.png",
+       "label": "primary mirror tilted 1 degree"
+      },
+      {
+       "diff": [
+        "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/golden/mirror_face_on__rgb.png",
+        "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/segment_tilt/mirror_face_on__rgb.png"
+       ],
+       "gain": 12.0,
+       "label": "difference x12"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sim_to_real",
+   "title": "Our JWST render against a real NASA clean-room photograph, from the same fitted camera",
+   "cards": [
+    "G1-04"
+   ],
+   "hold_s": 4.0,
+   "fade_s": 0.6,
+   "caption": "A NASA photograph of JWST's mirror in its clean room beside our render from a camera fitted to it: under the release's mirror lighting, under the best clean-room lighting a search found and with the gold coating tuned, each with its distance to the photograph as an image-recognition network sees it (0 is identical); then the camera fit itself.",
+   "purpose": "Shows how close the rendered telescope is to the real one, and that most of the remaining gap is geometry and room content rather than lighting or gold.",
+   "slides": [
+    {
+     "caption": "NASA photograph of the JWST mirror in its clean room",
+     "panels": [
+      {
+       "path": "/data/shared/raw/telescope_photos/jwst_clean_room/JWST_Full_Mirror.jpg"
+      }
+     ]
+    },
+    {
+     "caption": "release lighting: distance 0.220 to the photograph",
+     "panels": [
+      {
+       "path": "/data/shared/raw/telescope_photos/jwst_clean_room/JWST_Full_Mirror.jpg",
+       "label": "photograph"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/lighting_epochs/sim_to_real_gap_analysis__20261019T205834Z__mmaciejewski__0cdf07/attempt/outputs/runs/20261019T205909Z_sim_to_real_gap_analysis_full/renders/g00_w0/g00_release__rgb.png",
+       "label": "our render, release lighting"
+      }
+     ]
+    },
+    {
+     "caption": "best clean-room lighting: distance 0.163, a quarter of the gap closed",
+     "panels": [
+      {
+       "path": "/data/shared/raw/telescope_photos/jwst_clean_room/JWST_Full_Mirror.jpg",
+       "label": "photograph"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/lighting_epochs/sim_to_real_gap_analysis__20261019T205834Z__mmaciejewski__0cdf07/attempt/outputs/runs/20261019T205909Z_sim_to_real_gap_analysis_full/figures/best_render.png",
+       "label": "our render, clean-room lighting"
+      }
+     ]
+    },
+    {
+     "caption": "gold coating tuned as well: distance 0.155; 71 percent of the gap remains",
+     "panels": [
+      {
+       "path": "/data/shared/raw/telescope_photos/jwst_clean_room/JWST_Full_Mirror.jpg",
+       "label": "photograph"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/lighting_epochs/sim_to_real_gap_analysis__20261019T213718Z__mmaciejewski__47c108/attempt/outputs/runs/20261019T214226Z_sim_to_real_gap_analysis_full/figures/material_best_render.png",
+       "label": "our render, tuned gold"
+      }
+     ]
+    },
+    {
+     "caption": "camera fit: our mirror outline over the photograph overlaps it by 96 percent; the secondary tower is folded in the photograph",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/lighting_epochs/sim_to_real_gap_analysis__20261019T205834Z__mmaciejewski__0cdf07/attempt/outputs/runs/20261019T205909Z_sim_to_real_gap_analysis_full/figures/camera_fit_overlay.png"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "flight_lighting",
+   "title": "The three lighting conditions of each release; only the left one is reachable in flight",
+   "cards": [
+    "G1-04",
+    "G1-27"
+   ],
+   "hold_s": 3.0,
+   "fade_s": 0.5,
+   "caption": "Four validation views per telescope under the three lighting conditions each release ships, the flight-reachable one on the left: JWST with the Sun on the far side of its sunshield, Roman with the Sun 9 degrees off its sunward axis; the sunlit side renders well while the shaded optics render black at the calibrated exposure.",
+   "purpose": "Shows the lighting every evaluation now uses, what the stress-case lighting looks like, and why the evaluation exposure is still open.",
+   "slides": [
+    {
+     "caption": "JWST, approach",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/sunshield_backlit/approach__rgb.png",
+       "label": "flight lighting"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/grazing_relief/approach__rgb.png",
+       "label": "Sun on the cold side, grazing"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/approach__rgb.png",
+       "label": "Sun on the cold side, on the optics"
+      }
+     ]
+    },
+    {
+     "caption": "JWST, spacecraft bus",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/sunshield_backlit/bus_detail__rgb.png",
+       "label": "flight lighting"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/grazing_relief/bus_detail__rgb.png",
+       "label": "Sun on the cold side, grazing"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/bus_detail__rgb.png",
+       "label": "Sun on the cold side, on the optics"
+      }
+     ]
+    },
+    {
+     "caption": "JWST, three quarters from below",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/sunshield_backlit/three_quarter_lower__rgb.png",
+       "label": "flight lighting"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/grazing_relief/three_quarter_lower__rgb.png",
+       "label": "Sun on the cold side, grazing"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/three_quarter_lower__rgb.png",
+       "label": "Sun on the cold side, on the optics"
+      }
+     ]
+    },
+    {
+     "caption": "JWST, mirror, face on",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/sunshield_backlit/mirror_face_on__rgb.png",
+       "label": "flight lighting"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/grazing_relief/mirror_face_on__rgb.png",
+       "label": "Sun on the cold side, grazing"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/mirror_face_on__rgb.png",
+       "label": "Sun on the cold side, on the optics"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, antenna and solar array",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/grazing_relief/array_antenna_side__rgb.png",
+       "label": "flight lighting"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/mirror_specular/array_antenna_side__rgb.png",
+       "label": "Sun off attitude"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/sunshield_backlit/array_antenna_side__rgb.png",
+       "label": "Sun on the cold side"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, three quarters from above",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/grazing_relief/three_quarter_upper__rgb.png",
+       "label": "flight lighting"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/mirror_specular/three_quarter_upper__rgb.png",
+       "label": "Sun off attitude"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/sunshield_backlit/three_quarter_upper__rgb.png",
+       "label": "Sun on the cold side"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, sunshield from above",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/grazing_relief/sunshield_top__rgb.png",
+       "label": "flight lighting"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/mirror_specular/sunshield_top__rgb.png",
+       "label": "Sun off attitude"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/sunshield_backlit/sunshield_top__rgb.png",
+       "label": "Sun on the cold side"
+      }
+     ]
+    },
+    {
+     "caption": "Roman, mirror, face on",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/grazing_relief/mirror_face_on__rgb.png",
+       "label": "flight lighting"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/mirror_specular/mirror_face_on__rgb.png",
+       "label": "Sun off attitude"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/sunshield_backlit/mirror_face_on__rgb.png",
+       "label": "Sun on the cold side"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "floodlights",
+   "title": "The inspector's floodlights in the mission scene: on, off and the difference",
+   "cards": [
+    "G1-14",
+    "G1-08"
+   ],
+   "hold_s": 2.6,
+   "fade_s": 0.4,
+   "caption": "Six validation views of healthy JWST in the mission scene with the inspector's floodlights on and off and their difference amplified 4 times; the lights darken a median 17.7 percent of the pixels, a sampling bias of the default render that shrinks in converged renders rather than real light taken away.",
+   "purpose": "Shows the effect that made mission scene images differ from the release images, and where on the telescope it appears.",
+   "slides": [
+    {
+     "caption": "JWST in the mission scene, sunshield close-up",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular/mirror_specular__sunshield_closeup__rgb.png",
+       "label": "floodlights on"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular__no_inspector_lights/mirror_specular__sunshield_closeup__rgb.png",
+       "label": "floodlights off"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular/mirror_specular__sunshield_closeup__rgb.png",
+        "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular__no_inspector_lights/mirror_specular__sunshield_closeup__rgb.png"
+       ],
+       "gain": 4.0,
+       "label": "difference x4"
+      }
+     ]
+    },
+    {
+     "caption": "JWST in the mission scene, mirror close-up",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular/mirror_specular__mirror_closeup__rgb.png",
+       "label": "floodlights on"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular__no_inspector_lights/mirror_specular__mirror_closeup__rgb.png",
+       "label": "floodlights off"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular/mirror_specular__mirror_closeup__rgb.png",
+        "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular__no_inspector_lights/mirror_specular__mirror_closeup__rgb.png"
+       ],
+       "gain": 4.0,
+       "label": "difference x4"
+      }
+     ]
+    },
+    {
+     "caption": "JWST in the mission scene, sunshield from above",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular/mirror_specular__sunshield_top__rgb.png",
+       "label": "floodlights on"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular__no_inspector_lights/mirror_specular__sunshield_top__rgb.png",
+       "label": "floodlights off"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular/mirror_specular__sunshield_top__rgb.png",
+        "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular__no_inspector_lights/mirror_specular__sunshield_top__rgb.png"
+       ],
+       "gain": 4.0,
+       "label": "difference x4"
+      }
+     ]
+    },
+    {
+     "caption": "JWST in the mission scene, mirror, oblique",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular/mirror_specular__mirror_oblique__rgb.png",
+       "label": "floodlights on"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular__no_inspector_lights/mirror_specular__mirror_oblique__rgb.png",
+       "label": "floodlights off"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular/mirror_specular__mirror_oblique__rgb.png",
+        "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular__no_inspector_lights/mirror_specular__mirror_oblique__rgb.png"
+       ],
+       "gain": 4.0,
+       "label": "difference x4"
+      }
+     ]
+    },
+    {
+     "caption": "JWST in the mission scene, three quarters from above",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular/mirror_specular__three_quarter_upper__rgb.png",
+       "label": "floodlights on"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular__no_inspector_lights/mirror_specular__three_quarter_upper__rgb.png",
+       "label": "floodlights off"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular/mirror_specular__three_quarter_upper__rgb.png",
+        "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular__no_inspector_lights/mirror_specular__three_quarter_upper__rgb.png"
+       ],
+       "gain": 4.0,
+       "label": "difference x4"
+      }
+     ]
+    },
+    {
+     "caption": "JWST in the mission scene, approach",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular/mirror_specular__approach__rgb.png",
+       "label": "floodlights on"
+      },
+      {
+       "path": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular__no_inspector_lights/mirror_specular__approach__rgb.png",
+       "label": "floodlights off"
+      },
+      {
+       "diff": [
+        "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular/mirror_specular__approach__rgb.png",
+        "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular__no_inspector_lights/mirror_specular__approach__rgb.png"
+       ],
+       "gain": 4.0,
+       "label": "difference x4"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "detail_study",
+   "title": "Simplifying the JWST model: what it removes, what it keeps and what it costs",
+   "cards": [
+    "G1-17"
+   ],
+   "hold_s": 5.0,
+   "fade_s": 0.6,
+   "caption": "The detail study in three charts: the polygons each simplification level removes and how the spacecraft bus changes, the damage masks that stay pixel-identical at every level over 27 damaged scenes, and the render time and memory that do not fall.",
+   "purpose": "Explains why the benchmark keeps the full-detail telescope even though damage labels would survive a simplified one.",
+   "slides": [
+    {
+     "caption": "what simplification removes: down to 74 percent of the polygons; mirrors and sunshield never simplified",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lod_anomaly_fidelity_v1__20261019T073707Z__apmc5__bdd496/attempt/outputs/runs/20261019T034440Z_lod_anomaly_fidelity_v1_full/figures/lod_simplification_geometry.png",
+       "crop": [
+        0.0,
+        0.0,
+        1.0,
+        0.9
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "damage masks identical at every level, no fault lost, over 27 damaged scenes",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lod_anomaly_fidelity_v1__20261019T073707Z__apmc5__bdd496/attempt/outputs/runs/20261019T034440Z_lod_anomaly_fidelity_v1_full/figures/lod_fidelity_summary_charts.png"
+      }
+     ]
+    },
+    {
+     "caption": "render time and memory the same at every level, so no gain for path tracing",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lod_anomaly_fidelity_v1__20261019T073707Z__apmc5__bdd496/attempt/outputs/runs/20261019T034440Z_lod_anomaly_fidelity_v1_full/figures/lod_render_cost_per_arm.png"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "damaged_scenes_v3",
+   "title": "Damaged JWST scenes, version 3: every damage site, each type up close, and who can see it",
+   "cards": [
+    "G1-12S",
+    "G1-24"
+   ],
+   "hold_s": 5.0,
+   "fade_s": 0.6,
+   "caption": "The damaged-scene release published this week: every damage site on the whole observatory with its size, one damage of each type magnified against the healthy surface, and the table of which camera can see each damage at which distance.",
+   "purpose": "Shows the damage content the other teams now train and evaluate inspection on, and what each sensor can be expected to find.",
+   "slides": [
+    {
+     "caption": "every damage site: craters on the mirror, perforations and tears in the sunshield",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v3/atlas/overview_mirror_specular.png",
+       "crop": [
+        0.0,
+        0.03,
+        1.0,
+        1.0
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "one damage of each type, healthy and damaged surface with their difference",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v3/atlas/damage_gallery.png"
+      }
+     ]
+    },
+    {
+     "caption": "which camera sees each damage at which distance: green observable, ochre below resolution",
+     "panels": [
+      {
+       "path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v3/atlas/detection_matrix.png"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "inspector_microsat_v2_full_fb2b17_v4",
+ "description": "candidate_05: rear arrays, floodlights, wing hinges, engineering v4; job 6322",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/inspector_microsat_v2__20260921T212136Z__apmc5__fb2b17",
+ "created_utc": "2026-09-22T05:36:44Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "inspector_microsat_v2_full_fb2b17_v4/inspector_microsat_v2.ipynb",
+   "stage": "inspector_microsat_v2",
+   "kind": "ipynb",
+   "sha256": "924b66da0ff02754ade1a2f4a46830602a68882e3ccbe24eaa34d830e4617317",
+   "bytes": 4322096,
+   "run_id": "20260922T053545Z_inspector_microsat_v2_full",
+   "slurm_job_id": "6322",
+   "run_mode": "full",
+   "source_sha256": "08a829ac88897c7dfb32ffbc578c868e8dde250098683d7830445a06519bde07"
+  },
+  {
+   "path": "inspector_microsat_v2_full_fb2b17_v4/inspector_microsat_v2.html",
+   "stage": "inspector_microsat_v2",
+   "kind": "html",
+   "sha256": "40852e82845547c022630bf9ab0f651281de54c70b4a1f4a8fdb2b97f0fa0fac",
+   "bytes": 4668794,
+   "run_id": "20260922T053545Z_inspector_microsat_v2_full",
+   "slurm_job_id": "6322",
+   "run_mode": "full",
+   "source_sha256": "5dc37dcb85106bb93b6309b1b8a0171649abc0ca6135640f45a99ad1adb8a870"
+  },
+  {
+   "path": "inspector_microsat_v2_full_fb2b17_v4/inspector_microsat_v2.pdf",
+   "stage": "inspector_microsat_v2",
+   "kind": "pdf",
+   "sha256": "5438df8e0259fad25e810e2a163c617d1c8a085f18c5924cda5a6772638d4ac5",
+   "bytes": 3580025,
+   "run_id": "20260922T053545Z_inspector_microsat_v2_full",
+   "slurm_job_id": "6322",
+   "run_mode": "full",
+   "source_sha256": "00f07314c044aee052cd8813c6c238c9390a8f82eb15ebcbe616f6397b374370"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "inspector_microsat_v2": {
+    "ipynb": 122,
+    "html": 99,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

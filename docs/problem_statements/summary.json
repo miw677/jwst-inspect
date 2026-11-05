@@ -1,0 +1,123 @@
+{
+ "schema": "jwst-problem-statement-summary-v1",
+ "as_of": "2026-11-02",
+ "tracker_sha256": "7c0b3f4c0be21c53391a045d61e34dfdcac7ad6db935914a172eba0557d6c227",
+ "counts": {
+  "g1": {
+   "met": 22,
+   "partial": 12,
+   "in_progress": 1,
+   "planned": 0,
+   "not_started": 1,
+   "delayed": 5,
+   "missing": 0
+  },
+  "g2": {
+   "met": 2,
+   "partial": 17,
+   "in_progress": 4,
+   "planned": 0,
+   "not_started": 6,
+   "delayed": 9,
+   "missing": 1
+  },
+  "g3": {
+   "met": 3,
+   "partial": 14,
+   "in_progress": 1,
+   "planned": 0,
+   "not_started": 4,
+   "delayed": 10,
+   "missing": 2
+  },
+  "project": {
+   "met": 1,
+   "partial": 5,
+   "in_progress": 0,
+   "planned": 0,
+   "not_started": 1,
+   "delayed": 0,
+   "missing": 0
+  }
+ },
+ "completion": {
+  "g1": {
+   "items": 37,
+   "complete_pct": 77.0,
+   "met_pct": 59.5,
+   "questions_pct": 50.0,
+   "questions": 5,
+   "criteria_pct": 81.2,
+   "criteria": 32,
+   "delayed": 1
+  },
+  "g2": {
+   "items": 33,
+   "complete_pct": 37.1,
+   "met_pct": 6.1,
+   "questions_pct": 34.4,
+   "questions": 16,
+   "criteria_pct": 39.7,
+   "criteria": 17,
+   "delayed": 3
+  },
+  "g3": {
+   "items": 24,
+   "complete_pct": 44.8,
+   "met_pct": 12.5,
+   "questions_pct": 53.6,
+   "questions": 7,
+   "criteria_pct": 41.2,
+   "criteria": 17,
+   "delayed": 2
+  },
+  "project": {
+   "items": 7,
+   "complete_pct": 50.0,
+   "met_pct": 14.3,
+   "questions_pct": null,
+   "questions": 0,
+   "criteria_pct": 50.0,
+   "criteria": 7,
+   "delayed": 0
+  }
+ },
+ "credit": {
+  "met": 1.0,
+  "partial": 0.5,
+  "in_progress": 0.25,
+  "delayed": 0.25,
+  "planned": 0.0,
+  "not_started": 0.0,
+  "missing": 0.0
+ },
+ "delayed": [
+  "G1-ETH-C2",
+  "G1-DL-TRANSFER",
+  "G1-DL-EVIDENCE",
+  "G1-DL-EPOCH",
+  "G1-DL-ZONES",
+  "G2-SP1",
+  "G2-SP2",
+  "G2-AC-BYTES",
+  "G2-DL-RANDOMIZATION",
+  "G2-DL-PROTOCOL",
+  "G2-DL-SPLITS",
+  "G2-DL-TAXONOMY",
+  "G2-DL-DATASET02",
+  "G2-DL-INTERIM",
+  "G3-STATS",
+  "G3-RQ2",
+  "G3-DL-CONTRACT",
+  "G3-DL-METRICS",
+  "G3-DL-CONSTRAINTS",
+  "G3-DL-BC",
+  "G3-DL-CORPUS",
+  "G3-DL-REGISTRY",
+  "G3-DL-FAULTS",
+  "G3-DL-ROMAN"
+ ],
+ "changes_since": null,
+ "changes": 0,
+ "built_utc": "2026-11-03T00:19:28Z"
+}

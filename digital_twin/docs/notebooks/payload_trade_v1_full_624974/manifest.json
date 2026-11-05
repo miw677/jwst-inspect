@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "payload_trade_v1_full_624974",
+ "description": "payload_trade_v1 run of record: job 25856, the datasheet-pinned v3 payload selection",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/payload_trade_v1__20261024T213329Z__apmc5__624974",
+ "created_utc": "2026-10-24T22:56:34Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "payload_trade_v1": {
+    "ipynb": 9,
+    "html": 9,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "payload_trade_v1_full_624974/payload_trade_v1.ipynb",
+   "stage": "payload_trade_v1",
+   "kind": "ipynb",
+   "sha256": "dec1a85db7503af65f5cc117577e660653639050aed61a39b5ed56f13748b941",
+   "bytes": 353693,
+   "source_sha256": "fabdb027b9c964a71ea547125a4fcd2ff6b8e1cbcbffeb73007ee0d4ef70c01c",
+   "run_id": "20261024T213339Z_payload_trade_v1_full",
+   "slurm_job_id": "25856",
+   "run_mode": "full"
+  },
+  {
+   "path": "payload_trade_v1_full_624974/payload_trade_v1.html",
+   "stage": "payload_trade_v1",
+   "kind": "html",
+   "sha256": "390e54141c018aeb2ae9147b8026a6c82c9be64ea2d0189fda77e148a9b49c62",
+   "bytes": 737057,
+   "source_sha256": "e835290a1346e021ed30ef2b5cbe09a9d68ab3cf5e7cebc219bc7299ea3335e5",
+   "run_id": "20261024T213339Z_payload_trade_v1_full",
+   "slurm_job_id": "25856",
+   "run_mode": "full"
+  },
+  {
+   "path": "payload_trade_v1_full_624974/payload_trade_v1.pdf",
+   "stage": "payload_trade_v1",
+   "kind": "pdf",
+   "sha256": "be097f9f7dcc25b6e49ebb80edb47975823a4ac9ade7ddceb571c8d17ed59da6",
+   "bytes": 364803,
+   "source_sha256": "10dbc32222108681ccf1db56c9097ce6699a60f6f013fdad6379b909861777c3",
+   "run_id": "20261024T213339Z_payload_trade_v1_full",
+   "slurm_job_id": "25856",
+   "run_mode": "full"
+  }
+ ]
+}

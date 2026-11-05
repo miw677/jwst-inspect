@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "flight_epoch_replay_full_6e57ff",
+ "description": "flight_epoch_replay full run at four capture owners in one allocation, job 7457 at cfbaff7 (clean) on 16 slices, 24 CPUs and 72 GiB after review 107 on request 76: the script run rendered all four launches with the capture cache refreshed, side by side in steps 7457.0 to 7457.3, and the export executed the notebook from that run's cache; acceptance green 8 of 8; supersedes flight_epoch_replay_full_45df58, whose frames came from jobs 7073 and 7086",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/flight_epoch_replay__20260925T205221Z__apmc5__6e57ff",
+ "created_utc": "2026-09-25T20:56:09Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "flight_epoch_replay_full_6e57ff/flight_epoch_replay.ipynb",
+   "stage": "flight_epoch_replay",
+   "kind": "ipynb",
+   "sha256": "828bb6b34af14e7ba65085b99f37134062394e3d6b4fb1fd518cc8fe2fcf0457",
+   "bytes": 928326,
+   "run_id": "20260925T205500Z_flight_epoch_replay_full",
+   "slurm_job_id": "7457",
+   "run_mode": "full",
+   "source_sha256": "abe3f5b54aeff1d9c0724468e6fade0259f2c5fd7db37f2407de17f98cf6c47a"
+  },
+  {
+   "path": "flight_epoch_replay_full_6e57ff/flight_epoch_replay.html",
+   "stage": "flight_epoch_replay",
+   "kind": "html",
+   "sha256": "68276d2e1002901825a2f95ec3c8841faa4a1dd4ce13234dc1486eee067e8471",
+   "bytes": 1421023,
+   "run_id": "20260925T205500Z_flight_epoch_replay_full",
+   "slurm_job_id": "7457",
+   "run_mode": "full",
+   "source_sha256": "8dab9348e119574af990a7319a23cd075f0ebefd35ddf502337472ff5369b6f5"
+  },
+  {
+   "path": "flight_epoch_replay_full_6e57ff/flight_epoch_replay.pdf",
+   "stage": "flight_epoch_replay",
+   "kind": "pdf",
+   "sha256": "2056a93b1748950b96e9ee6bc1bbc8934c04b198cf5b7786653d75f352e7b0a5",
+   "bytes": 781279,
+   "run_id": "20260925T205500Z_flight_epoch_replay_full",
+   "slurm_job_id": "7457",
+   "run_mode": "full",
+   "source_sha256": "af14324eeb68e5a67681e1a255540a0207fbbab4a7ed463dba33e029b3424f59"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "flight_epoch_replay": {
+    "ipynb": 71,
+    "html": 60,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

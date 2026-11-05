@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "g1_24_core_fault_pack_v2_full_44bb52",
+ "description": "G1-24 core fault pack v2 assembly, job 26353: the sealed core visual v3 and temporal runs, 16 cells complete and 9 named gaps",
+ "attempt_root": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_24_core_fault_pack_v2__20261026T015853Z__apmc5__44bb52/attempt",
+ "created_utc": "2026-10-26T02:04:52Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "g1_24_core_fault_pack_v2": {
+    "ipynb": 0,
+    "html": 0,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "g1_24_core_fault_pack_v2_full_44bb52/g1_24_core_fault_pack_v2.ipynb",
+   "stage": "g1_24_core_fault_pack_v2",
+   "kind": "ipynb",
+   "sha256": "832f7846470335b93a19abf2c2668bb267ac078ad7e36b0f432f9423f56e1212",
+   "bytes": 275118,
+   "source_sha256": "832f7846470335b93a19abf2c2668bb267ac078ad7e36b0f432f9423f56e1212",
+   "run_id": "g1_24_core_fault_pack_v2__20261026T015853Z__apmc5__44bb52",
+   "slurm_job_id": "26353",
+   "run_mode": "full"
+  },
+  {
+   "path": "g1_24_core_fault_pack_v2_full_44bb52/g1_24_core_fault_pack_v2.html",
+   "stage": "g1_24_core_fault_pack_v2",
+   "kind": "html",
+   "sha256": "b05c4969e67d799bf8b726e3e0fedd609f209f3e5b762231a86486b25fce9ac2",
+   "bytes": 617162,
+   "source_sha256": "b05c4969e67d799bf8b726e3e0fedd609f209f3e5b762231a86486b25fce9ac2",
+   "run_id": "g1_24_core_fault_pack_v2__20261026T015853Z__apmc5__44bb52",
+   "slurm_job_id": "26353",
+   "run_mode": "full"
+  },
+  {
+   "path": "g1_24_core_fault_pack_v2_full_44bb52/g1_24_core_fault_pack_v2.pdf",
+   "stage": "g1_24_core_fault_pack_v2",
+   "kind": "pdf",
+   "sha256": "0d4dd2d4c62efa9dcede64866f2271eace5e845ad7a7ca901a3bc0d22deaee3b",
+   "bytes": 240512,
+   "source_sha256": "819613b341cf5f95306840365d3f0df9122c7fbfa4fa9b800dae1702ad4f8964",
+   "run_id": "g1_24_core_fault_pack_v2__20261026T015853Z__apmc5__44bb52",
+   "slurm_job_id": "26353",
+   "run_mode": "full"
+  }
+ ]
+}

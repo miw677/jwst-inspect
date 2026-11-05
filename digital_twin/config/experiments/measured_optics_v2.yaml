@@ -1,0 +1,125 @@
+# Experiment layer for measured_optics_v2 (G1-11S); overridable with DT_<NAME>. Every rule the protocol preregisters is a
+# knob here, so the tolerance the release gate adopts can be recomputed from the same renders under a different rule.
+layer: experiment
+experiment: measured_optics_v2
+knobs:
+  OPTICS_JWST_SPEC:
+    value: config/targets/jwst/measured_optics_v2.yaml
+    note: JWST v2 family specification; a relative value resolves against the package root
+  OPTICS_ROMAN_SPEC:
+    value: config/targets/roman/measured_optics_v2.yaml
+  OPTICS_JWST_VIEWS_DIR:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders
+    note: published release capture reports; each preset directory's report carries the poses and the calibrated exposure the arms re-render
+  OPTICS_ROMAN_VIEWS_DIR:
+    value: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/validation_renders
+  OPTICS_BASELINE_RECORD:
+    value: /data/groups/digital_twin/records/milestones/m2_weeks_01_06/execution/interface/glare_review_record.json
+    note: the certified v1.1 glare review record the reproduction check pairs against
+  OPTICS_OPTICAL_CONSTANTS_DIR:
+    value: /data/shared/raw/env_lighting/optical_constants
+  OPTICS_VARIANT_PRIM:
+    value: /World/Environment
+    note: prim carrying the lighting variant set; each view selects its preset through it, so one launch renders every preset
+  OPTICS_VARIANT_SET:
+    value: lighting
+  OPTICS_VIEW_NAMES:
+    value: ''
+    note: empty renders every published view
+  OPTICS_VIEW_NAMES_TEST:
+    value: mirror_face_on,three_quarter_upper,sunshield_top
+  OPTICS_WIDTH:
+    value: 1920
+    units: px
+    note: the published validation frame width
+  OPTICS_HEIGHT:
+    value: 1080
+    units: px
+  OPTICS_TOTAL_SPP:
+    value: 128
+    units: samples
+    note: the sample count every published validation render carries (capture_report.json total_spp)
+  OPTICS_TOTAL_SPP_TEST:
+    value: 16
+    units: samples
+  OPTICS_ANCHOR_FACTOR:
+    value: 4
+    units: ratio
+    note: the project's convergence-anchor multiple for a noise floor when repeats are identical (LOD_FLOOR_ANCHOR_FACTOR, config/experiments/validation_renders_v1.yaml)
+  OPTICS_ROUGHNESS_FACTOR:
+    value: 2.0
+    units: ratio
+    note: one octave of roughness for the sensitivity arms, applied as a multiple of each family's v1 value and capped at one
+  OPTICS_SENSITIVITY_PRESETS:
+    value: grazing_relief,mirror_specular
+    note: presets on which the mirror is lit, so the roughness and measured-input arms can move the glare ratio
+  OPTICS_OVERCOAT_LADDER_NM:
+    value: 0,10,25,50,100
+    units: nm
+    note: overcoat thicknesses the coating colour is reported across, because the configured thickness is a design assumption
+  OPTICS_TEXTURE_PX:
+    value: 2048
+    units: px
+    note: v2 map size; the v1.1 wrinkle map the sunshield seams compose onto is 2048 square
+  OPTICS_TEXTURE_PX_TEST:
+    value: 512
+    units: px
+  OPTICS_DETECT_RATIO:
+    value: 3.0
+    units: ratio
+    note: a difference counts as detected at this multiple of the noise floor (LOD_DETECT_RATIO, config/experiments/validation_renders_v1.yaml)
+  OPTICS_CAPTURE_WORKERS:
+    value: 4
+    units: workers
+    note: concurrent Kit launches over independent arm and preset launches, the best point of the noise-arm owner ladder (attempt 1826ca, jobs 6786 to 6789, tools/optics_noise_ladder.py, each launch keyed identically to f1d4c8's) at 35.1, 48.5 and 63.3 launches per hour for one, two and four owners; at every point the repeat differs from the reference by a median view MAD of 6.8e-6 to 7.3e-6, level with the anchor, so the owner count does not change the instrument; f1d4c8's repeat differences came from its degraded launches, 18 of 28 spending 120.0 to 249.4 s in shader warmup, which moved pixels wherever they landed (D-apmc5-041), and no ladder launch spent more than 8 s there
+  OPTICS_REQUIRED_MIB:
+    value: 7700
+    units: MiB
+    note: per-worker budget asserted before capture, the largest Kit process peak over the 27 noise-arm ladder launches (7,606.8 MiB, v1_repeat grazing_relief at four owners, job 6789 capture_report.json memory_peak.peak_process_mib) rounded up to the next 100 MiB; f1d4c8's launches peaked at 7,366.8 MiB against the earlier 6,300, so four owners had outgrown their nine slices
+  OPTICS_CAPTURE_TIMEOUT_S:
+    value: 7200.0
+    units: s
+    note: outer deadline the container step requires; the batch script's stall window fires first on a silent step
+  OPTICS_ANNOTATORS:
+    value: rgb,distance_to_camera,normals,semantic_segmentation,instance_segmentation
+    note: the published release bundle, so sidecars and buffers match the certified renders
+  GLARE_MIN_GROUP_PIXELS:
+    value: 1
+    units: pixels
+    note: a present group counts on any pixel coverage; resolvability is decided by the quantum rule, not by area
+  GLARE_UNLIT_QUANTA:
+    value: 1.0
+    units: quanta
+    note: a group mean below one eight-bit linear quantum is unresolved by the buffer (protocol section 4)
+  GLARE_MIN_PAIRS_PER_STRATUM:
+    value: 3
+    units: pairs
+    note: the smallest set whose median is unmoved by one outlying render
+  GLARE_TOL_NOISE_MULTIPLIER:
+    value: 3.0
+    units: ratio
+    note: the project detection ratio against a measured floor (LOD_DETECT_RATIO), applied to the largest stratum floor (protocol section 5)
+  GLARE_NUMERATOR_CLASSES:
+    value: primary_mirror_segment
+    note: the JWST gold classes, as the target layer declares them
+  GLARE_DENOMINATOR_CLASSES:
+    value: thermal_blanket,spacecraft_bus
+  GLARE_ROMAN_NUMERATOR_CLASSES:
+    value: primary_mirror
+    note: the Roman specular mirror class, as config/targets/roman/target.yaml declares it
+  GLARE_ROMAN_DENOMINATOR_CLASSES:
+    value: spacecraft_bus,optical_barrel
+  RENDER_DENOISER:
+    value: true
+    note: the release captures ran with the denoiser on (capture reports, denoiser field)
+  KIT_EXPERIENCE:
+    value: /isaac-sim/apps/isaacsim.exp.base.kit
+  KIT_WARMUP_STEPS:
+    value: 2
+    units: steps
+  TELEMETRY_INTERVAL_S:
+    value: 5.0
+    units: s
+  OPTICS_CACHE_ENABLED:
+    value: true
+    note: attempt-scoped capture cache; a resumed run reuses finished arms and reports them as cached, and each arm keys on its own output directory so the repeat never hits the reference

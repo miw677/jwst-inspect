@@ -1,0 +1,67 @@
+{
+ "target": "roman",
+ "root": "/World",
+ "up": [
+  -1.0,
+  0.0,
+  0.0
+ ],
+ "scenes": {
+  "v4": {
+   "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/roman_inspect_scene_v4.usda",
+   "require_semantic_classes": 0,
+   "max_unlabelled_fraction": 1.0,
+   "annotators": "rgb,distance_to_camera"
+  },
+  "v5": {
+   "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/roman_inspect_scene_v5.usda",
+   "require_semantic_classes": 0,
+   "max_unlabelled_fraction": 1.0,
+   "annotators": "rgb,distance_to_camera"
+  }
+ },
+ "views": [
+  {
+   "name": "three_quarter",
+   "direction": [
+    -0.6,
+    -1.0,
+    0.45
+   ]
+  }
+ ],
+ "labels": {
+  "v4": "Earlier twin",
+  "v5": "Current twin"
+ },
+ "lightings": [
+  {
+   "name": "camera_dark",
+   "kind": "camera",
+   "lights": [
+    {
+     "kind": "distant",
+     "intensity_from": "/World/Environment/Sun",
+     "offset_up_deg": 25.0,
+     "offset_right_deg": 35.0
+    },
+    {
+     "kind": "distant",
+     "intensity_from": "/World/Environment/Sun",
+     "intensity_scale": 0.3,
+     "offset_up_deg": 10.0,
+     "offset_right_deg": -55.0
+    }
+   ],
+   "exposure": {
+    "mode": "ladder",
+    "scope": "view"
+   },
+   "stars": {
+    "from": "/World/Environment/StarDome",
+    "display_gain": 100000.0
+   }
+  }
+ ],
+ "exposure_from": "exposure ladder per render under camera lights over a dark background; the driver sets DT_EXPOSURE_TARGET_MEDIAN and DT_EXPOSURE_CLIPPED_MAX for print"
+}

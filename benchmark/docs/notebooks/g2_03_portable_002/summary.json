@@ -1,0 +1,255 @@
+{
+  "gates": {
+    "fixtures": "pass",
+    "corruptions": "pass",
+    "pilot_1": "fail",
+    "pilot_2": "fail"
+  },
+  "run_mode": "full",
+  "validation_passed": false,
+  "release_accepted": false,
+  "policy_status": "retained_v1_reject_failures",
+  "suite_checks_passed": true,
+  "pilot_identities": {
+    "pilot_1": {
+      "git_commit": "c6203344a205d602114c7cedd65a965cebf24948",
+      "schema": "g2-03-audit-identity-v1",
+      "policy": "g2-03-retained-v1",
+      "limits": {
+        "min_subject_coverage": 0.005,
+        "min_subject_nonblack": 0.8,
+        "min_subject_median_luma": 16.0,
+        "max_subject_clipped": 0.02
+      },
+      "settings": {
+        "EXPECTED_FRAMES": "1000",
+        "WIDTH": "1920",
+        "HEIGHT": "1080",
+        "AUDIT_STRATA": "4",
+        "AUDIT_PER_STRATUM": "4",
+        "SEED": "50",
+        "BACKGROUND_NONBLACK": "0.02",
+        "NEAR_WHITE_CODE": "254"
+      },
+      "source": {
+        "g2_03_batch_gate.py": "ea48cb83648a48f73dae7dc35462d1b1b534b712aeaa4ae2706dc8dbca657840",
+        "g2_03_identity.py": "103d2ef82ebda8a17f6ab7924d40f262128ba388fbe27708656a0670f6e98f4f",
+        "image_quality_limits.py": "a624848765ea8910e15fd1596b26cc9bc895ef7b0f0c298aa8116c3b2d7e2771",
+        "check_image_quality.py": "a3bdc29f855cb0cc1372c672b17f48ad9570ef7dbe55905ca4e245383e95c79a",
+        "validate_schema_v2.py": "15d4a3819c7ee236021888f9b8475dce51ea2fb6b366790bf2bfa2bfcdb26121"
+      },
+      "schema_sha256": "258ec398512967ffdf39b57ebb87d3f518480e96086699cce3c48c7ffd037d6b",
+      "inputs": {
+        "manifest.json": "caa9c7c62f7b454625a47b449f33ebd217eac12969fdbc7b6c68fa54f2158e14",
+        "bundle/b1_pilot.yaml": "e8cfa8b236faca80cb0e4a282975e4a0c8608beade2148e602ab4434db7c0b53",
+        "bundle/semantic_labels_v1.json": "58feaa1e7f8aa4f2cd492dcc7df38e5661e5e09b466c7dc8f888cd89d34ed2f0",
+        "bundle/material_library_v1.json": "5b9a45e697ba7bd5c48b7c89487352b86b3cf12e120ae64e35f9a315d7f9f97e",
+        "run/run_manifest.json": "f5671285a5fd83c0f91631e0d852499d63da1714be096034fbb41dcbef105d1d"
+      },
+      "versions": {
+        "cupy-cuda13x": "14.0.1",
+        "numpy": "2.2.6",
+        "Pillow": "12.3.0",
+        "PyYAML": "6.0.3",
+        "jsonschema": "4.26.0"
+      }
+    },
+    "pilot_2": {
+      "git_commit": "c6203344a205d602114c7cedd65a965cebf24948",
+      "schema": "g2-03-audit-identity-v1",
+      "policy": "g2-03-retained-v1",
+      "limits": {
+        "min_subject_coverage": 0.005,
+        "min_subject_nonblack": 0.8,
+        "min_subject_median_luma": 16.0,
+        "max_subject_clipped": 0.02
+      },
+      "settings": {
+        "EXPECTED_FRAMES": "1000",
+        "WIDTH": "1920",
+        "HEIGHT": "1080",
+        "AUDIT_STRATA": "4",
+        "AUDIT_PER_STRATUM": "4",
+        "SEED": "50",
+        "BACKGROUND_NONBLACK": "0.02",
+        "NEAR_WHITE_CODE": "254"
+      },
+      "source": {
+        "g2_03_batch_gate.py": "ea48cb83648a48f73dae7dc35462d1b1b534b712aeaa4ae2706dc8dbca657840",
+        "g2_03_identity.py": "103d2ef82ebda8a17f6ab7924d40f262128ba388fbe27708656a0670f6e98f4f",
+        "image_quality_limits.py": "a624848765ea8910e15fd1596b26cc9bc895ef7b0f0c298aa8116c3b2d7e2771",
+        "check_image_quality.py": "a3bdc29f855cb0cc1372c672b17f48ad9570ef7dbe55905ca4e245383e95c79a",
+        "validate_schema_v2.py": "15d4a3819c7ee236021888f9b8475dce51ea2fb6b366790bf2bfa2bfcdb26121"
+      },
+      "schema_sha256": "258ec398512967ffdf39b57ebb87d3f518480e96086699cce3c48c7ffd037d6b",
+      "inputs": {
+        "manifest.json": "0bc26736a787e32bbb2c46c5bba2b039c956f7ad8c3c39c1bbd30705455ad304",
+        "bundle/b1_pilot.yaml": "e49a5949392162c82612314c02bcd61ab7a225dc9c2c766aca3a71ff615fcd52",
+        "bundle/semantic_labels_v1.json": "58feaa1e7f8aa4f2cd492dcc7df38e5661e5e09b466c7dc8f888cd89d34ed2f0",
+        "bundle/material_library_v1.json": "5b9a45e697ba7bd5c48b7c89487352b86b3cf12e120ae64e35f9a315d7f9f97e",
+        "run/run_manifest.json": "5d742c75b9c47fce0c62047985c0f86a990869a8ee70fecec58b03be0d136e02"
+      },
+      "versions": {
+        "cupy-cuda13x": "14.0.1",
+        "numpy": "2.2.6",
+        "Pillow": "12.3.0",
+        "PyYAML": "6.0.3",
+        "jsonschema": "4.26.0"
+      }
+    }
+  },
+  "job_id": "7855",
+  "elapsed_s": 4.1299488469958305,
+  "failure_census": [
+    {
+      "pilot": "pilot_1",
+      "failure": "pt_subject_nonblack",
+      "frames": 643
+    },
+    {
+      "pilot": "pilot_1",
+      "failure": "rt_subject_nonblack",
+      "frames": 655
+    },
+    {
+      "pilot": "pilot_1",
+      "failure": "pt_subject_brightness",
+      "frames": 5
+    },
+    {
+      "pilot": "pilot_1",
+      "failure": "pt_subject_clipping",
+      "frames": 16
+    },
+    {
+      "pilot": "pilot_1",
+      "failure": "rt_subject_brightness",
+      "frames": 5
+    },
+    {
+      "pilot": "pilot_1",
+      "failure": "rt_subject_clipping",
+      "frames": 16
+    },
+    {
+      "pilot": "pilot_1",
+      "failure": "rt_nominal_content",
+      "frames": 3
+    },
+    {
+      "pilot": "pilot_2",
+      "failure": "pt_subject_nonblack",
+      "frames": 643
+    },
+    {
+      "pilot": "pilot_2",
+      "failure": "rt_subject_nonblack",
+      "frames": 655
+    },
+    {
+      "pilot": "pilot_2",
+      "failure": "pt_subject_brightness",
+      "frames": 5
+    },
+    {
+      "pilot": "pilot_2",
+      "failure": "pt_subject_clipping",
+      "frames": 16
+    },
+    {
+      "pilot": "pilot_2",
+      "failure": "rt_subject_brightness",
+      "frames": 5
+    },
+    {
+      "pilot": "pilot_2",
+      "failure": "rt_subject_clipping",
+      "frames": 16
+    },
+    {
+      "pilot": "pilot_2",
+      "failure": "rt_nominal_content",
+      "frames": 3
+    }
+  ],
+  "evidence": [
+    {
+      "role": "corruptions",
+      "path": "corruptions/report.json",
+      "sha256": "615c6fd3ba40328d966e7e89a60204ed0504255a9d924800c70833027c7470a7",
+      "bytes": 2441
+    },
+    {
+      "role": "fixture_manifest",
+      "path": "evidence/fixture_manifest/manifest.json",
+      "sha256": "51fef02b1d69620300f287580517350613a9c2e1fb4478f11f19c3ee1c12cc88",
+      "bytes": 9586
+    },
+    {
+      "role": "fixture_preset",
+      "path": "evidence/fixture_preset/preset.json",
+      "sha256": "c01c126cc688c46c18c3271ce9a357657933a533ef52d171ed0938a3c5d04ab9",
+      "bytes": 1924
+    },
+    {
+      "role": "fixtures",
+      "path": "fixtures.json",
+      "sha256": "70a5f6a2d7c590c48921d398342fb05f122a0c8fa2cedbe129bf0d4244571cec",
+      "bytes": 11312
+    },
+    {
+      "role": "pilot_1.audit",
+      "path": "evidence/pilot_1.audit/radiometric_audit.json",
+      "sha256": "6b3b120ac0cac18d00c76d13c241283ff5a662736009ecb31da2b6bc14593b33",
+      "bytes": 1671
+    },
+    {
+      "role": "pilot_1.batch",
+      "path": "evidence/pilot_1.batch/batch_report.json",
+      "sha256": "52d877bd1d6a687a508f8012bd65fc5bb2e1c0db19926842c692b1fc04cd937a",
+      "bytes": 679223
+    },
+    {
+      "role": "pilot_1.metrics",
+      "path": "evidence/pilot_1.metrics/metrics.csv",
+      "sha256": "337ddeaa02cdf586fbc040c1ae264c87bda5820f82764a9a6b9b37b4c11f44d3",
+      "bytes": 215106
+    },
+    {
+      "role": "pilot_1.schema",
+      "path": "evidence/pilot_1.schema/schema_report.json",
+      "sha256": "47684488b04f91fafc5339757ed1cfeb2498757e8b7893f716f52a6c64f4241d",
+      "bytes": 216
+    },
+    {
+      "role": "pilot_2.audit",
+      "path": "evidence/pilot_2.audit/radiometric_audit.json",
+      "sha256": "6b3b120ac0cac18d00c76d13c241283ff5a662736009ecb31da2b6bc14593b33",
+      "bytes": 1671
+    },
+    {
+      "role": "pilot_2.batch",
+      "path": "evidence/pilot_2.batch/batch_report.json",
+      "sha256": "397ec05e3b8242b0dd7208178971e51321f081a03148a9550a8e28d4563b5f2f",
+      "bytes": 679099
+    },
+    {
+      "role": "pilot_2.metrics",
+      "path": "evidence/pilot_2.metrics/metrics.csv",
+      "sha256": "03fd5d6e1280d98dd5bcb102c1e95b803ecb0064b9c623caf2ce9201a0ba275f",
+      "bytes": 214982
+    },
+    {
+      "role": "pilot_2.schema",
+      "path": "evidence/pilot_2.schema/schema_report.json",
+      "sha256": "47684488b04f91fafc5339757ed1cfeb2498757e8b7893f716f52a6c64f4241d",
+      "bytes": 216
+    },
+    {
+      "role": "telemetry",
+      "path": "telemetry.csv",
+      "sha256": "aa77d47954f9d1b929a3394c99309a7de182116d7c8103662d41bd16a033330b",
+      "bytes": 505
+    }
+  ]
+}

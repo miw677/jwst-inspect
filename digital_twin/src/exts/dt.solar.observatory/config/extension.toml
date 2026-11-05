@@ -1,0 +1,25 @@
+[core]
+reloadable = false
+
+[package]
+version = "0.1.0"
+title = "Digital Twin Solar System Observatory"
+description = "Isolated physical-state service, native director and session-bound MCP"
+category = "Simulation"
+
+[dependencies]
+"isaacsim.storage.native" = {}
+"isaacsim.ucx.core" = {}
+"isaacsim.core.simulation_manager" = {}
+"isaacsim.core.rendering_manager" = {}
+"isaacsim.core.experimental.utils" = {}
+"isaacsim.core.experimental.prims" = {}
+"isaacsim.core.experimental.objects" = {}
+"isaacsim.sensors.experimental.rtx" = { optional = true }
+"omni.kit.uiapp" = {}
+"omni.kit.viewport.utility" = {}
+"omni.ui.scene" = {}
+"isaacsim.gui.components" = {}
+
+[[python.module]]
+name = "dt_solar_observatory"

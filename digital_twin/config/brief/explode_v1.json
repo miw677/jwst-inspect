@@ -1,0 +1,66 @@
+{
+  "schema": "brief-explode-v1",
+  "targets": {
+    "jwst": {
+      "scene": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3/jwst_inspect_scene_v3.usda",
+      "contract": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3/scene_contract_v1.yaml",
+      "root": "/World",
+      "up": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "view": [
+        1.0,
+        -0.85,
+        0.3
+      ],
+      "top": [
+        "primary_mirror_segments",
+        "secondary_support",
+        "isim"
+      ],
+      "bottom": [
+        "sunshield_layers",
+        "spacecraft_bus",
+        "solar_array",
+        "antenna",
+        "star_trackers"
+      ],
+      "split_units": [
+        "sunshield_layers"
+      ]
+    },
+    "roman": {
+      "scene": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/roman_inspect_scene_v5.usda",
+      "contract": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/scene_contract.yaml",
+      "root": "/World",
+      "up": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "view": [
+        -0.6,
+        -1.0,
+        0.45
+      ],
+      "top": [
+        "primary_mirror_segments",
+        "support_truss",
+        "optical_barrel",
+        "secondary_mirror",
+        "aperture_cover",
+        "secondary_support"
+      ],
+      "bottom": [
+        "solar_array_sunshield",
+        "high_gain_antenna",
+        "instrument_module",
+        "spacecraft_bus",
+        "star_tracker"
+      ],
+      "split_units": []
+    }
+  }
+}

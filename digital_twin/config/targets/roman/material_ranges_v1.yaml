@@ -1,0 +1,41 @@
+# G1-05 material randomization ranges for the Roman target, v1. The same rules as the JWST file, applied to the
+# Roman measured-materials specification beside this file: the protected-silver mirror and the silicon cells keep
+# their own measured tables (D-168), and a family whose element has one table in the measured set carries a fixed
+# table rather than an invented alternative. src/dtlib/material_ranges.py resolves, validates and samples it; the
+# material_ranges_v1 experiment measures every endpoint. A later change is a new version.
+schema: material_ranges_v1
+target: roman
+task_card: G1-05
+materials: config/targets/roman/measured_materials.yaml
+release_stage: /data/shared/assets/digital_twin/roman_inspect_scene_v0_2/roman_inspect_scene_v0_2.usda
+material_root: /World/Looks/MeasuredMaterials
+authority:
+  owner: Michal Maciejewski
+  reviewer: Seema Kavatkar
+  support: Swapnil Daingade
+  recipients: [Arturo M. Gamboa, Yi-wei Liu]
+rules:
+  roughness:
+    applies_to: roughness_knob
+    distribution: log_uniform
+    unit: dimensionless shader roughness (OmniPBR reflection_roughness_constant)
+    spread_knob: MATERIAL_ROUGHNESS_SPREAD
+    spread_default: 2.0
+    domain: [0.0, 1.0]
+    domain_source: hard_range annotation of reflection_roughness_constant in kit/mdl/core/Base/OmniPBR.mdl of the pinned image /data/shared/containers/isaac-sim-6.1.0.sqsh
+    basis: design_assumption
+    rationale: no measured roughness exists for the Roman flight surfaces either; the same multiplicative spread and default factor as the JWST file, so the two targets randomize under one rule and a transfer comparison does not confound the target with the range.
+  table:
+    applies_to: table_knob
+    distribution: uniform_discrete
+    unit: optical-constant table id (a file stem under OPTICAL_CONSTANTS_DIR)
+    candidates_rule: every tabulated n and k file under OPTICAL_CONSTANTS_DIR whose element prefix (the stem before the first underscore) matches the nominal table's
+    basis: measured
+    source: /data/shared/raw/env_lighting/optical_constants (refractiveindex.info measured tables, retrieved with the project data plan)
+    rationale: independent measurements of the same metal disagree, and that disagreement is the measured spread of the colour; with one table for an element the draw is fixed at it.
+families:
+  silver_mirror: {parameters: [roughness, table]}
+  truss_aluminium: {parameters: [roughness, table]}
+  antenna_aluminium: {parameters: [roughness, table]}
+  bus_surface: {parameters: [roughness, table]}
+  solar_cell_silicon: {parameters: [roughness, table]}

@@ -1,0 +1,10 @@
+{
+  "schema": "observatory-film-layout-v1",
+  "purpose": "Application cut of the survey film: the Console is the bottom panel and readable, the Content browser and the stage editing tabs are hidden, the Director is the whole right dock with every control visible, and every viewport HUD readout the owner turned on (FPS, Device Memory, Process Memory, Resolution, Progress, Camera Speed; owner 2026-09-25) sits over the scene.",
+  "viewport": "Viewport",
+  "console": {"window": "Console", "dock": "bottom", "fraction": 0.26, "minimum_level": "info"},
+  "hidden_windows": ["Content", "Stage", "Layer", "Render Settings", "Property", "Robot Inspector", "Semantics Schema Editor", "Physics Debug"],
+  "director": {"dock": "right", "fraction": 0.6, "require_no_scroll": true, "scroll_tolerance_px": 1.0, "min_headroom_px": 8.0},
+  "hud": {"renderFPS": true, "deviceMemory": true, "processMemory": true, "renderResolution": true, "renderProgress": true, "cameraSpeed": true},
+  "settle_frames": 3
+}

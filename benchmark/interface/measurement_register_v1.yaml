@@ -1,0 +1,52 @@
+{
+  "version": "measurement_register_v1",
+  "interface_status": "approved",
+  "producer_status": "fixture_only",
+  "receiver_status": "pending",
+  "operational_status": "not_ready",
+  "owners": {
+    "measurement": "Chi Chun Siu",
+    "consumer": "Group 3 autonomous inspection",
+    "damage_taxonomy": "Yaimara Gonzalez Pineiro"
+  },
+  "protocol": {
+    "clock_domain": "simulation",
+    "timestamp_representation": "normalized sec and nanosec",
+    "capture_convention": "exposure midpoint",
+    "pose_transform": "R_CJ rotates column vectors from jwst_body J to camera C; x_C = R_CJ (x_J - p_J)",
+    "position_semantics": "p_J is the camera optical centre in jwst_body, not the extrinsic translation or Inspector origin",
+    "camera_identity": "camera_id and camera_frame resolve through the pinned sensor reference camera_bindings",
+    "target_frame_binding": "Pin the JWST scene revision, target origin, axes and world transform; no implicit world-frame identity",
+    "producer_output": "Metric camera pose, source image identity and validity; confidence/covariance may be unavailable",
+    "receiver_responsibility": "State estimation, velocity, mission context, causal age limits and body-frame conversion",
+    "position_units": "metre",
+    "orientation_order": "xyzw",
+    "availability_states": ["available", "missing", "invalid", "stale", "not_emitted"],
+    "operating_values": "scenario configured and recorded; no measured latency or calibrated uncertainty is asserted by this contract"
+  },
+  "fields": [
+    {"field": "temporal.episode_id", "type": "string", "units": "none", "coordinate_frame": "not applicable", "source": "episode producer", "provenance": "generated episode metadata", "availability": "required", "intended_use": "episode identity", "model_access": "metadata_only"},
+    {"field": "temporal.scenario_family_id", "type": "string", "units": "none", "coordinate_frame": "not applicable", "source": "scenario registry", "provenance": "versioned scenario configuration", "availability": "required", "intended_use": "lineage and split control", "model_access": "forbidden_feature"},
+    {"field": "temporal.step_index", "type": "integer", "units": "index", "coordinate_frame": "not applicable", "source": "episode producer", "provenance": "generated episode metadata", "availability": "required", "intended_use": "ordered packet identity", "model_access": "metadata_only"},
+    {"field": "camera_observation.image_id", "type": "string", "units": "none", "coordinate_frame": "not applicable", "source": "camera producer", "provenance": "sensor adapter receipt", "availability": "required", "intended_use": "observation and estimate linkage", "model_access": "metadata_only"},
+    {"field": "camera_observation.image_asset_ref", "type": "string", "units": "none", "coordinate_frame": "image raster", "source": "camera producer", "provenance": "sensor adapter receipt", "availability": "required when camera_rgb is available", "intended_use": "RGB model input routing", "model_access": "permitted_observation"},
+    {"field": "camera_observation.capture_time", "type": "timestamp", "units": "second and nanosecond", "coordinate_frame": "simulation clock", "source": "exposure midpoint event", "provenance": "sensor adapter receipt", "availability": "required when camera_rgb is available", "intended_use": "temporal alignment", "model_access": "metadata_only"},
+    {"field": "temporal.channels.camera_rgb.arrival_time", "type": "timestamp or null", "units": "second and nanosecond", "coordinate_frame": "simulation clock", "source": "delivery event", "provenance": "receiver transport receipt", "availability": "required when available; null otherwise", "intended_use": "causal delivery gate", "model_access": "metadata_only"},
+    {"field": "temporal.channels.camera_rgb.estimate_time", "type": "timestamp or null", "units": "second and nanosecond", "coordinate_frame": "simulation clock", "source": "perception completion event", "provenance": "perception invocation receipt", "availability": "required when available; null otherwise", "intended_use": "inference latency and causality", "model_access": "metadata_only"},
+    {"field": "temporal.decision_time", "type": "timestamp", "units": "second and nanosecond", "coordinate_frame": "simulation clock", "source": "policy decision boundary", "provenance": "receiver integration fixture until Group 3 records a receipt", "availability": "required", "intended_use": "future and staleness rejection", "model_access": "metadata_only"},
+    {"field": "temporal.channels.camera_rgb.availability", "type": "enum", "units": "none", "coordinate_frame": "not applicable", "source": "sensor adapter", "provenance": "sensor adapter receipt", "availability": "required", "intended_use": "missing invalid and stale handling", "model_access": "permitted_observation"},
+    {"field": "pose_estimate.position_m", "type": "float[3]", "units": "metre", "coordinate_frame": "jwst_body", "source": "perception model estimate", "provenance": "model invocation receipt", "availability": "required packet field; meaningful only when valid", "intended_use": "relative navigation estimate", "model_access": "model_output"},
+    {"field": "pose_estimate.orientation_xyzw", "type": "float[4]", "units": "unit quaternion", "coordinate_frame": "R_CJ: jwst_body to the declared camera optical axes, Hamilton xyzw", "source": "perception model estimate", "provenance": "model invocation receipt", "availability": "required packet field; meaningful only when valid", "intended_use": "relative attitude estimate", "model_access": "model_output"},
+    {"field": "pose_estimate.confidence", "type": "float or null", "units": "dimensionless 0 to 1", "coordinate_frame": "not applicable", "source": "perception model", "provenance": "model invocation receipt", "availability": "null when not available", "intended_use": "estimate quality routing", "model_access": "model_output"},
+    {"field": "pose_estimate.pose_covariance", "type": "float[36] or null", "units": "mixed tangent-space covariance", "coordinate_frame": "jwst_body; order x y z rx ry rz", "source": "perception uncertainty estimator", "provenance": "uncertainty calibration receipt", "availability": "null until validated uncertainty is available", "intended_use": "pose reliability", "model_access": "model_output"},
+    {"field": "damage_estimates", "type": "array", "units": "field dependent", "coordinate_frame": "image raster with optional jwst_body location", "source": "damage model estimate", "provenance": "model invocation receipt", "availability": "optional and may be empty", "intended_use": "optional anomaly reporting", "model_access": "model_output"},
+    {"field": "simulator_truth.true_camera_pose", "type": "pose", "units": "metre and quaternion", "coordinate_frame": "simulator world", "source": "simulator state", "provenance": "hidden truth record", "availability": "training or evaluation only", "intended_use": "supervision and metric computation", "model_access": "forbidden_at_sensor_conditioned_inference"},
+    {"field": "simulator_truth.perfect_depth", "type": "image", "units": "metre", "coordinate_frame": "camera", "source": "simulator annotator", "provenance": "hidden truth record", "availability": "training or evaluation only", "intended_use": "supervision and metric computation", "model_access": "forbidden_at_sensor_conditioned_inference"},
+    {"field": "simulator_truth.damage_labels", "type": "labels", "units": "field dependent", "coordinate_frame": "field dependent", "source": "fault injection and simulator truth", "provenance": "hidden truth record", "availability": "training or evaluation only", "intended_use": "supervision and metric computation", "model_access": "forbidden_at_sensor_conditioned_inference"}
+  ],
+  "baseline_exception": {
+    "name": "state_based_bc_ppo",
+    "role": "privileged_baseline",
+    "rule": "Simulated state is permitted only in separately labelled baseline packets and results; it is never a sensor-conditioned observation."
+  }
+}

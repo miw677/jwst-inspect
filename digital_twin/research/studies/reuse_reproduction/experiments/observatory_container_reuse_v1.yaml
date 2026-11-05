@@ -1,0 +1,28 @@
+schema: digital-twin-experiment-v1
+id: observatory_container_reuse_v1
+study: reuse_reproduction
+protocol: native_observatory_v1
+week_navigation: week_08
+inputs:
+- role: observatory_world_publication
+  path: /data/shared/assets/digital_twin/solar_system_observatory/versions/v4/handoff/manifest.json
+- role: runtime_image
+  path: /data/shared/containers/isaac-sim-6.1.0.sqsh
+outputs:
+- outputs/runs/<run>/launcher.log
+- outputs/runs/<run>/session.json
+- outputs/runs/<run>/container_storage.json
+- outputs/runs/<run>/launch_command.json
+- outputs/extraction_probe.json
+- outputs/measurement.json
+knobs:
+  OBS_CONTAINER_REUSE: 1 names the session container for the image digest and keeps it, default documented in config/experiments/native_observatory_v1.yaml
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: executed
+goal: 'Startup of a current-publication observatory session through the demo launcher: how much of the time from a running job to a ready window is the per-session container extraction and the Python bytecode the image does not ship, and what a container kept per account and image digest saves, on the same card, scene and session.'
+evidence_bar: three launches of the same v4 session on the shared team card (unnamed baseline, the first named launch that extracts, the second that reuses) with job-start, first Kit log line, app-loaded and native-ready times read from their logs, plus a timed enroot create of the image; a dry-launch test is not the measurement
+executed:
+  date: 2026-10-14
+  attempt: /data/groups/digital_twin/records/runs/reuse_reproduction/observatory_container_reuse_v1__20261014T013129Z__apmc5__0e3b8d
+  measurement: outputs/measurement.json
+  result: job start to first Kit log line 26 s unnamed, 27 s on the named launch that extracted, 0 s on the reused one; Kit app loaded at 42.5, 42.2 and 27.9 s; demo ready 84, 88 and 44 s; enroot create of the image 27.6 s for 21.1 GB with 0 .pyc among 60,297 .py

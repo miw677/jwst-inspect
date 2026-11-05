@@ -1,0 +1,665 @@
+{
+ "report": "2026-10-22_group1_weekly_status",
+ "figures": [
+  {
+   "file": "f01_rebuild_drills.png",
+   "role": "report",
+   "kind": "grid",
+   "columns": 3,
+   "caption": "Both telescopes rebuilt from their sources by a team member who did not publish them, seen through the same validation camera as the published release: JWST's mirror from an oblique angle (top) and Roman's aperture (bottom); the published frame (left), the rebuilt frame (centre) and their difference amplified 200 times (right), where black means identical and each speck is a pixel one brightness level apart. The rebuilt frames differ by at most one level out of 255 on about 0.2 percent of pixels, render noise well inside the regression check's limits, and every scene file but one, which differs only in two provenance lines, is byte-identical.",
+   "purpose": "Shows that a member other than the publisher can rebuild each released scene from its recorded sources and get the same scene, the reproducibility the benchmark promises.",
+   "shows": {
+    "cards": [
+     "G1-19"
+    ],
+    "views": [
+     "jwst mirror_specular/mirror_oblique",
+     "roman sunshield_backlit/mirror_closeup"
+    ],
+    "deterministic_files_identical": "15 of 16 per target"
+   },
+   "tiles": [
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/mirror_oblique__rgb.png",
+     "label": "JWST published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261011T130440Z__sbaral__e49d13/attempt/outputs/runs/20261011T180407Z_release_gate_v1_full/package/jwst_inspect_scene_v2/validation_renders/mirror_specular/mirror_oblique__rgb.png",
+     "label": "JWST rebuilt by another member"
+    },
+    {
+     "diff": [
+      "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/mirror_oblique__rgb.png",
+      "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261011T130440Z__sbaral__e49d13/attempt/outputs/runs/20261011T180407Z_release_gate_v1_full/package/jwst_inspect_scene_v2/validation_renders/mirror_specular/mirror_oblique__rgb.png"
+     ],
+     "gain": 200.0,
+     "label": "x200 difference, black = identical"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/sunshield_backlit/mirror_closeup__rgb.png",
+     "label": "Roman published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261021T014909Z__sdaingade__001f91/attempt/outputs/runs/20261021T064834Z_release_gate_v1_full/package/roman_inspect_scene_v4/validation_renders/sunshield_backlit/mirror_closeup__rgb.png",
+     "label": "Roman rebuilt by another member"
+    },
+    {
+     "diff": [
+      "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/sunshield_backlit/mirror_closeup__rgb.png",
+      "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261021T014909Z__sdaingade__001f91/attempt/outputs/runs/20261021T064834Z_release_gate_v1_full/package/roman_inspect_scene_v4/validation_renders/sunshield_backlit/mirror_closeup__rgb.png"
+     ],
+     "gain": 200.0,
+     "label": "x200 difference, black = identical"
+    }
+   ]
+  },
+  {
+   "file": "f02_regression_check.png",
+   "role": "report",
+   "kind": "grid",
+   "columns": 3,
+   "caption": "The release check now compares every new JWST or Roman release with locked reference images and refuses one that changed unintentionally, shown here on three deliberate changes to JWST: the Sun turned by 2 degrees, seen from the instrument side (top); the gold mirror coating made twice as rough, in a mirror close-up (middle); and a single mirror segment tilted by 1 degree, magnified around that segment (bottom). Each row shows the reference (left), the changed render (centre) and the difference the check measures (right); all three are flagged, and an unchanged re-render passes.",
+   "purpose": "Shows that an unintended change in how a released scene renders is now caught before publication, down to one mirror segment tilted by 1 degree.",
+   "shows": {
+    "cards": [
+     "G1-18"
+    ],
+    "fixtures": {
+     "sun_deg": 2.0,
+     "roughness_factor": 2.0,
+     "segment_tilt_deg": 1.0
+    },
+    "flagged": [
+     "sun secondary_instrument_side",
+     "gold_roughness mirror_closeup",
+     "segment_tilt mirror_face_on"
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/golden/secondary_instrument_side__rgb.png",
+     "label": "reference",
+     "crop": null
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/sun/secondary_instrument_side__rgb.png",
+     "label": "Sun turned 2 degrees",
+     "crop": null
+    },
+    {
+     "diff": [
+      "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/golden/secondary_instrument_side__rgb.png",
+      "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/sun/secondary_instrument_side__rgb.png"
+     ],
+     "gain": 2.0,
+     "crop": null,
+     "label": "difference x2"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/golden/mirror_closeup__rgb.png",
+     "label": "reference",
+     "crop": null
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/gold_roughness/mirror_closeup__rgb.png",
+     "label": "gold twice as rough",
+     "crop": null
+    },
+    {
+     "diff": [
+      "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/golden/mirror_closeup__rgb.png",
+      "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/gold_roughness/mirror_closeup__rgb.png"
+     ],
+     "gain": 1.0,
+     "crop": null,
+     "label": "difference x1"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/golden/mirror_face_on__rgb.png",
+     "label": "reference, magnified 3.2x",
+     "crop": [
+      0.2755,
+      0.4252,
+      0.5891,
+      0.7387
+     ]
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/segment_tilt/mirror_face_on__rgb.png",
+     "label": "one segment tilted 1 degree",
+     "crop": [
+      0.2755,
+      0.4252,
+      0.5891,
+      0.7387
+     ]
+    },
+    {
+     "diff": [
+      "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/golden/mirror_face_on__rgb.png",
+      "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/renders/segment_tilt/mirror_face_on__rgb.png"
+     ],
+     "gain": 12.0,
+     "crop": [
+      0.2755,
+      0.4252,
+      0.5891,
+      0.7387
+     ],
+     "label": "difference x12"
+    }
+   ]
+  },
+  {
+   "file": "f03_sim_to_real.png",
+   "role": "report",
+   "kind": "grid",
+   "columns": 4,
+   "label_frac": 0.06,
+   "caption": "Our JWST model against a real NASA photograph of the telescope in its clean room, rendered through a camera fitted to the photograph so every panel shares one viewpoint: the photograph (left), our render under the release's mirror lighting (second), under the clean-room lighting found by search (third) and with the gold coating tuned as well (right). The number in each label is the distance to the photograph as an image-recognition network sees it, 0 meaning identical; lighting closes about a quarter of the gap and the gold a further 3.6 percent, and the 71 percent that remains comes from what the scene does not model, the folded secondary mirror tower and the clean-room floor and equipment around the telescope.",
+   "purpose": "Shows how close our rendered telescope is to the real one and which part of the remaining difference lighting and materials can and cannot explain.",
+   "shows": {
+    "cards": [
+     "G1-04"
+    ],
+    "distance": {
+     "release": 0.21957,
+     "clean_room_lighting": 0.16315,
+     "tuned_gold": 0.15526
+    },
+    "remaining_share": 0.707,
+    "camera_fit_iou": 0.9595
+   },
+   "tiles": [
+    {
+     "path": "/data/shared/raw/telescope_photos/jwst_clean_room/JWST_Full_Mirror.jpg",
+     "label": "NASA photograph"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/lighting_epochs/sim_to_real_gap_analysis__20261019T205834Z__mmaciejewski__0cdf07/attempt/outputs/runs/20261019T205909Z_sim_to_real_gap_analysis_full/renders/g00_w0/g00_release__rgb.png",
+     "label": "release lighting 0.220"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/lighting_epochs/sim_to_real_gap_analysis__20261019T205834Z__mmaciejewski__0cdf07/attempt/outputs/runs/20261019T205909Z_sim_to_real_gap_analysis_full/figures/best_render.png",
+     "label": "clean-room light 0.163"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/lighting_epochs/sim_to_real_gap_analysis__20261019T213718Z__mmaciejewski__47c108/attempt/outputs/runs/20261019T214226Z_sim_to_real_gap_analysis_full/figures/material_best_render.png",
+     "label": "tuned gold 0.155"
+    }
+   ]
+  },
+  {
+   "file": "f04_flight_lighting.png",
+   "role": "report",
+   "kind": "grid",
+   "columns": 3,
+   "caption": "What each telescope looks like under the only lighting it can meet in flight, through the release's own validation cameras: JWST with the Sun on the far side of its sunshield, 40 degrees off the sunward axis (top), and Roman with the Sun 9 degrees off its sunward axis (bottom). The sunlit spacecraft side renders well (left and centre), but the telescope optics are shaded by design and render black at the calibrated exposure (right); at least three quarters of the spacecraft is black in 8 of JWST's 12 views and 7 of Roman's, so choosing the evaluation exposure is the open part of the production renderer settings.",
+   "purpose": "Shows the lighting every evaluation now uses and why the exposure for evaluation images is still an open decision.",
+   "shows": {
+    "cards": [
+     "G1-04",
+     "G1-27"
+    ],
+    "sun_to_sunward_axis_deg": {
+     "jwst": 39.89,
+     "roman": 9.41
+    },
+    "ceiling_deg": 45.0,
+    "black_views": {
+     "jwst": "8 of 12",
+     "roman": "7 of 12"
+    }
+   },
+   "tiles": [
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/sunshield_backlit/bus_detail__rgb.png",
+     "label": "JWST: bus, flight lighting"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/sunshield_backlit/three_quarter_lower__rgb.png",
+     "label": "JWST: sunshield, flight lighting"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/sunshield_backlit/mirror_face_on__rgb.png",
+     "label": "JWST: mirror, shaded"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/grazing_relief/array_antenna_side__rgb.png",
+     "label": "Roman: antenna, flight lighting"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/grazing_relief/three_quarter_upper__rgb.png",
+     "label": "Roman: array, flight lighting"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/grazing_relief/mirror_face_on__rgb.png",
+     "label": "Roman: mirror, shaded"
+    }
+   ]
+  },
+  {
+   "file": "f05_detail_levels.png",
+   "role": "report",
+   "kind": "grid",
+   "columns": 2,
+   "caption": "What simplifying the JWST model does to the benchmark, over all 27 damaged scenes: the full model (reference) and three simplified levels keeping 83, 77 and 74 percent of its polygons, with mirrors and sunshield layers never simplified. Left, the overlap of every damage mask with the full-detail mask for the damage's main and relief areas (1.0 means pixel-identical, dashed line the acceptance floor): no level moves a single damage pixel. Right, mean render time per launch: every level costs the same within 2 percent, so the full model stays the reference for path-traced work.",
+   "purpose": "Shows that damage labels survive a simplified telescope model, and why the benchmark keeps the full-detail model anyway.",
+   "shows": {
+    "cards": [
+     "G1-17"
+    ],
+    "faces_share": [
+     1.0,
+     0.825,
+     0.767,
+     0.743
+    ],
+    "mask_iou": 1.0,
+    "scenes": 27,
+    "render_s": [
+     1430.0,
+     1412.7,
+     1409.3,
+     1410.2
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lod_anomaly_fidelity_v1__20261019T073707Z__apmc5__bdd496/attempt/outputs/runs/20261019T034440Z_lod_anomaly_fidelity_v1_full/figures/lod_fidelity_summary_charts.png",
+     "crop": [
+      0.0,
+      0.0,
+      0.5,
+      0.465
+     ]
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lod_anomaly_fidelity_v1__20261019T073707Z__apmc5__bdd496/attempt/outputs/runs/20261019T034440Z_lod_anomaly_fidelity_v1_full/figures/lod_render_cost_per_arm.png",
+     "crop": [
+      0.0,
+      0.0,
+      0.5,
+      1.0
+     ]
+    }
+   ]
+  },
+  {
+   "file": "f06_drill_more_views.png",
+   "role": "option",
+   "kind": "grid",
+   "columns": 3,
+   "caption": "Two more views of the rebuild drills, through the same validation cameras as the published releases: JWST from above at three quarters (top) and Roman's solar array under its flight lighting (bottom); published frame (left), rebuilt frame (centre) and difference amplified 200 times (right). Black means identical; the scattered specks are pixels one or two brightness levels apart, render noise.",
+   "purpose": "Lets a reviewer check on further views that the rebuilt scenes match the published ones, not only on the two shown in the report.",
+   "shows": {
+    "cards": [
+     "G1-19"
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/three_quarter_upper__rgb.png",
+     "label": "JWST published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261011T130440Z__sbaral__e49d13/attempt/outputs/runs/20261011T180407Z_release_gate_v1_full/package/jwst_inspect_scene_v2/validation_renders/mirror_specular/three_quarter_upper__rgb.png",
+     "label": "JWST rebuilt by another member"
+    },
+    {
+     "diff": [
+      "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/three_quarter_upper__rgb.png",
+      "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261011T130440Z__sbaral__e49d13/attempt/outputs/runs/20261011T180407Z_release_gate_v1_full/package/jwst_inspect_scene_v2/validation_renders/mirror_specular/three_quarter_upper__rgb.png"
+     ],
+     "gain": 200.0,
+     "label": "x200 difference, black = identical"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/grazing_relief/three_quarter_upper__rgb.png",
+     "label": "Roman published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261021T014909Z__sdaingade__001f91/attempt/outputs/runs/20261021T064834Z_release_gate_v1_full/package/roman_inspect_scene_v4/validation_renders/grazing_relief/three_quarter_upper__rgb.png",
+     "label": "Roman rebuilt by another member"
+    },
+    {
+     "diff": [
+      "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/grazing_relief/three_quarter_upper__rgb.png",
+      "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20261021T014909Z__sdaingade__001f91/attempt/outputs/runs/20261021T064834Z_release_gate_v1_full/package/roman_inspect_scene_v4/validation_renders/grazing_relief/three_quarter_upper__rgb.png"
+     ],
+     "gain": 200.0,
+     "label": "x200 difference, black = identical"
+    }
+   ]
+  },
+  {
+   "file": "f07_roman_regression_check.png",
+   "role": "option",
+   "kind": "grid",
+   "columns": 3,
+   "caption": "The same three deliberate changes applied to Roman, under the lighting that lights its primary mirror: the Sun turned by 2 degrees, seen from below at three quarters (top); the mirror coating made twice as rough, in a close-up of the aperture (middle); and the primary mirror tilted by 1 degree, magnified around the mirror (bottom). Reference (left), changed render (centre) and the difference the check measures (right); all three are flagged.",
+   "purpose": "Shows that the release check catches unintended changes on Roman as well as on JWST.",
+   "shows": {
+    "cards": [
+     "G1-18"
+    ],
+    "fixtures": {
+     "sun_deg": 2.0,
+     "roughness_factor": 2.0,
+     "segment_tilt_deg": 1.0
+    }
+   },
+   "tiles": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/golden/three_quarter_lower__rgb.png",
+     "label": "reference",
+     "crop": null
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/sun/three_quarter_lower__rgb.png",
+     "label": "Sun turned 2 degrees",
+     "crop": null
+    },
+    {
+     "diff": [
+      "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/golden/three_quarter_lower__rgb.png",
+      "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/sun/three_quarter_lower__rgb.png"
+     ],
+     "gain": 2.0,
+     "crop": null,
+     "label": "difference x2"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/golden/mirror_closeup__rgb.png",
+     "label": "reference",
+     "crop": null
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/gold_roughness/mirror_closeup__rgb.png",
+     "label": "coating twice as rough",
+     "crop": null
+    },
+    {
+     "diff": [
+      "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/golden/mirror_closeup__rgb.png",
+      "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/gold_roughness/mirror_closeup__rgb.png"
+     ],
+     "gain": 4.0,
+     "crop": null,
+     "label": "difference x4"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/golden/mirror_face_on__rgb.png",
+     "label": "reference, magnified 2.1x",
+     "crop": [
+      0.2648,
+      0.2594,
+      0.7441,
+      0.7387
+     ]
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/segment_tilt/mirror_face_on__rgb.png",
+     "label": "primary tilted 1 degree",
+     "crop": [
+      0.2648,
+      0.2594,
+      0.7441,
+      0.7387
+     ]
+    },
+    {
+     "diff": [
+      "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/golden/mirror_face_on__rgb.png",
+      "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261020T183159Z__apmc5__c9fe5c/attempt/outputs/runs/20261020T194424Z_golden_set_design_full/renders/segment_tilt/mirror_face_on__rgb.png"
+     ],
+     "gain": 12.0,
+     "crop": [
+      0.2648,
+      0.2594,
+      0.7441,
+      0.7387
+     ],
+     "label": "difference x12"
+    }
+   ]
+  },
+  {
+   "file": "f08_regression_thresholds.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/golden_set_design__20261019T183649Z__apmc5__145c68/attempt/outputs/runs/20261019T183656Z_golden_set_design_full/figures/metrics_vs_thresholds.png",
+   "caption": "How the JWST regression check separates noise from real change, on four image measures (one per panel, logarithmic vertical axis, larger means more different): each dot is one of the 12 validation views; green dots are an unchanged re-render and a high-sample reference, which must pass, red dots are the deliberate changes, which must be caught; the grey band and dashed line are the per-view and worst-view alarm thresholds. Green dots sit below the line and the Sun, roughness and tilt changes sit above it on the views that see them.",
+   "purpose": "Shows the margins the regression check works with, for a reader who wants to know how its alarm thresholds were set.",
+   "shows": {
+    "cards": [
+     "G1-18"
+    ]
+   }
+  },
+  {
+   "file": "f09_camera_fit.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/lighting_epochs/sim_to_real_gap_analysis__20261019T205834Z__mmaciejewski__0cdf07/attempt/outputs/runs/20261019T205909Z_sim_to_real_gap_analysis_full/figures/camera_fit_overlay.png",
+   "caption": "How the camera for the photograph comparison was fitted: the outline of our rendered primary mirror (green where it overlaps the photographed mirror, red and blue where only one of them is) laid over the NASA clean-room photograph; the outlines overlap by 96 percent. The yellow cross and circle mark where the secondary mirror is in the photograph and where the fitted model puts it: in the photograph the support tower is folded, in our scene it is deployed.",
+   "purpose": "Shows that the photograph comparison uses the same viewpoint as the photograph, and the one geometry difference it cannot remove.",
+   "shows": {
+    "cards": [
+     "G1-04"
+    ],
+    "camera_fit_iou": 0.9595
+   }
+  },
+  {
+   "file": "f10_mission_validation_views.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/figures/sheet_jwst__healthy__mirror_specular.png",
+   "caption": "The 12 views every mission scene validation set renders, here healthy JWST under the mirror lighting with the inspector's floodlights on: from the full approach (bottom right) to close-ups of the mirror, sunshield, bus and instruments. The published set covers every telescope and damage combination of the mission scene at these views; the near-black bus and antenna views are physically dark, not missing renders.",
+   "purpose": "Shows what the published mission scene validation set contains and which camera views every combination is checked from.",
+   "shows": {
+    "cards": [
+     "G1-14"
+    ]
+   }
+  },
+  {
+   "file": "f11_floodlights.png",
+   "role": "option",
+   "kind": "grid",
+   "columns": 3,
+   "caption": "The inspector's floodlights explained, on one of the views they change most, the sunshield close-up of healthy JWST in the mission scene: floodlights on (left), floodlights off (centre) and the difference amplified 4 times (right), brightest on the sunlit membrane. Across the 12 views the lights change a median 17.7 percent of the pixels, almost all slightly darker; read on the unclipped colour this is a bias of the default 128-sample render that shrinks at 512 samples and disappears with the noise filters off, not light the lamps take away.",
+   "purpose": "Shows the cause of the floodlight effect that made mission scene images look different from the release images last week.",
+   "shows": {
+    "cards": [
+     "G1-14",
+     "G1-08"
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular/mirror_specular__sunshield_closeup__rgb.png",
+     "label": "floodlights on"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular__no_inspector_lights/mirror_specular__sunshield_closeup__rgb.png",
+     "label": "floodlights off"
+    },
+    {
+     "diff": [
+      "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular/mirror_specular__sunshield_closeup__rgb.png",
+      "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/renders/jwst__healthy__mirror_specular__no_inspector_lights/mirror_specular__sunshield_closeup__rgb.png"
+     ],
+     "gain": 4.0,
+     "label": "difference, x4"
+    }
+   ]
+  },
+  {
+   "file": "f12_floodlight_attribution.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/floodlight_attribution_v1__20261015T164512Z__sbaral__6a8ced/attempt/outputs/runs/20261015T164713Z_floodlight_attribution_v1_full/figures/attribution.png",
+   "caption": "Share of pixels the inspector's floodlights change (left) and darken (right) on each of the 12 validation views of healthy JWST in the mission scene, under four render settings: the default 128-sample render (green), the same with the noise filters off (orange), a converged 512-sample render (blue) and a repeat with the lights unchanged (red, at zero). Converging the render shrinks the effect on every view, and turning the noise filters off enlarges this pixel count only because the render gets noisier; measured instead on the mean brightness of the lit surface, the darkening falls from 3.8 percent at the default settings to 0.6 percent at 512 samples, which is how it was traced to a sampling bias rather than to the lights.",
+   "purpose": "Gives the measurement behind the floodlight explanation for a reader who wants to see it view by view.",
+   "shows": {
+    "cards": [
+     "G1-14",
+     "G1-08"
+    ]
+   }
+  },
+  {
+   "file": "f13_damage_changes.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/mission_scene_validation/versions/v1/figures/scenario_changed_share.png",
+   "caption": "How much each damage scenario of the mission scene changes JWST's validation views against the undamaged scene (logarithmic vertical axis: share of the view's pixels that change), one bar colour per scenario and pink for an unchanged repeat. Most damages change less than one pixel in ten thousand at these views, which is why inspection needs close-up cameras to see them.",
+   "purpose": "Shows how small the damages are in the standard validation views, and so what an inspection camera has to resolve.",
+   "shows": {
+    "cards": [
+     "G1-14",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "f14_detail_cost.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lod_anomaly_fidelity_v1__20261019T073707Z__apmc5__bdd496/attempt/outputs/runs/20261019T034440Z_lod_anomaly_fidelity_v1_full/figures/lod_render_cost_per_arm.png",
+   "caption": "Render time (left, mean seconds per render launch) and peak GPU memory (right, per worker, with the dashed line the per-worker memory budget) for the full JWST model and its three simplified levels over the damaged scenes. All four cost the same within 2 percent, so simplifying the model buys no path-tracing time or memory.",
+   "purpose": "Shows the cost side of the detail study: why the simplified models are not worth adopting for path-traced work.",
+   "shows": {
+    "cards": [
+     "G1-17"
+    ]
+   }
+  },
+  {
+   "file": "f15_detail_labels.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lod_anomaly_fidelity_v1__20261019T073707Z__apmc5__bdd496/attempt/outputs/runs/20261019T034440Z_lod_anomaly_fidelity_v1_full/figures/lod_fidelity_summary_charts.png",
+   "caption": "The label side of the detail study over all 27 damaged scenes: overlap of each damage mask with the full-detail mask at every simplification level (top left, 1.0 is identical, dashed line the acceptance floor), faults lost per level (top right, none), visible damage views by family (bottom left) and mask size at full detail against the simplified levels (bottom right, every point on the identity line).",
+   "purpose": "Shows that no simplification level changes any damage label, the result the detail study had to establish.",
+   "shows": {
+    "cards": [
+     "G1-17"
+    ],
+    "mask_iou": 1.0
+   }
+  },
+  {
+   "file": "f16_anomaly_v3_sites.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v3/atlas/overview_mirror_specular.png",
+   "crop": [
+    0.0,
+    0.03,
+    1.0,
+    1.0
+   ],
+   "caption": "Every damage site of this week's damaged-scene release on one whole-observatory view under the mirror lighting: craters on the mirror segments (green), perforations in the sunshield (blue) and tears in the sunshield (orange), each labelled with its size and the part it sits on.",
+   "purpose": "Shows where the damages of the new damaged-scene release are on the telescope and how large each is.",
+   "shows": {
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "f17_anomaly_v3_gallery.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v3/atlas/damage_gallery.png",
+   "caption": "One damage of each type in this week's damaged-scene release, magnified: the healthy surface, the damaged surface and their difference for a crater, a perforation, a tear and a mirror segment figure error, rendered as the inspector's camera sees them.",
+   "purpose": "Shows what each damage type looks like up close in the scenes the other teams train and evaluate on.",
+   "shows": {
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "f18_anomaly_v3_detection.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v3/atlas/detection_matrix.png",
+   "caption": "Which camera can see each damage at which distance, for every damage of the combined scenario: one row per damage (type and size), one column per camera and range, visible-light survey, close-up and magnified views first, then the thermal camera; green means observable, ochre present but below the camera's resolution, contrast or threshold, purple limited by sampling and grey without a source temperature.",
+   "purpose": "Shows which damages an inspection can be expected to find with which sensor, the ground truth behind any detection score.",
+   "shows": {
+    "cards": [
+     "G1-12S",
+     "G1-24"
+    ]
+   }
+  },
+  {
+   "file": "f20_detail_geometry.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lod_anomaly_fidelity_v1__20261019T073707Z__apmc5__bdd496/attempt/outputs/runs/20261019T034440Z_lod_anomaly_fidelity_v1_full/figures/lod_simplification_geometry.png",
+   "crop": [
+    0.0,
+    0.0,
+    1.0,
+    0.9
+   ],
+   "caption": "What the simplification removes: polygon counts of the full JWST model and its three simplified levels, down to 74 percent at the most simplified (left), and the spacecraft bus at full detail and at that level, where its surface shading visibly changes (right). Mirrors and sunshield layers are protected and never simplified.",
+   "purpose": "Shows what a simplified telescope model looks like, for a reader weighing whether one could ever replace the full model.",
+   "shows": {
+    "cards": [
+     "G1-17"
+    ],
+    "faces": {
+     "reference": 493785,
+     "most_simplified": 367004
+    }
+   }
+  },
+  {
+   "file": "f19_lighting_regimes.png",
+   "role": "option",
+   "kind": "grid",
+   "columns": 3,
+   "caption": "The three lighting conditions each release ships, on one view per telescope: JWST's approach view (top) and Roman's solar array (bottom), with the flight lighting on the left. Only that condition is reachable in flight; the others put the Sun on the cold side or light the optics, which the spacecraft never allows, and stay as stress cases. The same condition name gives a different situation on each telescope, so each is named by what it does per telescope.",
+   "purpose": "Shows why only one lighting condition per telescope is used for evaluation, and what the other two look like.",
+   "shows": {
+    "cards": [
+     "G1-04"
+    ]
+   },
+   "tiles": [
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/sunshield_backlit/approach__rgb.png",
+     "label": "JWST: flight lighting"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/grazing_relief/approach__rgb.png",
+     "label": "JWST: cold side, grazing"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/approach__rgb.png",
+     "label": "JWST: cold side, on the optics"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/grazing_relief/three_quarter_upper__rgb.png",
+     "label": "Roman: flight lighting"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/mirror_specular/three_quarter_upper__rgb.png",
+     "label": "Roman: Sun off attitude"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/sunshield_backlit/three_quarter_upper__rgb.png",
+     "label": "Roman: cold side"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "raster_tradeoff_v1_full_03e48c",
+ "description": "raster_tradeoff_v1 run of record, Slurm job 8328, 19 lanes over 36 views under three presets and the cost lanes at the sensor frame",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/raster_tradeoff_v1__20260929T004513Z__apmc5__03e48c",
+ "created_utc": "2026-09-29T02:15:55Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "raster_tradeoff_v1_full_03e48c/raster_tradeoff_v1.ipynb",
+   "stage": "raster_tradeoff_v1",
+   "kind": "ipynb",
+   "sha256": "6a26434f992e42b26ce0523875c02ecf3ad3a661b9556433ec9536906d3bbe56",
+   "bytes": 868490,
+   "run_id": "20260929T010721Z_raster_tradeoff_v1_full",
+   "slurm_job_id": "8328",
+   "run_mode": "full",
+   "source_sha256": "aa1aef9b129f73e1cb0ce06fbccf7512d71dc4aad93996288bfbde653d4dba68"
+  },
+  {
+   "path": "raster_tradeoff_v1_full_03e48c/raster_tradeoff_v1.html",
+   "stage": "raster_tradeoff_v1",
+   "kind": "html",
+   "sha256": "8a6973ff9703c5f7608a5ee56aeb4a6ded45dfbff22ff6fbdeb821dbf3d2772a",
+   "bytes": 1313543,
+   "run_id": "20260929T010721Z_raster_tradeoff_v1_full",
+   "slurm_job_id": "8328",
+   "run_mode": "full",
+   "source_sha256": "72e52d53c4fdeb8b468421d4ec01e6ed5aa6d301089bb66fd1215b881a96bdc6"
+  },
+  {
+   "path": "raster_tradeoff_v1_full_03e48c/raster_tradeoff_v1.pdf",
+   "stage": "raster_tradeoff_v1",
+   "kind": "pdf",
+   "sha256": "4e35009006279ef18ae99f5f6e2ef41fe47778e642d270d14beec7d0bb792113",
+   "bytes": 748385,
+   "run_id": "20260929T010721Z_raster_tradeoff_v1_full",
+   "slurm_job_id": "8328",
+   "run_mode": "full",
+   "source_sha256": "dc04b3c359c45d90aac10e2375d4844c4f3e7a2d2c612fd26a960186905ebc87"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "raster_tradeoff_v1": {
+    "ipynb": 406,
+    "html": 402,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

@@ -1,0 +1,87 @@
+schema: fault-pack-v2-stage-card-v1
+stage: craters
+task_card: G1-24
+owner: session_a
+checkpoint:
+  id: cp1
+  decisions:
+  - D-apmc5-326
+  - D-apmc5-373
+  - D-apmc5-375
+notebook: notebooks/experiments/semantics_zones_anomalies/sph_crater_cp1b.py
+entry_point: sbatch/run_sph_crater_cp1b.sbatch
+target_knob: DT_TARGET
+approval:
+  state: approved
+  decisions: [D-apmc5-326]
+  note: CP1b approved by the owner on the run of record b96d3b (D-apmc5-326)
+runs:
+  jwst:
+  - attempt: sph_crater_cp1b__20261003T145851Z__apmc5__b96d3b
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_crater_cp1b__20261003T145851Z__apmc5__b96d3b/attempt
+    role: run_of_record
+    primary: true
+    proof_set: docs/notebooks/sph_crater_cp1b_full_b96d3b
+    note: CP1b approved
+    digests:
+      outputs/run_summary.json: ca7a156c8113da2c1c3833444595ef2b89d5fd3a0060690324f950ca46662af2
+      outputs/tables/gates.csv: 9fcef0ee8cedc4ba4fe67fcdb5a345d969d4dbed0730df08e5396291a9def375
+      outputs/figures/c3_crater_views.png: 793a3643369c5c25bf83396e4b302d0dd9c8623292d6eaed960b5f1fb08fc17d
+      exports/sph_crater_cp1b/sph_crater_cp1b.ipynb: c5bdae693c326d2734324eb5e09f8462e633ae2ef4fe84e9e187207d1fb857a2
+  - attempt: sph_crater_ladder__20261003T225845Z__apmc5__9553e4
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_crater_ladder__20261003T225845Z__apmc5__9553e4/attempt
+    role: calibration
+    notebook: notebooks/experiments/semantics_zones_anomalies/sph_crater_ladder.py
+    note: coating calibration; the 25 nm cases run in this attempt
+    digests:
+      outputs/run_summary.json: 990f0158fb7e1779edb554e4e1b4f96803a015a908ac2753de1b156e6680eab1
+      outputs/tables/gates.csv: dfd04e493d2f2939c71d8eb71a21d3cab315d0d6dd1dac18b0aab5481a548d84
+      exports/sph_crater_ladder/sph_crater_ladder.ipynb: b9bc02d4af36c8e853162da5281c04a307f68dc125a259ab5a6fdcfdd1c424e8
+  - attempt: sph_crater_cp1__20261003T015722Z__apmc5__ebab23
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_crater_cp1__20261003T015722Z__apmc5__ebab23/attempt
+    role: superseded
+    notebook: notebooks/experiments/semantics_zones_anomalies/sph_crater_cp1.py
+    proof_set: docs/notebooks/sph_crater_cp1_full_ebab23
+    note: CP1, superseded by CP1b
+    digests:
+      outputs/run_summary.json: 5348936f2c6f2e6ddc396173f5003bd835b87eea65a2940fb71d2ae233e56c39
+      outputs/tables/gates.csv: 11e39af6c35c84b176c04bcb3ccd57f65b04af150c4af0397894a5399ad3ab40
+      outputs/figures/c3_crater_views.png: 39ba9baaa834e84e529aa11596a1706877260eea957bbf7e180f567fab67c8ef
+      exports/sph_crater_cp1/sph_crater_cp1.ipynb: 099f5bf4a6a98a6800a0535f62c6183d46d7c44b9cf35c28b511fdb04eb2fdc5
+  roman:
+  - attempt: sph_crater_cp1b__20261004T163402Z__apmc5__d736d5
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_crater_cp1b__20261004T163402Z__apmc5__d736d5/attempt
+    role: target_run
+    note: run by lane L1, D-apmc5-391 to D-apmc5-394
+    digests: {}
+gates: outputs/tables/gates.csv
+summary: outputs/run_summary.json
+figure: outputs/figures/c3_crater_views.png
+gaps: outputs/tables/gaps.csv
+headline:
+- label: C3 crater depth (m)
+  file: outputs/tables/c3_crater_metrics.csv
+  column: depth
+  where:
+    name: c3_a20
+- label: C3 level diameter (m)
+  file: outputs/tables/c3_crater_metrics.csv
+  column: diameter_at_level
+  where:
+    name: c3_a20
+- label: C3 rim height (m)
+  file: outputs/tables/c3_crater_metrics.csv
+  column: rim_height
+  where:
+    name: c3_a20
+- label: C3 segment wavefront error (nm rms)
+  file: outputs/tables/c3_crater_metrics.csv
+  column: wfe_rms_nm
+  where:
+    name: c3_a20
+- label: gates passed
+  file: outputs/run_summary.json
+  key: gates_passed
+- label: gates
+  file: outputs/run_summary.json
+  key: gates

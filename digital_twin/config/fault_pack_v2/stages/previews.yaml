@@ -1,0 +1,30 @@
+schema: fault-pack-v2-stage-card-v1
+stage: previews
+task_card: G1-24
+owner: L6
+checkpoint:
+  id: null
+  decisions:
+  - D-apmc5-497
+notebook: notebooks/experiments/semantics_zones_anomalies/anomaly_scene_combined_v1.py
+entry_point: sbatch/run_anomaly_scene_combined_v1.sbatch
+target_knob: DT_TARGET
+approval:
+  state: stopped
+  detail: superseded_by_combined_scene
+  decisions:
+  - D-apmc5-497
+  note: the critical path replaced preview P1 with the first look of the combined scene and deferred P2 and P3; the flagship combined scene stands as the preview
+runs:
+  jwst:
+  - attempt: anomaly_scene_combined_v1__20261005T064357Z__apmc5__35e4d9
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_combined_v1__20261005T064357Z__apmc5__35e4d9/attempt
+    role: preview
+    primary: true
+    note: 'flagship combined_full: job 10788, full mode, commit 4b9c2e99, 19 drawn damages (D-apmc5-517, D-apmc5-519)'
+    digests:
+      outputs/run_summary.json: f05f11904efcac6eaef4552152bfc34e08c0481e36dea1528686f45c68a7954a
+      outputs/tables/anomaly_table.csv: a483a673158e96ba25aebb6101a6bc0cdc4a8410a1417e97f7758e4d955f36af
+gates: null
+summary: outputs/run_summary.json
+gaps: null

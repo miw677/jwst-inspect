@@ -21,3 +21,6 @@ runs/
 latest_*_run.txt
 NASA-3D-Resources/
 _pre_monorepo_backup/
+
+# Generated native capture helpers and scene wrappers
+/benchmark/.native-runtime/

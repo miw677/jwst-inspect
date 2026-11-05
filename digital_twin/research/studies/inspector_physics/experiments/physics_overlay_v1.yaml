@@ -1,0 +1,20 @@
+schema: digital-twin-experiment-v1
+id: physics_overlay_v1
+study: inspector_physics
+protocol: physics_overlay_v1
+week_navigation: week_07
+inputs:
+  - role: mass_budget
+    path: config/targets/jwst/mass_budget.yaml
+  - role: mechanisms
+    path: config/targets/jwst/articulation.yaml
+outputs:
+  - interface/physics_v1.usda
+  - reports/physx_episode.json
+  - interface/articulation_v1.usda
+  - reports/articulation_suite.json
+  - reports/acceptance.json
+knobs:
+  DT_TARGET: target config layer selection, default jwst
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: defined_not_executed

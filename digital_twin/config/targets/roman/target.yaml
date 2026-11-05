@@ -1,0 +1,263 @@
+# Roman target layer: everything that names this telescope rather than the pipeline; overridable with DT_<NAME>.
+# Retargeted for roman_inspect_scene v4 onto NASA's RST_Model_V004 through roman_reference_model v1, with the published
+# NASA sources cited in reference_dimensions.yaml, mass_budget.yaml and mission_state_2026.yaml beside this file. Relative paths resolve against the package root.
+layer: target
+target: roman
+knobs:
+  TARGET_ID:
+    value: roman
+    note: target identity carried into run metadata and release manifests
+  TARGET_DISPLAY_NAME:
+    value: Nancy Grace Roman Space Telescope
+    note: human-facing target name for reports and figures
+  REFERENCE_STAGE:
+    value: /data/shared/assets/digital_twin/roman_reference_model/versions/v1/layers/geometry_v004.usda
+    note: the geometry layer of the published reference model, NASA's RST_Model_V004 conversion aligned to the Roman body frame and scaled from published dimensions, pinned by its versions path; the reference model's lights and flight state stay out of the rebuild, which brings its own environment
+  RAW_GLB:
+    value: /data/shared/raw/roman_geometry/RST_Model_V004.glb
+    note: the lowest-level machine-readable source geometry, NASA's 2025 Roman model RST_Model_V004 from the commissioning page; uncompressed, so the decode stage passes it through unchanged
+  SHADING_NETWORK_JSON:
+    value: /data/shared/assets/digital_twin/roman_reference_model/versions/v1/reports/shading_network_v004.json
+    note: material to mesh assignment and textures derived from the V004 GLB's 15 glTF materials, joined to the reference model's source by exact name
+  SOURCE_IMAGES_DIR:
+    value: /data/shared/assets/digital_twin/roman_reference_model/versions/v1/source/textures
+    note: the 16 textures V004 embeds, as the converter wrote them beside the reference model's source
+  TEXTURE_GLOB:
+    value: '*.jpg,*.png'
+    note: V004 embeds JPEG and PNG maps, which the converter writes beside the reference model's source under their image names
+  TEXTURE_PATHTRACED_ROLES:
+    value: color,normal
+    note: the glTF base colour and tangent-space normal maps the material library binds; the metallic-roughness and specular maps are recorded unbound
+  TEXTURE_LEGACY_ROLES:
+    value: occlusion
+    note: the glTF ambient-occlusion bake, which path tracing computes for itself, so it is recorded and left unbound
+  MATERIAL_ROLE_TO_USDSHADE:
+    value: color:diffuseColor,normal:normal
+  MATERIAL_RAW_COLORSPACE_ROLES:
+    value: normal,metallic_roughness,occlusion
+    note: data maps read without the sRGB transfer
+  MATERIAL_NORMAL_ROLES:
+    value: ''
+    note: V004 carries no height maps to convert
+  MATERIAL_TANGENT_NORMAL_ROLES:
+    value: normal
+    note: glTF normal maps are tangent-space already, so they bind with the normal scale and bias and are never converted
+  OPTICAL_CONSTANTS_DIR:
+    value: /data/shared/raw/env_lighting/optical_constants
+  SOLAR_SPECTRUM_CSV:
+    value: /data/shared/raw/env_lighting/solar/tsis1_hsrs.csv
+  STARMAP_DIR:
+    value: /data/shared/raw/env_lighting/starmaps
+  EPHEMERIS_DIR:
+    value: /data/shared/raw/jwst_ephemeris
+    note: Roman flies to the same Sun-Earth L2 region and has no published flight ephemeris before launch, so the JWST L2 ephemeris supplies the representative epoch sun geometry; the substitution rides on the sun vector artifact
+  EPHEMERIS_EPOCH_UTC:
+    value: 2026-07-27T00:00:00
+    note: the programme epoch, shared with the JWST target so cross-target renders carry the same sun
+  REQUIRED_COATING_ELEMENTS:
+    value: Ag,Al,Si
+    note: protected silver for the primary mirror (NASA Roman primary mirror completion release), aluminium for structures, silicon for the solar cells
+  PRIMARY_MIRROR_SEGMENTS:
+    value: 1
+    units: prims
+    note: the primary is a monolithic 2.4 m mirror, so the posable-segment floor is exactly one
+  SUNSHIELD_LAYERS:
+    value: 0
+    units: prims
+    note: Roman has no layered sunshield; the solar array sun shield is a panel structure declared in scene_components.yaml, and a zero floor keeps the layered-membrane gate from asserting hardware this observatory does not carry
+  LABEL_COVERAGE_FLOOR:
+    value: 1.0
+    units: fraction
+  PUBLISHED_PRIMARY_DIAMETER_M:
+    value: 2.4
+    units: m
+    note: published Roman primary mirror diameter (science.nasa.gov Roman telescope page)
+  SCENE_CONTRACT:
+    value: config/targets/roman/scene_contract.yaml
+    note: the Roman scene contract the labels and gate stages score against, one to one with the subtree specification
+  EXPOSURE_CLIPPED_MAX:
+    value: 0.5
+    units: fraction
+    note: the sun-facing silver monolith is bimodal, a blazing mirror face over a near-black body, so at any exposure whose median sits in band more than a quarter of the subject clips; the ceiling admits the measured specular share without letting the whole frame blow out
+  EXPOSURE_LADDER:
+    value: 32.0,2e-9,1
+    note: V004's sunlit view is dominated by glossy solar cells that reflect almost nothing toward the camera in a scene without an environment, so the subject median is 0.028 at the common 2 s ceiling with 1.5 percent clipped (chain test 13088, renders/reference/capture_report.json); half the subject sits at or below that median, so the bracket reaches 32 s, where the approach calibration view lands in band at 8 s with two stops of headroom for the measured materials
+  EXPOSURE_LADDER_TEST:
+    value: 32.0,2e-9,2
+    note: the test ladder keeps its two-stop step and reaches the same 32 s ceiling, so its points still include 8 s
+  RAW_ALIGN_ROTATE_X_DEG:
+    value: 0.0
+    note: roman_reference_model v1 keeps V004's glTF axes as its scene frame (aperture toward -X, sun side +Y) inside a Z-up stage, so the raw conversion aligns without the Y-up to Z-up quarter turn; the v3 chain applied it and its raw import sat with Y and Z swapped against the reference
+  RESIDUAL_FRACTION_CEILING:
+    value: 0.2
+    units: fraction
+    note: the four fragments the V004 census leaves as residual (4 of 49 meshes) sit well under this ceiling, kept from the earlier target so a claiming regression still fails
+  SEGMENT_CLAIM_MATERIALS:
+    value: Mirror
+    note: V004's Mirror material identifies the monolithic primary directly
+  ASSEMBLY_CLASS_ORDER:
+    value: primary_mirror,secondary_mirror,secondary_support_strut,optical_barrel,aperture_cover,wide_field_instrument,coronagraph,instrument_module,support_truss,spacecraft_bus,star_tracker,solar_array_sunshield,high_gain_antenna
+    note: the narrative build order of the assembly-steps figure over the V004 classes, optics first; V004 shows no thruster geometry, so propulsion_component is absent
+  LOD_SWEEP_VIEW_NAMES:
+    value: bus_detail,array_antenna_side,sunshield_top,three_quarter_upper
+    note: the sunlit Roman views that carry decimation-sensitive detail; the common mirror-facing views look down the baffled barrel, where the denoiser-off reference arm renders no light path at the ladder samples and its median stays zero at every exposure (job 7982)
+  LOD_SWEEP_VIEW_NAMES_TEST:
+    value: bus_detail
+    note: the first sweep view, for the structural pass
+  LOD_PROTECT_PATTERNS:
+    value: /World/PrimaryMirror,/World/SolarArraySunShield,/World/HighGainAntenna,/World/OpticalBarrel
+    note: composed path prefixes held at full resolution in every candidate; the mirror, the combined solar array sunshield, the antenna dish and the optical barrel are this target's optically critical surfaces
+  LOD_REQUIRE_PROTECTED:
+    value: /World/PrimaryMirror,/World/SolarArraySunShield,/World/HighGainAntenna,/World/OpticalBarrel
+    note: prefixes that must each protect at least one mesh on the release candidate; the same four optically critical subtrees the protection patterns hold at full resolution
+  SEGMENT_SEMANTIC_CLASS:
+    value: primary_mirror
+    note: the monolithic mirror carries the target taxonomy's own class; the segment suffix is a JWST vocabulary fact
+  SEGMENT_SPAN_SHAPE:
+    value: circular
+    note: the primary is a monolithic round mirror, so the span target is its diameter rather than a hexagon derivation
+  SEGMENT_FLAT_TO_FLAT_M:
+    value: 2.4
+    units: m
+    note: the monolithic mirror's published diameter is the plate span the selection derives from
+  RIG_WORLD_PRIM:
+    value: /World
+    note: prim whose geometry subtrees define the rig envelope on the converted reference stage
+  RIG_EXCLUDE:
+    value: Camera,Light,env_light,_materials,Environment,FlightState
+    note: helper scopes excluded from the envelope so the rig frames the telescope; V004's Cube is a real sun-shield plate, so it is no longer excluded, and the reference model's environment and flight-state prims carry no geometry
+  ZONE_KEEPOUT_ENVELOPE_RATIO:
+    value: 1.15
+    units: ratio
+    note: keep-out shell radius as a multiple of the measured observatory bounding radius; shared with the JWST target because the safety concept is target-agnostic
+  ZONE_STANDOFF_ENVELOPE_RATIO:
+    value: 1.6
+    units: ratio
+  ZONE_CORRIDOR_ENVELOPE_RATIO:
+    value: 2.4
+    units: ratio
+  ZONE_SURVEY_ENVELOPE_RATIO:
+    value: 1.35
+    units: ratio
+  MIRROR_TABLE:
+    value: Ag_Johnson
+    note: measured silver n and k table grounding the primary mirror coating (Johnson and Christy 1972 via refractiveindex.info); Roman's mirror is protected silver under 400 nm thick per the NASA completion release
+  KAPTON_ALUMINIUM_TABLE:
+    value: Al_McPeak
+    note: aluminium table grounding coated structural surfaces; carried from the measured corpus
+  MLI_ALUMINIUM_TABLE:
+    value: Al_McPeak
+  TRUSS_ALUMINIUM_TABLE:
+    value: Al_Mathewson
+  BUS_ALUMINIUM_TABLE:
+    value: Al_McPeak
+  BUS_SEMANTIC_CLASS:
+    value: spacecraft_bus
+    note: the taxonomy class the bus surface material dresses
+  GLARE_NUMERATOR_CLASSES:
+    value: primary_mirror
+    note: the specular mirror class in the glare ratio
+  GLARE_DENOMINATOR_CLASSES:
+    value: spacecraft_bus,optical_barrel
+    note: the aluminium-coated structural classes in the glare ratio
+  GLARE_EXPECTED_CHANGE:
+    value: config/targets/roman/glare_expected_change_v4.yaml
+    note: the declared change v4 (a rebuild from NASA's V004 model) makes against the certified v3 package; GATE-06 accepts a shift beyond tolerance only as this change
+  GLARE_BASELINE_PACKAGE:
+    value: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/roman_inspect_scene_v3.usda
+    note: the certified Roman v3 package root, rendered twice by the gate at the candidate's views and exposure; its bytes are checked against the package manifest before it stands as the baseline
+  SUBTREE_SPEC:
+    value: config/targets/roman/subtree_spec.yaml
+    note: mesh-name selection rules over the V004 census for the component subtrees; a relative value resolves against the package root
+  REFERENCE_DIMENSIONS:
+    value: config/targets/roman/reference_dimensions.yaml
+    note: published Roman dimensions with a citation per row; a relative value resolves against the package root
+  LIGHTING_PRESETS:
+    value: config/targets/roman/lighting_presets.yaml
+    note: named sun directions the release ships; a relative value resolves against the package root
+  OWNERS:
+    value: config/targets/roman/owners.yaml
+    note: who owns an open gate finding; a relative value resolves against the package root
+  VALIDATOR_ALLOWLIST:
+    value: config/targets/roman/validator_allowlist.yaml
+    note: starts empty; entries land only with the run id that measured them; a relative value resolves against the package root
+  RELEASE_PROVENANCE:
+    value: config/targets/roman/release_provenance.yaml
+    note: source, licence and intended use per package role; a relative value resolves against the package root
+  SCENE_COMPONENTS:
+    value: config/targets/roman/scene_components.yaml
+    note: required hierarchy and safety regions with this target's count floors; a relative value resolves against the package root
+  TAXONOMY:
+    value: config/targets/roman/taxonomy.yaml
+    note: semantic vocabulary with stable ids; zone ids shared with the JWST target; a relative value resolves against the package root
+  MASS_BUDGET:
+    value: config/targets/roman/mass_budget.yaml
+    note: cited masses with the remainder distributed by hull-volume share; a relative value resolves against the package root
+  RELEASE_NAME:
+    value: roman_inspect_scene_v4
+    note: the package name the Roman pipeline rebuild produces; v4 rebuilds from NASA's RST_Model_V004 through roman_reference_model v1 and supersedes v3, which derived from the 2015 AFTA-era model A
+  RELEASE_EXTERNAL_ROOTS:
+    value: /data/shared/raw,/data/shared/assets/digital_twin/roman_reference_model/versions/v1
+    note: the release references the reference model's geometry and its carried layers at their pinned versions path, the one deliverable outside the shared raw tree it depends on
+  RELEASE_CARRIED_LAYERS:
+    value: /data/shared/assets/digital_twin/roman_reference_model/versions/v1/layers/technical_metadata_v1.usda,/data/shared/assets/digital_twin/roman_reference_model/versions/v1/layers/flight_track_v1.usda
+    note: the reference model's technical metadata and its flight track (the light-free flight-state layer), sublayered weakest so the build's own lighting presets keep every opinion
+  RELEASE_POINTER_NAME:
+    value: roman_inspect_scene_v0.usd
+    note: the stable pointer name written beside a promoted package
+  APPEARANCE_SPEC:
+    value: config/targets/roman/appearance_spec.yaml
+    note: schema-2 appearance specification the audit reads and the measured stage authors from v0.3 on; a relative value resolves against the package root
+  APPEARANCE_OPTICAL_CLASSES:
+    value: primary_mirror,secondary_mirror
+    note: classes whose surfaces are optical; a coincident pair counts when one of them is optical
+  APPEARANCE_FACETING_CLASSES:
+    value: primary_mirror,secondary_mirror
+    note: mirror classes on which faceted normals over a smoothly curved face are a finding
+  AUDIT_STAGE:
+    value: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/roman_inspect_scene_v5.usda
+    note: release root the appearance audit reads by default, the current published version pinned by its versions path; a candidate is audited by overriding DT_AUDIT_STAGE
+  AUDIT_RENDER_DIR:
+    value: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/validation_renders/mirror_specular
+    note: the audited release's retained validation renders, read for pixel attribution
+  AUDIT_EXAMPLE_VIEWS:
+    value: three_quarter_upper,bus_detail,array_antenna_side
+    note: retained views shown with attributed overlays; the JWST-shaped rig frames the Roman mirror in few views (D-apmc5-050), so these carry the barrel, bus, sun shield and antenna
+  MATERIALS_SPEC_SCHEMA:
+    value: 2
+    note: from release v0.3 the measured stage authors the schema-2 appearance specification, one family per class and source material
+  APPEARANCE_GATE:
+    value: true
+    note: releases built under the appearance specification carry the appearance_integrity acceptance dimension
+  APPEARANCE_FIXES:
+    value: config/targets/roman/appearance_fixes.yaml
+  CAMERA_RIG_CONFIG:
+    value: config/targets/roman/camera_rig.yaml
+    note: the Roman rig keeps the common view names with look-at points measured on the V004 census; a relative value resolves against the package root
+  PARAMETRIC_PARTS:
+    value: ""
+    note: retired for v4 because V004 carries the flight configuration the parametric parts approximated on model A, so no part is authored
+  FAULT_REGISTRY:
+    value: config/targets/roman/fault_registry.yaml
+    note: the G1-24 registry the damaged-target scenario draws its variants from, mapped onto Roman by family_class; a relative value resolves against the package root
+  FIRSTLOOK_CALIBRATION_VIEW:
+    value: three_quarter_upper
+    note: the first look lights the reference with the epoch sun alone, which falls on the sunlit array face this view sees (subject median 0.084 at 8 s on the geometry check), while the approach view sits in shadow there (median 0 at every point to 32 s, chain test job 13126)
+  FIRSTLOOK_VIEW_NAMES_TEST:
+    value: mirror_face_on,three_quarter_upper,sunshield_top
+    note: the first-look views of a test run, carrying the calibration view
+  RENDER_EXPOSURE_CALIBRATION_VIEW:
+    value: approach
+    note: the label-coverage and validation sets render under the validation sun, where V004's close rig views are dominated by black MLI and glossy cells (subject medians 0.004 to 0.012 at 2 s, admissible only at 64 to 256 s) while the whole-observatory approach view lands in band at 8 s with 21 percent clipped (calibration-view probe over every rig view of the chain-test label scene, D-apmc5-591)
+  RENDER_VALIDATE_VIEW_NAMES_TEST:
+    value: mirror_face_on,sunshield_top,approach
+    note: the label-coverage and validation views of a test run, carrying the approach calibration view
+  FILMSTRIP_OWN_EXPOSURE_STAGES:
+    value: segments_extracted
+    note: the rebuild filmstrip's mirror-alone stage saturated at the per-view exposure the dark final stage metered (probe medians 1.0 at both points, chain test job 13149), so it brackets its own exposure; every other stage keeps the final stage's exposure so the frames compare
+  FILMSTRIP_OWN_EXPOSURE_CALIBRATION_VIEW:
+    value: mirror_face_on
+    note: segments_extracted holds the primary mirror alone, so most rig views frame almost nothing; bracketed per view, sunshield_top showed 1.1 percent subject against the 2 percent floor at every point and the stage failed (job 13259), while mirror_face_on frames the segments at 5.8 percent, so the stage brackets one exposure there for all its views
+  RELEASE_EXPOSURE_MODE:
+    value: ladder
+    note: the packaged v4 root, with its appearance and repair layers, saturated at the exposure validation metered on the candidate (median 1.0 at 0.5 s against 0.26 on the candidate, chain test job 13157) and so did the v3 glare baseline, so each release arm meters its own scene; the glare checks compare per-render ratios, where exposure cancels

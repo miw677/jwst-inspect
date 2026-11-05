@@ -1,0 +1,47 @@
+schema: digital-twin-experiment-v1
+id: appearance_audit_v1
+study: materials_radiometry
+protocol: appearance_audit_v1
+week_navigation: week_09
+inputs:
+  - role: release_under_audit
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/jwst_inspect_scene_v1_1.usda
+  - role: release_under_audit
+    path: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/roman_inspect_scene_v0_2.usda
+  - role: appearance_specification
+    path: config/targets/jwst/appearance_spec.yaml
+  - role: appearance_specification
+    path: config/targets/roman/appearance_spec.yaml
+  - role: reference_photographs
+    path: /data/shared/raw/telescope_photos/appearance_refs.csv
+outputs:
+  - reports/findings.csv
+  - reports/prims.csv
+  - reports/materials.csv
+  - reports/pairs.csv
+  - reports/attribution.csv
+  - reports/audit_summary.json
+  - figures/findings_by_kind.png
+  - figures/coincident_surfaces.png
+  - figures/normal_map_checks.png
+  - figures/spec_mismatch.png
+  - figures/family_evidence.png
+knobs:
+  DT_TARGET: target whose release, specification and renders are audited
+  DT_AUDIT_STAGE: release root under audit; the target's current published version by default
+  DT_AUDIT_RENDER_DIR: the release's retained validation renders used for attribution
+  DT_AUDIT_EXAMPLE_VIEWS: retained views shown with attributed overlays
+serves:
+  - G1-05 MDL material library, target-specific audit of every binding against a physical family
+  - G1-06 automated acceptance, the appearance integrity rules the release gate applies
+  - G1-28 provenance, every appearance parameter tied to a source or a stated assumption
+status: executed
+attempts:
+  - root: records/runs/materials_radiometry/appearance_audit_v1__20260927T182622Z__apmc5__273660
+    note: "run of record on JWST v1.1: job 7939 at 94b39722, one slice of the interactive tier, 1,657 bindings over 1,600 meshes, 3,394 findings (20 coincident optical pairs, 18 of them each segment face with its body at under 0.06 mm, 6 of 6 normal-input maps invalid, 736 placeholder bindings, 1,657 off specification), acceptance 5/5; proof set docs/notebooks/appearance_audit_v1_full_273660"
+  - root: records/runs/materials_radiometry/appearance_audit_v1__20260927T182622Z__apmc5__024e03
+    note: "run of record on Roman v0.2: job 7940 at 94b39722, 36 bindings over 36 meshes, 48 findings (36 off specification, 11 placeholder bindings, 1 faceted mirror face), acceptance 5/5; proof set docs/notebooks/appearance_audit_v1_full_024e03"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/appearance_audit_v1__20260927T182517Z__apmc5__cfa36b
+    note: "test mode on JWST v1.1, job 7936, acceptance 5/5"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/appearance_audit_v1__20260927T182421Z__apmc5__ff375b
+    note: "test mode, job 7933, stopped at the inventory cell on a stage status the report harness does not accept; fixed in 94b39722"

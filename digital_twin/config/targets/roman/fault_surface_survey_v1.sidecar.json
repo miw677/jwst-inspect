@@ -1,0 +1,13 @@
+{
+  "generated_by": "python -m programs.fault_inject survey",
+  "stage": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/roman_inspect_scene_v3.usda",
+  "stage_sha256": "72e8da51571e5fa0968493252de7f57c2b8cde26e91e39feeb80b8f830eda463",
+  "classes": [
+    "primary_mirror",
+    "solar_array_sunshield",
+    "spacecraft_bus:silver_mli",
+    "optical_barrel:silver_mli"
+  ],
+  "table_sha256": "254c63bdaef02576a30edf844ad361252ff8e4ce04c7bcad7079f61639fdd93a",
+  "rule": "face edge is the square root of twice a face's area, the leg of the equivalent right triangle"
+}

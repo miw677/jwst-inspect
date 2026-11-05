@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "shadow_proof_v1_full_aacf28",
+ "description": "shadow_proof_v1 full run, job 25884: the pre-registered conditions A to F on six shadow-side poses per target with the proof verdicts, and the Section 7 section survey of six labelled sections per target in conditions A, B, Z, C and D; acceptance SP-01 to SP-08 green",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/shadow_proof_v1__20261025T010718Z__apmc5__aacf28",
+ "created_utc": "2026-10-25T01:33:53Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "shadow_proof_v1": {
+    "ipynb": 150,
+    "html": 129,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "shadow_proof_v1_full_aacf28/shadow_proof_v1.ipynb",
+   "stage": "shadow_proof_v1",
+   "kind": "ipynb",
+   "sha256": "81cdf38981fa1b7164c3681b65e87ac53c391e8f48c7e03112f0f7466961cb91",
+   "bytes": 8211034,
+   "source_sha256": "c4dd226c650c1d1a2767bdd5e637c8c9125f24eb8efb332b7ac642039588367c",
+   "run_id": "20261025T010728Z_shadow_proof_v1_full",
+   "slurm_job_id": "25884",
+   "run_mode": "full"
+  },
+  {
+   "path": "shadow_proof_v1_full_aacf28/shadow_proof_v1.html",
+   "stage": "shadow_proof_v1",
+   "kind": "html",
+   "sha256": "e476ec66731451d90b53b2afcfc0252762320ab408e9bd24d4ec798f3fdd212c",
+   "bytes": 8829493,
+   "source_sha256": "15f23c557ed585348615ef4f8ac9261afaa0072e06358ef7adde889fd4a83cf4",
+   "run_id": "20261025T010728Z_shadow_proof_v1_full",
+   "slurm_job_id": "25884",
+   "run_mode": "full"
+  },
+  {
+   "path": "shadow_proof_v1_full_aacf28/shadow_proof_v1.pdf",
+   "stage": "shadow_proof_v1",
+   "kind": "pdf",
+   "sha256": "9fa100b1151fc75222dda4bc8979810a693f2654fe9cfbb24157d91cb0350cf2",
+   "bytes": 6816156,
+   "source_sha256": "bf984256b7a26a9459d8c344a23d9603b7c8a969219161f37ad5009fcd7c33a2",
+   "run_id": "20261025T010728Z_shadow_proof_v1_full",
+   "slurm_job_id": "25884",
+   "run_mode": "full"
+  }
+ ]
+}

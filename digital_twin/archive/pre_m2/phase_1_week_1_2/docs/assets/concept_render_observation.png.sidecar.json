@@ -1,0 +1,11 @@
+{
+ "bytes": 1745939,
+ "carries_measured_values": false,
+ "concept": "a renderer is an observation model",
+ "created_utc": "2026-08-07T04:27:09Z",
+ "document": "docs/phase1_findings.md",
+ "generator": "AI image generation, prompted and visually reviewed by apmc5",
+ "kind": "conceptual illustration",
+ "note": "illustrative only; every measured figure in this report is a run artifact with its own sidecar naming the numbers it displays",
+ "sha256": "bba0537c6d97ea357a20cd111ad897da827ba99637fe41c283b9a788a64131d5"
+}

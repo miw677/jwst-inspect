@@ -1,0 +1,638 @@
+config_hash: 55cb13afa926d064eaedf3c7a5412f3324c87e67c150c835ccbdd6f33c9db9ca
+knobs:
+  CACHE_ENABLED:
+    knob: CACHE_ENABLED
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: 'True'
+  CACHE_REFRESH:
+    knob: CACHE_REFRESH
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: 'False'
+  CACHE_ROOT:
+    knob: CACHE_ROOT
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: /data/groups/digital_twin/runs/_cache
+  CAMERA_RIG_CONFIG:
+    knob: CAMERA_RIG_CONFIG
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: /data/groups/digital_twin/config/camera_rig.yaml
+  CONTRACT_DEFAULT_PRIM:
+    knob: CONTRACT_DEFAULT_PRIM
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: World
+  CONTRACT_LABEL_ATTRIBUTE:
+    knob: CONTRACT_LABEL_ATTRIBUTE
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: semantic:class
+  CONTRACT_MAX_UNRESOLVED:
+    knob: CONTRACT_MAX_UNRESOLVED
+    note: ''
+    source: default
+    units: references
+    valid: ''
+    value: '0'
+  CONTRACT_METERS_PER_UNIT:
+    knob: CONTRACT_METERS_PER_UNIT
+    note: ''
+    source: default
+    units: m/unit
+    valid: ''
+    value: '1.0'
+  CONTRACT_UP_AXIS:
+    knob: CONTRACT_UP_AXIS
+    note: ''
+    source: default
+    units: ''
+    valid: X|Y|Z
+    value: Z
+  CONVERSION_FIDELITY_FLOOR:
+    knob: CONVERSION_FIDELITY_FLOOR
+    note: ''
+    source: default
+    units: fraction
+    valid: ''
+    value: '1.0'
+  DATA_ROOT:
+    knob: DATA_ROOT
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: /data/shared/raw
+  EXPOSURE_BAND_HIGH:
+    knob: EXPOSURE_BAND_HIGH
+    note: ''
+    source: default
+    units: fraction
+    valid: ''
+    value: '0.9'
+  EXPOSURE_BAND_LOW:
+    knob: EXPOSURE_BAND_LOW
+    note: ''
+    source: default
+    units: fraction
+    valid: ''
+    value: '0.05'
+  EXPOSURE_CLIPPED_MAX:
+    knob: EXPOSURE_CLIPPED_MAX
+    note: ''
+    source: default
+    units: fraction
+    valid: ''
+    value: '0.25'
+  EXPOSURE_DEPTH_BACKGROUND_FACTOR:
+    knob: EXPOSURE_DEPTH_BACKGROUND_FACTOR
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: '3.0'
+  EXPOSURE_FILM_ISO:
+    knob: EXPOSURE_FILM_ISO
+    note: ''
+    source: default
+    units: ISO
+    valid: ''
+    value: '100.0'
+  EXPOSURE_F_NUMBER:
+    knob: EXPOSURE_F_NUMBER
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: '5.0'
+  EXPOSURE_LADDER:
+    knob: EXPOSURE_LADDER
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: 2.0,2e-9,1
+  EXPOSURE_LADDER_SPP:
+    knob: EXPOSURE_LADDER_SPP
+    note: ''
+    source: default
+    units: samples
+    valid: ''
+    value: '32'
+  EXPOSURE_LADDER_TEST:
+    knob: EXPOSURE_LADDER_TEST
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: 2.0,2e-9,4
+  EXPOSURE_PROBE_STOPS:
+    knob: EXPOSURE_PROBE_STOPS
+    note: ''
+    source: default
+    units: stops
+    valid: ''
+    value: '2.0'
+  EXPOSURE_RESPONSIVITY:
+    knob: EXPOSURE_RESPONSIVITY
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: '1.0'
+  EXPOSURE_SETTLE_STEPS:
+    knob: EXPOSURE_SETTLE_STEPS
+    note: ''
+    source: default
+    units: steps
+    valid: ''
+    value: '1'
+  EXPOSURE_SRGB_TO_GAMMA:
+    knob: EXPOSURE_SRGB_TO_GAMMA
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: 'True'
+  EXPOSURE_SUBJECT_MIN_FRACTION:
+    knob: EXPOSURE_SUBJECT_MIN_FRACTION
+    note: ''
+    source: default
+    units: fraction
+    valid: ''
+    value: '0.02'
+  EXPOSURE_TARGET_MEDIAN:
+    knob: EXPOSURE_TARGET_MEDIAN
+    note: ''
+    source: default
+    units: fraction
+    valid: ''
+    value: '0.2121'
+  EXPOSURE_TONEMAP_OP:
+    knob: EXPOSURE_TONEMAP_OP
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: '1'
+  FIGURE_DPI:
+    knob: FIGURE_DPI
+    note: ''
+    source: default
+    units: dpi
+    valid: ''
+    value: '140'
+  FIRSTLOOK_CALIBRATION_VIEW:
+    knob: FIRSTLOOK_CALIBRATION_VIEW
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: three_quarter_upper
+  FIRSTLOOK_HEIGHT:
+    knob: FIRSTLOOK_HEIGHT
+    note: ''
+    source: default
+    units: px
+    valid: ''
+    value: '540'
+  FIRSTLOOK_REQUIRED_MIB:
+    knob: FIRSTLOOK_REQUIRED_MIB
+    note: ''
+    source: default
+    units: MiB
+    valid: ''
+    value: '11602'
+  FIRSTLOOK_TIMEOUT_S:
+    knob: FIRSTLOOK_TIMEOUT_S
+    note: ''
+    source: default
+    units: s
+    valid: ''
+    value: '3600'
+  FIRSTLOOK_TOTAL_SPP:
+    knob: FIRSTLOOK_TOTAL_SPP
+    note: ''
+    source: default
+    units: samples
+    valid: ''
+    value: '32'
+  FIRSTLOOK_VIEW_NAMES:
+    knob: FIRSTLOOK_VIEW_NAMES
+    note: empty renders every rig view
+    source: default
+    units: ''
+    valid: ''
+    value: '[]'
+  FIRSTLOOK_VIEW_NAMES_TEST:
+    knob: FIRSTLOOK_VIEW_NAMES_TEST
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: '[''mirror_face_on'', ''three_quarter_upper'', ''sunshield_top'']'
+  FIRSTLOOK_WIDTH:
+    knob: FIRSTLOOK_WIDTH
+    note: ''
+    source: default
+    units: px
+    valid: ''
+    value: '960'
+  INTERFACE_DIR:
+    knob: INTERFACE_DIR
+    note: test mode reads and publishes its own tree so a pre-check can never overwrite
+      the live interface
+    source: default
+    units: ''
+    valid: ''
+    value: /data/groups/digital_twin/interface
+  INTERFACE_DIR_TEST:
+    knob: INTERFACE_DIR_TEST
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: /data/groups/digital_twin/interface_test
+  KIT_EXPERIENCE:
+    knob: KIT_EXPERIENCE
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: /isaac-sim/apps/isaacsim.exp.base.kit
+  KIT_WARMUP_STEPS:
+    knob: KIT_WARMUP_STEPS
+    note: ''
+    source: default
+    units: steps
+    valid: ''
+    value: '2'
+  LABEL_COVERAGE_FLOOR:
+    knob: LABEL_COVERAGE_FLOOR
+    note: ''
+    source: default
+    units: fraction
+    valid: ''
+    value: '1.0'
+  MANIFEST_CSV:
+    knob: MANIFEST_CSV
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: /data/shared/raw/manifest.csv
+  MANIFEST_SPOT_CHECK:
+    knob: MANIFEST_SPOT_CHECK
+    note: ''
+    source: default
+    units: files
+    valid: ''
+    value: '12'
+  MANIFEST_SPOT_CHECK_TEST:
+    knob: MANIFEST_SPOT_CHECK_TEST
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: '3'
+  MLFLOW_TASK_ID:
+    knob: MLFLOW_TASK_ID
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: G1-01
+  MODEL_A_STAGE:
+    knob: MODEL_A_STAGE
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: /data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc
+  OPTICAL_CONSTANTS_DIR:
+    knob: OPTICAL_CONSTANTS_DIR
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: /data/shared/raw/env_lighting/optical_constants
+  PRIMARY_MIRROR_SEGMENTS:
+    knob: PRIMARY_MIRROR_SEGMENTS
+    note: ''
+    source: default
+    units: prims
+    valid: ''
+    value: '18'
+  RAW_ALIGN_SCALE:
+    knob: RAW_ALIGN_SCALE
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: 'True'
+  RAW_ALIGN_TOLERANCE:
+    knob: RAW_ALIGN_TOLERANCE
+    note: ''
+    source: default
+    units: fraction
+    valid: ''
+    value: '0.01'
+  RAW_CREATE_WORLD_ROOT:
+    knob: RAW_CREATE_WORLD_ROOT
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: 'True'
+  RAW_GLB:
+    knob: RAW_GLB
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: /data/shared/raw/jwst_geometry/model_a/James_Webb_Space_Telescope_A.glb
+  RAW_IGNORE_ANIMATIONS:
+    knob: RAW_IGNORE_ANIMATIONS
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: 'True'
+  RAW_IGNORE_CAMERA:
+    knob: RAW_IGNORE_CAMERA
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: 'True'
+  RAW_IGNORE_LIGHT:
+    knob: RAW_IGNORE_LIGHT
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: 'False'
+  RAW_IMPORT_REQUIRED_MIB:
+    knob: RAW_IMPORT_REQUIRED_MIB
+    note: ''
+    source: default
+    units: MiB
+    valid: ''
+    value: '11602'
+  RAW_IMPORT_TIMEOUT_S:
+    knob: RAW_IMPORT_TIMEOUT_S
+    note: ''
+    source: default
+    units: s
+    valid: ''
+    value: '1800'
+  RAW_INTERFACE_DIR:
+    knob: RAW_INTERFACE_DIR
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: /data/groups/digital_twin/interface/raw_import_model_a
+  RAW_LIGHT_ANGLE_DEG:
+    knob: RAW_LIGHT_ANGLE_DEG
+    note: ''
+    source: default
+    units: degrees
+    valid: ''
+    value: '0.53'
+  RAW_LIGHT_INTENSITY:
+    knob: RAW_LIGHT_INTENSITY
+    note: matches the delivered reference SphereLight until week 3 calibrates physical
+      units
+    source: default
+    units: renderer intensity
+    valid: ''
+    value: '318.31'
+  RAW_MERGE_ALL_MESHES:
+    knob: RAW_MERGE_ALL_MESHES
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: 'False'
+  RAW_SUN_VECTOR_JSON:
+    knob: RAW_SUN_VECTOR_JSON
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: /data/groups/digital_twin/interface/sun_vector_at_epoch.json
+  RAW_USE_METER_AS_WORLD_UNIT:
+    knob: RAW_USE_METER_AS_WORLD_UNIT
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: 'True'
+  RENDER_DENOISER:
+    knob: RENDER_DENOISER
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: 'True'
+  REQUIRED_COATING_ELEMENTS:
+    knob: REQUIRED_COATING_ELEMENTS
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: '[''Au'', ''Al'', ''Si'']'
+  RESIDUAL_FRACTION_CEILING:
+    knob: RESIDUAL_FRACTION_CEILING
+    note: ''
+    source: default
+    units: fraction
+    valid: ''
+    value: '0.05'
+  RIG_EXCLUDE:
+    knob: RIG_EXCLUDE
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: '[''Camera'', ''Cube'', ''Light'', ''env_light'', ''_materials'']'
+  RIG_WORLD_PRIM:
+    knob: RIG_WORLD_PRIM
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: /root
+  RUNS_ROOT:
+    knob: RUNS_ROOT
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: /data/groups/digital_twin/runs
+  RUN_MODE:
+    knob: RUN_MODE
+    note: full is the release run on full data; test is a reduced pre-check over the
+      same code paths
+    source: default
+    units: ''
+    valid: full|test
+    value: full
+  SHADING_NETWORK_JSON:
+    knob: SHADING_NETWORK_JSON
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: /data/shared/raw/jwst_geometry/model_a/shading_network_model_a.json
+  SOLAR_CONSTANT_REFERENCE_W_M2:
+    knob: SOLAR_CONSTANT_REFERENCE_W_M2
+    note: ''
+    source: default
+    units: W/m^2
+    valid: ''
+    value: '1361.0'
+  SOLAR_CONSTANT_TOLERANCE:
+    knob: SOLAR_CONSTANT_TOLERANCE
+    note: ''
+    source: default
+    units: fraction
+    valid: ''
+    value: '0.15'
+  SOLAR_SPECTRUM_CSV:
+    knob: SOLAR_SPECTRUM_CSV
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: /data/shared/raw/env_lighting/solar/tsis1_hsrs.csv
+  SOURCE_IMAGES_DIR:
+    knob: SOURCE_IMAGES_DIR
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: /data/shared/raw/jwst_geometry/model_a/src/sourceimages
+  SPECTRUM_BAND_NM_HIGH:
+    knob: SPECTRUM_BAND_NM_HIGH
+    note: ''
+    source: default
+    units: nm
+    valid: ''
+    value: '700.0'
+  SPECTRUM_BAND_NM_LOW:
+    knob: SPECTRUM_BAND_NM_LOW
+    note: ''
+    source: default
+    units: nm
+    valid: ''
+    value: '400.0'
+  SPECTRUM_SAMPLE_ROWS:
+    knob: SPECTRUM_SAMPLE_ROWS
+    note: ''
+    source: default
+    units: rows
+    valid: ''
+    value: '0'
+  STARMAP_DIR:
+    knob: STARMAP_DIR
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: /data/shared/raw/env_lighting/starmaps
+  STARMAP_SAMPLE_ROWS:
+    knob: STARMAP_SAMPLE_ROWS
+    note: ''
+    source: default
+    units: scanlines
+    valid: ''
+    value: '64'
+  SUNSHIELD_LAYERS:
+    knob: SUNSHIELD_LAYERS
+    note: ''
+    source: default
+    units: prims
+    valid: ''
+    value: '5'
+  TAXONOMY_MIN_SUBTREE_COVERAGE:
+    knob: TAXONOMY_MIN_SUBTREE_COVERAGE
+    note: ''
+    source: default
+    units: fraction
+    valid: ''
+    value: '1.0'
+  TELEMETRY_INTERVAL_S:
+    knob: TELEMETRY_INTERVAL_S
+    note: ''
+    source: default
+    units: s
+    valid: ''
+    value: '5.0'
+  TEXTURE_GLOB:
+    knob: TEXTURE_GLOB
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: '*.iff,*.hdr'
+  TEXTURE_HDR_FORMAT:
+    knob: TEXTURE_HDR_FORMAT
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: exr
+  TEXTURE_LDR_FORMAT:
+    knob: TEXTURE_LDR_FORMAT
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: png
+  TEXTURE_LEGACY_ROLES:
+    knob: TEXTURE_LEGACY_ROLES
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: '[''reflection_environment'']'
+  TEXTURE_LIMIT:
+    knob: TEXTURE_LIMIT
+    note: ''
+    source: default
+    units: maps
+    valid: ''
+    value: '0'
+  TEXTURE_LIMIT_TEST:
+    knob: TEXTURE_LIMIT_TEST
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: '3'
+  TEXTURE_PATHTRACED_ROLES:
+    knob: TEXTURE_PATHTRACED_ROLES
+    note: ''
+    source: default
+    units: ''
+    valid: ''
+    value: '[''bump'', ''reflection_normal'', ''color'', ''specular_rolloff'']'
+layers:
+- /data/groups/digital_twin/config/week_01.yaml
+stage: week_01

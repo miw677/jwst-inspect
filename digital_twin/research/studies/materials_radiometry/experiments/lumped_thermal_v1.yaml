@@ -1,0 +1,30 @@
+schema: digital-twin-experiment-v1
+id: lumped_thermal_v1
+study: materials_radiometry
+protocol: lumped_thermal_v1
+week_navigation: week_10
+inputs:
+  - role: mission_contract
+    path: interface/v2/mission_contract_v1_1.yaml
+outputs:
+  - reports/calibration.json
+  - reports/convergence.csv
+  - reports/channels.csv
+  - reports/acceptance.json
+  - tables/transient_departure.csv
+  - figures/transient_departure.png
+knobs:
+  DT_LT_SOLAR_FLUX_W_M2: incident solar flux, default documented at the call site
+  DT_LT_HORIZON_DAYS: settling horizon of the long fixture, default documented at the call site
+  DT_LT_DT_LADDER_S: explicit-Euler step ladder, default documented at the call site
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: executed
+attempts:
+  - root: records/runs/materials_radiometry/lumped_thermal_v1__20261001T083710Z__apmc5__7a6ab9
+    note: "run of record: CPU job 9172 at a74c761a, clean, scored on the resolving grid; departure at the note's 1 s step 1.27e-04 of the full-horizon characteristic energy and 2.99e-04 of the transient window's, peaking at 664 s, exchange residual 1.27e-04, finest-pair order 1.0019 and coarsest-pair order 1.2029, steps up to 16 s meet the 1 percent bar under both energies and 64 s misses it in the transient; acceptance 6/6; proof set docs/notebooks/lumped_thermal_v1_full_7a6ab9"
+  - root: records/runs/materials_radiometry/lumped_thermal_v1__20261005T210042Z__mmaciejewski__d9e2a6
+    note: "reproduction of 7a6ab9 under a second account: CPU job 10905 at bd640c69, clean; cold_run_trajectory.csv, transient_departure.csv and channels.csv byte-identical to 7a6ab9, every acceptance row's measured value identical, and calibration.json, convergence.csv and resolved_config.yaml differ only in run id, config hash of the path knobs and integrator wall time; acceptance 6/6; sealed 2026-10-08, exports in the record's outputs/notebook"
+  - root: records/runs/materials_radiometry/lumped_thermal_v1__20261001T083520Z__apmc5__da52dd
+    note: "superseded by 7a6ab9: CPU job 9169 at c590a861, clean, the same measurements to every printed digit; superseded only by the transient figure's title (a74c761a); acceptance 6/6"
+  - root: records/runs/materials_radiometry/lumped_thermal_v1__20260929T162447Z__mmaciejewski__8cd611
+    note: "superseded by 7a6ab9: CPU job 8443 at 44c98eeb, clean, acceptance 5/5 under the first protocol; it scored every trajectory at 6400 s and missed the sunshield transient (protocol section 6); proof set docs/notebooks/lumped_thermal_v1_full_8cd611"

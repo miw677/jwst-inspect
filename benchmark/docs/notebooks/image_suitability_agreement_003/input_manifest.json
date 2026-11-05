@@ -1,0 +1,237 @@
+{
+  "selection_rule": "Include exactly the four frame identifiers requested by the owner, in each retained pilot and both delivered rendering modes. This is an illustrative review, not a statistically selected acceptance set.",
+  "files": [
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_1/run/dataset/rgb_rt_0194.png",
+      "sha256": "fe0e25143680f3a5818dbd60f872ea3d77908e11b1bd09fb21b72001e6bfbb14",
+      "bytes": 107492
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_1/run/dataset/rgb_pt_0194.png",
+      "sha256": "a1c80c75176c19e2e386266cfb989b496c9ba0333a0133c357bcd4e32061e4c7",
+      "bytes": 201327
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_1/run/dataset/semantic_segmentation_0194.png",
+      "sha256": "3508fce07b9d1a67bd03b30ab9dca03b232b1204ea06245f638aa890a3d077ae",
+      "bytes": 22211
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_1/run/dataset/segmentation_classes_0194.json",
+      "sha256": "dfa23a859ae5ff5382e93459eb8eea6db2e275fa6eaa1fc2983d56683e845d21",
+      "bytes": 2470
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_1/run/dataset/frame_0194.json",
+      "sha256": "3d6ee1e9d0fbe4df310f637541b695624792c799caa8a40db6c47136a243b3f3",
+      "bytes": 20795
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_1/run/dataset/rgb_rt_0189.png",
+      "sha256": "dba6aa3849d2186d05d0d7263e43e43b3074ab0d9577105b9af3ac91612d63ee",
+      "bytes": 207025
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_1/run/dataset/rgb_pt_0189.png",
+      "sha256": "79e0f97bcd4fe1d360aec78360068b1f47719531ae8ad8131a4c3e9756d5795d",
+      "bytes": 272092
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_1/run/dataset/semantic_segmentation_0189.png",
+      "sha256": "9058e7fc33f75977a587dd6bf5d3f087f73c17ce5356763e23c57cf2af272123",
+      "bytes": 23617
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_1/run/dataset/segmentation_classes_0189.json",
+      "sha256": "ed0fa236788d2d096a76ad783e18a5bea8b20568a5732bcd5e71ef06f97915c3",
+      "bytes": 2469
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_1/run/dataset/frame_0189.json",
+      "sha256": "bbe2c96dddcc8b4fcb2765701f504a419d21d5e786651a2b4179d778cfebfde0",
+      "bytes": 20767
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_1/run/dataset/rgb_rt_0118.png",
+      "sha256": "fa085ddd9baaef3054c90ff9612a994ba4f48f74b87d85dbe17306a463826e7e",
+      "bytes": 255111
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_1/run/dataset/rgb_pt_0118.png",
+      "sha256": "161f5b04985c08281c1b18bac72b79bc76415e5ac034ae7a482619c1e79e92a5",
+      "bytes": 405328
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_1/run/dataset/semantic_segmentation_0118.png",
+      "sha256": "111f90b246ebe6407de9990ac1879a0ab3653fcf49fa3a549306de324ea9f728",
+      "bytes": 24879
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_1/run/dataset/segmentation_classes_0118.json",
+      "sha256": "b2d241aea43f70c13079f02742f69ed37ff7a62edff9e398a3b9f65f0c7313ea",
+      "bytes": 2458
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_1/run/dataset/frame_0118.json",
+      "sha256": "4cd62a91dc8c76316c63b38094409d02e0da66ca88263304cc520f3d722ac75e",
+      "bytes": 20758
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_1/run/dataset/rgb_rt_0022.png",
+      "sha256": "b4bb0cc83eed4f9fcff7bfdf638906f20fa2d9aca4d6b9bc885e3033213f61f9",
+      "bytes": 113321
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_1/run/dataset/rgb_pt_0022.png",
+      "sha256": "c7160691d4c9d3c0101c9feb08817384d74a95c3331a0470b42a6bb348da0262",
+      "bytes": 188828
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_1/run/dataset/semantic_segmentation_0022.png",
+      "sha256": "8c633f1a1b871ccefdeb11465362701943a237d9f672d9a177b0a30b708a6c7b",
+      "bytes": 18978
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_1/run/dataset/segmentation_classes_0022.json",
+      "sha256": "31f93dd1705cdc3c207db840c9956a0d0b5260e2e2107f86e14d41e54d63a7a8",
+      "bytes": 2167
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_1/run/dataset/frame_0022.json",
+      "sha256": "776d1b2bf000416c4b491aa55069ca5bf52147c80769a17a6fd2fa86b19f4a16",
+      "bytes": 39056
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_2/run/dataset/rgb_rt_0194.png",
+      "sha256": "ce162dbc58c2cd67382d2676891f7dade5817fe5ea76da1ba4ed98c69c75c6a9",
+      "bytes": 107538
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_2/run/dataset/rgb_pt_0194.png",
+      "sha256": "ab48e36bb146a022508b88ec94dc3a97f1346f1214388ce9954fe50a1d2cbbca",
+      "bytes": 201289
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_2/run/dataset/semantic_segmentation_0194.png",
+      "sha256": "3508fce07b9d1a67bd03b30ab9dca03b232b1204ea06245f638aa890a3d077ae",
+      "bytes": 22211
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_2/run/dataset/segmentation_classes_0194.json",
+      "sha256": "dfa23a859ae5ff5382e93459eb8eea6db2e275fa6eaa1fc2983d56683e845d21",
+      "bytes": 2470
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_2/run/dataset/frame_0194.json",
+      "sha256": "78a6323f8caf5c1dfbf4c9a7e0fa384f085c187f236d5557f17a9e735a0c3969",
+      "bytes": 20795
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_2/run/dataset/rgb_rt_0189.png",
+      "sha256": "8ce014c067dc64fffab5c809eba75d109c96308ddb5a34277936e011c83bf529",
+      "bytes": 206700
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_2/run/dataset/rgb_pt_0189.png",
+      "sha256": "f99a72b5aa9541c0bac0d6af04b2ad0d003665260fa7b2cdab2ad400dc932670",
+      "bytes": 272170
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_2/run/dataset/semantic_segmentation_0189.png",
+      "sha256": "9058e7fc33f75977a587dd6bf5d3f087f73c17ce5356763e23c57cf2af272123",
+      "bytes": 23617
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_2/run/dataset/segmentation_classes_0189.json",
+      "sha256": "ed0fa236788d2d096a76ad783e18a5bea8b20568a5732bcd5e71ef06f97915c3",
+      "bytes": 2469
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_2/run/dataset/frame_0189.json",
+      "sha256": "7e44d7a0a994a318ab5a300553d5e0a151febb55c8d0e10fb206827dcaabe282",
+      "bytes": 20767
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_2/run/dataset/rgb_rt_0118.png",
+      "sha256": "4924241c6c487ce8fd98261122dd9e361e483cd171b55fd6044f92149ec46715",
+      "bytes": 256376
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_2/run/dataset/rgb_pt_0118.png",
+      "sha256": "b564720fe5fbce3d1253f4cbba362556dd60dfcd9490608e1e38fb655646c106",
+      "bytes": 405409
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_2/run/dataset/semantic_segmentation_0118.png",
+      "sha256": "111f90b246ebe6407de9990ac1879a0ab3653fcf49fa3a549306de324ea9f728",
+      "bytes": 24879
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_2/run/dataset/segmentation_classes_0118.json",
+      "sha256": "b2d241aea43f70c13079f02742f69ed37ff7a62edff9e398a3b9f65f0c7313ea",
+      "bytes": 2458
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_2/run/dataset/frame_0118.json",
+      "sha256": "ea14228182f52eff14eaf58c2d4094c176575a8b8715bffc0f8a05030eaf68d0",
+      "bytes": 20758
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_2/run/dataset/rgb_rt_0022.png",
+      "sha256": "8e72c784418a2dd2f85af56fbeb43af5f4f0daca6cad7ace6be977418a1fb9f9",
+      "bytes": 114168
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_2/run/dataset/rgb_pt_0022.png",
+      "sha256": "b8730ca4a483bf47935a939adc773f859adeea563db84211e1739cd823c2764a",
+      "bytes": 188889
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_2/run/dataset/semantic_segmentation_0022.png",
+      "sha256": "8c633f1a1b871ccefdeb11465362701943a237d9f672d9a177b0a30b708a6c7b",
+      "bytes": 18978
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_2/run/dataset/segmentation_classes_0022.json",
+      "sha256": "31f93dd1705cdc3c207db840c9956a0d0b5260e2e2107f86e14d41e54d63a7a8",
+      "bytes": 2167
+    },
+    {
+      "path": "/data/groups/benchmark/records/b1_pilots/pilot_2/run/dataset/frame_0022.json",
+      "sha256": "ec92a4510e6e27740c9963d47fcf68eafd895e3cac66dafd6dfc353d5948f498",
+      "bytes": 39056
+    }
+  ],
+  "pilots": [
+    {
+      "pilot": "pilot_1",
+      "frames": 1000,
+      "RT_images": 1000,
+      "PT_images": 1000,
+      "resolution": "1920 x 1080",
+      "seed": 50,
+      "lighting": "source_lighting",
+      "fill_light": "none",
+      "sealed_files": 14021,
+      "sealed_bytes": 9749261242,
+      "run_id": "run_20260924T042017Z_f3b49a",
+      "jobs": "6646, 6695",
+      "manifest_sha256": "caa9c7c62f7b454625a47b449f33ebd217eac12969fdbc7b6c68fa54f2158e14"
+    },
+    {
+      "pilot": "pilot_2",
+      "frames": 1000,
+      "RT_images": 1000,
+      "PT_images": 1000,
+      "resolution": "1920 x 1080",
+      "seed": 50,
+      "lighting": "source_lighting",
+      "fill_light": "none",
+      "sealed_files": 14022,
+      "sealed_bytes": 9750648062,
+      "run_id": "run_20260924T062221Z_1ee744",
+      "jobs": "6653, 6696",
+      "manifest_sha256": "0bc26736a787e32bbb2c46c5bba2b039c956f7ad8c3c39c1bbd30705455ad304"
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+schema: digital-twin-experiment-v1
+id: sunshield_thermal_v1
+study: semantics_zones_anomalies
+protocol: sunshield_thermal_v1
+week_navigation: week_10
+inputs:
+  - role: thermal_values
+    path: the damage_sources_v1 attempt of config/damage/sources_v10.yaml named by DT_DAMAGE_SOURCES_ATTEMPT (NASA OTIS 2019 flight-like temperature goals and the Core 2 core-area span for the tower and telescope-side blanket profile and the telescope-side boundary, Sheldahl black Kapton XC emittance; Tuttle et al. NTRS 20080045503 and Sheldahl film sheet resistance, the Lorenz number and its 4 K check, DuPont Kapton conductivity, the NASA Sun fact sheet apparent diameter, Moorhead 2023 largest impact energy, Neish-Kibe and Kent hole laws; irradiance and the astronomical unit, Horizons states, Henninger VDA, TFAWS 2023 coating, bus and telescope-side values, NASA layer count, spacing and published temperatures, Menzel 2023 sun-side power and ceiling)
+  - role: impact_speed
+    path: the impact_environment_v1 attempt named by DT_IMPACT_ENVIRONMENT_ATTEMPT, outputs/tables/sample_summary.csv, the median TM-4527 speed of the JWST isotropic sample
+  - role: model_map
+    path: config/thermal/sunshield_thermal_v1.yaml, the scene prims, coating assignment, boundary and occluders, each value pointed at its source
+  - role: scene
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda
+  - role: spot_solver
+    path: src/dtlib/film_spot.py, the admitted-beam specular trace between two films and the axisymmetric conduction-radiation solve, both with CuPy on the device
+  - role: solver
+    path: src/dtlib/thermal_mc.py, Monte Carlo radiative exchange with NVIDIA Warp 1.16.0 mesh ray queries, reduced to sparse matrices and solved by GMRES on the device with CuPy
+outputs:
+  - outputs/tables/{inputs,scene_gaps,bodies,solar_budget,ray_ladder,patch_ladder,band_ladder,bracket,radial_profiles,spot_inputs,spot_holes,spot_ladder,spot_bracket,spot_summary,gaps,gates}.csv and reference_temperatures.parquet
+  - outputs/figures/{scene_gaps,layer1_sunlight,convergence,layer_maps,radial_profiles,published_comparison,spot_profiles,compute_usage}.png with sidecars
+  - checkpoints/thermal/ ladder records and exchange matrices keyed by input hash
+  - outputs/compute.parquet and outputs/run_summary.json
+knobs:
+  DT_SEED, DT_ATTEMPT_ROOT, DT_DAMAGE_SOURCES_ATTEMPT, DT_THERMAL_CONFIG: seed, attempt root, the sources attempt and the model map, default config/thermal/sunshield_thermal_v1.yaml
+  DT_THERMAL_PATCH_M: production patch edge, default 0.125 m (test 1.5)
+  DT_THERMAL_SOLAR_RAYS, DT_THERMAL_IR_RAYS_PER_FACE: solar rays, default 4e6 (test 2e5); infrared rays per patch face, default 4096 (test 256); boundary bodies emit no rays, their coupling to each patch follows by reciprocity from the patch's own rays
+  DT_THERMAL_MAX_BOUNCES, DT_THERMAL_RAY_OFFSET_M, DT_THERMAL_BEAM_LEAD_M: bounces before a ray is unresolved, default 400; ray restart offset, default 1e-5 m; beam start before the scene, default 1 m
+  DT_THERMAL_RAY_LADDER, DT_THERMAL_PATCH_LADDER: rays per face, default 1024:4096:16384 (test 128:256), and patch edges, default 1.0:0.5:0.25:0.125:0.0625 m (test 1.5)
+  DT_THERMAL_BATCH_RAYS, DT_THERMAL_SOLVE_TOL, DT_THERMAL_GMRES_RESTART, DT_THERMAL_GMRES_MAXITER: infrared rays per device batch, default 3e7; GMRES relative residual, default 1e-13; restart, default 200; outer iterations, default 1000
+  DT_GATE_THERMAL_RAY_CLOSURE, DT_GATE_THERMAL_ENERGY_CLOSURE: default 1e-9 each
+  DT_GATE_THERMAL_SOLAR_FRAC, DT_GATE_THERMAL_EDGE_GAP_FRAC: intercepted sunlight against Menzel 2023, default 0.05; scene edge gaps against NASA, default 0.20
+  DT_GATE_THERMAL_RECIPROCITY_RATIO, DT_GATE_THERMAL_RAY_CONV_K, DT_GATE_THERMAL_PATCH_CONV_K: asymmetry ratio per fourfold ray step, default 0.65; ray and patch convergence, default 2 K and 5 K
+  DT_SOURCES_POLL_S: compute sampling cadence, default 5
+  DT_THERMAL_CORE_BANDS, DT_THERMAL_CORE_BAND_LADDER, DT_GATE_THERMAL_CORE_BAND_K: bands of distance from the tower base for the core profile, default 24 (test 6); band ladder, default 12:24 (test 3:6); comparison change between its two highest counts, default 2 K
+  DT_IMPACT_ENVIRONMENT_ATTEMPT, DT_THERMAL_CENTRE_S, DT_THERMAL_EDGE_S: the impact environment attempt; centre and edge zones of the normalised elliptical radius, default 0.15 and 0.85
+  DT_SPOT_RAYS, DT_SPOT_BATCH_RAYS, DT_SPOT_MAX_BOUNCES, DT_SPOT_WEIGHT_CUTOFF: admitted rays per trace, default 1.6e7 (test 1e6); rays per device batch, default 4e6; round trips, default 200; weight left that ends a trace, default 1e-12
+  DT_SPOT_DR_FRAC, DT_SPOT_FINE_RADII, DT_SPOT_GROWTH, DT_SPOT_DOMAIN_LENGTHS: cell over the hole radius, default 0.05 (test 0.2); uniform zone in hole radii, default 8; cell growth beyond it, default 1.02 (test 1.05); grid radius in healing lengths, default 12
+  DT_SPOT_TOL_K, DT_SPOT_MAX_ITER, DT_SPOT_REFINE_LADDER, DT_SPOT_RAY_LADDER: Newton step, default 1e-10 K; iterations, default 100; grid refinement over production, default 0.5:1:2; rays over production, default 0.25:1:4
+  DT_SPOT_MAP_HALF_MM, DT_SPOT_MAP_PIXELS: spot map half-width, default 30 mm, and pixels, default 401
+  DT_GATE_SPOT_ANALYTIC_FRAC, DT_GATE_SPOT_TRACE_CLOSURE, DT_GATE_SPOT_ENERGY_CLOSURE, DT_GATE_SPOT_BOUNDARY_FRAC, DT_GATE_SPOT_CONV_FRAC: linear limit against the closed form, default 0.01 of the peak; trace closure and unresolved weight, default 1e-9; energy closure, default 1e-6; heat at the grid edge, default 1e-3; peak change to the finer grid or more rays, default 0.01
+status: executed
+runs_of_record:
+  - attempt: sunshield_thermal_v1__20261004T144719Z__apmc5__3f9a3f
+    slurm_job: 10254
+    commit: 8ad3d11e
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sunshield_thermal_v1__20261004T144719Z__apmc5__3f9a3f/attempt
+    proof_set: docs/notebooks/sunshield_thermal_v1_full_3f9a3f
+    note: "sunshield thermal CP3 run the perforation scenes embed, job 10254"
+  - attempt: sunshield_thermal_v1__20261004T151653Z__apmc5__1c0ee1
+    slurm_job: 10270
+    commit: 7a17c5ce
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sunshield_thermal_v1__20261004T151653Z__apmc5__1c0ee1/attempt
+    proof_set: docs/notebooks/sunshield_thermal_v1_full_1c0ee1
+    note: "sunshield thermal approved CP3 run of record, job 10270 (D-apmc5-371, D-apmc5-372)"
+source: notebooks/experiments/semantics_zones_anomalies/sunshield_thermal_v1.py
+entrypoint: sbatch/run_sunshield_thermal_v1.sbatch

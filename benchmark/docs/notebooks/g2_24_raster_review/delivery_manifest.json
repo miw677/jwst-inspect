@@ -1,0 +1,787 @@
+{
+  "job_id": "23455",
+  "attempt": "/data/groups/benchmark/runs/raster-visual-review-5ZspOT1L",
+  "embedded_figures": 13,
+  "files": [
+    {
+      "path": "g2_24_raster_review.ipynb",
+      "location": "attempt",
+      "bytes": 2969400,
+      "sha256": "2e5b27c236efbd38a187f9bd61a13c4520edae8ff5afd5f60d7cba2facfa36b9"
+    },
+    {
+      "path": "g2_24_raster_review.html",
+      "location": "attempt",
+      "bytes": 3227365,
+      "sha256": "681cf395937a2946d5ff8eac1ec1b4e4c4ee753923c90bb8e10f4bc4f081b81e"
+    },
+    {
+      "path": "g2_24_raster_review.pdf",
+      "location": "attempt",
+      "bytes": 2047414,
+      "sha256": "ce37418146bff97a461ad6c002499aba7659529d3b68ba68974283f13178858f"
+    },
+    {
+      "path": "benchmark/notebooks/run_g2_24_raster_review.py",
+      "location": "repository",
+      "bytes": 3239,
+      "sha256": "d1ca3a4859e48016bfd7aed6693dd83bb41edb6975ff1fe24f2776cf7aa107eb"
+    },
+    {
+      "path": "benchmark/notebooks/g2_24_raster_review.py",
+      "location": "repository",
+      "bytes": 15100,
+      "sha256": "f2967d8946bad8283180daa8a785fa5e7f5e9dac8fb596664630bac5b8e52d50"
+    }
+  ],
+  "selection": {
+    "rule": "seeded farthest point: unit direction plus min-max range",
+    "seed": 50,
+    "source_hashes": {
+      "/data/groups/benchmark/runs/g2_24_raster_v2_10k_candidate/manifests/replay_plan.json": "0ebe8349d4fd9d7dbdf924e6920556e3828e6c806d1adf9cc655ff80b8e939e0",
+      "/data/groups/benchmark/runs/g2_24_raster_v2_10k_candidate/frame_archive_index.csv": "67e8bddd89b7166ecd5e291cfd8124a1259071e244b23f876ee2181fcdf6b914",
+      "/data/groups/benchmark/runs/g2_24_raster_v2_10k_candidate/manifests/views/views_0000_0499.json": "673b69ea746e9166278cff70e30ce0a56857d801d72940eb84e18367f8be3e24",
+      "/data/groups/benchmark/runs/g2_24_raster_v2_10k_candidate/manifests/views/views_0500_0999.json": "c0cd0598351037b40ca1129f22a518abd8e2d482c3fa8b012b2ea74069c3b739",
+      "/data/groups/benchmark/runs/g2_24_raster_v2_10k_candidate/manifests/views/views_1000_1499.json": "72a5f4eed6d3469572d4a7317d41beb470ba1fc15648aabd67f4425a2f5456d6",
+      "/data/groups/benchmark/runs/g2_24_raster_v2_10k_candidate/manifests/views/views_1500_1999.json": "339424fe3c1e946280a2795f548af2c5593e87a5f3435198651dc204db93ae43",
+      "/data/groups/benchmark/runs/g2_24_raster_v2_10k_candidate/manifests/views/views_2000_2499.json": "71d297fb6387c9b33c41fc73c06d7993f689ff92f7d5510a254693c2f4457280",
+      "/data/groups/benchmark/runs/g2_24_raster_v2_10k_candidate/manifests/views/views_2500_2999.json": "9b22af48b6d750c31bde3c84e1ac0229dd1860b0207f9ec4f2c3772da9f23df6",
+      "/data/groups/benchmark/runs/g2_24_raster_v2_10k_candidate/manifests/views/views_3000_3499.json": "80bd4699637dbedb51e912f0a711960a513d3c98c518d977b78e4e9d30a14b38",
+      "/data/groups/benchmark/runs/g2_24_raster_v2_10k_candidate/manifests/views/views_3500_3999.json": "c41c9f6a26d72c6c0f6c75829e0ca6e9002358d4c3ee3a480161f63dbbad278b",
+      "/data/groups/benchmark/runs/g2_24_raster_v2_10k_candidate/manifests/views/views_4000_4499.json": "97f7e57d15c3dc2e30001f4d68b4c49a42178166318b92b1ddbb4b8aa653fe2f",
+      "/data/groups/benchmark/runs/g2_24_raster_v2_10k_candidate/manifests/views/views_4500_4999.json": "04dbbacd60e3ce92bc1dfbae885be42642eb2bb5b28adda6736ffdfb1189c1fd",
+      "/data/groups/benchmark/runs/g2_24_raster_v2_10k_candidate/manifests/views/views_5000_5499.json": "7b59ee2b51f4d65ce0e3a5678fc75981b2ae56414e4989bf2ea7973090ae6315",
+      "/data/groups/benchmark/runs/g2_24_raster_v2_10k_candidate/manifests/views/views_5500_5999.json": "6fcc0ba7e0255c6dbb9acb9af9bc3f887906a008bf2bb6f97f84a30b098cd9b2",
+      "/data/groups/benchmark/runs/g2_24_raster_v2_10k_candidate/manifests/views/views_6000_6499.json": "f155e1f1c15f40e22a54ad63a8aa1e522c744c3d3563187ae2e798907a9c85dd",
+      "/data/groups/benchmark/runs/g2_24_raster_v2_10k_candidate/manifests/views/views_6500_6999.json": "c4ff3f457d8baec9076dedef9caf0b6bd42bcfb4096db5994d3716d4cd25977f",
+      "/data/groups/benchmark/runs/g2_24_raster_v2_10k_candidate/manifests/views/views_7000_7499.json": "2d53398e9d4b103d28685c9a8361ef037cb27e0019103e933b5108307a120ad6",
+      "/data/groups/benchmark/runs/g2_24_raster_v2_10k_candidate/manifests/views/views_7500_7999.json": "f0041c0a2860da90966d9f4b42323451163829ad4cff8b91e5264263bd1a1f2e",
+      "/data/groups/benchmark/runs/g2_24_raster_v2_10k_candidate/manifests/views/views_8000_8499.json": "11eba8fc24aa75a03ae19688343d1577eed92c80a241fde33697f31894c00596",
+      "/data/groups/benchmark/runs/g2_24_raster_v2_10k_candidate/manifests/views/views_8500_8999.json": "8ba67234a841bc9f0710963e4ae0e10947cddd02ca889419834fc0e5db100531",
+      "/data/groups/benchmark/runs/g2_24_raster_v2_10k_candidate/manifests/views/views_9000_9499.json": "75589d5701586b5d9769ab0c0239e35ee455b92c99b6095f40cd0165782cf285",
+      "/data/groups/benchmark/runs/g2_24_raster_v2_10k_candidate/manifests/views/views_9500_9999.json": "7805fd9b431e46df14cd7646991448f6b5d7fc74ee0bfc6516322ad7bb9d8f9c"
+    }
+  },
+  "runtime": {
+    "job_id": "23455",
+    "mode": "full",
+    "gain": 8.513774808740709e-07,
+    "elapsed_s": 48.43127333500888,
+    "gpu": "NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition",
+    "uuid": "0663d34b-8e26-1cbf-1839-95829593d38c",
+    "torch": "2.12.1+cu130",
+    "numpy": "2.2.6"
+  },
+  "inputs": [
+    {
+      "frame_index": "8151",
+      "image_id": "frame_8151_crop",
+      "archive": "archives/batch_8000_8249.tar.zst",
+      "archive_member_prefix": "batch_8000_8249/frame_8151_crop__",
+      "buffer_count": "5",
+      "camera_range": 91.93983459472656,
+      "position": [
+        11.110449252549163,
+        -89.7646366124969,
+        -7.132342696331845
+      ],
+      "member": "batch_8000_8249/frame_8151_crop__HdrColor.npy",
+      "raster_sha256": "37d9a4b7e75a872e5e2c3fae322a234e1ed772f3bc4dfa5517896bd2189c83ec",
+      "reference_sha256": {
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_rt_8151.png": "102d44d19baa2163dc9da0dc6af72c4e674bec0dec61066bc539fa4a9e5cba57",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_pt_8151.png": "a0b936778b469aad5a08dc87a4fbb989a3827e355dc82756414e0b4160cc4d2a",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/frame_8151.json": "a132d6aef6e87c4488313252ee5d2fa9af738a0da1522b647ef14f3fe4585512"
+      },
+      "camera_metadata_match": true
+    },
+    {
+      "frame_index": "7006",
+      "image_id": "frame_7006_crop",
+      "archive": "archives/batch_7000_7249.tar.zst",
+      "archive_member_prefix": "batch_7000_7249/frame_7006_crop__",
+      "buffer_count": "5",
+      "camera_range": 113.42352294921875,
+      "position": [
+        -28.21411727587648,
+        109.03287354193512,
+        25.53846797060746
+      ],
+      "member": "batch_7000_7249/frame_7006_crop__HdrColor.npy",
+      "raster_sha256": "247d30db32d1e07b102b998e78f2fbc96d645567c0e07371344e4102093bf70d",
+      "reference_sha256": {
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_rt_7006.png": "1e0673462402827212f5d1123db07ce7151dee8e205a2f536c05fd3b2b8a1bc6",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_pt_7006.png": "78d273a5e972a2c04124b06bf74c5680573252a863e898c77ea639afb488ab94",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/frame_7006.json": "3ffa269fefab73af5d36444db6739066bed68c452a950799419d5d14e14e5201"
+      },
+      "camera_metadata_match": true
+    },
+    {
+      "frame_index": "1833",
+      "image_id": "frame_1833_crop",
+      "archive": "archives/batch_1750_1999.tar.zst",
+      "archive_member_prefix": "batch_1750_1999/frame_1833_crop__",
+      "buffer_count": "5",
+      "camera_range": 57.33667755126953,
+      "position": [
+        -61.73239053200437,
+        -1.363450239849756,
+        2.891045266190859
+      ],
+      "member": "batch_1750_1999/frame_1833_crop__HdrColor.npy",
+      "raster_sha256": "524592cd6d81226dd7de8b1c9a72259228d9473c1666604aa2db1cd7e0d06498",
+      "reference_sha256": {
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_rt_1833.png": "d0604a8daa139ca194f7b51677f0255358d66462e08d2e76e5fb35648019a718",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_pt_1833.png": "4c65a8008cc6feeacb25b6ab87e11b1a0ab3c3a95af0b313ff79c9ad90bb027a",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/frame_1833.json": "a4f070c1931facd255da43a3962f2a89e150f0e4de55af57c624ba5af3253a09"
+      },
+      "camera_metadata_match": true
+    },
+    {
+      "frame_index": "7130",
+      "image_id": "frame_7130_crop",
+      "archive": "archives/batch_7000_7249.tar.zst",
+      "archive_member_prefix": "batch_7000_7249/frame_7130_crop__",
+      "buffer_count": "5",
+      "camera_range": 63.99509811401367,
+      "position": [
+        57.252455596678836,
+        16.940655701991858,
+        5.286190571055169
+      ],
+      "member": "batch_7000_7249/frame_7130_crop__HdrColor.npy",
+      "raster_sha256": "41b9ba18ccc3575adc6cedc94cece954001b7e5b282f7a8a73cd4e00e82eddba",
+      "reference_sha256": {
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_rt_7130.png": "2e284b52b731ae4b923df66ed95ff9d68307ebddb52cf74363c7f9e390cafbf2",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_pt_7130.png": "796cfc957d653636967e0016e0d36c27e121d5b3e49679c4e034e54821b5b48c",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/frame_7130.json": "f5ae033886b75e486607c41570f28ec7599166237eaa51c2c716e06115fd3e01"
+      },
+      "camera_metadata_match": true
+    },
+    {
+      "frame_index": "3051",
+      "image_id": "frame_3051_crop",
+      "archive": "archives/batch_3000_3249.tar.zst",
+      "archive_member_prefix": "batch_3000_3249/frame_3051_crop__",
+      "buffer_count": "5",
+      "camera_range": 112.81082153320312,
+      "position": [
+        -77.02796601364646,
+        -44.17828250601155,
+        79.44807833645953
+      ],
+      "member": "batch_3000_3249/frame_3051_crop__HdrColor.npy",
+      "raster_sha256": "8d8195365786a106e562502d9b45de9be1d988364c6afef26113f085ef94d1ff",
+      "reference_sha256": {
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_rt_3051.png": "e01353515df5d0fc49559a04c4f7cd66874563078a5a651d5303be4bbffd177f",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_pt_3051.png": "8ff3af3590fd2ba3f51f6e9dce5d36146c982d5d299d796f574da87567958267",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/frame_3051.json": "1d89f1f3725dd6795c4489d7230e6060dbc28fb43a524765e35ec4561196807e"
+      },
+      "camera_metadata_match": true
+    },
+    {
+      "frame_index": "1608",
+      "image_id": "frame_1608_crop",
+      "archive": "archives/batch_1500_1749.tar.zst",
+      "archive_member_prefix": "batch_1500_1749/frame_1608_crop__",
+      "buffer_count": "5",
+      "camera_range": 112.34729766845703,
+      "position": [
+        70.25071700879364,
+        -28.625142616249356,
+        84.10203228755209
+      ],
+      "member": "batch_1500_1749/frame_1608_crop__HdrColor.npy",
+      "raster_sha256": "1e7f1003c5e54dba3766a43c53e5123c46a4a2bb6aec04e43c357275140907e0",
+      "reference_sha256": {
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_rt_1608.png": "61e3dfac3c9df5a3a2beec82072ee4ec25370553b5fe7ce7d53164c30987820f",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_pt_1608.png": "d82a2ad627ca7a87944b283e548b3f4d19cb4dbedd400264b10081a7044c92bf",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/frame_1608.json": "f33fcb668029b4f399fbe81c33ad0a45f92b615c4b2ce989453c0f73d4e24495"
+      },
+      "camera_metadata_match": true
+    },
+    {
+      "frame_index": "2047",
+      "image_id": "frame_2047_crop",
+      "archive": "archives/batch_2000_2249.tar.zst",
+      "archive_member_prefix": "batch_2000_2249/frame_2047_crop__",
+      "buffer_count": "5",
+      "camera_range": 112.63970184326172,
+      "position": [
+        -89.02890675501814,
+        -46.44136211284377,
+        -52.899189450680645
+      ],
+      "member": "batch_2000_2249/frame_2047_crop__HdrColor.npy",
+      "raster_sha256": "85cf0a100af994e737936c64867df7f0fd339bc41334a9d6467b2befde4644a2",
+      "reference_sha256": {
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_rt_2047.png": "225e6468c0955252213bef7e7171c74a67e5790e5e63f76c18e507e400acbd35",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_pt_2047.png": "6e10f8cdc76e4aeb7dd4d6ae2c5dce5772dbffe8087be14f1a2d45f28220a8fe",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/frame_2047.json": "167b532ac355fe22788636021b30f6494279cd0af767cb3d9a703b2b8b5491ec"
+      },
+      "camera_metadata_match": true
+    },
+    {
+      "frame_index": "7312",
+      "image_id": "frame_7312_crop",
+      "archive": "archives/batch_7250_7499.tar.zst",
+      "archive_member_prefix": "batch_7250_7499/frame_7312_crop__",
+      "buffer_count": "5",
+      "camera_range": 112.63761901855469,
+      "position": [
+        88.496924342428,
+        -25.224197755995505,
+        -53.166125385343584
+      ],
+      "member": "batch_7250_7499/frame_7312_crop__HdrColor.npy",
+      "raster_sha256": "2bff48500bfa9443bc60a18d54310c1f456b41a15a28029c794ce1b481af0eb8",
+      "reference_sha256": {
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_rt_7312.png": "67459034b27eecf08c5b4d866b7dff786debca05912f92da5220c50b58932cc1",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_pt_7312.png": "f99f072c55ec4ba03607513a991e5b8ef590087efd93a7b5d5e5f5ee10616e79",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/frame_7312.json": "c5920675b4b0a37cd2184efe5e478249b96c0115cb85e957e426f9b197e7b8c4"
+      },
+      "camera_metadata_match": true
+    },
+    {
+      "frame_index": "9777",
+      "image_id": "frame_9777_crop",
+      "archive": "archives/batch_9750_9999.tar.zst",
+      "archive_member_prefix": "batch_9750_9999/frame_9777_crop__",
+      "buffer_count": "5",
+      "camera_range": 86.13944244384766,
+      "position": [
+        25.087425657655693,
+        65.23941785247742,
+        -42.632747921728026
+      ],
+      "member": "batch_9750_9999/frame_9777_crop__HdrColor.npy",
+      "raster_sha256": "bc6651463fca6dba88200e177b2990ad3562fdd5bf482b44fe9d07dae36069fd",
+      "reference_sha256": {
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_rt_9777.png": "a9c9869770e148fec1cc8b870e118568e2edcf098f0cc003b22f83e7ebdac387",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_pt_9777.png": "2cc65edd8209c86a59facad1487c2e2399ede1a086041238f0b5597b7a2eda0e",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/frame_9777.json": "15d799703eed2378b5ee9e47076bb991430d528d6b460322ff00d75bb8fc9ec8"
+      },
+      "camera_metadata_match": true
+    },
+    {
+      "frame_index": "5060",
+      "image_id": "frame_5060_crop",
+      "archive": "archives/batch_5000_5249.tar.zst",
+      "archive_member_prefix": "batch_5000_5249/frame_5060_crop__",
+      "buffer_count": "5",
+      "camera_range": 94.9131851196289,
+      "position": [
+        -72.08242504955355,
+        49.66084073651382,
+        -39.14926945286196
+      ],
+      "member": "batch_5000_5249/frame_5060_crop__HdrColor.npy",
+      "raster_sha256": "2862b424fea98a8d14bf1e06a575b1dc0ca1adf684e6b2a5ffd2f207e8ecc97a",
+      "reference_sha256": {
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_rt_5060.png": "8d037d0149d6ef9e2cef4c73cd6b66d0bbc92557ce001bfb634a2a085ba3056c",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_pt_5060.png": "1a0d151d86dce71e127d62325bfe4d8bca804950732899b2c206ec49125d06b7",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/frame_5060.json": "db673d06bb2f7a41e34d1f535255d1f5c0aa04862c216fe5d266d7c179789b5a"
+      },
+      "camera_metadata_match": true
+    },
+    {
+      "frame_index": "5734",
+      "image_id": "frame_5734_crop",
+      "archive": "archives/batch_5500_5749.tar.zst",
+      "archive_member_prefix": "batch_5500_5749/frame_5734_crop__",
+      "buffer_count": "5",
+      "camera_range": 104.17345428466797,
+      "position": [
+        62.877460521292555,
+        66.86569382452159,
+        48.20393794895865
+      ],
+      "member": "batch_5500_5749/frame_5734_crop__HdrColor.npy",
+      "raster_sha256": "dbe427b6b7a8cc2a79fde449f3c92aba4b52dab40fa82e0375fe18e1d5a860d7",
+      "reference_sha256": {
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_rt_5734.png": "3b85b2350c486509444c7bde59a663a2f8a558213a65d2250ee7f91b1ece2d45",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_pt_5734.png": "818171d381ebd294eb26e6018ad2a2cdbee395ed75ce9cf24fb70e9b2f066633",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/frame_5734.json": "d46f8f9cd4671dda9e7a7ce86d2aa898592446a9bc668e865ed21bf67030db70"
+      },
+      "camera_metadata_match": true
+    },
+    {
+      "frame_index": "6980",
+      "image_id": "frame_6980_crop",
+      "archive": "archives/batch_6750_6999.tar.zst",
+      "archive_member_prefix": "batch_6750_6999/frame_6980_crop__",
+      "buffer_count": "5",
+      "camera_range": 97.7024154663086,
+      "position": [
+        -84.88473841532942,
+        38.324063901268076,
+        45.339768020839315
+      ],
+      "member": "batch_6750_6999/frame_6980_crop__HdrColor.npy",
+      "raster_sha256": "1cf0d06c87a6d15d29379f044019daebf76bdfe26721523f4929c5dc5483e445",
+      "reference_sha256": {
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_rt_6980.png": "c5d011ebc2ca0c85ff1ff857189235753c7709ca653781336edd4abbd2f2dc36",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/rgb_pt_6980.png": "55978c72eff74a37b7a2753ce7fa031176bec9b067c207f71b8acbd245eea81c",
+        "/data/groups/benchmark/runs/group1_v2_10k_11173_candidate/dataset/frame_6980.json": "65747034bf7e68f5df33d3343076e60d30fde3ecf3edceb7e875b056fec667de"
+      },
+      "camera_metadata_match": true
+    }
+  ],
+  "display": {
+    "gain": 8.513774808740709e-07,
+    "percentile": 99.5,
+    "override": null,
+    "transfer": "log1p(rgb)/log1p(1/gain), then sRGB; separate gain-one clipped sRGB panel",
+    "qualification": "qualitative display only; not model preprocessing"
+  },
+  "figure_sidecars": [
+    {
+      "figure": "comparison_1608.png",
+      "frame_index": "1608",
+      "titles": [
+        "Raster: gain 1 + sRGB",
+        "Raster: shared log HDR preview, white=1.17e+06",
+        "RTX RealTimePathTracing: original PNG",
+        "RTX PathTracing: original PNG"
+      ],
+      "raw_statistics": {
+        "frame_index": "1608",
+        "raw_min": 0.0,
+        "raw_max": 186473.0,
+        "foreground_percentile": 3302.197998046875,
+        "foreground_fraction": 0.1161574050784111,
+        "clipped_channel_fraction_shared_gain": 0.0
+      },
+      "display_gain": 8.513774808740709e-07
+    },
+    {
+      "figure": "comparison_1833.png",
+      "frame_index": "1833",
+      "titles": [
+        "Raster: gain 1 + sRGB",
+        "Raster: shared log HDR preview, white=1.17e+06",
+        "RTX RealTimePathTracing: original PNG",
+        "RTX PathTracing: original PNG"
+      ],
+      "raw_statistics": {
+        "frame_index": "1833",
+        "raw_min": 0.0,
+        "raw_max": 96156.734375,
+        "foreground_percentile": 16743.04296875,
+        "foreground_fraction": 0.19020158052444458,
+        "clipped_channel_fraction_shared_gain": 0.0
+      },
+      "display_gain": 8.513774808740709e-07
+    },
+    {
+      "figure": "comparison_2047.png",
+      "frame_index": "2047",
+      "titles": [
+        "Raster: gain 1 + sRGB",
+        "Raster: shared log HDR preview, white=1.17e+06",
+        "RTX RealTimePathTracing: original PNG",
+        "RTX PathTracing: original PNG"
+      ],
+      "raw_statistics": {
+        "frame_index": "2047",
+        "raw_min": 0.0,
+        "raw_max": 137593.296875,
+        "foreground_percentile": 0.0,
+        "foreground_fraction": 0.08944781869649887,
+        "clipped_channel_fraction_shared_gain": 0.0
+      },
+      "display_gain": 8.513774808740709e-07
+    },
+    {
+      "figure": "comparison_3051.png",
+      "frame_index": "3051",
+      "titles": [
+        "Raster: gain 1 + sRGB",
+        "Raster: shared log HDR preview, white=1.17e+06",
+        "RTX RealTimePathTracing: original PNG",
+        "RTX PathTracing: original PNG"
+      ],
+      "raw_statistics": {
+        "frame_index": "3051",
+        "raw_min": 0.0,
+        "raw_max": 3625853.5,
+        "foreground_percentile": 1174567.125,
+        "foreground_fraction": 0.08206549286842346,
+        "clipped_channel_fraction_shared_gain": 0.00041039736242964864
+      },
+      "display_gain": 8.513774808740709e-07
+    },
+    {
+      "figure": "comparison_5060.png",
+      "frame_index": "5060",
+      "titles": [
+        "Raster: gain 1 + sRGB",
+        "Raster: shared log HDR preview, white=1.17e+06",
+        "RTX RealTimePathTracing: original PNG",
+        "RTX PathTracing: original PNG"
+      ],
+      "raw_statistics": {
+        "frame_index": "5060",
+        "raw_min": 0.0,
+        "raw_max": 179768.078125,
+        "foreground_percentile": 1416.4862060546875,
+        "foreground_fraction": 0.12144386768341064,
+        "clipped_channel_fraction_shared_gain": 0.0
+      },
+      "display_gain": 8.513774808740709e-07
+    },
+    {
+      "figure": "comparison_5734.png",
+      "frame_index": "5734",
+      "titles": [
+        "Raster: gain 1 + sRGB",
+        "Raster: shared log HDR preview, white=1.17e+06",
+        "RTX RealTimePathTracing: original PNG",
+        "RTX PathTracing: original PNG"
+      ],
+      "raw_statistics": {
+        "frame_index": "5734",
+        "raw_min": 0.0,
+        "raw_max": 124257.0546875,
+        "foreground_percentile": 1931.2598876953125,
+        "foreground_fraction": 0.11250627040863037,
+        "clipped_channel_fraction_shared_gain": 0.0
+      },
+      "display_gain": 8.513774808740709e-07
+    },
+    {
+      "figure": "comparison_6980.png",
+      "frame_index": "6980",
+      "titles": [
+        "Raster: gain 1 + sRGB",
+        "Raster: shared log HDR preview, white=1.17e+06",
+        "RTX RealTimePathTracing: original PNG",
+        "RTX PathTracing: original PNG"
+      ],
+      "raw_statistics": {
+        "frame_index": "6980",
+        "raw_min": 0.0,
+        "raw_max": 692960.5,
+        "foreground_percentile": 53938.5625,
+        "foreground_fraction": 0.0849623829126358,
+        "clipped_channel_fraction_shared_gain": 0.0
+      },
+      "display_gain": 8.513774808740709e-07
+    },
+    {
+      "figure": "comparison_7006.png",
+      "frame_index": "7006",
+      "titles": [
+        "Raster: gain 1 + sRGB",
+        "Raster: shared log HDR preview, white=1.17e+06",
+        "RTX RealTimePathTracing: original PNG",
+        "RTX PathTracing: original PNG"
+      ],
+      "raw_statistics": {
+        "frame_index": "7006",
+        "raw_min": 0.0,
+        "raw_max": 255669.703125,
+        "foreground_percentile": 7744.7861328125,
+        "foreground_fraction": 0.06316550821065903,
+        "clipped_channel_fraction_shared_gain": 0.0
+      },
+      "display_gain": 8.513774808740709e-07
+    },
+    {
+      "figure": "comparison_7130.png",
+      "frame_index": "7130",
+      "titles": [
+        "Raster: gain 1 + sRGB",
+        "Raster: shared log HDR preview, white=1.17e+06",
+        "RTX RealTimePathTracing: original PNG",
+        "RTX PathTracing: original PNG"
+      ],
+      "raw_statistics": {
+        "frame_index": "7130",
+        "raw_min": 0.0,
+        "raw_max": 150733.328125,
+        "foreground_percentile": 1589.841552734375,
+        "foreground_fraction": 0.2180912345647812,
+        "clipped_channel_fraction_shared_gain": 0.0
+      },
+      "display_gain": 8.513774808740709e-07
+    },
+    {
+      "figure": "comparison_7312.png",
+      "frame_index": "7312",
+      "titles": [
+        "Raster: gain 1 + sRGB",
+        "Raster: shared log HDR preview, white=1.17e+06",
+        "RTX RealTimePathTracing: original PNG",
+        "RTX PathTracing: original PNG"
+      ],
+      "raw_statistics": {
+        "frame_index": "7312",
+        "raw_min": 0.0,
+        "raw_max": 385406400.0,
+        "foreground_percentile": 223721.5,
+        "foreground_fraction": 0.07835792750120163,
+        "clipped_channel_fraction_shared_gain": 0.00018920395814348012
+      },
+      "display_gain": 8.513774808740709e-07
+    },
+    {
+      "figure": "comparison_8151.png",
+      "frame_index": "8151",
+      "titles": [
+        "Raster: gain 1 + sRGB",
+        "Raster: shared log HDR preview, white=1.17e+06",
+        "RTX RealTimePathTracing: original PNG",
+        "RTX PathTracing: original PNG"
+      ],
+      "raw_statistics": {
+        "frame_index": "8151",
+        "raw_min": 0.0,
+        "raw_max": 16026.5869140625,
+        "foreground_percentile": 2463.49072265625,
+        "foreground_fraction": 0.08686583489179611,
+        "clipped_channel_fraction_shared_gain": 0.0
+      },
+      "display_gain": 8.513774808740709e-07
+    },
+    {
+      "figure": "comparison_9777.png",
+      "frame_index": "9777",
+      "titles": [
+        "Raster: gain 1 + sRGB",
+        "Raster: shared log HDR preview, white=1.17e+06",
+        "RTX RealTimePathTracing: original PNG",
+        "RTX PathTracing: original PNG"
+      ],
+      "raw_statistics": {
+        "frame_index": "9777",
+        "raw_min": 0.0,
+        "raw_max": 80487.0625,
+        "foreground_percentile": 1088.228759765625,
+        "foreground_fraction": 0.15813271701335907,
+        "clipped_channel_fraction_shared_gain": 0.0
+      },
+      "display_gain": 8.513774808740709e-07
+    }
+  ],
+  "compute_sidecar": {
+    "telemetry": [
+      {
+        "seconds": 0.24652874399907887,
+        "cpu_pct": 0.0,
+        "ram_gib": 0.5393257141113281,
+        "gpu_pct": 4.0,
+        "gpu_mib": 5147.0,
+        "read_gib": 138159.69983577728,
+        "network_gib": 7600.849140060134
+      },
+      {
+        "seconds": 2.3442892029415816,
+        "cpu_pct": 16.4,
+        "ram_gib": 0.9790992736816406,
+        "gpu_pct": 4.0,
+        "gpu_mib": 5829.0,
+        "read_gib": 138160.12339305878,
+        "network_gib": 7600.853467690758
+      },
+      {
+        "seconds": 4.403074924019165,
+        "cpu_pct": 17.8,
+        "ram_gib": 0.9790992736816406,
+        "gpu_pct": 5.0,
+        "gpu_mib": 5828.0,
+        "read_gib": 138160.59987163544,
+        "network_gib": 7600.8599973013625
+      },
+      {
+        "seconds": 6.461134991957806,
+        "cpu_pct": 16.5,
+        "ram_gib": 1.0455055236816406,
+        "gpu_pct": 5.0,
+        "gpu_mib": 5824.0,
+        "read_gib": 138161.08771419525,
+        "network_gib": 7600.865653263405
+      },
+      {
+        "seconds": 8.585756334941834,
+        "cpu_pct": 16.9,
+        "ram_gib": 1.1013412475585938,
+        "gpu_pct": 5.0,
+        "gpu_mib": 5830.0,
+        "read_gib": 138161.5110578537,
+        "network_gib": 7600.869763462804
+      },
+      {
+        "seconds": 10.6502010099357,
+        "cpu_pct": 16.5,
+        "ram_gib": 1.1657943725585938,
+        "gpu_pct": 5.0,
+        "gpu_mib": 5158.0,
+        "read_gib": 138161.8411512375,
+        "network_gib": 7600.871241276152
+      },
+      {
+        "seconds": 12.713869135011919,
+        "cpu_pct": 16.5,
+        "ram_gib": 1.1657943725585938,
+        "gpu_pct": 6.0,
+        "gpu_mib": 5156.0,
+        "read_gib": 138162.18924999237,
+        "network_gib": 7600.87366221752
+      },
+      {
+        "seconds": 14.799381520948373,
+        "cpu_pct": 17.7,
+        "ram_gib": 1.2214546203613281,
+        "gpu_pct": 5.0,
+        "gpu_mib": 5816.0,
+        "read_gib": 138162.5903081894,
+        "network_gib": 7600.87557953503
+      },
+      {
+        "seconds": 16.86007163801696,
+        "cpu_pct": 16.7,
+        "ram_gib": 1.2139701843261719,
+        "gpu_pct": 5.0,
+        "gpu_mib": 5812.0,
+        "read_gib": 138163.59036922455,
+        "network_gib": 7600.877064733766
+      },
+      {
+        "seconds": 18.9184703809442,
+        "cpu_pct": 16.6,
+        "ram_gib": 1.2139701843261719,
+        "gpu_pct": 8.0,
+        "gpu_mib": 5818.0,
+        "read_gib": 138164.08483028412,
+        "network_gib": 7600.879151942208
+      },
+      {
+        "seconds": 20.982234213966876,
+        "cpu_pct": 17.7,
+        "ram_gib": 1.2139701843261719,
+        "gpu_pct": 5.0,
+        "gpu_mib": 5830.0,
+        "read_gib": 138164.58264827728,
+        "network_gib": 7600.880685793236
+      },
+      {
+        "seconds": 23.038524774019606,
+        "cpu_pct": 18.3,
+        "ram_gib": 1.3636741638183594,
+        "gpu_pct": 5.0,
+        "gpu_mib": 5823.0,
+        "read_gib": 138165.0357427597,
+        "network_gib": 7600.88281056378
+      },
+      {
+        "seconds": 25.103892707964405,
+        "cpu_pct": 19.7,
+        "ram_gib": 1.3636741638183594,
+        "gpu_pct": 3.0,
+        "gpu_mib": 5823.0,
+        "read_gib": 138165.50858211517,
+        "network_gib": 7600.885442026891
+      },
+      {
+        "seconds": 27.16636762500275,
+        "cpu_pct": 16.7,
+        "ram_gib": 1.3636741638183594,
+        "gpu_pct": 3.0,
+        "gpu_mib": 5819.0,
+        "read_gib": 138165.98792934418,
+        "network_gib": 7600.887177397497
+      },
+      {
+        "seconds": 29.22682881494984,
+        "cpu_pct": 16.0,
+        "ram_gib": 1.3872451782226562,
+        "gpu_pct": 4.0,
+        "gpu_mib": 5817.0,
+        "read_gib": 138166.44941997528,
+        "network_gib": 7600.889670962468
+      },
+      {
+        "seconds": 31.280300056911074,
+        "cpu_pct": 17.6,
+        "ram_gib": 1.3872451782226562,
+        "gpu_pct": 5.0,
+        "gpu_mib": 5830.0,
+        "read_gib": 138166.939909935,
+        "network_gib": 7600.892779444344
+      },
+      {
+        "seconds": 33.33446434594225,
+        "cpu_pct": 16.5,
+        "ram_gib": 1.4097061157226562,
+        "gpu_pct": 5.0,
+        "gpu_mib": 5826.0,
+        "read_gib": 138167.41750621796,
+        "network_gib": 7600.894791368395
+      },
+      {
+        "seconds": 35.414942014962435,
+        "cpu_pct": 17.4,
+        "ram_gib": 1.4097061157226562,
+        "gpu_pct": 4.0,
+        "gpu_mib": 5829.0,
+        "read_gib": 138167.8977880478,
+        "network_gib": 7600.896316964179
+      },
+      {
+        "seconds": 37.477717483998276,
+        "cpu_pct": 17.2,
+        "ram_gib": 1.4982490539550781,
+        "gpu_pct": 5.0,
+        "gpu_mib": 5829.0,
+        "read_gib": 138168.38119792938,
+        "network_gib": 7600.897755589336
+      },
+      {
+        "seconds": 39.53916097898036,
+        "cpu_pct": 17.8,
+        "ram_gib": 1.4982490539550781,
+        "gpu_pct": 5.0,
+        "gpu_mib": 5828.0,
+        "read_gib": 138168.85697078705,
+        "network_gib": 7600.900180754252
+      },
+      {
+        "seconds": 41.6618234369671,
+        "cpu_pct": 17.8,
+        "ram_gib": 1.5216865539550781,
+        "gpu_pct": 5.0,
+        "gpu_mib": 5824.0,
+        "read_gib": 138169.35874462128,
+        "network_gib": 7600.901766905561
+      },
+      {
+        "seconds": 43.69211381592322,
+        "cpu_pct": 17.2,
+        "ram_gib": 2.0685462951660156,
+        "gpu_pct": 5.0,
+        "gpu_mib": 6032.0,
+        "read_gib": 138169.7645368576,
+        "network_gib": 7600.904096989892
+      },
+      {
+        "seconds": 45.80110738496296,
+        "cpu_pct": 16.7,
+        "ram_gib": 2.4695205688476562,
+        "gpu_pct": 6.0,
+        "gpu_mib": 6072.0,
+        "read_gib": 138169.82219219208,
+        "network_gib": 7600.907318960875
+      },
+      {
+        "seconds": 47.83222684194334,
+        "cpu_pct": 17.0,
+        "ram_gib": 2.730487823486328,
+        "gpu_pct": 4.0,
+        "gpu_mib": 6070.0,
+        "read_gib": 138169.83623027802,
+        "network_gib": 7600.90981094446
+      }
+    ],
+    "scope": "process RAM; host CPU and IO; allocated GPU total activity includes co-tenants"
+  }
+}

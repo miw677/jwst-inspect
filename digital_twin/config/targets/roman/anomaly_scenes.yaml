@@ -1,0 +1,27 @@
+# Anomaly-scene configuration for the Roman target, read by the same composer as JWST (plan section 6b target swap contract).
+# A family whose host or physics does not exist on Roman gets an explicit not-applicable record with its reason; it is never stood in for by a JWST analogue.
+schema: anomaly_scenes_v1
+target: roman
+publishes: {group: digital_twin, deliverable: roman_anomaly_scenes, version: v1, gate: Roman crater physics, then CP5b owner approval}
+scene_pin: {group: digital_twin, deliverable: roman_inspect_scene, version: v3, file: roman_inspect_scene_v3.usda}
+fault_registry: config/targets/roman/fault_registry.yaml
+truth_schema: config/common/anomaly_scene_truth_v1.schema.json
+inspector_camera: {group: digital_twin, deliverable: inspector_microsat, version: v2, file: inspector_spec.yaml}
+inspector_spec: interface/v2/inspector_spec_v1.yaml
+footprint_table: interface/v2/pixel_footprint_v1.csv
+ranges: {closeup: minimum_clearance, survey: survey_clearance}
+require_semantic_classes: {closeup: 1, survey: 2}
+families: {}
+test_records:
+  - global_anomaly_id: 1
+    family_class: micrometeoroid_crater
+    content_label: target-swap record
+    scene_member: false
+    host: {use_site_constraint: true}
+    not_applicable: no Roman ULE/Ag crater physics exists yet; ULE and silver equations of state, strength and spall are lane L1 sourcing items, and the single impact against the 8 J Heliospace ULE test runs after CP2 (plan sections 6b and 9.4)
+  - global_anomaly_id: 2
+    family_class: membrane_or_panel_tear
+    content_label: target-swap record
+    scene_member: false
+    host: {use_site_constraint: true}
+    not_applicable: Roman carries no sourced tensioned membrane; the registry's sunshield_tear on solar_array_sunshield (six rigid panels) is a v1-style mapping that plan section 6b replaces

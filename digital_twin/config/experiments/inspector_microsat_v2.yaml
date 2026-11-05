@@ -1,0 +1,105 @@
+# Experiment layer for inspector_microsat_v2; overridable with DT_<NAME>. The capture floors follow validation_renders_v1 so the inspector set is comparable with the published JWST release renders.
+layer: experiment
+experiment: inspector_microsat_v2
+knobs:
+  INSPECTOR_CAPTURE_WIDTH:
+    value: 1920
+    units: px
+    note: G1-14 floor is 1080p or higher
+  INSPECTOR_CAPTURE_HEIGHT:
+    value: 1080
+    units: px
+  INSPECTOR_CAPTURE_TOTAL_SPP:
+    value: 128
+    units: samples
+    note: matched to RENDER_VALIDATE_TOTAL_SPP of the published JWST v1.1 set; reached by repeated iterations below the eight-bit per-iteration wrap
+  INSPECTOR_CAPTURE_TOTAL_SPP_TEST:
+    value: 16
+    units: samples
+  INSPECTOR_CAPTURE_TIMEOUT_S:
+    value: 7200.0
+    units: s
+    note: wall-clock ceiling covering container import plus the render; the stall window inside the container step is the liveness verdict
+  INSPECTOR_CAPTURE_REQUIRED_MIB:
+    value: 11602
+    units: MiB
+    note: the budget asserted before launch, carried from RENDER_VALIDATE_REQUIRED_MIB
+  INSPECTOR_SUN_SOURCE_LAYER:
+    value: /data/shared/assets/jwst_inspect_scene_v1_1/layers/lighting_presets_v1.usda
+    note: published layer whose normalised photometric sun (lux, angle, spectrum colour) is copied so the inspector is lit by the same calibrated illuminant as the JWST release
+  INSPECTOR_SUN_SOURCE_VARIANT:
+    value: mirror_specular
+    note: lighting variant the sun attributes are read from
+  INSPECTOR_SUN_AZIMUTH_DEG:
+    value: 35.0
+    units: deg
+    note: mission-set sun azimuth measured from the +Y optical front toward +X in the body frame
+  INSPECTOR_SUN_ELEVATION_DEG:
+    value: 30.0
+    units: deg
+    note: mission-set sun elevation above the body XY plane
+  INSPECTOR_SUN_ALTERNATE_AZIMUTH_DEG:
+    value: 215.0
+    units: deg
+    note: changed-light set azimuth, sun moved behind the vehicle so specular and shadow behaviour is exercised from the other side
+  INSPECTOR_SUN_ALTERNATE_ELEVATION_DEG:
+    value: -20.0
+    units: deg
+  INSPECTOR_VIEW_FOCAL_MM:
+    value: 50.0
+    units: mm
+  INSPECTOR_VIEW_APERTURE_MM:
+    value: 36.0
+    units: mm
+    note: horizontal film-back aperture; vertical follows the pixel aspect
+  INSPECTOR_VIEW_FIT_MARGIN:
+    value: 1.15
+    units: dimensionless
+    note: bounding-sphere fit margin used to place the whole-vehicle views
+  INSPECTOR_CLOSE_FOCAL_MM:
+    value: 85.0
+    units: mm
+  INSPECTOR_CLOSE_DISTANCE_M:
+    value: 1.6
+    units: m
+    note: camera distance for component close-ups
+  INSPECTOR_ORBIT_VIEWS:
+    value: 8
+    units: views
+  INSPECTOR_ORBIT_VIEWS_TEST:
+    value: 2
+    units: views
+  INSPECTOR_ORBIT_ELEVATION_DEG:
+    value: 18.0
+    units: deg
+  INSPECTOR_MIN_FOREGROUND_NONZERO:
+    value: 0.5
+    units: fraction
+    note: floor on the share of sun-facing depth-foreground pixels whose eight-bit rgb is nonzero; an unrendered buffer scores 0.0, a rendered vehicle with black coatings at a ladder exposure scored 0.89 on the front view of diag_candidate02 (job 6179)
+  INSPECTOR_MIN_LIT_PIXELS:
+    value: 5000
+    units: pixels
+    note: a view is colour-judged only when at least this many depth-foreground pixels face the sun; smaller sun-facing patches sit in cast shadow (658 and 1201 pixels on close_bus_optics and orbit_02 of candidate_02 alternate, job 6187) and are physical darkness, not an unrendered buffer
+  INSPECTOR_CANDIDATE:
+    value: candidate_09
+    units: name
+    note: candidate directory under outputs/assets/inspector_microsat_v2/ the notebook validates; override as DT_INSPECTOR_CANDIDATE
+  INSPECTOR_CANDIDATE_LABEL:
+    value: candidate_09
+    units: name
+    note: render set label of that candidate under outputs/renders/; override as DT_INSPECTOR_CANDIDATE_LABEL
+  INSPECTOR_MIN_VIEW_NONZERO:
+    value: 0.05
+    units: fraction
+    note: per-view floor on lit rgb nonzero; sun-facing pixels behind other geometry sit in cast shadow (close_ring_left of candidate_03 alternate scored 0.371, job 6191) while an unrendered buffer scores exactly zero; the full INSPECTOR_MIN_FOREGROUND_NONZERO floor applies to the set's most sun-facing view
+  INSPECTOR_TEXTURE_RESOLUTION:
+    value: 2048
+    units: px
+  INSPECTOR_PANEL_TEXTURE_RESOLUTION:
+    value: 4096
+    units: px
+    note: arm and bus panel atlases carry seams, fasteners and decals and take the larger edge
+  INSPECTOR_MAX_TRIANGLES:
+    value: 6000000
+    units: triangles
+    note: budget for the rebuilt exterior; the count is recorded and a build above it fails

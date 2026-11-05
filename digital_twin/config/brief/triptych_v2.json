@@ -1,0 +1,323 @@
+{
+ "schema": "brief-triptych-v2",
+ "note": "occlusion-aware fits with keypoint lists; the 2016 frontal row and the stowed Roman row added",
+ "targets": {
+  "jwst": {
+   "reconstruction": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3/jwst_inspect_scene_v3.usda",
+   "original": "/data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc",
+   "root": "/World",
+   "mirror_pattern": "/PrimaryMirror/Segment_",
+   "mirror_class": "primary_mirror_segment",
+   "secondary_class": "secondary_mirror"
+  },
+  "roman": {
+   "reconstruction": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/roman_inspect_scene_v5.usda",
+   "original": "/data/shared/raw/roman_geometry/nasa-roman-model-a.usdc",
+   "root": "/World",
+   "up": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "silhouette_classes": [
+    "aperture_cover",
+    "optical_barrel",
+    "support_truss",
+    "spacecraft_bus",
+    "instrument_module",
+    "wide_field_instrument",
+    "coronagraph",
+    "star_tracker",
+    "propulsion_component",
+    "unclassified_structure",
+    "secondary_support_strut",
+    "secondary_mirror",
+    "primary_mirror"
+   ],
+   "light_classes": [
+    "spacecraft_bus"
+   ]
+  }
+ },
+ "photos": {
+  "jwst_chamber_a_2017": {
+   "target": "jwst",
+   "photo": "/data/shared/raw/telescope_photos/jwst_clean_room/Webb_Telescope_Emerges_from_Chamber_A.jpg",
+   "sha256": "d68771dde3fbb3e115cb4069776944f97db8ce46ad682347970a19c06fe7a63b",
+   "secondary_px": [
+    2845,
+    620
+   ],
+   "secondary_px_note": "centre of the secondary mirror assembly at the top of the support struts, seen from behind from the crane above, read on the full-resolution photograph",
+   "mask": {
+    "anchor_px": [
+     2500,
+     2300
+    ]
+   },
+   "mask_note": "the camera looks down the optical axis from above the chamber door, so the whole deployed primary outline is in frame with only the support struts and the aft optics in front of it; the subject grows from a segment beside the central opening",
+   "configuration": {
+    "keep_classes": [
+     "primary_mirror_segment",
+     "secondary_mirror",
+     "secondary_support_strut",
+     "mirror_backplane_support",
+     "isim_enclosure",
+     "stray_light_baffle"
+    ],
+    "mixed_classes": [
+     "thermal_blanket"
+    ],
+    "note": "the photograph shows OTIS, the optical telescope element with its instrument module, after its cryogenic test in December 2017 and before the spacecraft element and sunshield were joined, so both renders show only those components; thermal blankets stay where they lie inside the kept components' bounds"
+   },
+   "occluder_classes": [
+    "secondary_support_strut",
+    "stray_light_baffle"
+   ],
+   "occluder_note": "the struts and the aft optics baffle stand in front of the primary in every frontal view; the twin projects its own and both silhouettes are scored off them"
+  },
+  "jwst_frontal_2016_30108124923": {
+   "target": "jwst",
+   "photo": "/data/shared/raw/telescope_photos/jwst_clean_room/James_Webb_Space_Telescope_Mirrors_Will_Piece_Together_Cosmic_Puzzles_30108124923.jpg",
+   "sha256": "313a63f70e89009580640c0cf249b73eec7ef42a62859a6d7c72744d065c0f0d",
+   "keypoints": [
+    {
+     "class": "secondary_mirror",
+     "px": [
+      1238,
+      152
+     ]
+    },
+    {
+     "class": "stray_light_baffle",
+     "px": [
+      1280,
+      1440
+     ]
+    }
+   ],
+   "keypoints_note": "read on the full-resolution photograph: the secondary mirror housing's disc at the top of the tripod spans x 1115 to 1360 and y 110 to 195; the aft optics baffle housing at the primary's centre spans x 920 to 1560 and y 1270 to 1690",
+   "mask": {
+    "anchor_px": [
+     1150,
+     1200
+    ]
+   },
+   "mask_note": "the subject grows from a gold segment between the struts above the aft optics housing; the gold-coated right strut lies inside the primary outline",
+   "occluder_classes": [
+    "secondary_support_strut",
+    "stray_light_baffle"
+   ],
+   "configuration": {
+    "keep_classes": [
+     "primary_mirror_segment",
+     "secondary_mirror",
+     "secondary_support_strut",
+     "mirror_backplane_support",
+     "isim_enclosure",
+     "stray_light_baffle"
+    ],
+    "mixed_classes": [
+     "thermal_blanket"
+    ],
+    "note": "the photograph shows OTIS, the optical telescope element with its instrument module, after its cryogenic test in December 2017 and before the spacecraft element and sunshield were joined, so both renders show only those components; thermal blankets stay where they lie inside the kept components' bounds"
+   },
+   "configuration_note": "October 2016 at Goddard after the eighteen segments were installed: the optical telescope element with its instrument module on the ground fixture, before the spacecraft element and sunshield, the same components as the Chamber A photograph",
+   "resample_factors": [
+    0.4,
+    0.43,
+    0.46,
+    0.5,
+    0.55
+   ],
+   "resample_note": "a Photoshop export of a Hasselblad H5D frame, resized and cropped: its EXIF focal-plane resolution (1886.79 px per cm) is the sensor's, and the 2557 by 3833 export at aspect 1.499 against the sensor's 1.334 keeps neither its width nor its height, so the export's share of the native pixel scale (0.41 if the width was kept, 0.46 if the height was) is fitted over this ladder"
+  },
+  "jwst_mirror_wings_2021_51172747518": {
+   "target": "jwst",
+   "photo": "/data/shared/raw/telescope_photos/jwst_final_mirror_deployment_2021/Webb_s_Golden_Mirror_Wings_Open_One_Last_Time_on_Earth_-_51172747518.jpg",
+   "sha256": "f33359f82ce4330c758ff943beaf25662b39d1df41466f9c06427ff8e072ea7b",
+   "secondary_px": [
+    1940,
+    1540
+   ],
+   "secondary_px_note": "centre of the gold secondary mirror inside its black baffle housing at the top of the support struts, read on the full-resolution photograph; one strut crosses it",
+   "mask": {
+    "anchor_px": [
+     3070,
+     2790
+    ],
+    "keep_fraction": 0.02,
+    "reach": 1.8
+   },
+   "mask_note": "measured on the photograph: the lit segments of both wings read hue 0.137, saturation 0.69 to 0.71, value 0.81 to 0.88, the yellow crane girder across the top right hue 0.141, saturation 0.75, value 0.91, so hue cannot separate them; the subject grows from a pixel on the central segment; the two struts cut the left wing into pieces of a few percent of the subject's area about 1.5 subject radii from its centroid and the crane lies about 2.2 radii away, so reach 1.8 and keep fraction 0.02 keep the whole primary; the gold secondary mirror disc is dropped by the secondary keypoint",
+   "occluder_classes": [
+    "secondary_support_strut",
+    "stray_light_baffle"
+   ],
+   "occluder_note": "the support struts cross the left wing and the aft optics housing sits at the centre; the 2020 fit lost its score to both",
+   "min_iou": 0.7,
+   "min_iou_note": "the lower segments sit behind the ground fixture's blanketed frame and a wing edge behind the backplane blanket in the photograph, hardware the twin does not carry, so the outline the two share tops out near 0.71 with every start searched"
+  },
+  "roman_stowed_2026_ksc": {
+   "target": "roman",
+   "photo": "/data/shared/raw/telescope_photos/roman/KSC-20260708-PH-JMT02_0001.jpg",
+   "sha256": "bab072046e942ce4a31d1eece443394294ff60b3201732890e3286814a0445bd",
+   "exif_resample_factor": 0.7075,
+   "exif_resample_note": "the export drops ExifImageWidth; the Z 7II's focal-plane resolution of 2301.32 px per cm gives the native portrait width of 5504 px, and the 3894 px export is 0.7075 of it",
+   "keypoints": [
+    {
+     "class": "aperture_cover",
+     "px": [
+      1930,
+      942
+     ]
+    },
+    {
+     "class": "spacecraft_bus",
+     "px": [
+      1884,
+      3198
+     ]
+    }
+   ],
+   "keypoints_note": "read on the full-resolution photograph: the closed aperture cover's centre under its lifting struts at the top, and the centre of the spacecraft bus's front face below the instrument carrier",
+   "mask": {
+    "kind": "value",
+    "anchor_px": [
+     1884,
+     1599
+    ],
+    "val_max": 0.82,
+    "sat_max": 0.22
+   },
+   "mask_note": "the blanketed spacecraft reads grey against the white clean room; the subject grows from a pixel on the optical barrel's blanket",
+   "dont_care_px": [
+    [
+     [
+      380,
+      3380
+     ],
+     [
+      3850,
+      3380
+     ],
+     [
+      3850,
+      5841
+     ],
+     [
+      380,
+      5841
+     ]
+    ],
+    [
+     [
+      942,
+      2113
+     ],
+     [
+      1313,
+      2113
+     ],
+     [
+      1313,
+      3769
+     ],
+     [
+      942,
+      3769
+     ]
+    ],
+    [
+     [
+      2513,
+      2113
+     ],
+     [
+      2884,
+      2113
+     ],
+     [
+      2884,
+      3769
+     ],
+     [
+      2513,
+      3769
+     ]
+    ],
+    [
+     [
+      2884,
+      2684
+     ],
+     [
+      3894,
+      2684
+     ],
+     [
+      3894,
+      4797
+     ],
+     [
+      2884,
+      4797
+     ]
+    ]
+   ],
+   "dont_care_note": "the team in front of the bus, the two launch support fixtures beside it, the work platform on the right and the floor; none is part of the spacecraft",
+   "stowed": {
+    "hide_classes": [
+     "solar_array_sunshield",
+     "high_gain_antenna"
+    ],
+    "rotations": [
+     {
+      "prim": "/World/ApertureCover",
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "pivot_from_bounds": {
+       "x": "max",
+       "y": "max",
+       "z": "mid"
+      },
+      "angle_knob": "BRIEF_ROMAN_COVER_CLOSE_DEG",
+      "angle_deg": 90.0
+     }
+    ],
+    "note": "Roman is stowed for launch here: the solar array sun shield and the high gain antenna are folded against the spacecraft and the aperture cover is shut over the barrel mouth; the twin carries no stow articulation, so the sun shield and antenna are left out and the cover is turned shut about its hinge at the barrel rim, an assumption whose angle is a knob"
+   },
+   "panels": [
+    "photo",
+    "reconstruction"
+   ],
+   "light_classes": [
+    "spacecraft_bus"
+   ],
+   "fit_starts": {
+    "azimuth_deg": [
+     -60,
+     -30,
+     0,
+     30,
+     60
+    ],
+    "elevation_deg": [
+     -60,
+     -30,
+     0,
+     30,
+     60
+    ],
+    "roll_deg": [
+     0
+    ]
+   },
+   "min_iou": 0.55,
+   "min_iou_note": "the twin carries its aperture cover only in the deployed hood shape: turned shut about the rim hinge, its sloped side panel stands proud of the barrel where the stowed photograph shows a flat closed cover, so the shared outline tops out near 0.59"
+  }
+ }
+}

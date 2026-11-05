@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Isaac Sim - JWST Flight Epoch
+Comment=JWST at the configured TDB epoch - ephemeris-oriented sun, inertial starfield, Earth and Moon proxies, constrained attitude
+Exec=/usr/bin/env JWST_GUI_TRANSPORT=local JWST_GUI_PICK_GPU=1 JWST_OPEN_STAGE=/data/shared/assets/digital_twin/flight_stages/current/flight_stage_jwst_epoch.usda /usr/local/bin/jwst-gui isaac
+Icon=/data/shared/assets/_workstation/icons/isaacsim.png
+Terminal=true
+Categories=Science;
+StartupNotify=false

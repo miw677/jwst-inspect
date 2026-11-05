@@ -1,0 +1,22 @@
+schema: digital-twin-experiment-v1
+id: thermal_optics_v1
+study: materials_radiometry
+protocol: thermal_optics_v1
+week_navigation: week_07
+inputs:
+  - role: stpsf_data
+    path: ${DT_PRIVATE_SCRATCH}/digital_twin/cache/stpsf/stpsf-data
+  - role: mission_frames
+    path: data/calibration/mission_frames_jwst.json
+outputs:
+  - reports/thermal_network.json
+  - reports/psf_products.json
+  - reports/acceptance.json
+knobs:
+  DT_TO_SOLAR_FLUX_W_M2: incident solar flux, default documented at the call site
+  DT_TO_PSF_FILTER: STPSF filter name, default documented at the call site
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: executed
+attempts:
+  - root: records/runs/materials_radiometry/thermal_optics_v1__20260913T014202Z__apmc5__d086db
+    note: "run of record: job 4830 at 638db1ea, clean; 5/5; run 20260913T014357Z_thermal_optics_v1_full; proof set docs/notebooks/thermal_optics_v1_full_d086db; sealed 2026-10-08; finding research/studies/materials_radiometry/findings/thermal_optics_v1.md"

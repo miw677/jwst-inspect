@@ -1,0 +1,412 @@
+{
+  "schema": "g2_sensor_configuration_v1",
+  "sources": {
+    "configuration_sha256": "6425104a90302a9c1e46ff26beed17b2c4e90594547ee6ef7b925128590eba28",
+    "manifest": {
+      "path": "/data/shared/assets/digital_twin/solar_system_observatory/versions/v3/handoff/manifest.json",
+      "sha256": "25ce6e7e8c1fea70190e210d488aa377cf014bcd0fc296e01e73031d61d1554c"
+    },
+    "files": {
+      "scene": {
+        "path": "/data/shared/assets/digital_twin/solar_system_observatory/versions/v3/package/config/observatory/scene_inspect_jwst_v1.json",
+        "sha256": "73e7e0c5bba2c22d6aa329854abe001c425564b548520d6b39b75cda5b5ac322"
+      },
+      "encounter": {
+        "path": "/data/shared/assets/digital_twin/solar_system_observatory/versions/v3/package/config/observatory/encounter_jwst.json",
+        "sha256": "3434480e3d32fbc2da7abb2e03b66a137fc3edb49c9e58f702057a347ea99048"
+      },
+      "runtime": {
+        "path": "/data/shared/assets/digital_twin/solar_system_observatory/versions/v3/package/src/observatory/runtime.py",
+        "sha256": "457252360e04ec53e1c72d1f0212f12c84431bf471c359eb73c263b8398f0315"
+      },
+      "capture": {
+        "path": "/data/shared/assets/digital_twin/solar_system_observatory/versions/v3/package/src/observatory/capture_contract.py",
+        "sha256": "b38b7419ba0ce421b9a33095bfa8854d18dee5b26f3835e825a70d0614801246"
+      },
+      "recorder": {
+        "path": "/data/shared/assets/digital_twin/solar_system_observatory/versions/v3/package/src/observatory/recorder.py",
+        "sha256": "d9270e7ec7e9731053fbd6600e0ee6b26a098e4e6562d093e329ce217d06c6ba"
+      },
+      "director": {
+        "path": "/data/shared/assets/digital_twin/solar_system_observatory/versions/v3/package/src/observatory/director.py",
+        "sha256": "fe4ec71e93cc38d680095f459ba1c83151558c54b5de1aad752f8146fa180380"
+      },
+      "solver": {
+        "path": "/data/shared/assets/digital_twin/solar_system_observatory/versions/v3/package/src/observatory/encounter.py",
+        "sha256": "ce9a2c3c0c00d53131ce50d28064ca6498598e90d6c8e15042d25ac52f4d21c3"
+      }
+    }
+  },
+  "receiving": {
+    "version": "g2_native_receiving_v1",
+    "sensor_sha256": "5891486b38c25d288ac79bcff40d61f065368ab4a6ca1f191028b6d80be26332",
+    "register_sha256": "b2aceaefc41157a4db7984ddebf755d8dee72519a4fa20f5057e7fb5ffd7d105",
+    "inspector_sha256": "efebf5ab09cc08623e9e622332f7486a290af40d2c096f480d91bc2ec5fb21bc",
+    "implementation_sha256": "6af690a957f7af9ba5d908cd4fd6a23550231530cce60f99f3689e7d774bf523"
+  },
+  "camera": {
+    "source": {
+      "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml",
+      "sha256": "efebf5ab09cc08623e9e622332f7486a290af40d2c096f480d91bc2ec5fb21bc"
+    },
+    "bindings": [
+      {
+        "camera_id": "PortNavigation",
+        "mount_name": "PortNavigation",
+        "camera_frame": "PortNavigation-optical"
+      },
+      {
+        "camera_id": "StarboardNavigation",
+        "mount_name": "StarboardNavigation",
+        "camera_frame": "StarboardNavigation-optical"
+      }
+    ],
+    "reference": {
+      "reference_hardware": "Allied Vision Alvium 1800 U-507 global shutter and Edmund Optics 16 mm C Series C-mount reference lens",
+      "resolution_pixels": [
+        2464,
+        2056
+      ],
+      "pixel_pitch_m": 3.45e-06,
+      "focal_length_m": 0.016,
+      "maximum_rate_hz": 34.0,
+      "resolved": {
+        "entrance_pupil_clearance_m": 0.001,
+        "exposure_s": 0.005,
+        "f_number": 8.0,
+        "far_clip_m": 1000000.0,
+        "focus_distance_m": 20.0,
+        "iso": 100.0,
+        "near_clip_m": 0.01
+      },
+      "intrinsics_pixels": [
+        [
+          4637.68115942029,
+          0,
+          1232.0
+        ],
+        [
+          0,
+          4637.68115942029,
+          1028.0
+        ],
+        [
+          0,
+          0,
+          1
+        ]
+      ],
+      "horizontal_fov_rad": 0.5193059632018294,
+      "vertical_fov_rad": 0.4362710006852191,
+      "mounts": [
+        {
+          "camera_to_body_rotation": [
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              -1
+            ],
+            [
+              0,
+              1,
+              0
+            ]
+          ],
+          "name": "PortNavigation",
+          "optical_axis_body": [
+            0,
+            1,
+            0
+          ],
+          "position_body_m": [
+            -0.31199999153614044,
+            0.274499995470047,
+            0.02499999984866008
+          ],
+          "source_prim": "/World/VeritasH/CenterBusPivot/Bus/Sensors/PortNavigation",
+          "up_body": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "camera_to_body_rotation": [
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              -1
+            ],
+            [
+              0,
+              1,
+              0
+            ]
+          ],
+          "name": "StarboardNavigation",
+          "optical_axis_body": [
+            0,
+            1,
+            0
+          ],
+          "position_body_m": [
+            0.3139999955892563,
+            0.274499995470047,
+            0.02499999984866008
+          ],
+          "source_prim": "/World/VeritasH/CenterBusPivot/Bus/Sensors/StarboardNavigation",
+          "up_body": [
+            0,
+            0,
+            1
+          ]
+        }
+      ],
+      "unmodeled": [
+        "measured distortion and MTF",
+        "spectral response outside sourced summary",
+        "shot/read noise and hot pixels",
+        "radiation and thermal qualification",
+        "time-integrated motion blur"
+      ],
+      "other_visible_sensors": "multispectral and lidar housings are geometry only; no certified measurement channel is invented"
+    },
+    "classification": "rendered_observation_candidate",
+    "maximum_rate_hz": {
+      "value": 34.0,
+      "source": "published_reference",
+      "evidence": {
+        "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml",
+        "sha256": "efebf5ab09cc08623e9e622332f7486a290af40d2c096f480d91bc2ec5fb21bc"
+      },
+      "units": "Hz",
+      "reason": "Hardware reference ceiling only"
+    },
+    "settings": {
+      "camera.sample_period_ns": {
+        "value": null,
+        "source": "unresolved",
+        "evidence": null,
+        "units": "ns",
+        "reason": "Hardware maximum rate is not the scheduled capture cadence"
+      },
+      "camera.max_age_ns": {
+        "value": null,
+        "source": "unresolved",
+        "evidence": null,
+        "units": "ns",
+        "reason": "Freeze the causal policy age budget before the evaluated pair"
+      },
+      "camera.alignment_budget_ns": {
+        "value": null,
+        "source": "unresolved",
+        "evidence": null,
+        "units": "ns",
+        "reason": "Needs a declared budget and measured alignment residuals"
+      },
+      "camera.latency_ns": {
+        "value": null,
+        "source": "unresolved",
+        "evidence": null,
+        "units": "ns",
+        "reason": "Held-state capture does not measure detector or transport latency"
+      },
+      "camera.dropout_probability": {
+        "value": null,
+        "source": "unresolved",
+        "evidence": null,
+        "units": "probability",
+        "reason": "No validated packet loss model is supplied"
+      },
+      "camera.bias": {
+        "value": null,
+        "source": "unresolved",
+        "evidence": null,
+        "units": "pixel_value",
+        "reason": "No calibrated detector bias is supplied"
+      },
+      "camera.drift_per_s": {
+        "value": null,
+        "source": "unresolved",
+        "evidence": null,
+        "units": "pixel_value/s",
+        "reason": "No calibrated detector drift is supplied"
+      }
+    }
+  },
+  "frames": {
+    "native_camera_to_optical": {
+      "x_optical": "+x_native",
+      "y_optical": "-y_native",
+      "z_optical": "-z_native"
+    },
+    "native_pixel_convention": "pixel centers at column+0.5,row+0.5; image origin top left; camera forward -Z and up +Y",
+    "body": {
+      "meters_per_unit": 1.0,
+      "optical_front": "+Y",
+      "origin": "unaltered supplied model origin",
+      "right": "+X",
+      "source": "root.usda customLayerData.axisConvention",
+      "up_axis": "Z"
+    },
+    "camera_mounts": [
+      {
+        "camera_to_body_rotation": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            -1
+          ],
+          [
+            0,
+            1,
+            0
+          ]
+        ],
+        "name": "PortNavigation",
+        "optical_axis_body": [
+          0,
+          1,
+          0
+        ],
+        "position_body_m": [
+          -0.31199999153614044,
+          0.274499995470047,
+          0.02499999984866008
+        ],
+        "source_prim": "/World/VeritasH/CenterBusPivot/Bus/Sensors/PortNavigation",
+        "up_body": [
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "camera_to_body_rotation": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            -1
+          ],
+          [
+            0,
+            1,
+            0
+          ]
+        ],
+        "name": "StarboardNavigation",
+        "optical_axis_body": [
+          0,
+          1,
+          0
+        ],
+        "position_body_m": [
+          0.3139999955892563,
+          0.274499995470047,
+          0.02499999984866008
+        ],
+        "source_prim": "/World/VeritasH/CenterBusPivot/Bus/Sensors/StarboardNavigation",
+        "up_body": [
+          0,
+          0,
+          1
+        ]
+      }
+    ],
+    "pose_semantics": "R_CJ rotates column vectors from jwst_body J to camera C; x_C = R_CJ (x_J - p_J)",
+    "position_semantics": "p_J is the camera optical centre in jwst_body, not the extrinsic translation or Inspector origin",
+    "rotation_rule": "R_OC = diag(+1,-1,-1); R_OJ = R_OC transpose(R_IC) R_IJ",
+    "position_rule": "p_J = transpose(R_IJ) (camera_eye_I - target_origin_I)",
+    "translation_units": "metre",
+    "native_quaternion": "No native quaternion assumed; camera metadata supplies a rotation matrix",
+    "output_quaternion": "xyzw",
+    "target_transform": {
+      "value": null,
+      "source": "unresolved",
+      "evidence": null,
+      "units": "metre and rotation matrix",
+      "reason": "Pin target origin and attitude at the acquisition epoch; do not substitute COM for model origin"
+    },
+    "numerical_transform_validated": false,
+    "model_pose_available": false
+  },
+  "clock": {
+    "domain": "simulation",
+    "native_scale": "TDB",
+    "representation": "binary64 seconds encoded as relative integer nanoseconds; precision is not increased",
+    "exposure_model": "instantaneous held state; photometric exposure without time-integrated motion blur",
+    "integration_step_ns": 10000000,
+    "control_period_ns": 200000000,
+    "source": {
+      "path": "/data/shared/assets/digital_twin/solar_system_observatory/versions/v3/package/config/observatory/encounter_jwst.json",
+      "sha256": "3434480e3d32fbc2da7abb2e03b66a137fc3edb49c9e58f702057a347ea99048"
+    }
+  },
+  "channels": {
+    "inspector": {
+      "availability": "unavailable",
+      "model_input": false,
+      "source": {
+        "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml",
+        "sha256": "efebf5ab09cc08623e9e622332f7486a290af40d2c096f480d91bc2ec5fb21bc"
+      },
+      "reason": "Native state is truth; no calibrated measured estimator channel is connected"
+    },
+    "environment": {
+      "availability": "unavailable",
+      "model_input": false,
+      "source": {
+        "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml",
+        "sha256": "efebf5ab09cc08623e9e622332f7486a290af40d2c096f480d91bc2ec5fb21bc"
+      },
+      "reason": "No measured environment channel is connected"
+    },
+    "target": {
+      "availability": "unavailable",
+      "model_input": false,
+      "source": {
+        "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml",
+        "sha256": "efebf5ab09cc08623e9e622332f7486a290af40d2c096f480d91bc2ec5fb21bc"
+      },
+      "reason": "Disabled; published target state is privileged truth"
+    }
+  },
+  "target_enabled": false,
+  "telemetry_registry": {
+    "version": "g2_18_channel_registry_v1",
+    "channels": {}
+  },
+  "unresolved": [
+    "camera.sample_period_ns",
+    "camera.max_age_ns",
+    "camera.alignment_budget_ns",
+    "camera.latency_ns",
+    "camera.dropout_probability",
+    "camera.bias",
+    "camera.drift_per_s",
+    "frames.target_transform",
+    "sensor_residual_validation"
+  ],
+  "sensor_calibrated": false,
+  "operational_ready": false
+}

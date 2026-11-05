@@ -1,0 +1,2 @@
+src,dst,src_sha256,dst_sha256,source_url,license
+control.iff,control.png,0000000000000000000000000000000000000000000000000000000000000000,0000000000000000000000000000000000000000000000000000000000000000,https://example.nasa.gov/control,NASA media usage guidelines (science.nasa.gov 3D resources)

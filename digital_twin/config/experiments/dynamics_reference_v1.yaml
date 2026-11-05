@@ -1,0 +1,309 @@
+# Experiment layer for dynamics_reference_v1 (G1-22); overridable with DT_<NAME>. The independent astrodynamics reference a fast
+# solver is held to: relative motion about the target with differential point gravity in a cancellation-free form and
+# differential radiation pressure from the target's own measured acceleration, cross-checked by three other formulations,
+# fixed-step ladders, analytic burns and torque-free rotation, frame-rate-correct state transforms and time-scale fixtures.
+# Mission quantities are read from the frozen mission contract by id; every other number is a knob here.
+layer: experiment
+experiment: dynamics_reference_v1
+knobs:
+  FLIGHT_STAGE_ROOT:
+    value: /data/shared/assets/digital_twin/flight_stages/versions/v5
+    note: the current flight stages, pinned by version; its JWST grid and the Roman tables bound the windows the fixtures are drawn from
+  ROMAN_SUN_CSV:
+    value: /data/shared/raw/roman_ephemeris/roman_horizons_vectors_sun.csv
+    note: the Roman table the stage manifest names, at its shared raw path as frame_reference/v1 cites it
+  FRAME_REFERENCE_ROOT:
+    value: /data/shared/assets/digital_twin/frame_reference/versions/v1
+    note: the published G1-22 frame bundle; its conventions are this bundle's and its Roman impulsive-event windows are kept clear of
+  INSPECTOR_ROOT:
+    value: /data/shared/assets/digital_twin/inspector_microsat/versions/v2
+    note: the published inspector, whose mass, inertia, thrusters, exhaust speed, bounds and frame graph the burn, attitude and radiation-pressure fixtures use
+  CALIBRATION_JSON_JWST:
+    value: data/calibration/mission_frames_jwst.json
+    note: mission_frames_v1 on JWST scene v2 (attempt d29b33)
+  CALIBRATION_JSON_ROMAN:
+    value: data/calibration/mission_frames_roman.json
+    note: mission_frames_v1 on Roman scene v3 (attempt d29b33)
+  MISSION_CONTRACT:
+    value: interface/v2/mission_contract_v1_1.yaml
+    note: the frozen mission contract; ranges, speeds, horizons, steps, rates, torque and the inspector radiation coefficient are read from it by id
+  LSK_PATH:
+    value: /data/shared/raw/naif_spice/naif0012.tls
+    note: the NAIF leapseconds kernel, the independent source the SOFA time scales are checked against
+  AU_IN_METRES:
+    value: 149597870700.0
+    units: m
+    note: the IAU definition of the astronomical unit
+  GM_SUN_M3_S2:
+    value: 1.32712440041279419e20
+    units: m^3/s^2
+    note: DE440, as flight_physics_validation and frame_reference_v1 carry it
+  GM_EARTH_M3_S2:
+    value: 3.98600435507e14
+    units: m^3/s^2
+  GM_MOON_M3_S2:
+    value: 4.902800118e12
+    units: m^3/s^2
+  PERTURBERS:
+    value: "Mercury:199:2.203186855e13,Venus:299:3.24858592e14,Mars:499:4.2828375662e13,Jupiter:599:1.266865319e17,Saturn:699:3.7931206234e16,Uranus:799:5.7939506103e15,Neptune:899:6.83509997e15"
+    note: name, Horizons body id and GM in m^3/s^2 of each planet, the set flight_physics_validation's PV-01 models
+  OBLIQUITY_J2000_DEG:
+    value: 23.4392794444
+    units: deg
+  TARGET_RA_DEG:
+    value: 270.0
+    units: deg
+    note: the constructed attitude's fixed target (the north ecliptic pole), as frame_reference_v1 carries it
+  TARGET_DEC_DEG:
+    value: 66.5607206
+    units: deg
+  ROLL_DEG:
+    value: 0.0
+    units: deg
+  HORIZONS_API_URL:
+    value: "https://ssd.jpl.nasa.gov/api/horizons.api"
+  HORIZONS_TIMEOUT_S:
+    value: 120.0
+    units: s
+    note: HTTP client deadline the transport requires; responses measured sub-second in frame_reference_v1
+  HORIZONS_BODY_IDS:
+    value: "JWST:-170,Roman:-211"
+  HORIZONS_SUN_CENTER:
+    value: "500@10"
+  WINDOW_HALF_SPAN_S:
+    value: 43200.0
+    units: s
+    note: each window spans the epoch plus and minus this, room for the sensitivity horizon and a day of knots for the target's measured acceleration
+  WINDOW_STEP:
+    value: "10 m"
+    note: Horizons step of every window table
+  WINDOW_STEP_S:
+    value: 600.0
+    units: s
+    note: the same step in seconds, checked against the fetched grid
+  EPOCH_FRACTIONS:
+    value: "0.0,0.5,1.0"
+    note: positions in each craft's scored span of the three windows, so the span endpoints and an interior epoch are covered as plan section 3.2 asks of epoch checks
+  EPOCH_FRACTIONS_TEST:
+    value: "0.5"
+  EPOCH_KNOT_OFFSET_S:
+    value: 3600.0
+    units: s
+    note: each window epoch sits this far past a stage knot, so the whole sensitivity horizon falls inside one 6 h stage interval
+  JWST_SCORED_FROM_TDB:
+    value: "2022-07-12 00:00:00"
+    note: first day of JWST science operations at L2, as frame_reference_v1 carries it
+  JWST_SCORED_UNTIL_TDB:
+    value: "2026-07-02 00:00:00"
+    note: the last day the stage's JWST table had reconstructed when it was retrieved (frame_reference_v1 section 4)
+  ROMAN_SCORED_FROM_TDB:
+    value: "2026-09-05 00:00:00"
+    note: the first epoch flight_physics_validation scores Roman from (D-206)
+  ROMAN_SCORED_UNTIL_TDB:
+    value: "2026-10-01 00:00:00"
+    note: the last whole day before this run's date, so every Roman window is reconstructed rather than predicted
+  MANEUVER_RESIDUAL_M_S2:
+    value: 2.0e-6
+    units: m/s^2
+    note: flight_physics_validation's maneuver level; a knot above it is an event, counted and left out of the median
+  RESIDUAL_FRACTION_MAX:
+    value: 1.0e-4
+    note: PV-01's ceiling on the median residual over modelled gravity
+  RESIDUAL_ANTISUN_ANGLE_MAX_DEG:
+    value: 30.0
+    units: deg
+    note: PV-01's ceiling on the median angle between the residual and the anti-sun direction
+  RESIDUAL_SRP_RATIO_BAND:
+    value: "0.33,3.0"
+    note: PV-01's band for the measured residual over the illustrative cannonball scale
+  SRP_CR_AREA_OVER_MASS_JWST_M2_KG:
+    value: 0.0633
+    units: m^2/kg
+    note: flight_physics_validation's illustrative cannonball scale for JWST, the comparison the band is read against
+  SRP_CR_AREA_OVER_MASS_ROMAN_M2_KG:
+    value: 0.01
+    units: m^2/kg
+  SOLAR_CONSTANT_REFERENCE_W_M2:
+    value: 1361.0
+    units: W/m^2
+  INSPECTOR_CR_ID:
+    value: srp_reflectivity_proximity
+    note: the contract's inspector coefficient during proximity operations
+  INSPECTOR_CR_ALTERNATE:
+    value: 1.0
+    note: the published sheet's transfer-leg coefficient (inspector_spec.yaml radiation_pressure), the other assumption the budget's sensitivity line carries
+  FIXTURE_RANGE_IDS:
+    value: "minimum_clearance,survey_clearance,initial_clearance"
+    note: contract clearances taken as centre ranges, the conservative end since tidal terms grow with range
+  FIXTURE_EXTRA_RANGES_M:
+    value: "100.0"
+    units: m
+    note: a range beyond the initial clearance inside the envelope
+  OUT_OF_ENVELOPE_RANGES_M:
+    value: "1000.0"
+    units: m
+    note: scored separately, never inside the envelope verdict
+  FIXTURE_SPEED_IDS:
+    value: "survey_speed,approach_speed,maximum_relative_speed"
+    note: contract speeds; a holding state at rest is added to them
+  FIXTURE_DIRECTIONS:
+    value: 3
+    note: seeded independent position and velocity directions per range and speed
+  FIXTURE_DIRECTIONS_TEST:
+    value: 1
+  HORIZON_IDS:
+    value: "mission_horizon_sensitivity_min,mission_horizon,mission_horizon_sensitivity_max"
+    note: every fixture runs to the longest; each is scored at all three
+  CADENCE_ID:
+    value: survey_capture_rate
+    note: the delivered reference is sampled at the survey capture cadence
+  REFERENCE_RTOL_LADDER:
+    value: "1e-10,1e-12,1e-13"
+    note: DOP853 relative tolerances; the last is the reference, the one before it measures its convergence
+  REFERENCE_ATOL_POS_M:
+    value: 1.0e-9
+    units: m
+  REFERENCE_ATOL_VEL_M_S:
+    value: 1.0e-12
+    units: m/s
+  REFERENCE_MAX_STEP_S:
+    value: 600.0
+    units: s
+    note: no step crosses more than one window knot interval
+  PAIR_RTOL:
+    value: 2.3e-14
+    note: just above scipy's floor of 100 machine epsilons, the tightest the sun-centred pair can ask
+  PAIR_ATOL_POS_M:
+    value: 1.0e-6
+    units: m
+  PAIR_ATOL_VEL_M_S:
+    value: 1.0e-9
+    units: m/s
+  PAIR_TOL_M:
+    value: 1.0e-3
+    units: m
+    note: the sun-centred pair counts as agreeing when it stays within one percent of the G3 position target; its floor is the double spacing at the heliocentric distance, which a local origin avoids (frame_reference_v1 FR-02)
+  ROUND_TRIP_ULP_FACTOR:
+    value: 8.0
+    note: frame_reference_v1's FR-02 factor; a path through heliocentric magnitudes, the L2-centred frame's, is held to this many units in the last place of the heliocentric distance
+  FRAME_RATE_STEP_S:
+    value: 10.0
+    units: s
+    note: central-difference step of every frame's angular velocity
+  REFERENCE_WORKERS:
+    value: 0
+    note: worker processes for the adaptive propagations; 0 takes the allocation's CPUs
+  REFERENCE_TOL_M:
+    value: 1.0e-6
+    units: m
+    note: plan section 3.2's position bar, applied to the reference against its own convergence rung and against the independent formulations
+  REFERENCE_TOL_M_S:
+    value: 1.0e-9
+    units: m/s
+  DECIMATE_EVERY:
+    value: 6
+    note: the ephemeris-interpolation line recomputes the reference on every sixth knot, an hourly grid
+  LADDER_STEPS_S:
+    value: "60,30,10,5,1,0.2,0.05,0.01"
+    units: s
+    note: fixed-step rungs from coarse to the contract's integration step
+  LADDER_STEPS_S_TEST:
+    value: "60,0.2,0.01"
+    units: s
+  LADDER_OUTPUT_S:
+    value: 60.0
+    units: s
+    note: every rung reports on this grid, a multiple of every step
+  LADDER_SCHEMES:
+    value: "rk4,symplectic_euler"
+  LADDER_BACKEND:
+    value: auto
+    note: auto picks the faster of the fused CUDA kernel and the NumPy twin from the in-run probe; cuda or numpy forces one
+  LADDER_PROBE_S:
+    value: 60.0
+    units: s
+    note: probe horizon both backends run at the integration step on every case before the ladder
+  LADDER_BLOCK:
+    value: 64
+    note: CUDA threads per block, one case per thread
+  INTEGRATION_STEP_ID:
+    value: integration_step
+  CONTROL_PERIOD_ID:
+    value: control_period
+  BURN_DELTA_V_ID:
+    value: approach_speed
+    note: each finite and impulsive burn changes the speed by the contract's approach speed
+  BURN_START_S:
+    value: 300.0
+    units: s
+    note: a whole number of every ladder step and control period
+  BURN_DIRECTIONS:
+    value: "+X,-X,+Y,-Y,+Z,-Z"
+    note: inspector body axes the pure-force allocation is asked for
+  BURN_DIRECTIONS_TEST:
+    value: "+Y"
+  STANDARD_GRAVITY_M_S2:
+    value: 9.80665
+    units: m/s^2
+    note: the defined standard gravity that turns specific impulse into exhaust speed
+  FORCE_FIXTURE_TOL:
+    value: 0.01
+    note: plan section G1-23's 1 percent bar on a nonzero velocity or angular-velocity change against the analytic solution
+  STRAIGHT_LINE_TOL_M:
+    value: 1.0e-9
+    units: m
+  ALLOCATION_TORQUE_TOL_NM:
+    value: 1.0e-9
+    units: N m
+  ATTITUDE_RTOL:
+    value: 1.0e-12
+  ATTITUDE_ATOL:
+    value: 1.0e-14
+  ATTITUDE_MAX_STEP_S:
+    value: 5.0
+    units: s
+  ATTITUDE_RATE_ID:
+    value: maximum_command_angular_rate
+  ATTITUDE_TORQUE_ID:
+    value: maximum_command_torque
+  ATTITUDE_WOBBLE_FRACTION:
+    value: 0.2
+    note: share of the commanded rate on the second axis of each torque-free case, so the closed form is exercised away from a pure spin
+  ATTITUDE_OMEGA_TOL_RAD_S:
+    value: 1.0e-9
+    units: rad/s
+  ATTITUDE_CONSERVATION_TOL:
+    value: 1.0e-10
+    note: relative drift of kinetic energy and of the inertial angular momentum over the horizon
+  ROTATION_TOL_RAD:
+    value: 1.0e-6
+    units: rad
+    note: plan section 3.2's rotation bar
+  TRANSFORM_POSITION_TOL_M:
+    value: 1.0e-6
+    units: m
+  TRANSFORM_VELOCITY_TOL_M_S:
+    value: 1.0e-9
+    units: m/s
+  TIME_FIXTURE_UTC:
+    value: "2016-12-31 23:59:59,2017-01-01 00:00:00,2000-01-01 11:58:55.816"
+    note: the last leap-second boundary from both sides and the J2000 epoch in UTC; window and release epochs are added
+  TIMESTAMP_POSITION_FLOOR_M:
+    value: 1.0e-3
+    units: m
+    note: the depth bar's 1 mm floor; a time-scale error is held to the time a relative state at the contract's top speed takes to move this far
+  G3_POSITION_TARGET_M:
+    value: 0.10
+    units: m
+    note: project_alignment.md section 4, Metrics & Starting Bars, physics validity, the proposed 95th-percentile fast-versus-reference position target over a nominal 30-minute mission
+  G3_VELOCITY_TARGET_M_S:
+    value: 0.001
+    units: m/s
+  SCORE_PERCENTILE:
+    value: 95.0
+  FIGURE_DPI:
+    value: 140
+    units: dpi
+  TELEMETRY_INTERVAL_S:
+    value: 5.0
+    units: s

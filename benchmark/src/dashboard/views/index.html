@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Group 2 · Segmentation Benchmark</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand"><span class="brand-mark">G2</span><div><div class="eyebrow">JWST INSPECT</div><h1>Segmentation Benchmark</h1></div></div>
+    <a class="quiet" href="/user-guide" target="_blank" rel="noopener">User guide</a>
+    <button id="open-references" class="quiet">Reference settings</button>
+  </header>
+  <nav class="function-nav" aria-label="Choose a function">
+    <button data-workspace="generate"><strong>Generate a dataset</strong><span>Capture settings, preview and Slurm export</span></button>
+    <button data-workspace="model"><strong>Set up a model <small>Design in progress</small></strong><span>Not available yet</span></button>
+    <button data-workspace="review" aria-current="page"><strong>Review and benchmark</strong><span>Compare saved runs and results</span></button>
+  </nav>
+  <div id="issues" class="app-errors" role="alert"></div>
+  <section id="review-workspace" class="workspace">
+    <aside class="run-sidebar">
+      <div class="sidebar-heading"><h2>Saved runs & datasets</h2><p>Choose what you want to review.</p></div>
+      <div id="runs" class="run-list"></div>
+      <p class="sidebar-note">This view reads existing files. It does not rerender images or change data splits.</p>
+    </aside>
+    <main class="review-main">
+      <div id="review-loading" role="status">Loading saved runs…</div>
+      <div id="selected-run" hidden>
+        <div class="run-heading"><div><div id="run-kind" class="eyebrow"></div><h2 id="run-title"></h2><p id="run-subtitle"></p></div><a id="export-run" class="secondary-button" download>Export metadata JSON ↗</a></div>
+        <div id="run-summary" class="summary-strip"></div>
+        <section class="image-section" aria-labelledby="image-title">
+          <div class="section-title"><div><h3 id="image-title">Review recorded counterparts</h3><p>Columns retain their recorded frame and renderer identities; incomplete or unverified comparisons are identified in capture details.</p></div></div>
+          <div class="frame-toolbar">
+            <div class="frame-navigation"><button id="previous" aria-label="Previous image">←</button><label>Image <input id="frame-number" type="number" min="1" value="1" aria-label="Image number"></label><span id="frame-total"></span><button id="next" aria-label="Next image">→</button></div>
+            <label class="overlay-control">Show <select id="overlay"><option value="none">Original images</option><option value="gt">Ground truth overlay</option><option value="prediction">Saved prediction overlay</option></select></label>
+          </div>
+          <div class="frame-caption"><strong id="frame-label"></strong><span id="frame-role"></span><span id="frame-message"></span></div>
+          <div id="images" class="image-grid"></div>
+          <p id="display-note" class="caption-note"></p>
+        </section>
+        <section class="context-section" aria-labelledby="split-title"><div class="section-title"><div><h3 id="split-title">How this run is used</h3><p>Training, validation and test membership for this selected run.</p></div></div><div id="split-summary" class="split-summary"></div><div id="usage-note" class="usage-note"></div><details class="technical-details"><summary>Flight, family and split records</summary><div id="split-details"></div></details></section>
+        <section class="context-section" aria-labelledby="report-title"><div class="section-title"><div><h3 id="report-title">Evaluation for this run</h3><p>Saved model results for this dataset, rather than the individual image above.</p></div></div><div id="run-reports"></div></section>
+        <details class="technical-details run-notes"><summary>Run notes, sources and limitations</summary><p id="run-scope"></p><div id="frame-details"></div></details>
+      </div>
+    </main>
+  </section>
+  <section id="generate-workspace" class="workspace generation-layout" hidden>
+    <aside class="generation-sidebar"><div class="sidebar-heading"><h2>Direct the camera</h2><p>Choose a playbook, capture matched views, then prepare them for modeling.</p></div><div class="draft-badge">Capture & export</div><p class="sidebar-note">The scene is fixed by Group 2. Presets come from the published configuration and recorded CLI runs.</p></aside>
+    <main class="generation-main"><div class="run-heading"><div><div class="eyebrow">CAPTURE</div><h2>Generate a dataset</h2><p>Choose the camera's script. We keep the scene and reference settings consistent.</p></div></div>
+      <form id="generation-form">
+        <section class="form-section compact-experiment"><h3>Experiment</h3><div class="form-grid"><label>Experiment name<input name="name" id="experiment-name" placeholder="Name this experiment"></label><label>Where should the views come from?<select name="view_source" id="view-source"><option value="randomized">Randomized camera views</option><option value="existing_flight">Reuse a recorded flight’s settings</option><option value="new_flight">Capture a new CLI flight</option></select></label><div class="scene-inline"><span>Scene · locked</span><strong id="fixed-scene-label"></strong><small id="fixed-scene-note"></small><button type="button" id="scene-reference">Reference settings ↗</button></div><label class="wide" id="flight-input-row" hidden>Recorded flight<select name="flight_record" id="flight-record"></select></label></div><p id="flight-record-note" class="field-note" hidden></p></section>
+        <section class="form-section" id="policy-section" hidden><h3>Camera playbook</h3><div class="form-grid"><label>Flight policy<select id="policy-choice" name="policy"></select></label><label class="wide" id="policy-checkpoint-row" hidden>Policy checkpoint path<input id="policy-checkpoint" placeholder="/data/.../policy checkpoint or model directory"></label><label>Inspection playbook<select id="playbook-choice" name="playbook"></select></label><label class="wide" id="region-row" hidden>Component focus<select id="region-choice" name="region"></select></label></div><p id="playbook-description" class="field-note"></p><p class="field-note">Scripted, BC and PPO code exists in Group 3. For BC/PPO, provide the checkpoint and matching configuration expected by Group 3. Playbooks guide the planner; actual views are recorded during flight.</p></section>
+        <div class="capture-panel">
+        <section class="control-card capture-basics"><h3>Capture settings</h3><div class="form-grid capture-basics-grid"><label>Resolution · width × height<select id="resolution-choice"><option value="1920x1080">1920 × 1080 · Full HD</option><option value="1080x1080">1080 × 1080 · Square</option><option value="2464x2056">2464 × 2056 · Inspector native</option><option value="3840x2160">3840 × 2160 · 4K</option><option value="custom">Other · enter dimensions</option></select></label><label id="width-row" hidden>Width · pixels<input id="image-width" type="number" min="1080" step="1" value="1920" required></label><label id="height-row" hidden>Height · pixels<input id="image-height" type="number" min="1080" step="1" value="1080" required></label><fieldset class="renderer-options"><legend>Matched outputs</legend><label><input type="checkbox" name="renderer" value="raster"><span>Raster (nvdiffrast)</span></label><label><input type="checkbox" name="renderer" value="rt" checked><span>RTX Real-Time Path Tracing (RT)</span></label><label><input type="checkbox" name="renderer" value="pt" checked><span>Path Tracing (PT)</span></label></fieldset><label>Seed<input type="number" name="seed" id="seed-choice" min="0" max="4294967295" step="1" value="50" required></label><label id="image-count-row">Capture budget<input type="number" name="image_count" id="capture-budget" min="1" step="1" value="100" required></label><div id="cadence-row" class="wide" hidden><div class="form-grid"><label>Capture every<input type="number" id="capture-interval" min="1" step="1" value="50" required></label><label>Interval unit<select id="interval-unit"><option value="steps">Simulation steps</option><option value="seconds">Simulation seconds</option></select></label><label>Flight duration · steps<input type="number" id="episode-steps" min="1" step="1" value="11000" required></label></div><p id="cadence-summary" class="field-note"></p></div><div id="flight-target" class="wide" hidden><strong id="flight-target-value"></strong><p class="field-note">Target count, not a guarantee of valid captures.</p></div></div><div id="camera-distance-row" class="wide"><label>Camera distance<select id="camera-distance-mode"><option value="template">Use template distance</option><option value="metres">Set range in metres</option></select></label><div id="camera-distance-inputs" class="form-grid" hidden><label>Minimum · m<input id="camera-distance-min" type="number" min="0" step="any" value="20"></label><label>Maximum · m<input id="camera-distance-max" type="number" min="0" step="any" value="45"></label></div><label>Target framing<select id="camera-framing"><option value="template">Use template framing</option><option value="partial_target">Allow partial target · close views</option></select></label><p class="field-note">Distance is a radius from the target bounding-box centre, not surface clearance. For 20–45 m close views, choose partial target. This allows the target to extend beyond the image while retaining clipping and minimum visible-bounds occupancy checks. Actual GT coverage still needs review. Lighting previews keep their reference pose.</p></div><div class="capture-help"><span>Minimum 1080 × 1080 pixels.</span><details><summary>Camera calibration notes</summary><p>Changing aspect ratio requires matching camera aperture and regenerated calibration. Existing captures retain their original pixels.</p></details></div></section>
+        <section class="control-card lighting-card"><h3>Lighting & exposure</h3><div class="form-grid"><label>Lighting setup<select name="lighting" id="lighting-choice"></select></label><label>Exposure<select id="exposure-mode"><option value="source">Keep source exposure</option><option value="manual">Request exposure offset</option></select></label><label id="exposure-row" hidden>Exposure offset · EV<input type="number" id="exposure-ev" min="-10" max="10" step="0.5" value="0"></label></div><div id="fill-controls" hidden><p class="field-note">Directional fill multipliers: 1× keeps each source light’s authored intensity, 0× turns it off. Applies to matched Raster / RT / PT. This does not reproduce indirect illumination.</p><div class="form-grid" id="directional-fills"></div><button type="button" id="reset-fills">Restore source fills (1×)</button></div><details class="capture-help lighting-help"><summary>Lighting versus exposure</summary><p>Lighting changes illumination; exposure changes recorded brightness. Increasing exposure alone cannot light geometrically shadowed surfaces.</p></details></section>
+        <details class="control-card lighting-preview"><summary class="preview-summary">Lighting preview <span class="optional-label">Optional</span></summary><div class="preview-body"><p>Optionally render a preview using the resolution and lighting selected above. This is not required to start capture. The probe always captures Raster, RTX Real-Time Path Tracing (RT) and Path Tracing (PT).</p><div class="probe-toolbar"><label>Preview camera angle<select id="probe-pose"></select></label><button type="button" id="render-probe" class="primary-button" disabled>Render lighting preview</button></div><p class="field-note">Choose a preview angle to check the lighting before a full run. Keep source exposure selected. Dataset seed, capture budget and flight policy do not change this preview angle.</p><p id="probe-settings-note" class="field-note"></p><p id="probe-status" role="status" class="field-note">Checking rendering worker…</p><h4 id="probe-result-title" hidden>Newly rendered preview images</h4><div id="probe-images" class="image-grid"></div><p id="probe-display-note" class="field-note" hidden>These are newly rendered images from your last submitted preview settings. Raster uses a fixed display scale across lighting trials; its display transform differs from RTX. Appearance is diagnostic, not dataset acceptance.</p><details id="probe-log-details" hidden><summary>Probe job and logs</summary><pre id="probe-log"></pre></details></div></details>
+        </div><div class="output-inline"><span>Output folder · your scratch space</span><output id="output-preview"></output><small>Defaults to your workstation scratch folder and experiment name.</small></div>
+        <div class="generation-actions"><button type="button" id="save-draft" class="primary-button">Download settings JSON</button><button type="button" id="export-slurm" class="primary-button" disabled>Export Slurm job</button><button type="button" id="start-capture" class="primary-button" disabled>Start capture</button></div><p id="draft-status" class="field-note" role="status">Download saves a JSON file with the experiment settings, scene pins and input provenance. It does not create images. For larger runs, Export Slurm job includes a workstation launcher, bounded job plan and resume instructions; downloading does not submit jobs.</p>
+        <p id="capture-availability" class="field-note"></p>
+      </form>
+      <section class="context-section"><h3>Capture progress</h3><p id="capture-status" role="status">No capture job started.</p><p id="capture-progress" class="field-note"></p><div id="capture-result"></div><details id="capture-logs" hidden><summary>Capture job and logs</summary><pre id="capture-log"></pre></details></section>
+    </main>
+  </section>
+  <section id="model-workspace" class="workspace generation-layout" hidden>
+    <aside class="generation-sidebar"><div class="sidebar-heading"><h2>Prepare the model</h2><p>Keep training choices separate from the final benchmark.</p></div><div class="draft-badge">Design in progress</div><p class="sidebar-note">Model setup is not available yet. Dataset generation and saved-run review remain available.</p></aside>
+    <main class="generation-main"><div class="run-heading"><div><div class="eyebrow">MODEL SETUP</div><h2>From captured data to a frozen model</h2><p>Choose data, split membership, architecture and initialization independently.</p></div></div>
+      <div class="pipeline"><span>Capture data</span><span>Prepare split</span><span>Train / fine-tune</span><span>Freeze model</span><span>Benchmark</span></div>
+      <p class="usage-note" role="status">Design in progress. Model settings and exports are disabled while we finalize this workflow.</p><form id="model-form" hidden><fieldset disabled>
+        <section class="form-section"><h3>Data & split</h3><p class="field-note">Choose a dataset, then decide which views are for training, validation and testing. Reuse its recorded split when available.</p><div class="form-grid">
+          <label>Experiment name<input id="model-name" value="model-experiment" required></label>
+          <label>Dataset<select id="model-dataset"></select></label>
+          <label class="wide" id="model-path-row">Dataset path<input id="model-data-path" placeholder="/data/.../dataset" required></label>
+          <label>Dataset layout<input id="model-layout" type="hidden" value="factory"><span class="fixed-value">Factory RGB + semantic masks</span></label>
+          <label>Renderer<select id="model-renderer"><option value="rt">RTX Real-Time Path Tracing (RT)</option><option value="pt">Path Tracing (PT)</option><option value="raster">Raster (nvdiffrast)</option></select></label>
+          <label>Split source<select id="model-split"><option value="recorded">Use the dataset’s recorded split</option><option value="custom">Use my own split file</option><option value="proposal">Plan a new split (export only)</option></select></label>
+          <label>Keep related views together<select id="model-grouping"><option value="frame">Independently sampled views</option><option value="flight">Whole flight</option><option value="family">Whole family</option></select></label>
+          <label class="wide" id="model-split-path-row">Split JSON path on the workstation<input id="model-split-path" placeholder="/data/.../splits.json"></label>
+          <label class="wide" id="model-group-row" hidden>Group membership JSON path<input id="model-group-path" placeholder="/data/.../frame_groups.json"></label>
+          <label><span id="model-train-label">Training views</span><input id="model-train-count" type="number" min="0" step="1" placeholder="From split record"></label>
+          <label><span id="model-val-label">Validation views</span><input id="model-val-count" type="number" min="0" step="1" placeholder="From split record"></label>
+          <label><span id="model-test-label">Test views</span><input id="model-test-count" type="number" min="0" step="1" placeholder="From split record"></label>
+          <label>Prior use<select id="model-prior-use"><option value="unknown">Not documented yet</option><option value="development">Existing development / model use</option><option value="unused">Declared unused</option><option value="protected">Protected test / quarantine</option></select></label>
+        </div><p id="model-split-note" class="field-note">Counts are checked against the supplied split; they do not rewrite it. Renderer counterparts share the same split.</p></section>
+        <details class="split-format-help"><summary>What goes in a split file?</summary><p>Enter an absolute workstation path, not a file on your laptop. The JSON assigns each prepared frame ID to train, val or test. Example format:</p><pre>{"0000": "train", "0001": "val", "0002": "test"}</pre><p>For flight data, keep every view from the same flight in one subset. Supply a group map such as <code>{"0000": "flight-a", "0001": "flight-b", "0002": "flight-c"}</code>. Renderer counterparts keep the same frame ID and split.</p><p>Counts alone do not select images or create a split file. New split proposals must be reviewed and given concrete frame membership before running. Registry-bound datasets must use their registry workflow.</p></details>
+        <section class="form-section"><h3>Model</h3><div class="form-grid">
+          <label>Workflow<select id="model-mode"></select></label>
+          <label>Architecture<select id="model-architecture"><option value="unet">U-Net</option><option value="deeplabv3">DeepLabV3</option></select></label>
+          <label>Model / backbone<input id="model-variant" type="hidden"><span id="model-variant-label" class="fixed-value"></span></label>
+          <label>Initialization<select id="model-init"><option value="random">From scratch · random weights</option><option value="backbone">Pretrained backbone</option><option value="checkpoint">Existing segmentation checkpoint</option></select></label>
+          <label id="base-model-row">Checkpoint source<select id="base-model"></select></label>
+          <label class="wide" id="checkpoint-path-row">Weights path<input id="model-weights-path" placeholder="/data/.../weights.pt"></label>
+          <label class="wide" id="checkpoint-sha-row">Weights SHA-256<input id="model-weights-sha" placeholder="Required for pretrained weights / checkpoint"></label>
+        </div><p id="model-profile" class="field-note"></p></section>
+        <section class="form-section" id="recipe-section"><h3>Recipe</h3><div class="form-grid">
+          <label class="wide">Load a recipe preset<select id="model-recipe"></select></label>
+          <label>Epochs<input id="model-epochs" type="number" min="1" step="1" value="30" required></label>
+          <label>Batch size<input id="model-batch" type="number" min="1" step="1" value="1" required></label>
+          <label>Learning rate<input id="model-lr" type="number" min="0.000000001" step="any" value="0.001" required></label>
+          <label>Schedule<select id="model-schedule"><option value="cosine">Cosine</option><option value="none">Constant</option></select></label>
+          <label>Warm-up epochs<input id="model-warmup" type="number" min="0" step="any" value="1" required></label>
+          <label>Class weights<select id="model-class-weights"><option value="median_freq">Median frequency</option><option value="none">None</option></select></label>
+          <label>Augmentation<select id="model-augmentation"><option value="none">None</option><option value="flipcrop">Flip + crop</option></select></label>
+          <label>Precision<select id="model-precision"><option value="off">Float32</option><option value="bf16">BFloat16</option><option value="fp16">Float16</option></select></label>
+        </div></section>
+        <section class="form-section"><h3>Input & workstation job</h3><div class="form-grid">
+          <label>Input width<input id="model-width" type="number" min="8" step="8" value="1920" required></label>
+          <label>Input height<input id="model-height" type="number" min="8" step="8" value="1080" required></label>
+          <label>Model seed<input id="model-seed" type="number" min="0" step="1" value="50" required></label>
+          <label>Evaluation subset<select id="model-eval-role"><option value="val">Validation</option><option value="test">Test · development split</option></select></label>
+          <label class="wide">Measured GPU plan path<input id="model-plan-path" placeholder="/data/.../gpu-plan.json"></label>
+          <label>CPU cores<input id="model-cpus" type="number" min="1" step="1" value="8" required></label>
+          <label>Host memory (GiB)<input id="model-memory" type="number" min="1" step="1" value="64" required></label>
+          <label>Slurm time limit (hours)<input id="model-hours" type="number" min="1" step="1" value="4" required></label>
+        </div><p class="field-note">RGB / 255, with no mean/std normalization. Factory class mapping is retained. Resource requests must match a measured GPU plan before submission.</p></section>
+        <div class="generation-actions"><button type="button" id="save-model-draft" class="primary-button">Download model settings JSON</button><button type="button" id="export-model-slurm" class="primary-button">Export model Slurm job</button></div><p id="model-draft-status" class="field-note" role="status">Set up here, then submit on the workstation. Exported jobs validate paths, splits, counts and weights before execution.</p>
+      </fieldset></form>
+      <section class="context-section"><h3>Where benchmarking fits</h3><p>Choose and freeze a model using validation data, then compare it on the same reserved test captures across RT, PT and Raster. Preserve whole-flight grouping for flight data.</p><div class="benchmark-pillars"><article><h4>Component accuracy</h4><p>Per-component IoU and mIoU, with the scored classes and test subset recorded.</p></article><article><h4>Renderer transfer</h4><p>Evaluate the same frozen model on matched images and report renderer gaps. Separate models are a different experiment.</p></article><article><h4>Inference cost</h4><p>Report latency and throughput with the actual hardware, resolution and preprocessing.</p></article></div><p class="field-note">The saved-run review shows existing results. A future benchmark runner will create the matched evaluation reports.</p></section>
+    </main>
+  </section>
+  <dialog id="references-dialog"><div class="dialog-heading"><div><div class="eyebrow">CONFIGURATION</div><h2>Reference settings</h2></div><button id="close-references" aria-label="Close reference settings">✕</button></div><p>Where our Group 1 and Group 3 settings come from. Source pins do not establish runtime acceptance.</p><div id="references"></div><details class="technical-details"><summary>Settings rationale and policy references</summary><div id="settings"></div><pre id="policy-references"></pre></details></dialog>
+  <footer>Group 2 · Capture → Prepare data → Model setup → Benchmark</footer>
+  <script src="/app.js"></script>
+</body>
+</html>

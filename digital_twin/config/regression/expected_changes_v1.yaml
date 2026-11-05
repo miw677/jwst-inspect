@@ -1,0 +1,15 @@
+# Expected-change annotations for the render regression suite (G1-18). A detected change on an annotated arm is an
+# accepted intentional change only when it lands in the annotated region; a detected change on an arm with no annotation
+# is a regression. A region is named by semantic class or by prim path (instance segmentation), never by pixel box.
+# A relabel (the same prim carrying a different class) is semantic drift and is never annotated: the label_drift
+# fixture stays unannotated so the suite shows it failing.
+schema: render-regression-expected-changes-v1
+changes:
+  - arm: segment_tilt
+    reason: one primary mirror segment tilted about its own centre as an accepted geometry change
+    region:
+      prims: [/World/PrimaryMirror/Segment_00]
+  - arm: gold_roughness
+    reason: the gold mirror material's roughness raised as an accepted material change
+    region:
+      classes: [primary_mirror_segment]

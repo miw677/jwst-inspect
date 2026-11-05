@@ -1,0 +1,66 @@
+# Experiment layer for telescope_package_handoff_v1 (G1-07, G1-25, G1-29 receipts); overridable with DT_<NAME>.
+layer: experiment
+experiment: telescope_package_handoff_v1
+knobs:
+  HANDOFF_PACKAGES:
+    value: jwst_inspect_scene_v1_1=/data/shared/assets/jwst_inspect_scene_v1_1,roman_inspect_scene_v0_2=/data/shared/assets/digital_twin/roman_inspect_scene_v0_2,flight_stages_v4=/data/shared/assets/digital_twin/flight_stages_v4,target_swap_benchmark_20260909=/data/shared/assets/digital_twin/target_swap_benchmark_20260909,inspector_microsat_v2=/data/shared/assets/digital_twin/inspector_microsat_v2
+    note: name=root pairs; every root is an immutable published package
+  HANDOFF_DEPENDENCY_CASE_STAGE:
+    value: inspector_microsat_v2/inspector_microsat_v2.usd
+    note: package/stage whose first shader authoring the cases' module by bare name the dependency cases override; the inspector authors OmniPBR.mdl, OmniPBR_ClearCoat.mdl and OmniSurface.mdl as bare names
+  HANDOFF_DEPENDENCY_CASES:
+    value: absolute_private=/data/scratch/${USER}/private_materials/OmniPBR.mdl,file_uri=file:///isaac-sim/kit/mdl/core/Base/OmniPBR.mdl,omniverse_uri=omniverse://localhost/NVIDIA/Materials/Base/OmniPBR.mdl,bare_name=OmniPBR.mdl,directory=Base/OmniPBR.mdl
+    note: name=path source assets the dependency rule decides; the absolute path, an account-neutral private scratch path written literally, lies outside every consumer mount, the file URI names the renderer's own file, and the directory case names the module through the directory the image ships it in
+  HANDOFF_DEPENDENCY_CASE_EXPECT:
+    value: absolute_private=fail,file_uri=pass,omniverse_uri=fail,bare_name=pass,directory=fail
+    note: name=outcome per case; fail must fail the dependency rule, pass must pass with the container resolving the path itself, record is measured and recorded; the file URI names the pinned image's own module under its native root, so it resolves (run f3727d, job 7472) and renders bit-identically to the bare name (renders job 7505), and the directory form is unresolved in the container and unloadable by the renderer (MDLC C120 in the Kit logs of job 7480)
+  HANDOFF_STAGES:
+    value: jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda=/World/envs/env_0/JWST,roman_inspect_scene_v0_2/roman_inspect_scene_v0_2.usda=/World/envs/env_0/Roman,flight_stages_v4/flight_stage_jwst.usda=/World/envs/env_0/FlightJWST,flight_stages_v4/flight_stage_roman.usda=/World/envs/env_0/FlightRoman,inspector_microsat_v2/inspector_microsat_v2.usd=/World/envs/env_0/Inspector
+    note: package/stage=consumer mount prim; the mount mirrors how Group 3 composes an environment
+  HANDOFF_LABEL_SETS:
+    value: jwst_inspect_scene_v1_1=semantic_labels_v1.json,roman_inspect_scene_v0_2=semantic_labels_v1.json,inspector_microsat_v2=semantic_labels.json
+    note: each package's own published label file, the declared class set its stages are checked against
+  HANDOFF_STAGE_LABEL_SOURCE:
+    value: flight_stage_jwst.usda=jwst_inspect_scene_v1_1,flight_stage_roman.usda=roman_inspect_scene_v0_2
+    note: stages that ship without their own label file and reference a published scene; each is checked against the label set of the scene it references
+  HANDOFF_NATIVE_MODULES:
+    value: OmniPBR.mdl,OmniPBR_ClearCoat.mdl,OmniSurface.mdl,OmniSurface/OmniSurfaceBase.mdl,OmniGlass.mdl
+    note: material modules the renderer ships inside the container, each named by its path relative to the renderer's module search roots (a bare name for a module at a root, such as OmniPBR.mdl in core/Base; a directory for one below it, such as gltf/pbr.mdl, or OmniSurface/OmniSurfaceBase.mdl, which the pinned image ships only under core/mdl/OmniSurface), used only by host-side checks, which cannot see the renderer's module path; an unresolved reference is exempt there only when it equals an entry, so Base/OmniPBR.mdl, which no search root holds, is a real miss, as are absolute and anchored paths and URIs; inside the container every unresolved reference is a real miss
+  HANDOFF_ALLOWED_ROOTS:
+    value: /data/shared/assets,/data/shared/raw
+    note: the published roots every consumer can read; a sublayer, reference, payload or asset that resolves outside them is a miss whoever runs the check, because a consumer's job cannot open it
+  HANDOFF_NATIVE_ROOTS:
+    value: /isaac-sim
+    note: the renderer's own install inside the pinned image; inside the container the material modules resolve here, and every consumer's container carries it, so a dependency under it is native, not a miss
+  HANDOFF_CONSUMER_MOUNTS:
+    value: /data/shared
+    note: host data trees the receiving-load step sees besides the clone and the attempt root, the view a consuming group's step has; a private scratch path does not resolve inside it, so the load counts match what a consumer composes
+  HANDOFF_IDS:
+    value: G1-07,G1-25
+    note: one receipt per handoff; each id names its task card
+  HANDOFF_RECIPIENTS:
+    value: G1-07=Crystal Huang|David W. Trott,G1-25=Arturo M. Gamboa|Justin Wei
+    note: handoff=recipient|recipient, the receiving owners the task cards in project_alignment.md name
+  HANDOFF_DUE:
+    value: G1-07=2026-09-18,G1-25=2026-09-18
+    note: handoff=due date from the task card
+  HANDOFF_PACKAGE_SETS:
+    value: G1-07=jwst_inspect_scene_v1_1|flight_stages_v4|inspector_microsat_v2,G1-25=roman_inspect_scene_v0_2|target_swap_benchmark_20260909|flight_stages_v4
+    note: handoff=package|package, the published packages each handoff delivers
+  HANDOFF_FOLLOW_UP:
+    value: G1-07=each issue the receipt names is corrected in a new published version and this handoff is run again before the Oct 9 2026 mission-compatible target handoff,G1-25=each issue the receipt names is corrected in a new published version and this handoff is run again before the Oct 9 2026 mission-compatible target handoff on the G1-25 card
+    note: handoff=what follows when its receipt carries issues and by when; written into the receipt only when the result is issues
+  HANDOFF_MANIFEST_SELF:
+    value: asset_manifest.csv,PUBLICATION_MANIFEST.csv,PUBLICATION.json
+    note: files a manifest cannot list about itself
+  HANDOFF_HASH_WORKERS:
+    value: 8
+    units: workers
+    note: concurrent file hashers; the fixity walk is file IO, not array work
+  HANDOFF_TIMEOUT_S:
+    value: 3600.0
+    units: s
+    note: outer deadline the container step requires; the batch script's stall window fires first on a silent step
+  TELEMETRY_INTERVAL_S:
+    value: 5.0
+    units: s

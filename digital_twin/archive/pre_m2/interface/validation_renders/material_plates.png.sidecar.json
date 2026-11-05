@@ -1,0 +1,94 @@
+{
+  "figure": "material_plates.png",
+  "run_id": "20260803T211030Z_full_scientific",
+  "created_utc": "2026-08-03T21:57:52+00:00",
+  "dpi": 150,
+  "seed": 50,
+  "parameter_hash": "e01126848ec68a5b137380e532ae0deee5466671c1ba6748118d2a36d7aa9634",
+  "data": {
+    "plates": {
+      "mean": 9.641343074845679,
+      "p01": 0.0,
+      "p50": 0.0,
+      "p99": 190.0,
+      "sat_frac": 0.0031293402777777778,
+      "black_frac": 0.8734895833333334,
+      "nonbg_frac": 0.12651041666666665,
+      "edge_clip_frac": 0.0,
+      "content_ok": true,
+      "gates": {
+        "view": "scientific_validation",
+        "subject_source": "segmentation target mask",
+        "occupancy": 0.15560185185185185,
+        "lum_p05": 0.0,
+        "lum_p50": 50.0,
+        "lum_p95": 206.0,
+        "shadow_clip_frac": 0.19155695229594366,
+        "highlight_sat_frac": 0.02011120202320738,
+        "local_contrast": 66.0349349975586,
+        "edge_density": 0.011724561142517107,
+        "frustum_margin_clip": 0.0,
+        "zone_visibility_frac": 0.0,
+        "overlay_frac": 0.0,
+        "thresholds": {
+          "occupancy_min": 0.08,
+          "occupancy_max": 0.65,
+          "lum_p50_min": 18.0,
+          "shadow_clip_max": 0.35,
+          "contrast_min": 8.0,
+          "edge_density_min": 0.02,
+          "sat_max": 0.2,
+          "edge_clip_max": 0.02,
+          "overlay_occlusion_max": 0.35
+        },
+        "checks": {
+          "occupancy_in_range": true,
+          "median_luminance_floor": true,
+          "shadow_clip_cap": true,
+          "highlight_sat_cap": true,
+          "local_contrast_floor": true,
+          "edge_density_floor": false,
+          "frustum_margin_cap": true
+        },
+        "gates_ok": false
+      }
+    },
+    "annotated": {
+      "view": "safety_zone",
+      "subject_source": "segmentation target mask",
+      "occupancy": 0.03302324459876543,
+      "lum_p05": 4.0,
+      "lum_p50": 4.0,
+      "lum_p95": 20.0,
+      "shadow_clip_frac": 0.014355184952611826,
+      "highlight_sat_frac": 0.0,
+      "local_contrast": 4.995040416717529,
+      "edge_density": 0.001212085809833959,
+      "frustum_margin_clip": 0.9701467645096731,
+      "zone_visibility_frac": 0.016032503858024693,
+      "overlay_frac": 0.33139594316339793,
+      "thresholds": {
+        "occupancy_min": 0.02,
+        "occupancy_max": 0.65,
+        "lum_p50_min": 8,
+        "shadow_clip_max": 0.35,
+        "contrast_min": 4,
+        "edge_density_min": 0.001,
+        "sat_max": 0.2,
+        "edge_clip_max": 1.0,
+        "overlay_occlusion_max": 0.6
+      },
+      "checks": {
+        "occupancy_in_range": true,
+        "median_luminance_floor": false,
+        "shadow_clip_cap": true,
+        "highlight_sat_cap": true,
+        "local_contrast_floor": true,
+        "edge_density_floor": true,
+        "frustum_margin_cap": true,
+        "overlay_occlusion_cap": true
+      },
+      "gates_ok": false
+    }
+  }
+}

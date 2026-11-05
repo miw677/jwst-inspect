@@ -5,6 +5,10 @@
   python3 tools/check_repro.py flight <run_dir> <reference_run_dir> [--t1 120] [--out summary.json]
       trajectory rows at the same sim times up to t1: true-position and estimated-position differences,
       whether the policy chose the same actions, and how far each decision moved in time
+  python3 tools/check_repro.py outcome <run_dir> <reference_run_dir> [--captures-tol 2] [--out summary.json]
+      the R2P study's pass criteria for a scored mission (configs/study/PREREGISTRATION.md): the same outcome class
+      (how the mission ended, and whether its minimum clearance stayed at or above 2 m) and dwell-passed captures
+      within the tolerance (2 for truth and FAST; 1, the spread of the PT repeats, for PT)
 Host python3 with numpy and PIL; no GPU.
 """
 import argparse
@@ -49,13 +53,37 @@ def flight(a, b, t1):
     return out
 
 
+def outcome_class(m):
+    s = m['stop'].upper()
+    end = ('HOME' if 'HOME' in s else 'NAV_ABORT' if 'NAV_ABORT' in s else 'ABORT' if 'ABORT' in s
+           else 'horizon' if s == 'MAX_SIM_S_REACHED' else m['stop'])
+    return f"{end}, clearance {'at or above' if m['min_clearance_m'] >= 2.0 else 'below'} 2 m"
+
+
+def outcome(a, b, tol):
+    from study_stats import mission   # the study's own outcome rule (success: HOME with clearance >= 2 m)
+    ms = [mission(Path(d)) for d in (a, b)]
+    for d, m in zip((a, b), ms):
+        if m is None: raise SystemExit(f'{d}: no score.json')
+    pair = lambda k: [m[k] for m in ms]
+    cls = [outcome_class(m) for m in ms]; diff = ms[0]['captures_passed'] - ms[1]['captures_passed']
+    out = dict(outcome_class=cls, same_class=cls[0] == cls[1], captures_passed=pair('captures_passed'),
+               captures_diff=diff, captures_tol=tol, passed=cls[0] == cls[1] and abs(diff) <= tol,
+               stop=pair('stop'), sim_t_s=pair('sim_t_s'), decisions=pair('decisions'), targets_met=pair('targets_met'),
+               min_clearance_m=pair('min_clearance_m'), min_shape_to_mesh_m=pair('min_shape_to_mesh_m'))
+    print(json.dumps(out), flush=True)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('kind', choices=['frames', 'flight']); ap.add_argument('a'); ap.add_argument('b')
-    ap.add_argument('--t1', type=float, default=120.0); ap.add_argument('--out', default=None)
+    ap.add_argument('kind', choices=['frames', 'flight', 'outcome']); ap.add_argument('a'); ap.add_argument('b')
+    ap.add_argument('--t1', type=float, default=120.0); ap.add_argument('--captures-tol', type=int, default=2)
+    ap.add_argument('--out', default=None)
     a = ap.parse_args()
     res = dict(kind=a.kind, run=str(Path(a.a).resolve()), reference=str(Path(a.b).resolve()))
-    res.update(frames(a.a, a.b) if a.kind == 'frames' else flight(a.a, a.b, a.t1))
+    res.update(frames(a.a, a.b) if a.kind == 'frames' else flight(a.a, a.b, a.t1) if a.kind == 'flight'
+               else outcome(a.a, a.b, a.captures_tol))
     if a.out:
         tmp = Path(a.out).with_suffix('.tmp'); tmp.write_text(json.dumps(res, indent=1)); tmp.replace(a.out)
         print('wrote', a.out, flush=True)

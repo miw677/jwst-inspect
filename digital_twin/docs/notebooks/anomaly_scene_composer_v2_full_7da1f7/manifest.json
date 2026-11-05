@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "anomaly_scene_composer_v2_full_7da1f7",
+ "description": "C3-energy crater scene on Segment_13, job 10440, CP4 panel",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/anomaly_scene_composer_v2__20261004T200104Z__apmc5__7da1f7",
+ "created_utc": "2026-10-05T15:54:06Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "anomaly_scene_composer_v2": {
+    "ipynb": 111,
+    "html": 109,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "anomaly_scene_composer_v2_full_7da1f7/anomaly_scene_composer_v2.ipynb",
+   "stage": "anomaly_scene_composer_v2",
+   "kind": "ipynb",
+   "sha256": "eb3d1f49f677185adc482367a89d2a0fc18c6511b47758da6108e67a227210c9",
+   "bytes": 4004666,
+   "source_sha256": "d1c4663e87a4a596ebcff77df266572a9532437c484e769f617ec8f0b1f83eb9",
+   "run_id": "anomaly_scene_composer_v2__20261004T200104Z__apmc5__7da1f7",
+   "slurm_job_id": "10440",
+   "run_mode": "full"
+  },
+  {
+   "path": "anomaly_scene_composer_v2_full_7da1f7/anomaly_scene_composer_v2.html",
+   "stage": "anomaly_scene_composer_v2",
+   "kind": "html",
+   "sha256": "35333aec3c675f7456c8ec9168f7283e97c376bee5e3c71f48d950744d8d6e61",
+   "bytes": 4749084,
+   "source_sha256": "bf2f8a720cbb61cca4a845b720614b388665d3034328ca770be7247db438b370",
+   "run_id": "anomaly_scene_composer_v2__20261004T200104Z__apmc5__7da1f7",
+   "slurm_job_id": "10440",
+   "run_mode": "full"
+  },
+  {
+   "path": "anomaly_scene_composer_v2_full_7da1f7/anomaly_scene_composer_v2.pdf",
+   "stage": "anomaly_scene_composer_v2",
+   "kind": "pdf",
+   "sha256": "69deacbb6e1c96fd48f87adf62fd1e8f2961c2414b490d2b7d7dfc0843571b2c",
+   "bytes": 2859704,
+   "source_sha256": "2c0ac8c08e2b5c7327ca1c102f2eae66a450f754d36c007fe58852714d75ff3c",
+   "run_id": "anomaly_scene_composer_v2__20261004T200104Z__apmc5__7da1f7",
+   "slurm_job_id": "10440",
+   "run_mode": "full"
+  }
+ ]
+}

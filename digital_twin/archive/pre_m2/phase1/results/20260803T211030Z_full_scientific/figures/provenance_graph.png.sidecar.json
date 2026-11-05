@@ -1,0 +1,35 @@
+{
+  "figure": "provenance_graph.png",
+  "run_id": "20260803T211030Z_full_scientific",
+  "created_utc": "2026-08-03T21:57:55+00:00",
+  "dpi": 150,
+  "seed": 50,
+  "parameter_hash": "e01126848ec68a5b137380e532ae0deee5466671c1ba6748118d2a36d7aa9634",
+  "data": {
+    "nodes": 49,
+    "edges": 45,
+    "dag_checks": [
+      {
+        "check": "narrative lineage is acyclic",
+        "result": "pass",
+        "measured": "49 nodes, 45 edges, no cycle"
+      },
+      {
+        "check": "every registry artifact names its producer step",
+        "result": "pass",
+        "measured": "0 missing of 337"
+      },
+      {
+        "check": "registry artifacts without recorded sources (raw-derived or standalone)",
+        "result": "report",
+        "measured": "96 of 337"
+      },
+      {
+        "check": "non-terminal registry artifacts never consumed downstream",
+        "result": "report",
+        "measured": "207: baseline/bar_policy.json, baseline/digital_twin_plan_rev3_e8f722272b5b.md, baseline/git_provenance.json, baseline/git_worktree.patch, baseline/plan_revision.json"
+      }
+    ],
+    "registry_artifacts": 337
+  }
+}

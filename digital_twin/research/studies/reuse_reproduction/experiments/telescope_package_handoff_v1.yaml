@@ -1,0 +1,43 @@
+schema: digital-twin-experiment-v1
+id: telescope_package_handoff_v1
+study: reuse_reproduction
+protocol: telescope_package_handoff_v1
+week_navigation: week_09
+inputs:
+  - role: jwst_release
+    path: /data/shared/assets/jwst_inspect_scene_v1_1
+  - role: roman_release
+    path: /data/shared/assets/digital_twin/roman_inspect_scene_v0_2
+  - role: flight_stages
+    path: /data/shared/assets/digital_twin/flight_stages_v4
+  - role: target_swap_benchmark
+    path: /data/shared/assets/digital_twin/target_swap_benchmark_20260909
+  - role: inspector_package
+    path: /data/shared/assets/digital_twin/inspector_microsat_v2
+outputs:
+  - reports/fixity.csv
+  - reports/receiving_load.json
+  - reports/checks.csv
+  - reports/out_of_root_sites.csv
+  - reports/dependency_lock.csv
+  - reports/rule_fixtures.csv
+  - receipts/
+  - reports/acceptance.json
+knobs:
+  DT_HANDOFF_PACKAGES: package roots and stages the run receives
+  DT_HANDOFF_NATIVE_MODULES: renderer module paths, relative to its module search roots, that a host-side check exempts when an unresolved reference equals one; the container step exempts nothing
+  DT_HANDOFF_ALLOWED_ROOTS: published roots every consumer can read; a dependency outside them is a miss
+  DT_HANDOFF_NATIVE_ROOTS: the renderer's install inside the image; a dependency under it is native, not a miss
+  DT_HANDOFF_CONSUMER_MOUNTS: host data trees the receiving-load step sees besides the clone and the attempt root
+  DT_HANDOFF_IDS: handoffs the run writes receipts for, with their recipients, due dates, package sets and follow-ups in DT_HANDOFF_RECIPIENTS, DT_HANDOFF_DUE, DT_HANDOFF_PACKAGE_SETS and DT_HANDOFF_FOLLOW_UP
+  DT_HANDOFF_HASH_WORKERS: concurrent file hashers for the fixity check
+serves:
+  - G1-07 indexed scene handoff to Crystal Huang and David W. Trott
+  - G1-25 existing Roman asset handoff to Arturo M. Gamboa and Justin Wei
+  - G1-29 handoff receipts
+status: executed
+attempts:
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/telescope_package_handoff_v1__20260925T032408Z__apmc5__74abd3
+    note: "run of record, job 7091, against Roman v0.2 and flight_stages_v4; receipts G1-07 and G1-25 accepted with no issues; proof set docs/notebooks/telescope_package_handoff_v1_full_74abd3"
+  - root: records/runs/reuse_reproduction/telescope_package_handoff_v1__20260924T221051Z__apmc5__c83503
+    note: "superseded, job 6893, merged with request 65; its receipts carry result issues for the Roman v0.1 stages; proof set docs/notebooks/telescope_package_handoff_v1_full_c83503"

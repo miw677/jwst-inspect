@@ -1,0 +1,33 @@
+{
+  "schema": "g2_dynamics_sources_v1",
+  "delivery_status": "sealed_reference_awaiting_asset_publication",
+  "record_root": "/data/groups/digital_twin/records/runs/inspector_physics/dynamics_reference_v1__20261002T192153Z__apmc5__f2328d",
+  "record_manifest": {
+    "path": "/data/groups/digital_twin/records/runs/inspector_physics/dynamics_reference_v1__20261002T192153Z__apmc5__f2328d/manifest.csv",
+    "sha256": "b87d637047db0cfe59569427ec2ded067e451ff7054eb63cd0b0a035108c508f"
+  },
+  "contract": {
+    "path": "/data/groups/digital_twin/records/runs/inspector_physics/dynamics_reference_v1__20261002T192153Z__apmc5__f2328d/attempt/outputs/interface/fixture_contract.json",
+    "sha256": "4100ea9963befb6252047eb1122146b4959f45452ae348f3629a827bc7287e1e"
+  },
+  "acceptance": {
+    "path": "/data/groups/digital_twin/records/runs/inspector_physics/dynamics_reference_v1__20261002T192153Z__apmc5__f2328d/attempt/outputs/interface/acceptance.json",
+    "sha256": "2a4edf639b47216a3be12e5136f69679a8bdc0aaceabc992dbd359ca8da917d8"
+  },
+  "summary": {
+    "path": "/data/groups/digital_twin/records/runs/inspector_physics/dynamics_reference_v1__20261002T192153Z__apmc5__f2328d/attempt/outputs/runs/20261002T192558Z_dynamics_reference_v1_full/reports/run_summary.json",
+    "sha256": "710ac4ba7ab20436913c9bdbfd2eb5a370bdb3d24480af6d882554f2a22a7169"
+  },
+  "interface_manifest": {
+    "path": "/data/groups/digital_twin/records/runs/inspector_physics/dynamics_reference_v1__20261002T192153Z__apmc5__f2328d/attempt/outputs/interface/manifest.csv",
+    "sha256": "c8e0047fbdd545ff5971e684f23e6632c76a0f2347648c4bc64c9996ca768979"
+  },
+  "inspector_publication": {
+    "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/PUBLICATION.json",
+    "sha256": "ae500cd4515acef08fa439be9f18c8bb8bfcfd715d67b25dde4c2885003a7b9c"
+  },
+  "inspector_manifest": {
+    "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/PUBLICATION_MANIFEST.csv",
+    "sha256": "c1af4d069c0c2d4b5a520ede9fdf5de4b3bfaf0de8cbb9e30a7a50c59de9a2f0"
+  }
+}

@@ -1,0 +1,109 @@
+{
+  "run_a": "/data/scratch/cseo/b1_pilot_1/outputs/experiments/b1_pilot_1_ec1932a21ba1/runs/run_20260924T042017Z_f3b49a/dataset",
+  "run_b": "/data/scratch/cseo/b1_pilot_2/outputs/experiments/b1_pilot_2_fb3a5273f5f4/runs/run_20260924T062221Z_1ee744/dataset",
+  "frames_compared": 1000,
+  "first_frame": 0,
+  "last_frame": 999,
+  "patterns": {
+    "rgb_rt_{}.png": {
+      "identical": 0,
+      "differ_count": 1000,
+      "differ_first10": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    "rgb_pt_{}.png": {
+      "identical": 0,
+      "differ_count": 1000,
+      "differ_first10": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    "semantic_segmentation_{}.png": {
+      "identical": 1000,
+      "differ_count": 0,
+      "differ_first10": []
+    },
+    "segmentation_classes_{}.json": {
+      "identical": 1000,
+      "differ_count": 0,
+      "differ_first10": []
+    },
+    "depth_{}.npy": {
+      "identical": 1000,
+      "differ_count": 0,
+      "differ_first10": []
+    },
+    "depth_statistics_{}.json": {
+      "identical": 1000,
+      "differ_count": 0,
+      "differ_first10": []
+    },
+    "bbox_{}.json": {
+      "identical": 108,
+      "differ_count": 892,
+      "differ_first10": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    "frame_{}.json": {
+      "identical": 0,
+      "differ_count": 1000,
+      "differ_first10": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    "counterfactual_pair_{}.json": {
+      "identical": 0,
+      "differ_count": 1000,
+      "differ_first10": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    }
+  }
+}

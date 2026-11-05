@@ -1,0 +1,69 @@
+schema: digital-twin-experiment-v1
+id: lod_anomaly_fidelity_v1
+study: render_fidelity_regression
+protocol: lod_anomaly_fidelity_v1
+week_navigation: week_08
+inputs:
+  - role: anomaly_scenes_release
+    path: /data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v2
+  - role: reference_scene
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda
+  - role: lod_overlays
+    path: /data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T192945Z_geometry_rebuild_v1_full/lod
+outputs:
+  - reports/lod_anomaly_metrics.parquet
+  - reports/lod_anomaly_metrics.csv
+  - reports/lod_anomaly_summary.json
+  - reports/render_throughput.csv
+  - reports/render_throughput.json
+  - figures/lod_simplification_geometry.png
+  - figures/anomaly_scene_locations.png
+  - figures/lod_damage_comparison_gallery.png
+  - figures/lod_fidelity_summary_charts.png
+  - figures/lod_render_cost_per_arm.png
+  - figures/compute_usage.png
+knobs:
+  DT_RUN_MODE: execution mode (test runs 2 diagnostic scenes, full runs all 27 anomaly scenes)
+  DT_CAPTURE_SPP: path-tracing samples per pixel of every arm capture
+  DT_RENDER_WORKERS: concurrent Kit arm launches, each on its own shader cache lane
+  DT_REQUIRED_MIB_PER_WORKER: per-worker admission budget checked against the grant
+  DT_LANE_WARMUP: warm each lane's shader cache with one discarded launch before measured renders
+  DT_TEST_SCENES: optional comma-separated list of scene names to evaluate in test mode
+  DT_TEST_ROOTS: optional comma-separated list of root filenames to evaluate in test mode
+  DT_ALLOW_FILTERED_FULL_RUN: explicit boolean override allowing filtered scene/root evaluation in full mode
+serves:
+  - G1-17 LOD fidelity study
+  - PR 214 empirical anomaly mask verification
+  - Decision DP-G1-A anomaly protection gate
+status: executed
+runs_of_record:
+  - attempt: lod_anomaly_fidelity_v1__20261019T073707Z__apmc5__bdd496
+    slurm_job: 22006
+    commit: ed31a789
+    mode: full
+    sealed_record: records/runs/render_fidelity_regression/lod_anomaly_fidelity_v1__20261019T073707Z__apmc5__bdd496
+    proof_set: docs/notebooks/lod_anomaly_fidelity_v1_full_bdd496
+    renders_from: records/runs/render_fidelity_regression/lod_anomaly_fidelity_v1__20261019T034413Z__apmc5__3c05e9
+    note: "PASS over 27 scenes and 30 roots: 0 faults deleted, mask IoU 1.000000 mean and minimum on lod_r0500, lod_r0250 and lod_r0100 over 241 visible anomaly-view footprints per arm; published-mask gate 139 masks at mean IoU 0.99992, 9 sub-pixel tear masks recorded (D-apmc5-619); the 120 arms rendered by job 21737 are reused"
+  - attempt: lod_anomaly_fidelity_v1__20261019T034413Z__apmc5__3c05e9
+    slurm_job: 21737
+    commit: bad8ec71
+    mode: full
+    sealed_record: records/runs/render_fidelity_regression/lod_anomaly_fidelity_v1__20261019T034413Z__apmc5__3c05e9
+    note: "render pass of record: 120 arm launches, 1,084 view renders in 11,686.9 s on four workers of the admin card (plan ladder 1:23.85, 4:62.95, 9:57.28 arms per hour), GPU utilization 100 percent; evaluation stopped on a 2-pixel tear mask, fixed by D-apmc5-619; sealed without raw .npy buffers (D-apmc5-620)"
+superseded_runs:
+  - attempt: lod_anomaly_fidelity_v1__20261019T072208Z__apmc5__98de80
+    slurm_job: 22004
+    note: "evaluation of the job 21737 renders, stopped at Figure 1, which assumed the first scene declares a survey view; fixed in ed31a789"
+  - attempt: lod_anomaly_fidelity_v1__20261019T021819Z__apmc5__52087d
+    slurm_job: 21587
+    note: "worker ladder point 1 (23.85 arms per hour); its sanity gate exposed the missing through-hole term of perforation masks (reference 12 px against published 26,456 px)"
+  - attempt: lod_anomaly_fidelity_v1__20261019T031022Z__apmc5__66c383
+    slurm_job: 21680
+    note: "worker ladder point 9 (57.28 arms per hour, test mode, PASS)"
+  - attempt: lod_anomaly_fidelity_v1__20261019T031022Z__apmc5__f9a5f0
+    slurm_job: 21725
+    note: "worker ladder point 4 (62.95 arms per hour, test mode, PASS)"
+  - attempt: lod_anomaly_fidelity_v1__20261019T025210Z__apmc5__db96a5
+    slurm_job: 21631
+    note: "cancelled while live; its lane warm-up rendered whole 39-view arms (D-apmc5-618)"

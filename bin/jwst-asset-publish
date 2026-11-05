@@ -1,0 +1,1275 @@
+#!/usr/bin/env python3
+"""Custody of /data/shared/assets: one folder per deliverable, immutable versions inside it, one current pointer per deliverable, and a reproducibility gate on every publication. Members request with a sha256 manifest and a reproduction record; apmc5 approves."""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import fcntl
+import fnmatch
+import grp
+import hashlib
+import json
+import os
+import pwd
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+
+def knob(name: str, default: str) -> str:
+    value = os.environ.get(name, "")
+    return value if value else default
+
+
+SPOOL = Path(knob("JWST_ASSET_SPOOL", "/var/lib/jwst-asset-requests"))
+ASSETS = Path(knob("JWST_ASSET_ROOT", "/data/shared/assets"))
+GROUPS_ROOT = Path(knob("JWST_ASSET_GROUPS_ROOT", "/data/groups"))
+SCRATCH_ROOT = Path(knob("JWST_ASSET_SCRATCH_ROOT", "/data/scratch"))
+READ_GROUP = knob("JWST_ASSET_READ_GROUP", "jwst")
+TEAMS = knob("JWST_ASSET_TEAMS", "digital_twin,benchmark,autonomous").split(",")
+GROUP_PREFIX = knob("JWST_ASSET_GROUP_PREFIX", "jwst-")
+ADMIN = knob("JWST_ASSET_ADMIN", "apmc5")
+AUDIT_TOOL = knob("GITTEMU_AUDIT_TOOL", "/opt/jwst-gittemu/libexec/gitemu_audit.py")
+AUDIT_PYTHON = knob("GITTEMU_PYTHON", "/data/shared/env/miniforge3/envs/jwst-dt/bin/python")
+USD_PYTHON = knob("JWST_ASSET_USD_PYTHON", "/data/shared/env/miniforge3/envs/jwst-usd/bin/python")
+CANONICAL_GIT = knob("JWST_ASSET_CANONICAL_GIT", "/var/lib/jwst-gittemu/repositories/jwst-inspect/jwst_inspect.git")
+CANONICAL_REF = knob("JWST_ASSET_CANONICAL_REF", "refs/heads/main")
+SHARED_ROOTS = [Path(p) for p in knob("JWST_ASSET_SHARED_ROOTS", "/data/shared/assets,/data/shared/raw,/data/shared/datasets,/data/shared/checkpoints").split(",") if p]
+RECORD_ROOTS = [Path(p) for p in knob("JWST_ASSET_RECORD_ROOTS", "/data/groups/digital_twin/records,/data/groups/benchmark/records,/data/groups/autonomous/records,/data/shared").split(",") if p]
+TEXT_SCAN_MAX = int(knob("JWST_ASSET_TEXT_SCAN_MAX_BYTES", str(64 << 20)))
+TEXT_SNIFF = int(knob("JWST_ASSET_TEXT_SNIFF_BYTES", "8192"))
+LOG_EXTS = tuple(e for e in knob("JWST_ASSET_PROVENANCE_LOG_EXTS", ".log,.txt,.jsonl,.out,.err").split(",") if e)
+STRUCTURED_EXTS = tuple(e for e in knob("JWST_ASSET_STRUCTURED_EXTS", ".json,.yaml,.yml,.toml,.usda,.py,.sh,.sbatch,.csv,.cfg,.ini,.env").split(",") if e)
+USD_EXTS = tuple(e for e in knob("JWST_ASSET_USD_EXTS", ".usd,.usda,.usdc,.usdz").split(",") if e)
+MDL_EXT = knob("JWST_ASSET_MDL_EXT", ".mdl")
+PROGRESS_EVERY = int(knob("JWST_ASSET_PROGRESS_EVERY", "250"))
+EXAMPLES_PER_KIND = int(knob("JWST_ASSET_EXAMPLES_PER_KIND", "5"))
+WORKSTATION = knob("JWST_ASSET_WORKSTATION_DIR", "_workstation")
+QUARANTINE = knob("JWST_ASSET_QUARANTINE_DIR", "_quarantine")
+DIR_MODE = int(knob("JWST_ASSET_DIR_MODE", "0755"), 8)
+VERSION_DIR_MODE = int(knob("JWST_ASSET_VERSION_DIR_MODE", "0555"), 8)
+VERSION_FILE_MODE = int(knob("JWST_ASSET_VERSION_FILE_MODE", "0444"), 8)
+
+VERSIONS, CANDIDATES, CURRENT = "versions", "candidates", "current"
+RECORD, README, REPRODUCE = "DELIVERABLE.json", "README.md", "REPRODUCE.json"
+LEGACY_CSV, INDEX_CSV, CURRENT_CSV, LOCK = "LEGACY_PATHS.csv", "INDEX.csv", "CURRENT.csv", ".custody.lock"
+INDEX_BEGIN, INDEX_END = "<!-- BEGIN GENERATED INDEX -->", "<!-- END GENERATED INDEX -->"
+
+DELIVERABLE_RE = re.compile(r"^[a-z][a-z0-9_]{1,47}$")
+VERSIONED_NAME_RE = re.compile(r"_(v\d+(_\d+)*|r\d+|\d{8}|\d{4}-\d{2}-\d{2})$")
+VERSION_RE = re.compile(r"^[a-z0-9][A-Za-z0-9._-]{0,95}$")
+COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
+SHA_RE = re.compile(r"^[0-9a-f]{64}$")
+PRIVATE_RE = re.compile(r"(?<![\w$<{.])/(?:data/scratch|home)/[A-Za-z0-9_.][A-Za-z0-9_.-]*")
+CUSTODY_FILES = ("PUBLICATION.json", "PUBLICATION_MANIFEST.csv")
+CARD_RE = re.compile(r"\b(?:G[123]-\d{2}S?|H-\d{2}a?|X-\d{2})\b")
+RETIRED_RE = re.compile(r"^\.(?P<base>.+)\.retired_(?P<stamp>\d{8}T\d{6}Z)(?P<tail>_[a-z0-9_]+)?$")
+NAME_VERSION_RES = [
+    re.compile(r"^(?P<d>.+?)_(?P<v>v\d+(?:_\d+)*(?:_r\d+)?)(?P<s>_[a-z][a-z0-9_]*)?$"),
+    re.compile(r"^(?P<d>.+?)_(?P<v>\d{8}(?:_r\d+)?)$"),
+    re.compile(r"^(?P<d>.+?)_(?P<v>\d{4}-\d{2}-\d{2}(?:_r\d+)?)$"),
+]
+UTC = "%Y-%m-%dT%H:%M:%SZ"
+STAMP = "%Y%m%dT%H%M%SZ"
+
+USD_HELPER = r"""
+import json, sys
+from pxr import Sdf, UsdUtils
+out = []
+for p in json.load(sys.stdin):
+    layer = Sdf.Layer.FindOrOpen(p)
+    if layer is None:
+        out.append({"layer": p, "error": "unopenable"})
+        continue
+    deps = set(layer.GetCompositionAssetDependencies()) | set(layer.GetExternalAssetDependencies())
+    try:
+        subs, refs, pays = UsdUtils.ExtractExternalReferences(p)
+        deps |= set(subs) | set(refs) | set(pays)
+    except Exception as exc:
+        out.append({"layer": p, "error": f"extract: {exc}"})
+    out.append({"layer": p, "deps": sorted(d for d in deps if d)})
+json.dump(out, sys.stdout)
+"""
+
+
+def now() -> str:
+    return time.strftime(UTC, time.gmtime())
+
+
+def stamp() -> str:
+    return time.strftime(STAMP, time.gmtime())
+
+
+def say(msg: str) -> None:
+    print(f"[ASSET] {msg}", flush=True)
+
+
+def whoami() -> str:
+    return pwd.getpwuid(os.getuid()).pw_name
+
+
+def is_root() -> bool:
+    return os.getuid() == 0
+
+
+def teams_of(user: str) -> list[str]:
+    out = []
+    for team in TEAMS:
+        try:
+            if user in grp.getgrnam(f"{GROUP_PREFIX}{team}").gr_mem:
+                out.append(team)
+        except KeyError:
+            continue
+    return out
+
+
+def digest(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def natural_key(text: str) -> tuple:
+    return tuple(int(p) if p.isdigit() else p for p in re.split(r"(\d+)", text))
+
+
+def split_name(name: str) -> tuple[str, str] | None:
+    """Split a flat publication name into deliverable and version, or None when it carries no version."""
+    for regex in NAME_VERSION_RES:
+        m = regex.match(name)
+        if m:
+            return m.group("d") + (m.groupdict().get("s") or ""), m.group("v")
+    return None
+
+
+def normalize_deliverable(name: str) -> str:
+    return re.sub(r"[^a-z0-9_]", "_", name.lower()).strip("_")
+
+
+def validate_names(deliverable: str, version: str) -> None:
+    if not DELIVERABLE_RE.match(deliverable):
+        raise SystemExit(f"deliverable name must match {DELIVERABLE_RE.pattern}: got {deliverable!r}")
+    if VERSIONED_NAME_RE.search(deliverable):
+        raise SystemExit(f"deliverable name {deliverable!r} carries a version suffix; name the deliverable once and put the version in --version")
+    if not VERSION_RE.match(version) or version in (CURRENT, VERSIONS, CANDIDATES):
+        raise SystemExit(f"version must match {VERSION_RE.pattern} and not be a reserved word: got {version!r}")
+
+
+def under(path: Path, roots: list[Path]) -> bool:
+    return any(path == r or r in path.parents for r in roots)
+
+
+def audit(kind: str, actor: str, payload: dict) -> None:
+    if not is_root() or not Path(AUDIT_TOOL).exists():
+        return
+    subprocess.run([AUDIT_PYTHON, AUDIT_TOOL, "append", "--kind", kind, "--actor", actor, "--payload", json.dumps(payload)],
+                   check=True, stdout=subprocess.DEVNULL)
+
+
+def require_root() -> str:
+    if not is_root():
+        raise SystemExit("this is an administrator action: run it through sudo")
+    return os.environ.get("SUDO_USER") or "root"
+
+
+class CustodyLock:
+    """Exclusive lock over every mutation of the asset root."""
+
+    def __enter__(self):
+        self.handle = open(ASSETS / LOCK, "a+")
+        fcntl.flock(self.handle, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *exc):
+        fcntl.flock(self.handle, fcntl.LOCK_UN)
+        self.handle.close()
+
+
+def read_gid() -> int:
+    return grp.getgrnam(READ_GROUP).gr_gid
+
+
+def own_dir(path: Path, mode: int = DIR_MODE) -> None:
+    os.chown(path, 0, read_gid())
+    path.chmod(mode)
+
+
+def write_file(path: Path, text: str, mode: int = VERSION_FILE_MODE) -> None:
+    tmp = path.with_name(f".{path.name}.tmp{os.getpid()}")
+    tmp.write_text(text, encoding="utf-8")
+    if is_root():
+        os.chown(tmp, 0, read_gid())
+    tmp.chmod(mode)
+    os.replace(tmp, path)
+
+
+def point(link: Path, target: str) -> None:
+    tmp = link.with_name(f".{link.name}.tmp{os.getpid()}")
+    if tmp.is_symlink():
+        tmp.unlink()
+    os.symlink(target, tmp)
+    if is_root():
+        os.lchown(tmp, 0, read_gid())
+    os.replace(tmp, link)
+
+
+def lock_tree(root: Path) -> int:
+    """Make a version tree root-owned with every write bit removed, keeping its read restrictions."""
+    gid, count = read_gid(), 0
+    for entry in [root, *root.rglob("*")]:
+        if entry.is_symlink():
+            os.lchown(entry, 0, gid)
+            continue
+        os.chown(entry, 0, gid)
+        mode = entry.stat().st_mode & 0o7777 & ~0o7222
+        entry.chmod(mode)
+        count += 1
+    return count
+
+
+def manifest_of(source: Path) -> list[dict]:
+    files = [source] if source.is_file() else sorted(p for p in source.rglob("*") if p.is_file() or p.is_symlink())
+    rows = []
+    say(f"hashing {len(files)} file(s) under {source}")
+    for index, path in enumerate(files, 1):
+        if path.is_symlink():
+            raise SystemExit(f"refusing symlink in publication source: {path}")
+        rel = path.name if source.is_file() else path.relative_to(source).as_posix()
+        rows.append({"path": rel, "bytes": path.stat().st_size, "sha256": digest(path)})
+        if index % PROGRESS_EVERY == 0 or index == len(files):
+            say(f"hashed {index}/{len(files)}")
+    if not rows:
+        raise SystemExit("publication source has no files")
+    return rows
+
+
+def write_manifest(path: Path, rows: list[dict]) -> str:
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=["path", "bytes", "sha256"])
+        writer.writeheader()
+        writer.writerows(rows)
+    return digest(path)
+
+
+def legacy_rows() -> list[dict]:
+    path = ASSETS / LEGACY_CSV
+    if not path.is_file():
+        return []
+    with path.open(encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def legacy_regex() -> re.Pattern | None:
+    olds = sorted({f"{ASSETS}/{r['old_path']}" for r in legacy_rows() if r.get("old_path")}, key=len, reverse=True)
+    if not olds:
+        return None
+    return re.compile("(" + "|".join(re.escape(o) for o in olds) + r")(?=[/\"'\s@),;:\]]|$)")
+
+
+def classify_target(target: str, version_root: Path, legacy: re.Pattern | None) -> str:
+    norm = Path(os.path.normpath(target))
+    if norm == version_root or version_root in norm.parents:
+        return "inside"
+    if under(norm, [ASSETS]):
+        if legacy and legacy.match(str(norm)):
+            return "legacy_alias"
+        rel = norm.relative_to(ASSETS).parts
+        if CURRENT in rel:
+            return "current_pointer"
+        if len(rel) < 4 or rel[0] not in TEAMS or rel[2] != VERSIONS:
+            return "unpinned_asset"
+        return "shared"
+    if PRIVATE_RE.match(str(norm)):
+        return "private"
+    if under(norm, SHARED_ROOTS):
+        return "shared"
+    return "outside"
+
+
+def usd_dependencies(layers: list[Path]) -> list[dict]:
+    if not layers:
+        return []
+    if not Path(USD_PYTHON).exists():
+        raise SystemExit(f"USD interpreter {USD_PYTHON} not found; set JWST_ASSET_USD_PYTHON")
+    proc = subprocess.run([USD_PYTHON, "-c", USD_HELPER], input=json.dumps([str(p) for p in layers]),
+                          capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise SystemExit(f"USD dependency scan failed: {proc.stderr.strip()[-2000:]}")
+    return json.loads(proc.stdout)
+
+
+def scan_tree(root: Path, provenance_globs: list[str] | None = None, label: str = "") -> dict:
+    """Report every private path, symlink, unpinned or legacy asset path, and escaping USD dependency in a publication tree."""
+    provenance_globs = provenance_globs or []
+    legacy = legacy_regex()
+    findings: dict[str, dict] = {}
+
+    def add(kind: str, rel: str, detail: str) -> None:
+        slot = findings.setdefault(kind, {"count": 0, "files": set(), "examples": []})
+        slot["count"] += 1
+        slot["files"].add(rel)
+        if len(slot["examples"]) < EXAMPLES_PER_KIND:
+            slot["examples"].append(f"{rel}: {detail}")
+
+    files = sorted(p for p in root.rglob("*") if p.is_file() or p.is_symlink())
+    say(f"scanning {len(files)} file(s) under {label or root}")
+    layers = []
+    for index, path in enumerate(files, 1):
+        rel = path.relative_to(root).as_posix()
+        if rel in CUSTODY_FILES:
+            continue
+        if path.is_symlink():
+            add("symlink", rel, f"-> {os.readlink(path)}")
+            continue
+        if path.suffix.lower() in USD_EXTS:
+            layers.append(path)
+        size = path.stat().st_size
+        if size > TEXT_SCAN_MAX:
+            continue
+        with path.open("rb") as handle:
+            if b"\0" in handle.read(TEXT_SNIFF):
+                continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        is_log = path.suffix.lower() in LOG_EXTS and any(fnmatch.fnmatch(rel, g) for g in provenance_globs)
+        structured = path.suffix.lower() in STRUCTURED_EXTS
+        for m in PRIVATE_RE.finditer(text):
+            add("private_mention_in_declared_log" if is_log else "private_path", rel, m.group(0))
+        if legacy:
+            for m in legacy.finditer(text):
+                add("legacy_path_structured" if structured else "legacy_path_prose", rel, m.group(0))
+        if structured:
+            for m in re.finditer(re.escape(str(ASSETS)) + r"/[a-z_]+/[a-z0-9_]+/" + CURRENT + r"\b", text):
+                add("current_pointer_structured", rel, m.group(0))
+        if index % (PROGRESS_EVERY * 20) == 0:
+            say(f"scanned {index}/{len(files)}")
+    say(f"resolving USD dependencies of {len(layers)} layer(s)")
+    for row in usd_dependencies(layers):
+        rel = Path(row["layer"]).relative_to(root).as_posix()
+        if "error" in row:
+            add("usd_unopenable", rel, row["error"])
+        for dep in row.get("deps", []):
+            if "`" in dep:
+                continue
+            if dep.endswith(MDL_EXT) and not dep.startswith(("/", "./", "../")) and not os.path.exists(os.path.join(os.path.dirname(row["layer"]), dep)):
+                add("usd_renderer_library", rel, dep)
+                continue
+            if row["layer"].endswith(".usdz") and not dep.startswith("/"):
+                continue
+            target = dep if dep.startswith("/") else os.path.join(os.path.dirname(row["layer"]), dep)
+            kind = classify_target(target, root, legacy)
+            probe = target.replace("<UDIM>", "1001")
+            if kind != "private" and not os.path.exists(probe):
+                add("usd_missing", rel, dep)
+            if kind == "inside":
+                continue
+            if not dep.startswith("/") and kind != "inside":
+                add("usd_escapes_version", rel, dep)
+            add({"private": "usd_private", "outside": "usd_outside_shared", "legacy_alias": "usd_legacy_alias",
+                 "current_pointer": "usd_current_pointer", "unpinned_asset": "usd_unpinned_asset"}.get(kind, "usd_shared_dependency"), rel, dep)
+    for slot in findings.values():
+        slot["files"] = sorted(slot["files"])
+    return findings
+
+
+REFUSE_KINDS = ("symlink", "private_path", "legacy_path_structured", "current_pointer_structured", "usd_unopenable",
+                "usd_missing", "usd_escapes_version", "usd_private", "usd_outside_shared", "usd_legacy_alias",
+                "usd_current_pointer", "usd_unpinned_asset")
+
+
+def report(findings: dict, refuse: bool) -> list[str]:
+    errors = []
+    for kind, slot in sorted(findings.items()):
+        level = ("REFUSE" if refuse else "DEFECT") if kind in REFUSE_KINDS else "note"
+        say(f"{level} {kind}: {slot['count']} occurrence(s) in {len(slot['files'])} file(s)")
+        for ex in slot["examples"]:
+            say(f"  {ex}")
+        if kind in REFUSE_KINDS:
+            errors.append(kind)
+    if not findings:
+        say("scan clean: no private paths, symlinks, legacy or unpinned asset paths, and every USD dependency resolves inside the version or under a pinned shared root")
+    if errors and refuse:
+        raise SystemExit(f"publication refused by the reproducibility gate: {', '.join(errors)}")
+    return errors
+
+
+def defects_of(findings: dict) -> list[str]:
+    return [f"{k}:{v['count']}" for k, v in sorted(findings.items()) if k in REFUSE_KINDS]
+
+
+def canonical_commit_state(commit: str) -> str:
+    git_dir = Path(CANONICAL_GIT)
+    try:
+        readable = git_dir.is_dir() and os.access(git_dir, os.R_OK | os.X_OK)
+    except OSError:
+        readable = False
+    if not readable:
+        return "unverifiable"
+    base = ["git", "-c", "safe.directory=*", f"--git-dir={git_dir}"]
+    if subprocess.run(base + ["cat-file", "-e", f"{commit}^{{commit}}"], capture_output=True).returncode != 0:
+        return "absent"
+    if subprocess.run(base + ["merge-base", "--is-ancestor", commit, CANONICAL_REF], capture_output=True).returncode != 0:
+        return "unmerged"
+    return "on_main"
+
+
+def check_reproduce(root: Path, strict_commit: bool, allow_unmerged: bool) -> dict:
+    path = root / REPRODUCE
+    if not path.is_file():
+        raise SystemExit(f"missing {REPRODUCE} at the source root: every publication names the canonical commit, the command a member runs from a clean clone, the environment, the pinned inputs, and the sealed run record (schema: jwst-asset-reproduce-v1)")
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    errors = []
+    if doc.get("schema") != "jwst-asset-reproduce-v1":
+        errors.append("schema must be jwst-asset-reproduce-v1")
+    for key in ("repository", "commit", "entry_point", "environment", "run_record"):
+        if not isinstance(doc.get(key), str) or not doc[key].strip():
+            errors.append(f"{key} is required")
+    if isinstance(doc.get("commit"), str) and not COMMIT_RE.match(doc["commit"]):
+        errors.append("commit must be the full 40-character sha")
+    for key in ("entry_point", "environment", "run_record", "repository"):
+        if isinstance(doc.get(key), str) and PRIVATE_RE.search(doc[key]):
+            errors.append(f"{key} names a private path; cite the clean-clone command and the sealed record instead")
+    rr = doc.get("run_record", "")
+    rr_ok = re.match(r"^slurm:\d+$", rr or "") or re.match(r"^git:[0-9a-f]{40}$", rr or "") or (isinstance(rr, str) and rr.startswith("/") and under(Path(rr), RECORD_ROOTS))
+    if isinstance(rr, str) and rr and not rr_ok:
+        errors.append(f"run_record must be slurm:<job>, git:<commit> for content extracted verbatim from a commit, or a sealed path under {', '.join(map(str, RECORD_ROOTS))}")
+    inputs = doc.get("inputs")
+    if not isinstance(inputs, list):
+        errors.append("inputs must be a list of {path, sha256} (use [] when the build reads nothing outside the repository)")
+        inputs = []
+    legacy = legacy_regex()
+    for item in inputs:
+        p = Path(str(item.get("path", "")))
+        if not p.is_absolute() or not under(p, SHARED_ROOTS):
+            errors.append(f"input {p} is not under a shared read-only root ({', '.join(map(str, SHARED_ROOTS))})")
+            continue
+        kind = classify_target(str(p), root, legacy)
+        if kind in ("legacy_alias", "current_pointer", "unpinned_asset"):
+            errors.append(f"input {p} is {kind}; pin a file inside <group>/<deliverable>/versions/<version>/ (its PUBLICATION_MANIFEST.csv pins the whole version)")
+            continue
+        if not p.is_file():
+            errors.append(f"input {p} is not a file; pin a directory through its manifest file")
+            continue
+        if not SHA_RE.match(str(item.get("sha256", ""))):
+            errors.append(f"input {p} needs its sha256")
+            continue
+        say(f"verifying input {p}")
+        if digest(p) != item["sha256"]:
+            errors.append(f"input {p} sha256 mismatch")
+    state = canonical_commit_state(doc.get("commit", "")) if COMMIT_RE.match(str(doc.get("commit", ""))) else "invalid"
+    say(f"source commit {doc.get('commit', '')[:12]} canonical state: {state}")
+    if state in ("absent", "invalid"):
+        errors.append(f"commit {doc.get('commit')} is not in the canonical repository")
+    elif state == "unmerged" and not allow_unmerged:
+        errors.append(f"commit {doc.get('commit')} is not reachable from {CANONICAL_REF}; merge first, or approve with --allow-unmerged and the reason in the note")
+    elif state == "unverifiable" and strict_commit:
+        errors.append(f"canonical repository {CANONICAL_GIT} is not readable here, so the commit cannot be verified")
+    if errors:
+        for e in errors:
+            say(f"REFUSE reproduce: {e}")
+        raise SystemExit(f"{REPRODUCE} refused: {len(errors)} problem(s)")
+    doc["commit_state"] = state
+    return doc
+
+
+def deliverable_dir(group: str, deliverable: str) -> Path:
+    return ASSETS / group / deliverable
+
+
+def load_record(group: str, deliverable: str) -> dict:
+    path = deliverable_dir(group, deliverable) / RECORD
+    if path.is_file():
+        return json.loads(path.read_text(encoding="utf-8"))
+    return {"schema": "jwst-asset-deliverable-v1", "group": group, "deliverable": deliverable, "current": None,
+            "handoffs": [], "task_cards": [], "versions": [], "candidates": []}
+
+
+def cards_of(record: dict) -> list[str]:
+    found = set()
+    for v in record["versions"] + record.get("candidates", []):
+        found |= set(CARD_RE.findall(v.get("note", "")))
+    return sorted(found, key=natural_key)
+
+
+def render_deliverable_readme(record: dict) -> str:
+    g, d, cur = record["group"], record["deliverable"], record.get("current")
+    lines = [f"# {d}", "",
+             f"Deliverable of the {g} group. This file and `{RECORD}` are generated by `jwst-asset-publish`; never edit them by hand.", ""]
+    if cur:
+        lines += [f"- **Current version:** `{cur}`, read it through `{ASSETS}/{g}/{d}/{CURRENT}/` and pin `{ASSETS}/{g}/{d}/{VERSIONS}/{cur}/` in run records.",
+                  ""]
+    else:
+        lines += ["- **Current version:** none; do not consume this deliverable.", ""]
+    if record.get("task_cards"):
+        lines += [f"- **Task cards and handoffs named in its publications:** {', '.join(record['task_cards'])}", ""]
+    lines += ["## Versions", ""]
+    for v in sorted(record["versions"], key=lambda x: natural_key(x["version"]), reverse=True):
+        extra = []
+        if v.get("superseded_by"):
+            extra.append(f"superseded by `{v['superseded_by']}`")
+        if v.get("reproduce_state"):
+            extra.append(f"reproduction record: {v['reproduce_state']}")
+        if v.get("defects"):
+            extra.append(f"defects: {', '.join(v['defects'])}")
+        if v.get("legacy_paths"):
+            extra.append(f"old path: {', '.join('`' + p + '`' for p in v['legacy_paths'])}")
+        lines.append(f"- **`{v['version']}` ({v['status']}):** published {v.get('published_utc') or 'unrecorded'}; {'; '.join(extra) if extra else 'no findings'}.")
+    if record.get("candidates"):
+        lines += ["", "## Candidates", "", "Tests and pre-release versions. Never cite a candidate from another team's work or a published file.", ""]
+        for v in record["candidates"]:
+            lines.append(f"- **`{v['version']}`:** published {v.get('published_utc')}.")
+    return "\n".join(lines) + "\n"
+
+
+def save_record(record: dict) -> None:
+    ddir = deliverable_dir(record["group"], record["deliverable"])
+    record["task_cards"] = cards_of(record)
+    record["updated_utc"] = now()
+    write_file(ddir / RECORD, json.dumps(record, indent=1) + "\n")
+    write_file(ddir / README, render_deliverable_readme(record))
+    cur = record.get("current")
+    link = ddir / CURRENT
+    if cur:
+        point(link, f"{VERSIONS}/{cur}")
+    elif link.is_symlink():
+        link.unlink()
+
+
+def set_current(record: dict, version: str, when: str) -> None:
+    for v in record["versions"]:
+        if v["version"] == version:
+            v["status"] = "current"
+            v.pop("superseded_by", None)
+        elif v["status"] == "current":
+            v["status"] = "retired"
+            v["superseded_by"] = version
+            v["retired_utc"] = when
+    record["current"] = version
+
+
+def iter_records():
+    for group in TEAMS:
+        gdir = ASSETS / group
+        if not gdir.is_dir():
+            continue
+        for ddir in sorted(p for p in gdir.iterdir() if p.is_dir() and not p.is_symlink() and (p / RECORD).is_file()):
+            yield json.loads((ddir / RECORD).read_text(encoding="utf-8"))
+
+
+def rebuild_index() -> None:
+    fields = ["group", "deliverable", "version", "status", "path", "legacy_paths", "task_cards", "published_utc", "request_id",
+              "files", "total_bytes", "manifest_sha256", "reproduce_state", "defects", "superseded_by", "note"]
+    rows, current_rows = [], []
+    records = list(iter_records())
+    for rec in records:
+        for v in rec["versions"] + [dict(c, status="candidate") for c in rec.get("candidates", [])]:
+            rows.append({"group": rec["group"], "deliverable": rec["deliverable"], "version": v["version"], "status": v["status"],
+                         "path": f"{ASSETS}/{rec['group']}/{rec['deliverable']}/{v['path']}",
+                         "legacy_paths": ";".join(v.get("legacy_paths", [])), "task_cards": ";".join(sorted(set(CARD_RE.findall(v.get("note", ""))), key=natural_key)),
+                         "published_utc": v.get("published_utc", ""), "request_id": v.get("request_id", ""), "files": v.get("files", ""),
+                         "total_bytes": v.get("total_bytes", ""), "manifest_sha256": v.get("manifest_sha256", ""),
+                         "reproduce_state": v.get("reproduce_state", ""), "defects": ";".join(v.get("defects", [])),
+                         "superseded_by": v.get("superseded_by", ""), "note": v.get("note", "")})
+        cur = next((v for v in rec["versions"] if v["version"] == rec.get("current")), None)
+        if cur:
+            current_rows.append({"group": rec["group"], "deliverable": rec["deliverable"], "current_version": cur["version"],
+                                 "read_path": f"{ASSETS}/{rec['group']}/{rec['deliverable']}/{CURRENT}",
+                                 "pin_path": f"{ASSETS}/{rec['group']}/{rec['deliverable']}/{VERSIONS}/{cur['version']}",
+                                 "published_utc": cur.get("published_utc", ""), "task_cards": ";".join(rec.get("task_cards", [])),
+                                 "reproduce_state": cur.get("reproduce_state", ""), "defects": ";".join(cur.get("defects", []))})
+    for name, fieldnames, data in ((INDEX_CSV, fields, rows), (CURRENT_CSV, list(current_rows[0].keys()) if current_rows else ["group"], current_rows)):
+        tmp = ASSETS / f".{name}.tmp{os.getpid()}"
+        with tmp.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=fieldnames)
+            writer.writeheader()
+            writer.writerows(data)
+        if is_root():
+            os.chown(tmp, 0, read_gid())
+        tmp.chmod(VERSION_FILE_MODE)
+        os.replace(tmp, ASSETS / name)
+    for group in TEAMS:
+        gdir = ASSETS / group
+        if not gdir.is_dir():
+            continue
+        grecs = [r for r in records if r["group"] == group]
+        aliases = [r for r in legacy_rows() if r.get("old_path", "").startswith(f"{group}/") and r.get("alias_kept") == "yes"]
+        lines = [f"# {group} Shared Assets", "",
+                 f"One folder per deliverable. Read `<deliverable>/{CURRENT}/`, pin `<deliverable>/{VERSIONS}/<version>/` in run records, and never cite `{CANDIDATES}/`. Generated by `jwst-asset-publish`; the rules are in `{ASSETS}/{README}`.", "",
+                 "## Current Versions", ""]
+        if not grecs:
+            lines.append("- None published yet.")
+        for r in grecs:
+            cur = next((v for v in r["versions"] if v["version"] == r.get("current")), {})
+            retired = sum(1 for v in r["versions"] if v["status"] != "current")
+            flag = f"; defects: {', '.join(cur['defects'])}" if cur.get("defects") else ""
+            lines.append(f"- **`{r['deliverable']}`:** current `{r.get('current')}`, {retired} retired version(s){flag}.")
+        if aliases:
+            lines += ["", "## Legacy Path Aliases", "",
+                      f"The entries below are symlinks kept only because a current publication or a team's main branch still resolves the old flat path. Do not cite them in new work; each is removed once nothing current depends on it (review by {aliases[0].get('review_by', '')}).", ""]
+            for a in aliases:
+                lines.append(f"- **`{a['old_path'].split('/', 1)[1]}`** resolves to `{a['new_path']}`.")
+        write_file(gdir / README, "\n".join(lines) + "\n")
+    top = ASSETS / README
+    table = [f"Generated {now()} from every `{RECORD}`. Read the `read_path`, pin the `pin_path`. `{CURRENT_CSV}` has the same table for scripts; `{INDEX_CSV}` lists every version with its status.", ""]
+    for r in current_rows:
+        flag = f"; defects: {r['defects']}" if r["defects"] else ""
+        table.append(f"- **{r['group']} / `{r['deliverable']}`:** `{r['current_version']}` at `{r['read_path']}`{flag}.")
+    block = INDEX_BEGIN + "\n" + "\n".join(table) + "\n" + INDEX_END
+    if top.is_file():
+        text = top.read_text(encoding="utf-8")
+        if INDEX_BEGIN in text and INDEX_END in text:
+            text = text.split(INDEX_BEGIN)[0] + block + text.split(INDEX_END, 1)[1]
+        else:
+            text = text.rstrip("\n") + "\n\n" + block + "\n"
+    else:
+        text = "# Shared Assets\n\n" + block + "\n"
+    write_file(top, text, mode=0o444)
+    say(f"index rebuilt: {len(records)} deliverable(s), {len(rows)} version row(s), {len(current_rows)} current")
+
+
+def cmd_request(args) -> int:
+    user = whoami()
+    group = args.group
+    if group not in TEAMS:
+        raise SystemExit(f"unknown group {group} (teams: {', '.join(TEAMS)})")
+    if user != ADMIN and group not in teams_of(user):
+        raise SystemExit(f"{user} is not a member of {group} (your teams: {', '.join(teams_of(user)) or 'none'})")
+    deliverable, version = args.deliverable, args.version
+    if args.name and not (deliverable and version):
+        parsed = split_name(args.name)
+        if not parsed:
+            raise SystemExit(f"--name {args.name} carries no version; pass --deliverable and --version")
+        deliverable, version = parsed
+        say(f"--name {args.name} read as deliverable {deliverable} version {version}; pass --deliverable and --version from now on")
+    if not (deliverable and version):
+        raise SystemExit("pass --deliverable <name> and --version <id>")
+    validate_names(deliverable, version)
+    source = Path(args.source).resolve()
+    allowed_roots = [GROUPS_ROOT / group, SCRATCH_ROOT / user]
+    if not under(source, allowed_roots):
+        raise SystemExit(f"source must sit under {allowed_roots[0]}/ or {allowed_roots[1]}/, got {source}")
+    if not source.is_dir():
+        raise SystemExit(f"source must be a directory holding the deliverable and its {REPRODUCE}: {source}")
+    target = deliverable_dir(group, deliverable) / (CANDIDATES if args.candidate else VERSIONS) / version
+    if target.exists():
+        raise SystemExit(f"{target} already exists; versions are immutable, publish the correction as a new version id")
+    reproduce = check_reproduce(source, strict_commit=False, allow_unmerged=True)
+    findings = scan_tree(source, args.provenance_log, label=str(source))
+    report(findings, refuse=True)
+    rows = manifest_of(source)
+    request_id = f"{stamp()}-{group}-{deliverable}-{version}-{os.urandom(4).hex()}"
+    record = {
+        "schema": "jwst-asset-request-v2", "request_id": request_id, "requester": user, "group": group,
+        "deliverable": deliverable, "version": version, "candidate": bool(args.candidate), "keep_current": bool(args.keep_current),
+        "note": args.note or "", "source": str(source), "source_kind": "dir", "provenance_logs": args.provenance_log or [],
+        "reproduce": reproduce, "files": len(rows), "total_bytes": sum(r["bytes"] for r in rows), "manifest": rows,
+        "requested_utc": now(), "state": "pending",
+    }
+    pending = SPOOL / "pending"
+    tmp = pending / f".{request_id}.tmp"
+    tmp.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
+    os.replace(tmp, pending / f"{request_id}.json")
+    say(f"request {request_id} recorded: {record['files']} files, {record['total_bytes']} bytes from {source}")
+    say(f"publication target on approval: {target}/")
+    say(f"ask the administrator to run: sudo jwst-asset-publish approve {request_id}")
+    return 0
+
+
+def cmd_list(args) -> int:
+    rows = sorted((SPOOL / args.state).glob("*.json"))
+    if not rows:
+        say(f"no {args.state} requests")
+        return 0
+    for path in rows:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        target = f"{doc.get('deliverable', '?')}@{doc.get('version', '?')}" if doc.get("deliverable") else f"name={doc.get('name')}"
+        decision = f" decision={doc.get('decision', '')}" if args.state != "pending" else ""
+        print(f"{doc['request_id']}  requester={doc['requester']} group={doc['group']} {target} files={doc['files']} bytes={doc['total_bytes']}{decision} note={doc['note'][:60]}")
+    return 0
+
+
+def cmd_show(args) -> int:
+    for state in ("pending", "done", "refused"):
+        path = SPOOL / state / f"{args.request_id}.json"
+        if path.is_file():
+            print(path.read_text(encoding="utf-8"))
+            return 0
+    raise SystemExit(f"no request {args.request_id} in any state")
+
+
+def load_request(request_id: str) -> tuple[Path, dict]:
+    path = SPOOL / "pending" / f"{request_id}.json"
+    if not path.is_file():
+        raise SystemExit(f"no pending request {request_id} (looked at {path})")
+    return path, json.loads(path.read_text(encoding="utf-8"))
+
+
+def cmd_approve(args) -> int:
+    approver = require_root()
+    path, doc = load_request(args.request_id)
+    deliverable = args.deliverable or doc.get("deliverable")
+    version = args.version or doc.get("version")
+    if not (deliverable and version):
+        parsed = split_name(doc.get("name", ""))
+        if not parsed:
+            raise SystemExit("this request predates the deliverable layout; pass --deliverable and --version")
+        deliverable, version = parsed
+        say(f"legacy request name {doc['name']} read as deliverable {deliverable} version {version}")
+    validate_names(deliverable, version)
+    group = doc["group"]
+    candidate = bool(doc.get("candidate")) or args.candidate
+    source = Path(doc["source"])
+    if not source.is_dir():
+        raise SystemExit(f"request source vanished or is not a directory: {source}")
+    say(f"re-verifying {doc['files']} file(s) against the requested manifest")
+    for row in doc["manifest"]:
+        target = source / row["path"]
+        if not target.is_file() or target.is_symlink() or digest(target) != row["sha256"]:
+            raise SystemExit(f"hash mismatch or missing file since request time: {row['path']}; ask for a fresh request")
+    reproduce = check_reproduce(source, strict_commit=True, allow_unmerged=args.allow_unmerged)
+    findings = scan_tree(source, doc.get("provenance_logs", []), label=str(source))
+    report(findings, refuse=True)
+    ddir = deliverable_dir(group, deliverable)
+    parent = ddir / (CANDIDATES if candidate else VERSIONS)
+    destination = parent / version
+    with CustodyLock():
+        if destination.exists():
+            raise SystemExit(f"{destination} already exists; versions are immutable, publish the correction as a new version id")
+        for d in (ASSETS / group, ddir, parent):
+            if not d.is_dir():
+                d.mkdir()
+                own_dir(d)
+        staging = ddir / f".staging_{os.getpid()}"
+        staging.mkdir()
+        for row in doc["manifest"]:
+            dst = staging / row["path"]
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source / row["path"], dst)
+        manifest_sha = write_manifest(staging / "PUBLICATION_MANIFEST.csv", doc["manifest"])
+        published = now()
+        sidecar = {
+            "schema": "jwst-asset-publication-v2", "request_id": doc["request_id"], "requester": doc["requester"], "group": group,
+            "deliverable": deliverable, "version": version, "candidate": candidate, "note": doc["note"],
+            "reproduce": {k: reproduce.get(k) for k in ("repository", "commit", "commit_state", "entry_point", "environment", "run_record", "inputs")},
+            "provenance_logs": doc.get("provenance_logs", []), "files": doc["files"], "total_bytes": doc["total_bytes"],
+            "manifest_sha256": manifest_sha, "requested_utc": doc["requested_utc"], "published_utc": published, "approver": approver,
+        }
+        (staging / "PUBLICATION.json").write_text(json.dumps(sidecar, indent=2) + "\n", encoding="utf-8")
+        lock_tree(staging)
+        os.rename(staging, destination)
+        record = load_record(group, deliverable)
+        entry = {"version": version, "status": "candidate" if candidate else "retired", "path": f"{parent.name}/{version}",
+                 "request_id": doc["request_id"], "requester": doc["requester"], "published_utc": published, "files": doc["files"],
+                 "total_bytes": doc["total_bytes"], "manifest_sha256": manifest_sha, "note": doc["note"],
+                 "reproduce_state": f"recorded, commit {reproduce['commit'][:12]} {reproduce['commit_state']}", "defects": []}
+        if candidate:
+            record.setdefault("candidates", []).append(entry)
+        else:
+            record["versions"].append(entry)
+            if not (doc.get("keep_current") or args.keep_current) or not record.get("current"):
+                set_current(record, version, published)
+        save_record(record)
+        rebuild_index()
+    doc.update({"state": "approved", "decision": "approved", "approver": approver, "published_utc": published,
+                "destination": str(destination), "deliverable": deliverable, "version": version})
+    (SPOOL / "done" / f"{doc['request_id']}.json").write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+    path.unlink()
+    audit("asset_published", approver, {"request_id": doc["request_id"], "requester": doc["requester"], "group": group,
+                                        "deliverable": deliverable, "version": version, "candidate": candidate,
+                                        "files": doc["files"], "bytes": doc["total_bytes"], "destination": str(destination)})
+    say(f"published {destination} ({doc['files']} files, {doc['total_bytes']} bytes) approved_by={approver} current={record.get('current')}")
+    return 0
+
+
+def cmd_refuse(args) -> int:
+    approver = require_root()
+    path, doc = load_request(args.request_id)
+    doc.update({"state": "refused", "decision": "refused", "approver": approver, "reason": args.reason, "refused_utc": now()})
+    (SPOOL / "refused" / f"{doc['request_id']}.json").write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+    path.unlink()
+    audit("asset_refused", approver, {"request_id": doc["request_id"], "requester": doc["requester"], "group": doc["group"],
+                                      "name": doc.get("name") or doc.get("deliverable"), "reason": args.reason})
+    say(f"refused {doc['request_id']}: {args.reason}")
+    return 0
+
+
+def parse_spec(spec: str) -> tuple[str, str, str | None]:
+    m = re.match(r"^(?:(?P<g>[a-z_]+)/)?(?P<d>[a-z0-9_]+)(?:@(?P<v>[a-z0-9._-]+))?$", spec)
+    if not m:
+        raise SystemExit(f"spec must be [group/]deliverable[@version], got {spec}")
+    group = m.group("g")
+    if not group:
+        hits = [g for g in TEAMS if (deliverable_dir(g, m.group("d")) / RECORD).is_file()]
+        if len(hits) != 1:
+            raise SystemExit(f"deliverable {m.group('d')} found in {hits or 'no group'}; prefix the group")
+        group = hits[0]
+    return group, m.group("d"), m.group("v")
+
+
+def cmd_current(args) -> int:
+    if not args.spec:
+        for rec in iter_records():
+            if rec.get("current"):
+                print(f"{rec['group']}/{rec['deliverable']}  {rec['current']}  {ASSETS}/{rec['group']}/{rec['deliverable']}/{VERSIONS}/{rec['current']}")
+        return 0
+    group, deliverable, _ = parse_spec(args.spec)
+    rec = load_record(group, deliverable)
+    if not rec.get("current"):
+        raise SystemExit(f"{group}/{deliverable} has no current version")
+    print(f"{ASSETS}/{group}/{deliverable}/{CURRENT if args.read_path else VERSIONS + '/' + rec['current']}")
+    return 0
+
+
+def cmd_retire(args) -> int:
+    actor = require_root()
+    group, deliverable, version = parse_spec(args.spec)
+    if not version:
+        raise SystemExit("name the version: group/deliverable@version")
+    with CustodyLock():
+        rec = load_record(group, deliverable)
+        entry = next((v for v in rec["versions"] if v["version"] == version), None)
+        if not entry:
+            raise SystemExit(f"{group}/{deliverable}@{version} is not a published version")
+        if rec.get("current") == version:
+            if not args.current:
+                raise SystemExit(f"{version} is current; pass --current <version> to name its replacement")
+            if not any(v["version"] == args.current for v in rec["versions"]):
+                raise SystemExit(f"replacement {args.current} is not a published version")
+            set_current(rec, args.current, now())
+        entry["status"] = "withdrawn" if args.withdraw else "retired"
+        entry["retired_utc"] = now()
+        entry["retired_reason"] = args.reason
+        save_record(rec)
+        rebuild_index()
+    audit("asset_retired", actor, {"group": group, "deliverable": deliverable, "version": version, "withdrawn": args.withdraw, "reason": args.reason})
+    say(f"{group}/{deliverable}@{version} is {entry['status']}; current is {rec.get('current')}")
+    return 0
+
+
+def cmd_promote(args) -> int:
+    actor = require_root()
+    group, deliverable, version = parse_spec(args.spec)
+    with CustodyLock():
+        rec = load_record(group, deliverable)
+        cand = next((c for c in rec.get("candidates", []) if c["version"] == version), None)
+        if not cand:
+            raise SystemExit(f"{group}/{deliverable}@{version} is not a candidate")
+        src = deliverable_dir(group, deliverable) / CANDIDATES / version
+        self_ref = f"{ASSETS}/{group}/{deliverable}/{CANDIDATES}/{version}"
+        for p in src.rglob("*"):
+            if p.is_file() and p.stat().st_size <= TEXT_SCAN_MAX and self_ref in p.read_text(encoding="utf-8", errors="replace"):
+                raise SystemExit(f"{p} cites its candidate path; publish it again as a version instead")
+        dst_parent = deliverable_dir(group, deliverable) / VERSIONS
+        if not dst_parent.is_dir():
+            dst_parent.mkdir()
+            own_dir(dst_parent)
+        if (dst_parent / version).exists():
+            raise SystemExit(f"{dst_parent / version} already exists")
+        os.chmod(src.parent, DIR_MODE)
+        os.rename(src, dst_parent / version)
+        rec["candidates"].remove(cand)
+        cand.update({"path": f"{VERSIONS}/{version}", "status": "retired", "promoted_utc": now()})
+        rec["versions"].append(cand)
+        set_current(rec, version, cand["promoted_utc"])
+        save_record(rec)
+        rebuild_index()
+    audit("asset_promoted", actor, {"group": group, "deliverable": deliverable, "version": version})
+    say(f"promoted {group}/{deliverable}@{version} to current")
+    return 0
+
+
+def cmd_scan(args) -> int:
+    root = Path(args.path).resolve()
+    if (root / REPRODUCE).is_file():
+        check_reproduce(root, strict_commit=False, allow_unmerged=True)
+    else:
+        say(f"no {REPRODUCE} at {root}; a publication request will be refused until it exists")
+    errors = report(scan_tree(root, args.provenance_log, label=str(root)), refuse=False)
+    return 1 if errors else 0
+
+
+def cmd_index(args) -> int:
+    require_root()
+    with CustodyLock():
+        rebuild_index()
+    return 0
+
+
+def cmd_rescan(args) -> int:
+    require_root()
+    with CustodyLock():
+        for rec in list(iter_records()):
+            if args.spec and f"{rec['group']}/{rec['deliverable']}" != "/".join(parse_spec(args.spec)[:2]):
+                continue
+            for v in rec["versions"]:
+                if v["status"] == "current" or args.all_versions:
+                    findings = scan_tree(deliverable_dir(rec["group"], rec["deliverable"]) / v["path"], [], label=f"{rec['group']}/{rec['deliverable']}@{v['version']}")
+                    report(findings, refuse=False)
+                    v["defects"] = defects_of(findings)
+            save_record(rec)
+        rebuild_index()
+    return 0
+
+
+def expected_top_level() -> set[str]:
+    base = {README, INDEX_CSV, CURRENT_CSV, LEGACY_CSV, LOCK, WORKSTATION, QUARANTINE, *TEAMS}
+    return base | {r["old_path"] for r in legacy_rows() if "/" not in r["old_path"] and r.get("alias_kept") == "yes"}
+
+
+def cmd_check(args) -> int:
+    errors, warnings = [], []
+    top = {p.name for p in ASSETS.iterdir()}
+    for extra in sorted(top - expected_top_level()):
+        errors.append(f"unexpected top-level entry {extra}")
+    for alias in (r for r in legacy_rows() if r.get("alias_kept") == "yes"):
+        p = ASSETS / alias["old_path"]
+        if not (p.is_symlink() or p.exists()):
+            errors.append(f"legacy alias {alias['old_path']} is listed but missing")
+        elif not p.exists():
+            errors.append(f"legacy alias {alias['old_path']} is dangling")
+    alias_names = {r["old_path"] for r in legacy_rows() if r.get("alias_kept") == "yes"}
+    for group in TEAMS:
+        gdir = ASSETS / group
+        if not gdir.is_dir():
+            errors.append(f"group folder {group} missing")
+            continue
+        for entry in sorted(gdir.iterdir()):
+            rel = f"{group}/{entry.name}"
+            if entry.name == README or rel in alias_names:
+                continue
+            if entry.is_symlink() or not entry.is_dir():
+                errors.append(f"{rel} is not a deliverable folder or a registered alias")
+                continue
+            if not (entry / RECORD).is_file():
+                errors.append(f"{rel} has no {RECORD}")
+                continue
+            rec = json.loads((entry / RECORD).read_text(encoding="utf-8"))
+            listed = {v["path"] for v in rec["versions"]} | {c["path"] for c in rec.get("candidates", [])}
+            for sub in (VERSIONS, CANDIDATES):
+                for vdir in sorted((entry / sub).glob("*")) if (entry / sub).is_dir() else []:
+                    if f"{sub}/{vdir.name}" not in listed:
+                        errors.append(f"{rel}/{sub}/{vdir.name} is not in {RECORD}")
+            for name in os.listdir(entry):
+                if name not in (VERSIONS, CANDIDATES, CURRENT, RECORD, README) and not name.startswith(".staging_"):
+                    errors.append(f"{rel}/{name} is not part of the deliverable layout")
+            cur = rec.get("current")
+            link = entry / CURRENT
+            if cur:
+                if not link.is_symlink() or os.readlink(link) != f"{VERSIONS}/{cur}":
+                    errors.append(f"{rel}/{CURRENT} does not point at {VERSIONS}/{cur}")
+                if sum(1 for v in rec["versions"] if v["status"] == "current") != 1:
+                    errors.append(f"{rel} must have exactly one current version")
+            for v in rec["versions"] + rec.get("candidates", []):
+                vdir = entry / v["path"]
+                if not vdir.is_dir():
+                    errors.append(f"{rel}/{v['path']} is listed but missing")
+                    continue
+                st = vdir.stat()
+                if st.st_uid != 0 or st.st_mode & 0o222:
+                    errors.append(f"{rel}/{v['path']} is not root-owned read-only")
+                pub, man = vdir / "PUBLICATION.json", vdir / "PUBLICATION_MANIFEST.csv"
+                if not pub.is_file() or not man.is_file():
+                    errors.append(f"{rel}/{v['path']} lacks PUBLICATION.json or PUBLICATION_MANIFEST.csv")
+                    continue
+                if digest(man) != json.loads(pub.read_text(encoding="utf-8")).get("manifest_sha256"):
+                    errors.append(f"{rel}/{v['path']} manifest digest does not match PUBLICATION.json")
+                if args.hash and (v["status"] == "current" or args.all_versions):
+                    with man.open(encoding="utf-8", newline="") as handle:
+                        mrows = list(csv.DictReader(handle))
+                    total = sum(int(r["bytes"]) for r in mrows)
+                    if args.hash_limit_bytes and total > args.hash_limit_bytes:
+                        warnings.append(f"{rel}/{v['path']} content hash skipped: {total} bytes over --hash-limit-bytes")
+                    else:
+                        say(f"hashing {len(mrows)} file(s) of {rel}/{v['path']}")
+                        bad = [r["path"] for r in mrows if not (vdir / r["path"]).is_file() or digest(vdir / r["path"]) != r["sha256"]]
+                        if bad:
+                            errors.append(f"{rel}/{v['path']} content differs from its manifest in {len(bad)} file(s), first {bad[0]}")
+                if v.get("defects") and v["status"] == "current":
+                    warnings.append(f"{rel}@{v['version']} (current) carries defects {', '.join(v['defects'])}")
+    for w in warnings:
+        say(f"warning {w}")
+    for e in errors:
+        say(f"ERROR {e}")
+    say(f"check finished: {len(errors)} error(s), {len(warnings)} warning(s)")
+    return 1 if errors else 0
+
+
+def cmd_migrate(args) -> int:
+    """One-time move of the flat layout into deliverable folders, driven by a plan file."""
+    plan = json.loads(Path(args.plan).read_text(encoding="utf-8"))
+    actor = require_root() if args.apply else whoami()
+    default_version = plan.get("default_version", "v1")
+    moves, legacy, problems = [], [], []
+
+    def add_version(src: Path, group: str, name: str, explicit: dict | None = None):
+        m = RETIRED_RE.match(name)
+        base, suffix = (m.group("base"), f".replaced_{m.group('stamp')}{m.group('tail') or ''}") if m else (name, "")
+        if explicit:
+            deliverable, version = explicit["deliverable"], explicit["version"]
+        else:
+            parsed = split_name(base)
+            deliverable, version = parsed if parsed else (normalize_deliverable(base), default_version)
+        version += suffix
+        validate_names(deliverable, version.split(".replaced_")[0])
+        moves.append({"src": src, "group": group, "deliverable": deliverable, "version": version, "replaced": bool(m),
+                      "old_path": str(src.relative_to(ASSETS))})
+
+    handled = set()
+    for item in plan.get("explicit", []):
+        src = ASSETS / item["path"]
+        if src.exists():
+            add_version(src, item["group"], src.name, item)
+            handled.add(item["path"])
+    for group in TEAMS:
+        gdir = ASSETS / group
+        if not gdir.is_dir():
+            continue
+        for entry in sorted(gdir.iterdir()):
+            rel = str(entry.relative_to(ASSETS))
+            if rel in handled or entry.name == README or entry.is_symlink() or (entry / RECORD).is_file() or entry.name.startswith(".staging_"):
+                continue
+            if entry.is_dir():
+                add_version(entry, group, entry.name)
+    for pattern, group in plan.get("top_level", {}).items():
+        for entry in sorted(ASSETS.glob(pattern)):
+            rel = str(entry.relative_to(ASSETS))
+            if rel in handled or not entry.is_dir() or entry.is_symlink():
+                continue
+            handled.add(rel)
+            add_version(entry, group, entry.name)
+    side = []
+    for name in plan.get("workstation", []):
+        if (ASSETS / name).exists():
+            side.append((ASSETS / name, ASSETS / WORKSTATION / name, "workstation"))
+    for name in plan.get("quarantine", []):
+        if (ASSETS / name).exists():
+            side.append((ASSETS / name, ASSETS / QUARANTINE / name, "quarantine"))
+    drop = [ASSETS / n for n in plan.get("drop_links", []) if (ASSETS / n).is_symlink()]
+    keep = plan.get("keep_top_level", {})
+    empty_after = [ASSETS / n for n in plan.get("remove_if_empty", [])]
+
+    accounted = {m["old_path"].split("/")[0] for m in moves} | {s[0].name for s in side} | {d.name for d in drop} | set(keep) | set(TEAMS)
+    accounted |= {README, INDEX_CSV, CURRENT_CSV, LEGACY_CSV, LOCK, WORKSTATION, QUARANTINE} | {p.name for p in empty_after}
+    for entry in ASSETS.iterdir():
+        if entry.name not in accounted:
+            problems.append(f"top-level entry {entry.name} is not covered by the plan")
+    targets = {}
+    for m in moves:
+        m["dst"] = ASSETS / m["group"] / m["deliverable"] / VERSIONS / m["version"]
+        key = str(m["dst"])
+        if key in targets:
+            problems.append(f"two sources map to {key}: {targets[key]} and {m['old_path']}")
+        targets[key] = m["old_path"]
+        if m["dst"].exists():
+            problems.append(f"target exists: {m['dst']}")
+    by_old = {m["old_path"]: m for m in moves}
+    aliases = []
+    for a in plan.get("aliases", []):
+        m = by_old.get(a["old"])
+        if not m:
+            problems.append(f"alias {a['old']} names no moved version")
+            continue
+        link = ASSETS / a["old"]
+        target = os.path.relpath(m["dst"], link.parent)
+        aliases.append((link, target, a))
+    for m in moves:
+        say(f"plan move {m['old_path']} -> {m['dst'].relative_to(ASSETS)}")
+    for src, dst, kind in side:
+        say(f"plan {kind} {src.relative_to(ASSETS)} -> {dst.relative_to(ASSETS)}")
+    for d in drop:
+        say(f"plan drop link {d.name} -> {os.readlink(d)}")
+    for link, target, a in aliases:
+        say(f"plan alias {link.relative_to(ASSETS)} -> {target} ({a['reason'][:80]})")
+    for name, why in keep.items():
+        say(f"plan keep top-level {name}: {why[:100]}")
+    say(f"plan totals: {len(moves)} version move(s) into {len({(m['group'], m['deliverable']) for m in moves})} deliverable(s), {len(side)} side move(s), {len(aliases)} alias(es), {len(drop)} dropped link(s)")
+    for p in problems:
+        say(f"PROBLEM {p}")
+    if problems:
+        raise SystemExit(f"plan has {len(problems)} problem(s); nothing moved")
+    if not args.apply:
+        say("dry run only; rerun with --apply under sudo to move")
+        return 0
+
+    started = now()
+    with CustodyLock():
+        gid = read_gid()
+        for group in TEAMS:
+            gdir = ASSETS / group
+            if not gdir.is_dir():
+                gdir.mkdir()
+            own_dir(gdir)
+        records: dict[tuple[str, str], dict] = {}
+        for m in moves:
+            ddir = ASSETS / m["group"] / m["deliverable"]
+            for d in (ddir, ddir / VERSIONS):
+                if not d.is_dir():
+                    d.mkdir()
+                    own_dir(d)
+            os.rename(m["src"], m["dst"])
+            say(f"moved {m['old_path']} -> {m['dst'].relative_to(ASSETS)}")
+            vdir = m["dst"]
+            pub = vdir / "PUBLICATION.json"
+            if pub.is_file():
+                meta = json.loads(pub.read_text(encoding="utf-8"))
+            else:
+                if vdir.stat().st_mode & 0o200 == 0:
+                    vdir.chmod(vdir.stat().st_mode | 0o200)
+                rows = manifest_of(vdir)
+                manifest_sha = write_manifest(vdir / "PUBLICATION_MANIFEST.csv", rows)
+                meta = {"schema": "jwst-asset-adoption-v1", "group": m["group"], "deliverable": m["deliverable"], "version": m["version"],
+                        "note": plan.get("adoption_notes", {}).get(m["old_path"], "Published before the custody tool existed; no request record. Manifest computed at adoption."),
+                        "original_path": f"{ASSETS}/{m['old_path']}", "files": len(rows), "total_bytes": sum(r["bytes"] for r in rows),
+                        "manifest_sha256": manifest_sha, "published_utc": "", "adopted_utc": now(), "adopted_by": actor}
+                (vdir / "PUBLICATION.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+                say(f"adopted {m['old_path']}: {meta['files']} files, manifest {manifest_sha[:12]}")
+            locked = lock_tree(vdir)
+            say(f"locked {locked} entries read-only under {vdir.relative_to(ASSETS)}")
+            rec = records.setdefault((m["group"], m["deliverable"]), load_record(m["group"], m["deliverable"]))
+            rec["versions"].append({
+                "version": m["version"], "status": "retired", "path": f"{VERSIONS}/{m['version']}", "request_id": meta.get("request_id", ""),
+                "requester": meta.get("requester", ""), "published_utc": meta.get("published_utc", ""), "files": meta.get("files", ""),
+                "total_bytes": meta.get("total_bytes", ""), "manifest_sha256": meta.get("manifest_sha256", ""), "note": meta.get("note", ""),
+                "reproduce_state": "none: published before reproduction records were required", "defects": [],
+                "legacy_paths": [m["old_path"]], "replaced_same_name": m["replaced"]})
+        for (group, deliverable), rec in records.items():
+            live = [v for v in rec["versions"] if not v.get("replaced_same_name")] or rec["versions"]
+            override = plan.get("current_override", {}).get(f"{group}/{deliverable}")
+            cur = override or max(live, key=lambda v: natural_key(v["version"]))["version"]
+            set_current(rec, cur, started)
+            for v in rec["versions"]:
+                if v["status"] == "retired":
+                    v.setdefault("retired_utc", started)
+                    v.setdefault("superseded_by", cur)
+            rec["versions"].sort(key=lambda v: natural_key(v["version"]))
+        for src, dst, kind in side:
+            dst.parent.mkdir(exist_ok=True)
+            own_dir(dst.parent)
+            os.rename(src, dst)
+            say(f"moved {kind} {src.name} -> {dst.relative_to(ASSETS)}")
+            legacy.append({"old_path": src.name, "new_path": str(dst), "kind": kind, "alias_kept": "no",
+                           "reason": plan.get("side_reasons", {}).get(src.name, kind), "review_by": ""})
+        for d in drop:
+            target = os.readlink(d)
+            d.unlink()
+            say(f"dropped link {d.name} -> {target}")
+            legacy.append({"old_path": d.name, "new_path": target, "kind": "dropped_link", "alias_kept": "no",
+                           "reason": plan.get("side_reasons", {}).get(d.name, "convenience link into a shared root; cite the target"), "review_by": ""})
+        for name, why in keep.items():
+            p = ASSETS / name
+            legacy.append({"old_path": name, "new_path": os.readlink(p) if p.is_symlink() else str(p), "kind": "kept_top_level",
+                           "alias_kept": "yes", "reason": why, "review_by": plan.get("alias_review_by", "")})
+            if not p.is_symlink():
+                os.chown(p, 0, gid)
+                p.chmod(p.stat().st_mode & 0o7777 & ~0o7222)
+        alias_olds = set()
+        for link, target, a in aliases:
+            point(link, target)
+            alias_olds.add(a["old"])
+            say(f"alias {link.relative_to(ASSETS)} -> {target}")
+        for m in moves:
+            legacy.append({"old_path": m["old_path"], "new_path": str(m["dst"]), "kind": "version",
+                           "alias_kept": "yes" if m["old_path"] in alias_olds else "no",
+                           "reason": next((a["reason"] for a in plan.get("aliases", []) if a["old"] == m["old_path"]), ""),
+                           "review_by": plan.get("alias_review_by", "") if m["old_path"] in alias_olds else ""})
+        for p in empty_after:
+            if p.is_dir() and not any(p.iterdir()):
+                p.rmdir()
+                say(f"removed empty {p.name}")
+        tmp = ASSETS / f".{LEGACY_CSV}.tmp"
+        with tmp.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=["old_path", "new_path", "kind", "alias_kept", "reason", "review_by"])
+            writer.writeheader()
+            writer.writerows(sorted(legacy + legacy_rows(), key=lambda r: r["old_path"]))
+        os.chown(tmp, 0, gid)
+        tmp.chmod(VERSION_FILE_MODE)
+        os.replace(tmp, ASSETS / LEGACY_CSV)
+        for (group, deliverable), rec in records.items():
+            for v in rec["versions"]:
+                if v["status"] == "current" or args.scan_all:
+                    findings = scan_tree(ASSETS / group / deliverable / v["path"], [], label=f"{group}/{deliverable}@{v['version']}")
+                    report(findings, refuse=False)
+                    v["defects"] = defects_of(findings)
+            save_record(rec)
+        rebuild_index()
+    audit("asset_layout_migrated", actor, {"versions": len(moves), "deliverables": len(records), "aliases": len(aliases), "started_utc": started})
+    say(f"migration applied: {len(moves)} version(s) into {len(records)} deliverable(s), {len(aliases)} alias(es), started {started}, finished {now()}")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="jwst-asset-publish", description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("request", help="propose a version of a deliverable from your group tree or scratch")
+    p.add_argument("--group", required=True, help="the team publishing this deliverable")
+    p.add_argument("--deliverable", help="stable deliverable name without any version, e.g. flight_stages")
+    p.add_argument("--version", help="version id inside the deliverable, e.g. v5 or 20261002_r1")
+    p.add_argument("--name", help="deprecated flat name such as flight_stages_v5; split into deliverable and version")
+    p.add_argument("--source", required=True, help=f"directory under /data/groups/<group>/ or /data/scratch/<you>/ holding the deliverable and its {REPRODUCE}")
+    p.add_argument("--note", default="", help="what this version is, what it supersedes, and the task card it serves")
+    p.add_argument("--candidate", action="store_true", help="a test or pre-release: lands in candidates/, never becomes current")
+    p.add_argument("--keep-current", action="store_true", help="publish without moving the current pointer")
+    p.add_argument("--provenance-log", action="append", default=[], help=f"glob of captured tool logs ({','.join(LOG_EXTS)}) whose private-path mentions record where the run executed")
+    p.set_defaults(func=cmd_request)
+    p = sub.add_parser("list", help="list requests")
+    p.add_argument("--state", choices=["pending", "done", "refused"], default="pending")
+    p.set_defaults(func=cmd_list)
+    p = sub.add_parser("show", help="print one request record")
+    p.add_argument("request_id")
+    p.set_defaults(func=cmd_show)
+    p = sub.add_parser("approve", help="administrator: verify hashes, run the gate, publish, move the current pointer")
+    p.add_argument("request_id")
+    p.add_argument("--deliverable")
+    p.add_argument("--version")
+    p.add_argument("--candidate", action="store_true")
+    p.add_argument("--keep-current", action="store_true")
+    p.add_argument("--allow-unmerged", action="store_true", help="accept a source commit not yet on canonical main; say why in the note")
+    p.set_defaults(func=cmd_approve)
+    p = sub.add_parser("refuse", help="administrator: refuse with a recorded reason")
+    p.add_argument("request_id")
+    p.add_argument("--reason", required=True)
+    p.set_defaults(func=cmd_refuse)
+    p = sub.add_parser("current", help="print the pinned path of the current version, or every current version")
+    p.add_argument("spec", nargs="?", help="[group/]deliverable")
+    p.add_argument("--read-path", action="store_true", help=f"print the {CURRENT}/ pointer instead of the pinned version path")
+    p.set_defaults(func=cmd_current)
+    p = sub.add_parser("scan", help="run the reproducibility gate on a directory before requesting")
+    p.add_argument("path")
+    p.add_argument("--provenance-log", action="append", default=[])
+    p.set_defaults(func=cmd_scan)
+    p = sub.add_parser("check", help="lint the whole asset tree against the layout and custody rules")
+    p.add_argument("--hash", action="store_true", help="also hash current versions against their manifests")
+    p.add_argument("--all-versions", action="store_true", help="with --hash, hash every version")
+    p.add_argument("--hash-limit-bytes", type=int, default=int(knob("JWST_ASSET_CHECK_HASH_LIMIT_BYTES", "0")), help="skip content hashing of versions larger than this (0 hashes everything)")
+    p.set_defaults(func=cmd_check)
+    p = sub.add_parser("index", help="administrator: regenerate every README, INDEX.csv and CURRENT.csv")
+    p.set_defaults(func=cmd_index)
+    p = sub.add_parser("rescan", help="administrator: rescan current versions and refresh their recorded defects")
+    p.add_argument("spec", nargs="?", help="[group/]deliverable; all deliverables when omitted")
+    p.add_argument("--all-versions", action="store_true")
+    p.set_defaults(func=cmd_rescan)
+    p = sub.add_parser("retire", help="administrator: retire or withdraw a version")
+    p.add_argument("spec", help="group/deliverable@version")
+    p.add_argument("--reason", required=True)
+    p.add_argument("--current", help="the version that becomes current when retiring the current one")
+    p.add_argument("--withdraw", action="store_true", help="mark defective: must not be used even to reproduce")
+    p.set_defaults(func=cmd_retire)
+    p = sub.add_parser("promote", help="administrator: make a candidate the current version")
+    p.add_argument("spec", help="group/deliverable@candidate")
+    p.set_defaults(func=cmd_promote)
+    p = sub.add_parser("migrate", help="administrator: one-time move of the flat layout into deliverable folders")
+    p.add_argument("--plan", required=True)
+    p.add_argument("--apply", action="store_true")
+    p.add_argument("--scan-all", action="store_true", help="scan every version for defects, not only current ones")
+    p.set_defaults(func=cmd_migrate)
+    args = parser.parse_args()
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

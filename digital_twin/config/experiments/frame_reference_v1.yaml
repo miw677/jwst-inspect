@@ -1,0 +1,145 @@
+# Experiment layer for frame_reference_v1 (G1-22); overridable with DT_<NAME>. The frame and time reference bundle:
+# frame graph, transform functions and generated cases, epoch fixtures against an independent Horizons query, the
+# Roman arc before the interpolant's first scored epoch, the constructed attitude against real JWST pointing, and the
+# numerical error budget. Tolerances are the section 3.2 bars of the Group 1 plan.
+layer: experiment
+experiment: frame_reference_v1
+knobs:
+  FLIGHT_STAGE_ROOT:
+    value: /data/shared/assets/digital_twin/flight_stages/versions/v5
+    note: the current flight stages, pinned by version; its parquet carries the JWST states and its manifest names the sealed Roman and Moon tables
+  RAW_TREE_MANIFEST:
+    value: /data/shared/raw/manifest.csv
+    note: the shared raw tree manifest; its jwst_ephemeris rows give the retrieval time of the JWST tables the stage parquet was built from
+  INSPECTOR_FRAME_GRAPH:
+    value: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/frame_graph.json
+    note: the published inspector's own frame graph (body, articulation pivots, sensor mounts)
+  CALIBRATION_JSON_JWST:
+    value: data/calibration/mission_frames_jwst.json
+    note: mission_frames_v1 on JWST v2 (attempt d29b33)
+  CALIBRATION_JSON_ROMAN:
+    value: data/calibration/mission_frames_roman.json
+    note: mission_frames_v1 on Roman v3 (attempt d29b33)
+  AU_IN_METRES:
+    value: 149597870700.0
+    units: m
+    note: the IAU definition of the astronomical unit
+  GM_SUN_M3_S2:
+    value: 1.32712440041279419e20
+    units: m^3/s^2
+    note: DE440, as flight_physics_validation carries it
+  GM_EARTH_M3_S2:
+    value: 3.98600435507e14
+    units: m^3/s^2
+  GM_MOON_M3_S2:
+    value: 4.902800118e12
+    units: m^3/s^2
+  OBLIQUITY_J2000_DEG:
+    value: 23.4392794444
+    units: deg
+    note: J2000 obliquity of the ecliptic, as flight_physics_validation carries it
+  TARGET_RA_DEG:
+    value: 270.0
+    units: deg
+    note: the constructed attitude's fixed target, as flight_physics_validation carries it (the north ecliptic pole)
+  TARGET_DEC_DEG:
+    value: 66.5607206
+    units: deg
+  ROLL_DEG:
+    value: 0.0
+    units: deg
+  HORIZONS_API_URL:
+    value: "https://ssd.jpl.nasa.gov/api/horizons.api"
+  HORIZONS_TIMEOUT_S:
+    value: 120.0
+    units: s
+    note: HTTP client deadline the transport requires; responses measured sub-second in flight_physics_validation
+  HORIZONS_BODY_IDS:
+    value: "JWST:-170,Roman:-211"
+    note: Horizons spacecraft ids, as flight_physics_validation and flight_epoch_replay carry them
+  HORIZONS_EARTH_CENTER:
+    value: "500@399"
+    note: geocentre, the independent centre the epoch fixtures query from
+  HORIZONS_SUN_CENTER:
+    value: "500@10"
+    note: heliocentre, the centre the published tables use
+  TRANSFORM_CASES:
+    value: 120
+    note: at least 100 per plan section 3.2; the 36 axis-edge cases come first, then seeded random rotations with their sign pairs
+  TRANSFORM_CASES_TEST:
+    value: 40
+  TRANSFORM_POSITION_SCALES_M:
+    value: "0.001,1.0,100.0,1000.0"
+    units: m
+    note: offset scales from a millimetre feature to the survey shells and beyond
+  TRANSFORM_POSITION_TOL_M:
+    value: 1.0e-6
+    units: m
+    note: plan section 3.2 position round-trip bar
+  TRANSFORM_ROTATION_TOL_RAD:
+    value: 1.0e-6
+    units: rad
+    note: plan section 3.2 rotation round-trip bar
+  EPOCH_HELD_OUT:
+    value: 20
+    note: held-out interpolation epochs per craft, plan section 3.2
+  EPOCH_HELD_OUT_TEST:
+    value: 3
+  EPOCH_SUN_TOL_DEG:
+    value: 0.01
+    units: deg
+    note: plan section 3.2 sun-direction bar against an independent query
+  OUT_OF_SPAN_MARGIN_DAYS:
+    value: 1.0
+    units: days
+  ROMAN_ARC_SPLIT_TDB:
+    value: "2026-09-05 00:00:00"
+    note: flight_physics_validation's ROMAN_INTERPOLANT_FROM_TDB, the first epoch PV-04 scores on the 6 h stage grid
+  ROMAN_LADDER_START_MINUTES:
+    value: 360
+    units: min
+    note: the stage grid's own step
+  ROMAN_LADDER_POINTS:
+    value: 4
+    note: halving steps fetched, stopping earlier if a step is no longer a whole minute
+  ROMAN_LADDER_POINTS_TEST:
+    value: 2
+  INTERPOLANT_TOLERANCE_M:
+    value: 100.0
+    units: m
+    note: flight_physics_validation's PV-04 replay tolerance
+  MAST_SAMPLE_DAYS:
+    value: 24
+    note: seeded days of JWST L2 operations whose science observations are read from MAST
+  MAST_SAMPLE_DAYS_TEST:
+    value: 3
+  MAST_MIN_RECORDS:
+    value: 50
+    note: fewest real pointings the attitude check accepts before it states a result
+  MAST_MIN_RECORDS_TEST:
+    value: 5
+  JWST_OPERATIONS_FROM_TDB:
+    value: "2022-07-12 00:00:00"
+    note: first day of JWST science operations; MAST days are drawn from here to the table's last row
+  ROUND_TRIP_ULP_FACTOR:
+    value: 8.0
+    note: a path through an absolute heliocentric origin is held to this many units in the last place of the origin's magnitude, the double-precision floor, rather than to the micrometre bar it cannot meet
+  ASSET_FRAME_TOL:
+    value: 1.0e-12
+    note: orthonormality, determinant and quaternion-to-matrix agreement of each calibrated asset frame
+  FLOAT32_LOCAL_TOL_M:
+    value: 1.0e-3
+    units: m
+    note: the depth fixture bar's 1 mm floor (plan section 3.2); a float32 renderer given local offsets must stay inside it
+  FLOAT32_OFFSET_MAX_M:
+    value: 100.0
+    units: m
+    note: offset scale of the inspection encounter around the target origin
+  FLOAT32_SAMPLES:
+    value: 2000
+  FIGURE_DPI:
+    value: 140
+    units: dpi
+  TELEMETRY_INTERVAL_S:
+    value: 5.0
+    units: s

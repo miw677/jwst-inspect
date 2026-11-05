@@ -23,7 +23,7 @@ In **Windows PowerShell**, run these three lines first. `$project` defaults to y
 
 ```powershell
 $ws = "hzhang@jwst-ws"
-$project = "/home/hzhang/jwst_inspect/autonomous/src/jwst_code"
+$project = "~/jwst_inspect/autonomous/src/jwst_code"
 $port = ssh $ws "bash '$project/sbatch/run_dashboard.sh'"
 ```
 
@@ -487,7 +487,7 @@ personal workstation checkout. Dashboard startup is not needed.
 Set-Location F:/Harvard/Capstone/jwst_code
 $python = "E:/anaconda/envs/harvard/python.exe"
 $ws = "hzhang@jwst-ws"
-$project = "/home/hzhang/jwst_inspect/autonomous/src/jwst_code"
+$project = "~/jwst_inspect/autonomous/src/jwst_code"
 ```
 
 Then run one flight or learning command below in this window. Repeat this CLI setup in a new window.
@@ -2012,7 +2012,7 @@ keeps its existing navigation and measurement rules. See [regional details](SEGM
 
 
 This local guide runs the existing personal package at
-/home/hzhang/jwst_inspect/autonomous/src/jwst_code. Dashboard and CLI use the same package.
+~/jwst_inspect/autonomous/src/jwst_code. Dashboard and CLI use the same package.
 After updating its code, stop and restart an existing Dashboard API.
 Keep any custom output-root setting the same for startup, stop and later task commands.
 

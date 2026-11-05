@@ -1,0 +1,61 @@
+schema: digital-twin-experiment-v1
+id: surface_thermal_states_v2
+study: semantics_zones_anomalies
+protocol: surface_thermal_states_v2
+week_navigation: week_14
+inputs:
+  - role: jwst_scene
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/jwst_inspect_scene_v4.usda
+  - role: jwst_thermal_record
+    path: records/runs/semantics_zones_anomalies/sunshield_thermal_v1__20261004T151653Z__apmc5__1c0ee1, the CP3 run of record (D-apmc5-371, D-apmc5-372)
+  - role: roman_scene
+    path: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/roman_inspect_scene_v5.usda
+  - role: sources
+    path: config/thermal/thermal_sources_v1.yaml, the sealed sources records c586d3 and 704629 and the documents the run downloads (Kauder 2005, the two 2024 Coronagraph Instrument overviews)
+  - role: roman_attitude
+    path: data/calibration/mission_frames_roman_v5.json and the flight_stages v6 Roman state and its sealed Horizons record
+  - role: lwir_sheet
+    path: /data/shared/assets/digital_twin/inspector_microsat/versions/v3/inspector_spec_v1_2.yaml
+  - role: model_maps
+    path: config/thermal/surface_thermal_v2.yaml, config/thermal/sunshield_thermal_v1.yaml and config/thermal/roman_thermal_v1.yaml
+outputs:
+  - outputs/tables/{sources_manifest,facts,coating_rows,coating_cases,jwst_identity,jwst_bodies,jwst_layer_scale,jwst_rebinding,jwst_classes,jwst_sealed,roman_inputs,roman_classes,roman_sealed,ladders,convergence,cases,jwst_layer_bracket,widened_sides,exempt_sides,gates,preview}.csv
+  - outputs/raw/{kauder_2005,cgi_forum_2024,cgi_workshop_2024}.pdf
+  - outputs/states/{jwst,roman}/state.{npz,json}
+  - outputs/publish/digital_twin/surface_thermal_states/versions/v3
+  - outputs/figures/{roman_bracket,lwir_preview,states,compute_usage}.png with sidecars
+knobs:
+  DT_SEED, DT_ATTEMPT_ROOT, DT_RUN_MODE: seed, attempt root and run mode
+  DT_STATES_MODEL, DT_THERMAL_SOURCES_CACHE: the model map and the download cache manifest
+  DT_SURFACE_PATCH_M, DT_SURFACE_SOLAR_RAYS, DT_SURFACE_IR_RAYS_PER_NODE, DT_SURFACE_SOLVE_TOL: production patch edge 0.125 m (test 1.0), solar rays 8e6 (test 2e5), infrared rays per patch side 65536 (test 256), a 1e-12 relative residual
+  DT_SURFACE_PATCH_LADDER, DT_SURFACE_RAY_LADDER: patch edges 0.25:0.125 m and rays per side 16384:65536 (test 1.0:0.5 and 128:256)
+  DT_SURFACE_MERGE_ROUNDS, DT_SURFACE_FLOOR_ROUNDS, DT_SURFACE_REFINE_STEPS: in-plane merge rounds 64, floor rounds 16, refinement steps 4
+  DT_SURFACE_FLOOR_K_JWST, DT_SURFACE_FLOOR_K_ROMAN: floors at the CP3 telescope-side low end (19 K) and 50 K
+  DT_STATES_CP3_NEAREST_M: farthest in-plane distance to a coated copy's CP3 cell, default one CP3 patch edge
+  DT_SURFACE_ENCLOSED_FRAC, DT_SURFACE_ENCLOSED_ROUNDS: unresolved share 0.5 and four sealing rounds
+  DT_GATE_SURFACE_CLOSURE, DT_GATE_SURFACE_NODE_BALANCE, DT_GATE_SURFACE_PATCH_K, DT_GATE_SURFACE_RAY_K, DT_GATE_SURFACE_RECIPROCITY_RATIO, DT_GATE_CP3_LAYER_K, DT_GATE_SURFACE_UNCONVERGED_AREA: 1e-9, 0.01, 5 K, 2 K, 0.65, 1e-9 K and 0.05
+  DT_PREVIEW_FRAMES, DT_PREVIEW_RANGE_JWST_M, DT_PREVIEW_RANGE_ROMAN_M, DT_PREVIEW_MAX_BOUNCES: timed frames per camera, default 60; preview standoffs 40 m and 20 m; specular bounces per preview pixel, default 64
+status: executed
+attempts:
+  - root: records/runs/semantics_zones_anomalies/surface_thermal_states_v2__20261103T172601Z__apmc5__af0392
+    note: "run of record for surface_thermal_states v3: job 37589 at 4deed170 with a clean worktree on 12 admin-card slices, 8 CPUs and 32 GiB, all 24 gates green; every visible side of JWST (3,473 m2 of sides) and Roman (1,118 m2) carries a temperature and bracket, the exempt sides being closed-solid interiors (JWST 141.7 m2, Roman 369.4 m2), surfaces sealed inside other solids (JWST 0.02 m2) and a sealed cavity (Roman 1.35 m2); 9 JWST and 25 Roman solves at a residual of at most 5.8e-13 and a per-unknown imbalance of at most 5.8e-4 of characteristic energy; the eight previews at 64 bounces show no unknown pixel; proof set docs/notebooks/surface_thermal_states_v2_full_af0392"
+  - root: records/runs/semantics_zones_anomalies/surface_thermal_states_v2__20261103T165433Z__apmc5__5273d9
+    note: "superseded, not a run of record: job 37584 at a5e1554a, all 24 gates green and states identical in solve to af0392, but its previews at the view's default 8 bounces hatched 689 JWST pixels whose first faces all carry a temperature and whose specular paths were still bouncing between the gold mirrors and the VDA films, which set the preview bounce knob to 64"
+  - root: records/runs/semantics_zones_anomalies/surface_thermal_states_v2__20261103T164204Z__apmc5__8a83a5
+    note: "failed, not a run of record: job 37580 at 78a22355 converged every side at 65536 rays except the 1.1 m2 gold face of the secondary mirror (2.77 K between 16384 and 65536 rays), which moved the convergence gate to v1's area rule with the ladder change carried in the bracket"
+  - root: records/runs/semantics_zones_anomalies/surface_thermal_states_v2__20261103T161729Z__apmc5__65cb5d
+    note: "failed, not a run of record: job 37578 at 982b2816 at 65536 rays left the secondary mirror's gold face 3.07 K apart while its faces were split by coating, which made every conductive face of one closed prim one isothermal part"
+  - root: records/runs/semantics_zones_anomalies/surface_thermal_states_v2__20261103T160634Z__apmc5__9b0894
+    note: "failed, not a run of record: job 37571 at 079009c7 at v1's 16384 rays moved the secondary mirror's gold face and the boom wraps' back 5.6 and 5.3 K between 4096 and 16384 rays, and read the CP3 layer comparison 5.7e-14 K outside against a zero tolerance, which set 65536 rays and the 1e-9 K roundoff tolerance"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/surface_thermal_states_v2__20261103T155852Z__apmc5__3937eb
+    note: "failed, not a run of record: job 37567 at 079009c7 on 2 admin slices with 6e6-ray batches under a 4.5 GiB device pool cap solved every JWST case and exceeded the cap assembling Roman's exchange, so production runs on the instructed whole-slice allocation"
+  - root: records/runs/semantics_zones_anomalies/surface_thermal_states_v2__20261103T153640Z__apmc5__509920
+    note: "failed, not a run of record: job 37556 at d4455b5a on 2 admin slices kept every case's exchange on the device and ran out of the pool cap at Roman's second; its full-resolution JWST reference left 0.63 m2 of shadowed boom wrap below 19 K, down to 0.46 K, which set the JWST floor to the coldest OTIS goal"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/surface_thermal_states_v2__20261103T145024Z__apmc5__c311d1
+    note: "allocated, never ran: job 37452 at 7732f64 waited behind other admin-card jobs and was cancelled for the 2-slice attempt"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/surface_thermal_states_v2__20261103T165313Z__apmc5__a3e3a9
+    note: "test mode, not a run of record: job 37583 at a5e1554a checked the carried-convergence gate code end to end"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/surface_thermal_states_v2__20261103T144638Z__apmc5__503fe5
+    note: "test mode, not a run of record: job 37436 at 3cbbc445 ran end to end with zero visible area left without a temperature on both targets"
+  - root: ${DT_PRIVATE_SCRATCH}/digital_twin/executions/surface_thermal_states_v2__20261103T143041Z__apmc5__13d29f
+    note: "test mode, failed: job 37399 at eee4df69 stalled GMRES at a relative residual of 8.3e-09 on the 0.5 m JWST network, whose condition number of 8e17 came from a group of unknowns no traced ray leaves, which added the lossless-group exemption"

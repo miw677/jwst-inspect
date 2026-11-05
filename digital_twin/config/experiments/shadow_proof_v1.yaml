@@ -1,0 +1,156 @@
+# Experiment layer for shadow_proof_v1 (G1-23, G1-14, G1-27); overridable with DT_<NAME>.
+# Pre-registered conditions A to F on the recorded shadow-side survey poses of JWST and Roman: v2 floods off and aimed, the v3 telephoto with strobed spots and its HDR bracket, and Group 3's L0 lighting state on v2.
+layer: experiment
+experiment: shadow_proof_v1
+knobs:
+  SP_MISSION_SCENE:
+    value: /data/shared/assets/digital_twin/mission_scene/versions/v3/mission_scene_v3.usda
+    note: published mission scene both aim candidates sublayer; pinned version path
+  SP_V2_ENGINEERING:
+    value: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/engineering.json
+  SP_V2_DESIGN:
+    value: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/design/inspector_design_v2.json
+  SP_V3_PACKAGE:
+    value: /data/groups/digital_twin/records/runs/inspector_physics/inspector_v3_build_v1__20261025T004218Z__apmc5__f3834d/attempt/outputs/runs/20261025T004223Z_inspector_v3_build_v1_full/package
+    note: the inspector_v3_build_v1 full run's package (engineering_v3.json, inspector_microsat_v3.usda); the batch submission sets DT_SP_V3_PACKAGE to the finished run's path
+  SP_SELECTION:
+    value: /data/groups/digital_twin/records/runs/inspector_physics/payload_trade_v1__20261024T213329Z__apmc5__624974/attempt/outputs/runs/20261024T213339Z_payload_trade_v1_full/reports/payload_selection.json
+    note: payload_trade_v1 full run, job 25856; the strobe pulse is the telephoto's shadow exposure
+  SP_CANDIDATES:
+    value: config/observatory/inspector_payload_candidates_v3.yaml
+    note: pinned datasheet values; the sensor's full well and temporal dark noise set the SNR
+  SP_SENSOR:
+    value: alvium_1800_u507
+  SP_POSES:
+    value: /data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/inspector_v3_poses/directory/poses_jwst_sunshield_backlit.csv,/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/inspector_v3_poses/directory/poses_roman_grazing_relief.csv
+    note: the inspector_v2_baseline_v1 shadow-side poses, hashed with their manifests
+  SP_ANOMALIES:
+    value: /data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v3/ANOMALIES.csv
+    note: authored damage sites of the current fault pack with their coordinates and characteristic sizes
+  SP_ANOMALY_SCENE:
+    value: combined_full
+    note: the fault-pack scene carrying every authored family
+  SP_JWST_SCENARIO:
+    value: anomaly_v3_combined_full
+    note: the scenario variant the aim candidates add on /World for the current fault pack's combined scene; the mission scene v3 composes the v2 fault pack, and the current version is v3
+  SP_JWST_SCENARIO_USD:
+    value: /data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v3/combined/combined_full/anomaly_scene_labeled.usda
+  SP_LOOK_FAMILIES:
+    value: micrometeoroid_crater,film_perforation,membrane_or_panel_tear
+    note: families whose seen sites set a JWST pose's pointing
+  SP_VISIBILITY_RUN:
+    value: /data/groups/digital_twin/records/runs/inspector_physics/inspector_v2_baseline_v1__20261024T212428Z__apmc5__90bf57/attempt/outputs/runs/20261024T212438Z_inspector_v2_baseline_v1_full/renders
+    note: the inspector_v2_baseline_v1 full run (job 25855), whose navigation frames at the same poses say which sites each pose sees
+  SP_VISIBILITY_VIEW:
+    value: off__daylight
+  SP_LOOK_MIN_SIZE_M:
+    value: 0.0001
+    units: m
+    note: sites below this size are left out of the pointing, which keeps the sub-micrometre craters from weighting it; every site is still scored
+  SP_G3_SCENE:
+    value: /data/groups/autonomous/source/src/jwst_code/interface/group1/group1_scene/jwst_scene.usda
+    note: Group 3's published scene layer carrying its fills, Sun and StarDome overrides
+  SP_G3_PROFILE:
+    value: /data/groups/autonomous/source/src/jwst_code/interface/group1/group1_scene/inspector_profile.json
+    note: Group 3's inspector profile carrying its lamp power
+  SP_G3_LIGHTING:
+    value: /data/groups/autonomous/source/src/jwst_code/interface/isaac/isaac_lighting.py
+    note: Group 3's FILL_LIGHT_DEFAULTS session multipliers
+  SP_NAV_MOUNT:
+    value: PortNavigation
+  SP_TELE_MOUNT:
+    value: PortTelephoto
+  SP_SUN_PRIM:
+    value: /World/Environment/Sun
+  SP_RESOLUTION_SCALE:
+    value: 0.5
+    note: half the sensor in each axis, the inspector_v2_baseline_v1 scale
+  SP_TOTAL_SPP:
+    value: 128
+    units: samples
+    note: the published validation sample count
+  SP_SPP_PER_ITERATION:
+    value: 128
+    units: samples
+  SP_HDR_STEP_STOPS:
+    value: 2.0
+    units: stops
+    note: largest spacing of the telephoto bracket between its daylight-equivalent and strobe exposures
+  SP_DARK_QUANTA:
+    value: 1.0
+    units: quanta
+  SP_CLIP_QUANTA:
+    value: 254.5
+    units: quanta
+  SP_REQUIRED_SNR:
+    value: 10.0
+    note: the payload trade's TR_REQUIRED_SNR, the SNR a shadowed pixel must reach for inspection
+  SP_DEPTH_TOL_M:
+    value: 0.05
+    units: m
+    note: absolute part of the depth agreement between a world point and a frame's own depth buffer
+  SP_DEPTH_TOL_FRAC:
+    value: 0.01
+    note: range-proportional part of the depth agreement, the scale of depth-buffer disagreement between two cameras on one surface at survey range
+  SP_SITE_WINDOW_PX:
+    value: 1
+    units: px
+    note: half-width of the window a damage site's light and SNR are read over
+  SP_TARGET_DARK_REDUCTION:
+    value: 0.10
+    units: fraction
+    note: pre-registered proof target, the least mean drop in the region's dark fraction from A to C or D, with the paired interval excluding zero
+  SP_TARGET_RESOLVABLE_GAIN:
+    value: 1.0
+    units: sites per pose
+    note: pre-registered proof target, the least mean gain in resolvable JWST damage sites per pose from A to C or D, with the paired interval excluding zero
+  SP_BOOTSTRAP_DRAWS:
+    value: 10000
+    units: draws
+  SP_CI_LEVEL:
+    value: 0.95
+  SP_SPOT_SIGNAL_MIN:
+    value: 0.01
+    units: fraction
+    note: least share of the telephoto region above the dark level in C for the spots to count as emitting
+  SP_INSPECTOR_ROOT:
+    value: /World/Inspector
+  SP_ANNOTATORS:
+    value: rgb,distance_to_camera,normals,semantic_segmentation,instance_segmentation,HdrColor
+  SP_CAPTURE_WORKERS:
+    value: 2
+    units: workers
+    note: concurrent Kit launches; one launch leaves the device at 7 percent (test job 25870), and two are what the measured VRAM fits in the six slices one job can hold
+  SP_REQUIRED_MIB:
+    value: 8750
+    units: MiB
+    note: per-worker budget asserted before capture, the peak process VRAM of test job 25870 (8,703 MiB, outputs/reports/process_vram_25870.json) rounded up to the next 50 MiB
+  SP_CAPTURE_TIMEOUT_S:
+    value: 7200.0
+    units: s
+  SP_CACHE_ENABLED:
+    value: true
+  SP_THUMBNAIL_STRIDE:
+    value: 2
+    units: px
+  SP_FIGURE_DPI:
+    value: 150
+    units: dpi
+  SP_TEST_POSES_PER_TARGET:
+    value: 1
+  SP_SECTIONS_JWST:
+    value: primary_mirror_segment,secondary_mirror,sunshield_membrane,spacecraft_bus,solar_array_panel,antenna_dish
+    note: the JWST semantic classes the section survey views (protocol Section 7)
+  SP_SECTIONS_ROMAN:
+    value: primary_mirror,solar_array_sunshield,high_gain_antenna,spacecraft_bus,instrument_module,aperture_cover
+    note: the Roman semantic classes the section survey views
+  SP_SECTION_IGNORE:
+    value: approach_corridor,keep_out_shell,standoff_shell,mirror_survey_zone,sunshield_survey_zone,inspector_body
+    note: zone volumes and the inspector, which are not surface and never occlude a viewpoint
+  SP_SECTION_SAMPLES:
+    value: 512
+    units: points
+    note: area-weighted points per section the viewpoint rays are cast to
+  SP_SECTION_CONDITIONS:
+    value: A,B,Z,C,D
+    note: navigation daylight, navigation with floods aimed, telephoto without its light, telephoto under the strobes, and its HDR bracket

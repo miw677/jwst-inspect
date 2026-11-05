@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "appearance_audit_v1_full_273660",
+ "description": "appearance_audit_v1 full run of record on JWST v1.1 (job 7939): 3,394 findings, acceptance 5/5",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/appearance_audit_v1__20260927T182622Z__apmc5__273660",
+ "created_utc": "2026-09-27T18:27:40Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "appearance_audit_v1_full_273660/appearance_audit_v1.ipynb",
+   "stage": "appearance_audit_v1",
+   "kind": "ipynb",
+   "sha256": "45e8d3f24318f88302805451800a7e66c3bf1a9f860e3643168bd16c3d5c3b16",
+   "bytes": 3707613,
+   "run_id": "20260927T182628Z_appearance_audit_v1_full",
+   "slurm_job_id": "7939",
+   "run_mode": "full",
+   "source_sha256": "2739d9fd677e56ee38664a5e73bc6975cd46ea950933bb2fffbb5cad3f3a8ef1"
+  },
+  {
+   "path": "appearance_audit_v1_full_273660/appearance_audit_v1.html",
+   "stage": "appearance_audit_v1",
+   "kind": "html",
+   "sha256": "69938f37685e209ca01cdc3a77a7661b3d461409ad17e2c574098e11093df093",
+   "bytes": 4097888,
+   "run_id": "20260927T182628Z_appearance_audit_v1_full",
+   "slurm_job_id": "7939",
+   "run_mode": "full",
+   "source_sha256": "3ddb33420ebf52ee02cfc4f34cc804bb064db528837ca737331903090a6f48df"
+  },
+  {
+   "path": "appearance_audit_v1_full_273660/appearance_audit_v1.pdf",
+   "stage": "appearance_audit_v1",
+   "kind": "pdf",
+   "sha256": "231ddd79704c2087509e823322289eb25d9313fb28777f2f070e394337408439",
+   "bytes": 3246084,
+   "run_id": "20260927T182628Z_appearance_audit_v1_full",
+   "slurm_job_id": "7939",
+   "run_mode": "full",
+   "source_sha256": "0bb63dcd4ac3bdf56d094f80ee3923b86f3ebb23a9a07cad45ef3fd379d64f4a"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "appearance_audit_v1": {
+    "ipynb": 52,
+    "html": 43,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

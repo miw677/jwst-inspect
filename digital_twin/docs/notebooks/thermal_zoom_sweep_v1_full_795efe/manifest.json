@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "thermal_zoom_sweep_v1_full_795efe",
+ "description": "thermal zoom lens and range sweep, job 26018",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/thermal_zoom_sweep_v1__20261025T142932Z__apmc5__795efe",
+ "created_utc": "2026-10-25T21:58:16Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "thermal_zoom_sweep_v1": {
+    "ipynb": 30,
+    "html": 27,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "thermal_zoom_sweep_v1_full_795efe/thermal_zoom_sweep_v1.ipynb",
+   "stage": "thermal_zoom_sweep_v1",
+   "kind": "ipynb",
+   "sha256": "98c090fdec6272bfe6dd9aed89adee9d8b82cae3367a8d172d33a83614089207",
+   "bytes": 1226373,
+   "source_sha256": "b9a6751211e94fc0735739943636ddeeaa3aedf618efab45154954224181a703",
+   "run_id": "20261025T142937Z_thermal_zoom_sweep_v1_full",
+   "slurm_job_id": "26018",
+   "run_mode": "full"
+  },
+  {
+   "path": "thermal_zoom_sweep_v1_full_795efe/thermal_zoom_sweep_v1.html",
+   "stage": "thermal_zoom_sweep_v1",
+   "kind": "html",
+   "sha256": "fb777ae355f39c7bf31a427231a3b11565a0b7c566618b2c13170e549eea06e4",
+   "bytes": 1646389,
+   "source_sha256": "b9cdd6d784ff1eafbbfb3141dc55d7e342f8656f7d3533dbb32a9d6d45c3912b",
+   "run_id": "20261025T142937Z_thermal_zoom_sweep_v1_full",
+   "slurm_job_id": "26018",
+   "run_mode": "full"
+  },
+  {
+   "path": "thermal_zoom_sweep_v1_full_795efe/thermal_zoom_sweep_v1.pdf",
+   "stage": "thermal_zoom_sweep_v1",
+   "kind": "pdf",
+   "sha256": "03a422098c843c2fe9800f9e9d73db3b31d4d84d5408bfbb39f8e5b401573629",
+   "bytes": 949135,
+   "source_sha256": "f8b828c3df5752bb5534e904aecb6698528cdd5f143015228047d56d10c9cd79",
+   "run_id": "20261025T142937Z_thermal_zoom_sweep_v1_full",
+   "slurm_job_id": "26018",
+   "run_mode": "full"
+  }
+ ]
+}

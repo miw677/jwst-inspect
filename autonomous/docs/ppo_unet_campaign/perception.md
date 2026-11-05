@@ -181,7 +181,7 @@ deviation across seeds; the repeatability run did not change the frozen primary.
 | Final report, log and resource handoff | `qualified-native63-closeout-045/` |
 
 Retained sets are under
-`/data/scratch/ccoffrant/ppo-unet-integration-20h/retained/`. Owned retention is not
+`/data/scratch2/<member>/ppo-unet-integration-20h/retained/`. Owned retention is not
 canonical benchmark deposition; the benchmark writer ACL is a separate custodian
 dependency. Git does not carry weights, images, run results, parity receipts,
 checkpoints, videos or PDFs. The final source/image/metric join binds every capture;

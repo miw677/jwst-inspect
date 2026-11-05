@@ -1,0 +1,10 @@
+# L3 PT-trained arm (comparison, final001-009): the PT arm with det-pt-m1 as the flown detector.
+ptm1-final001 --arm camera --start final001 --floods 3e6 --nav-detector /root/v3/data/det-pt-m1.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+ptm1-final002 --arm camera --start final002 --floods 3e6 --nav-detector /root/v3/data/det-pt-m1.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+ptm1-final003 --arm camera --start final003 --floods 3e6 --nav-detector /root/v3/data/det-pt-m1.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+ptm1-final004 --arm camera --start final004 --floods 3e6 --nav-detector /root/v3/data/det-pt-m1.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+ptm1-final005 --arm camera --start final005 --floods 3e6 --nav-detector /root/v3/data/det-pt-m1.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+ptm1-final006 --arm camera --start final006 --floods 3e6 --nav-detector /root/v3/data/det-pt-m1.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+ptm1-final007 --arm camera --start final007 --floods 3e6 --nav-detector /root/v3/data/det-pt-m1.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+ptm1-final008 --arm camera --start final008 --floods 3e6 --nav-detector /root/v3/data/det-pt-m1.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+ptm1-final009 --arm camera --start final009 --floods 3e6 --nav-detector /root/v3/data/det-pt-m1.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt

@@ -1,0 +1,518 @@
+{
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "g2_dashboard_config_v1"
+    },
+    "mode": {
+      "const": "read_only"
+    },
+    "data_roots": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "registries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "sha256"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "datasets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "format": {
+            "enum": [
+              "triplet_csv",
+              "factory",
+              "flight"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "minLength": 1
+          },
+          "index": {
+            "type": "string",
+            "minLength": 1
+          },
+          "access": {
+            "enum": [
+              "development_review",
+              "metadata_only"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1
+          },
+          "registry": {
+            "type": "string",
+            "minLength": 1
+          },
+          "family_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "flight_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "prior_use": {
+            "type": "string",
+            "minLength": 1
+          },
+          "prior_use_evidence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "split_file": {
+            "type": "string",
+            "minLength": 1
+          },
+          "split_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "prediction_index": {
+            "type": "string",
+            "minLength": 1
+          },
+          "prediction_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "prediction_class_mapping_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "gt_class_mapping_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "gt_class_mapping_sha256_by_frame": {
+            "type": "object",
+            "propertyNames": {
+              "minLength": 1
+            },
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "policy": {
+            "type": "object"
+          },
+          "policy_manifest": {
+            "type": "string",
+            "minLength": 1
+          },
+          "policy_manifest_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "raster_source": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "root",
+              "index",
+              "index_sha256",
+              "display_contract",
+              "display_contract_sha256",
+              "pairing_receipt",
+              "pairing_receipt_sha256"
+            ],
+            "properties": {
+              "root": {
+                "type": "string",
+                "minLength": 1
+              },
+              "index": {
+                "type": "string",
+                "minLength": 1
+              },
+              "index_sha256": {
+                "type": "string",
+                "minLength": 1
+              },
+              "display_contract": {
+                "type": "string",
+                "minLength": 1
+              },
+              "display_contract_sha256": {
+                "type": "string",
+                "minLength": 1
+              },
+              "pairing_receipt": {
+                "type": "string",
+                "minLength": 1
+              },
+              "pairing_receipt_sha256": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "model_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "configuration_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "class_mapping_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "scoring_population_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "format",
+          "root",
+          "access",
+          "scope"
+        ],
+        "additionalProperties": false,
+        "not": {
+          "required": [
+            "gt_class_mapping_sha256",
+            "gt_class_mapping_sha256_by_frame"
+          ]
+        },
+        "dependentRequired": {
+          "split_file": [
+            "split_sha256"
+          ],
+          "prediction_index": [
+            "prediction_sha256"
+          ],
+          "family_id": [
+            "registry"
+          ],
+          "registry": [
+            "family_id"
+          ],
+          "policy_manifest": [
+            "policy_manifest_sha256"
+          ]
+        }
+      }
+    },
+    "metric_reports": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1
+          },
+          "access": {
+            "enum": [
+              "development_review",
+              "metadata_only"
+            ]
+          },
+          "model_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "split_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "dataset_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "configuration_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "class_mapping_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "scoring_population_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "path",
+          "sha256",
+          "scope",
+          "access"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "references": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "owner": {
+            "type": "string",
+            "minLength": 1
+          },
+          "purpose": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "commit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "runtime_qualification": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "owner",
+          "purpose",
+          "path",
+          "commit",
+          "sha256",
+          "runtime_qualification"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "settings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "value_source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "name",
+          "value_source",
+          "source_ref",
+          "rationale"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "policy_trajectory": {
+      "type": "object"
+    },
+    "display": {
+      "type": "object",
+      "properties": {
+        "page_size": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_page_size": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "overlay_alpha": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "page_size",
+        "max_page_size",
+        "overlay_alpha"
+      ],
+      "additionalProperties": false
+    },
+    "generation_workspace": {
+      "type": "object"
+    },
+    "setup_sources": {
+      "type": "object",
+      "properties": {
+        "flight_roots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "model_releases": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label",
+              "path",
+              "sha256"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "sha256": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "reference_flight": {
+          "type": "string"
+        },
+        "recipe_records": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label",
+              "path",
+              "sha256"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "sha256": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "model_workspace": {
+      "type": "object"
+    },
+    "lighting_probe": {
+      "type": "object"
+    },
+    "dataset_capture": {
+      "type": "object"
+    },
+    "flight_capture": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "schema_version",
+    "mode",
+    "data_roots",
+    "registries",
+    "datasets",
+    "metric_reports",
+    "references",
+    "settings",
+    "policy_trajectory",
+    "display"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

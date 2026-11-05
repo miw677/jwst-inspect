@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "power_validation_v1_full_f7b2b8",
+ "description": "power validation on the thermal zoom package, job 26030",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/power_validation_v1__20261025T152702Z__apmc5__f7b2b8",
+ "created_utc": "2026-10-25T21:58:31Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "power_validation_v1": {
+    "ipynb": 18,
+    "html": 18,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "power_validation_v1_full_f7b2b8/power_validation_v1.ipynb",
+   "stage": "power_validation_v1",
+   "kind": "ipynb",
+   "sha256": "715eff86a8ffbed8222e7f92c5c7d8f1d0e77e136af6f789916661b67dae5ccd",
+   "bytes": 377306,
+   "source_sha256": "e9e068007c374ceec7ff4cf5bb5cf59965fac104cf2536abcb848ba839263f6c",
+   "run_id": "20261025T152713Z_power_validation_v1_full",
+   "slurm_job_id": "26030",
+   "run_mode": "full"
+  },
+  {
+   "path": "power_validation_v1_full_f7b2b8/power_validation_v1.html",
+   "stage": "power_validation_v1",
+   "kind": "html",
+   "sha256": "a95a01ddec0f4eaa2f5816f2a39575bae5b07ba5e84ac996fe1002ef7efbc308",
+   "bytes": 808583,
+   "source_sha256": "ae04748cf95253809bec529e4a30ed34870f4e476adf770d9ff4aea374544ee2",
+   "run_id": "20261025T152713Z_power_validation_v1_full",
+   "slurm_job_id": "26030",
+   "run_mode": "full"
+  },
+  {
+   "path": "power_validation_v1_full_f7b2b8/power_validation_v1.pdf",
+   "stage": "power_validation_v1",
+   "kind": "pdf",
+   "sha256": "70ee0f087dd24001bddfa5852041fef7ce0d0b9ac1af86e2dbaca24980e9e01d",
+   "bytes": 349103,
+   "source_sha256": "cb07964ebd9276a7444dc51477b21a64daeee054d9788cdab12ef2183734451d",
+   "run_id": "20261025T152713Z_power_validation_v1_full",
+   "slurm_job_id": "26030",
+   "run_mode": "full"
+  }
+ ]
+}

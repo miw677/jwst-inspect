@@ -1,0 +1,44 @@
+# jwst_anomaly_scenes v2: the scene runs of record tools/assemble_anomaly_scenes.py packages after the host-shading fix, the marginal rule and the crater LWIR bounds (cards G1-12S and G1-24).
+# Each attempt is read from its sealed record under records/runs/<study>/ when the seal exists and from the executions root otherwise; the release cites the sealed record either way.
+# A v2 row keeps its v1 label_id verbatim when it describes the same damage (carries_label_ids_from), even under a new key; any other row takes a v2 id, and labels/retired_label_ids.csv lists every v1 id not kept. The label map v1.1 appends the visibility states; ids are appended, never renumbered.
+schema: anomaly_scenes_release_v1
+deliverable: digital_twin/jwst_anomaly_scenes
+version: v2
+target: jwst
+task_cards: [G1-24, G1-12S]
+decisions: [D-apmc5-519, D-apmc5-520, D-apmc5-546, D-apmc5-561, D-apmc5-564]
+study: semantics_zones_anomalies
+label_map: interface/v2/damage_label_map_v1_1.yaml
+carries_label_ids_from: /data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v1/labels/damage_labels.csv
+combined_config: config/targets/jwst/anomaly_scene_combined_v1.yaml
+registry: config/targets/jwst/fault_registry_v3.yaml
+flight_layout: config/targets/jwst/primary_mirror_flight_layout.json
+thermal_model: config/thermal/sunshield_thermal_v1.yaml
+changes:
+  - combined scenes remove each host's declared hole faces from its topology and the cut films carry the host's normals, which ends the launch-to-launch light leak through the holes (D-apmc5-561)
+  - the flagship carries two repeat launches, and labels/repeat_verdicts.csv applies the marginal rule over the three; label map v1.1 appends the visibility states with marginal as id 6
+  - the bus and telescope-side bodies take the CP3 bracket's high end in the flagship and its low end in the new combined_full_low, so craters have a sourced LWIR verdict
+  - the tear and perforation scenes are rebuilt with the host-normal fix; every other single-damage scene is carried from v1
+  - combined_p50 and combined_p90 are rebuilt and draw a different set, so some keys moved; label ids follow the damage, and the combined scenes no longer carry a not-drawn row for the segment figure, whose own scene is unchanged
+atlas:
+  scene: combined_full
+  mirror_roots: [/World/PrimaryMirror]
+  sunshield_roots: [/World/Sunshield, /World/SunshieldDetail]
+scenes:
+  - {label: combined_full, attempt: anomaly_scene_combined_v1__20261009T210557Z__apmc5__8d5df0, repeats: [anomaly_scene_combined_v1__20261009T210557Z__apmc5__e60a02, anomaly_scene_combined_v1__20261009T210557Z__apmc5__1ad25c]}
+  - {label: combined_full_low, attempt: anomaly_scene_combined_v1__20261010T040117Z__apmc5__f2a399, leak_reference: [anomaly_scene_combined_v1__20261009T210557Z__apmc5__8d5df0, anomaly_scene_combined_v1__20261009T210557Z__apmc5__e60a02, anomaly_scene_combined_v1__20261009T210557Z__apmc5__1ad25c]}
+  - {label: combined_p50, attempt: anomaly_scene_combined_v1__20261010T040118Z__apmc5__896af6}
+  - {label: combined_p90, attempt: anomaly_scene_combined_v1__20261010T124710Z__apmc5__b950ea}
+  - {label: crater_c3_seg13, attempt: anomaly_scene_composer_v2__20261004T200104Z__apmc5__7da1f7}
+  - {label: crater_micro_seg13, attempt: anomaly_scene_composer_v2__20261005T023201Z__apmc5__9db9a5}
+  - {label: crater_c3_seg13_b, attempt: anomaly_scene_composer_v2__20261005T030339Z__apmc5__63581a}
+  - {label: crater_micro_seg05, attempt: anomaly_scene_composer_v2__20261005T030339Z__apmc5__6467c8}
+  - {label: crater_c3_seg17, attempt: anomaly_scene_composer_v2__20261005T032836Z__apmc5__030795}
+  - {label: crater_c3_seg06, attempt: anomaly_scene_composer_v2__20261005T042408Z__apmc5__eb3b45}
+  - {label: crater_c3_seg01, attempt: anomaly_scene_composer_v2__20261005T042408Z__apmc5__2d9489}
+  - {label: perforation_a, attempt: anomaly_scene_perforation_v2__20261009T054819Z__apmc5__3efc31}
+  - {label: perforation_b, attempt: anomaly_scene_perforation_v2__20261009T054851Z__apmc5__d05f3a}
+  - {label: tear_a, attempt: anomaly_scene_tear_v1__20261009T050729Z__apmc5__9a378c}
+  - {label: tear_b, attempt: anomaly_scene_tear_v1__20261009T054819Z__apmc5__eec748}
+  - {label: tear_c, attempt: anomaly_scene_tear_v1__20261009T083826Z__apmc5__357428}
+  - {label: figure_c3, attempt: c3_segment_figure_v1__20261004T231617Z__apmc5__15cc0f}

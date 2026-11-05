@@ -1,0 +1,219 @@
+{
+ "report": "2026-09-30_r5_group1_weekly_status",
+ "videos": [
+  {
+   "id": "jwst_front_before_after",
+   "title": "JWST inspect scene versions front-on over the star map, one shared camera, sun from behind the camera",
+   "cards": [
+    "G1-05",
+    "G1-18"
+   ],
+   "hold_s": 4.0,
+   "slides": [
+    {
+     "caption": "front, sun 12 deg up and 8 deg right of the camera, stars at display brightness",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun/v1_1/front__rgb.png",
+       "label": "JWST v1.1"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun/v2/front__rgb.png",
+       "label": "JWST v2"
+      }
+     ]
+    },
+    {
+     "caption": "front three quarter, sun 12 deg up and 8 deg right of the camera, stars at display brightness",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun/v1_1/front_three_quarter__rgb.png",
+       "label": "JWST v1.1"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun/v2/front_three_quarter__rgb.png",
+       "label": "JWST v2"
+      }
+     ]
+    },
+    {
+     "caption": "front, sun directly behind the camera, stars at display brightness",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun_behind/v1_1/front__rgb.png",
+       "label": "JWST v1.1"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun_behind/v2/front__rgb.png",
+       "label": "JWST v2"
+      }
+     ]
+    },
+    {
+     "caption": "front three quarter, sun directly behind the camera, stars at display brightness",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun_behind/v1_1/front_three_quarter__rgb.png",
+       "label": "JWST v1.1"
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun_behind/v2/front_three_quarter__rgb.png",
+       "label": "JWST v2"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "roman_front_before_after",
+   "title": "Roman inspect scene versions front-on over the star map, one shared camera, sun from behind the camera",
+   "cards": [
+    "G1-05",
+    "G1-25"
+   ],
+   "hold_s": 4.0,
+   "slides": [
+    {
+     "caption": "front, sun 12 deg up and 8 deg right of the camera, stars at display brightness",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun/v0_2/front__rgb.png",
+       "label": "Roman v0.2",
+       "crop": [
+        0.12,
+        0.12,
+        0.88,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun/v2/front__rgb.png",
+       "label": "Roman v2",
+       "crop": [
+        0.12,
+        0.12,
+        0.88,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun/v3/front__rgb.png",
+       "label": "Roman v3",
+       "crop": [
+        0.12,
+        0.12,
+        0.88,
+        0.88
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "front three quarter, sun 12 deg up and 8 deg right of the camera, stars at display brightness",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun/v0_2/front_three_quarter__rgb.png",
+       "label": "Roman v0.2",
+       "crop": [
+        0.12,
+        0.12,
+        0.88,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun/v2/front_three_quarter__rgb.png",
+       "label": "Roman v2",
+       "crop": [
+        0.12,
+        0.12,
+        0.88,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun/v3/front_three_quarter__rgb.png",
+       "label": "Roman v3",
+       "crop": [
+        0.12,
+        0.12,
+        0.88,
+        0.88
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "front, sun directly behind the camera, stars at display brightness",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun_behind/v0_2/front__rgb.png",
+       "label": "Roman v0.2",
+       "crop": [
+        0.12,
+        0.12,
+        0.88,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun_behind/v2/front__rgb.png",
+       "label": "Roman v2",
+       "crop": [
+        0.12,
+        0.12,
+        0.88,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun_behind/v3/front__rgb.png",
+       "label": "Roman v3",
+       "crop": [
+        0.12,
+        0.12,
+        0.88,
+        0.88
+       ]
+      }
+     ]
+    },
+    {
+     "caption": "front three quarter, sun directly behind the camera, stars at display brightness",
+     "panels": [
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun_behind/v0_2/front_three_quarter__rgb.png",
+       "label": "Roman v0.2",
+       "crop": [
+        0.12,
+        0.12,
+        0.88,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun_behind/v2/front_three_quarter__rgb.png",
+       "label": "Roman v2",
+       "crop": [
+        0.12,
+        0.12,
+        0.88,
+        0.88
+       ]
+      },
+      {
+       "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun_behind/v3/front_three_quarter__rgb.png",
+       "label": "Roman v3",
+       "crop": [
+        0.12,
+        0.12,
+        0.88,
+        0.88
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

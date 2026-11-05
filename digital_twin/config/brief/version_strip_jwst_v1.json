@@ -1,0 +1,54 @@
+{
+ "target": "jwst",
+ "root": "/World",
+ "up": [
+  0.0,
+  0.0,
+  1.0
+ ],
+ "scenes": {
+  "v1_1": {
+   "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/jwst_inspect_scene_v1_1.usda",
+   "require_semantic_classes": 0,
+   "max_unlabelled_fraction": 1.0,
+   "annotators": "rgb,distance_to_camera"
+  },
+  "v2": {
+   "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda",
+   "require_semantic_classes": 0,
+   "max_unlabelled_fraction": 1.0,
+   "annotators": "rgb,distance_to_camera"
+  },
+  "v3": {
+   "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3/jwst_inspect_scene_v3.usda",
+   "require_semantic_classes": 0,
+   "max_unlabelled_fraction": 1.0,
+   "annotators": "rgb,distance_to_camera"
+  }
+ },
+ "views": [
+  {
+   "name": "three_quarter",
+   "direction": [
+    1.0,
+    -0.85,
+    0.3
+   ]
+  }
+ ],
+ "labels": {
+  "v1_1": "jwst_inspect_scene v1.1",
+  "v2": "jwst_inspect_scene v2",
+  "v3": "jwst_inspect_scene v3"
+ },
+ "lightings": [
+  {
+   "name": "cleanroom",
+   "kind": "cleanroom",
+   "exposure": {
+    "mode": "ladder"
+   }
+  }
+ ],
+ "exposure_from": "exposure ladder per render in the look-dev clean room"
+}

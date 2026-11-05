@@ -1,0 +1,11 @@
+{
+ "bytes": 1197588,
+ "carries_measured_values": false,
+ "concept": "a scene is a hierarchical dataset",
+ "created_utc": "2026-08-07T04:27:09Z",
+ "document": "docs/phase1_findings.md",
+ "generator": "AI image generation, prompted and visually reviewed by apmc5",
+ "kind": "conceptual illustration",
+ "note": "illustrative only; every measured figure in this report is a run artifact with its own sidecar naming the numbers it displays",
+ "sha256": "725dea9088677187ebe9a1752bc55c62b6c46cd987cf607ef7fca7cb54ba2db3"
+}

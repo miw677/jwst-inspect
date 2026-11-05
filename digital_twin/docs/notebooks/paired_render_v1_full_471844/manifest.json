@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "paired_render_v1_full_471844",
+ "description": "Every render mode probed at launch counts 1 and 128 with the declared-false flag variant, and RTX Real-Time, Real-Time 2.0 and the path-traced reference paired over twelve views in one job on a fresh shader cache, with a per-lane census of what shared the card, Slurm job 7737, the run of record after reviews 75 and 105 on request 75",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/paired_render_v1__20260926T041619Z__apmc5__471844",
+ "created_utc": "2026-09-26T05:04:39Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "paired_render_v1_full_471844/paired_render_v1.ipynb",
+   "stage": "paired_render_v1",
+   "kind": "ipynb",
+   "sha256": "225136c6b040a189ebb53c858a10ba4c023427ec90ac7e1ce83f0a1debd14333",
+   "bytes": 648879,
+   "run_id": "20260926T041625Z_paired_render_v1_full",
+   "slurm_job_id": "7737",
+   "run_mode": "full",
+   "source_sha256": "d12cb427d52b37ba20453f6972e04de0db51a8edb1f318a57a5b63f35479cd9f"
+  },
+  {
+   "path": "paired_render_v1_full_471844/paired_render_v1.html",
+   "stage": "paired_render_v1",
+   "kind": "html",
+   "sha256": "0cc4e44343bd596c50b99dbbd1e63d08b108bbe15a4b0d3874906076c6aa1772",
+   "bytes": 1067756,
+   "run_id": "20260926T041625Z_paired_render_v1_full",
+   "slurm_job_id": "7737",
+   "run_mode": "full",
+   "source_sha256": "8e5bfd29d50d65ba458cebcd8fdfb1ba81ec4dfce9665c475441fff2371e7dce"
+  },
+  {
+   "path": "paired_render_v1_full_471844/paired_render_v1.pdf",
+   "stage": "paired_render_v1",
+   "kind": "pdf",
+   "sha256": "1d70e2e341d0b1534976ee38eea3ba5599e6d59b5df88157b2159960fdd8bb8e",
+   "bytes": 583570,
+   "run_id": "20260926T041625Z_paired_render_v1_full",
+   "slurm_job_id": "7737",
+   "run_mode": "full",
+   "source_sha256": "462bf15eb3f347463f1fbc252b4a2da02783140a09cd58193ba14cb6372dcdcf"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "paired_render_v1": {
+    "ipynb": 208,
+    "html": 206,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

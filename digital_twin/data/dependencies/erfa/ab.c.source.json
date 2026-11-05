@@ -1,0 +1,10 @@
+{
+  "url": "https://raw.githubusercontent.com/liberfa/erfa/v2.0.1/src/ab.c",
+  "retrieved_at": "2026-09-18T19:48:00.340375+00:00",
+  "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/inputs/software/erfa-2.0.1/ab.c",
+  "bytes": 5209,
+  "sha256": "ff4bac5fc8a2ccb5d1f63404c96734fd125069382c7f7a29add598721a122527",
+  "request_data": null,
+  "license": "ERFA BSD; complete terms retained in source",
+  "purpose": "reference for verified GPU stellar light deflection and aberration"
+}

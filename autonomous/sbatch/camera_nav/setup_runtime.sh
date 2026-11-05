@@ -9,11 +9,13 @@ echo "kit $CNAV_KIT -> runtime root $CNAV_ROOT, code $CNAV_CODE, work $CNAV_WORK
 echo "verifying $(wc -l < "$CNAV_KIT/SHA256SUMS") kit files"
 (cd "$CNAV_KIT" && sha256sum --quiet -c SHA256SUMS)
 mkdir -p "$CNAV_ROOT/kit/cache" "$CNAV_ROOT/kit/data" "$CNAV_ROOT/kit/logs" "$CNAV_ROOT/runs" "$CNAV_CODE/data"
+# The kit copies are read-only, so an earlier copy is made writable before it is replaced (setup can be re-run).
 for d in o2 pydeps; do
+  for p in "$CNAV_ROOT/$d.partial" "$CNAV_ROOT/$d"; do [ ! -e "$p" ] || chmod -R u+w "$p"; done
   rm -rf "$CNAV_ROOT/$d.partial"; cp -a "$CNAV_KIT/$d" "$CNAV_ROOT/$d.partial"
   rm -rf "$CNAV_ROOT/$d"; mv "$CNAV_ROOT/$d.partial" "$CNAV_ROOT/$d"
 done
-cp "$CNAV_KIT"/data/* "$CNAV_CODE/data/"
+cp -f "$CNAV_KIT"/data/* "$CNAV_CODE/data/"
 cat > "$CNAV_ROOT/isaacpy.sh" <<'WRAP'
 #!/bin/bash
 # Isaac python with bundled torch + CUDA libs, iteration-2 nvdiffrast, and usd-core.
@@ -22,5 +24,5 @@ exec /isaac-sim/python.sh "$@"
 WRAP
 chmod +x "$CNAV_ROOT/isaacpy.sh"
 mkdir -p "$CNAV_WORK/mission/runs" "$CNAV_WORK/frames" "$CNAV_WORK/out" "$CNAV_WORK/logs"
-du -sh "$CNAV_ROOT/o2" "$CNAV_ROOT/pydeps" "$CNAV_CODE/data"
+du -sh --apparent-size "$CNAV_ROOT/o2" "$CNAV_ROOT/pydeps" "$CNAV_CODE/data"
 echo "runtime ready"

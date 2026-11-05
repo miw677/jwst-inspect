@@ -1,0 +1,65 @@
+{
+ "target": "roman",
+ "root": "/World",
+ "up": [
+  0.0,
+  0.0,
+  1.0
+ ],
+ "exposure_from": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/capture_report.json",
+ "scenes": {
+  "v0_2": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/roman_inspect_scene_v0_2.usda",
+  "v2": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v2/roman_inspect_scene_v2.usda",
+  "v3": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/roman_inspect_scene_v3.usda"
+ },
+ "views": [
+  {
+   "name": "aperture_three_quarter_sun",
+   "direction": [
+    -0.75,
+    0.85,
+    0.45
+   ]
+  },
+  {
+   "name": "aperture_three_quarter_antisun",
+   "direction": [
+    -0.75,
+    -0.85,
+    0.45
+   ]
+  },
+  {
+   "name": "broadside_antisun",
+   "direction": [
+    0.0,
+    -1.0,
+    0.2
+   ]
+  },
+  {
+   "name": "broadside_sun",
+   "direction": [
+    0.0,
+    1.0,
+    0.2
+   ]
+  },
+  {
+   "name": "rear_three_quarter_antisun",
+   "direction": [
+    0.8,
+    -0.75,
+    0.45
+   ]
+  },
+  {
+   "name": "top_antisun",
+   "direction": [
+    0.0,
+    -0.35,
+    1.0
+   ]
+  }
+ ]
+}

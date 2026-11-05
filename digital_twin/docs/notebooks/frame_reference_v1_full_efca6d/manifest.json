@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "frame_reference_v1_full_efca6d",
+ "description": "",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/frame_reference_v1__20260930T152847Z__apmc5__efca6d",
+ "created_utc": "2026-09-30T15:31:03Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "frame_reference_v1_full_efca6d/frame_reference_v1.ipynb",
+   "stage": "frame_reference_v1",
+   "kind": "ipynb",
+   "sha256": "f9e9d0c88ce93df8ebe9c8eed237c51ef8c1ea304ee4dab6ed66f0056cee4dad",
+   "bytes": 1215896,
+   "run_id": "20260930T152952Z_frame_reference_v1_full",
+   "slurm_job_id": "8720",
+   "run_mode": "full",
+   "source_sha256": "1f9c93d55e3680c334ec3d5456b2835eb8090da4dfbca37944882ac7b6a984a9"
+  },
+  {
+   "path": "frame_reference_v1_full_efca6d/frame_reference_v1.html",
+   "stage": "frame_reference_v1",
+   "kind": "html",
+   "sha256": "40bf1534f9c97242d6157384b1e8ed2c9f54e5afeba931b12e7886433144b0aa",
+   "bytes": 1687834,
+   "run_id": "20260930T152952Z_frame_reference_v1_full",
+   "slurm_job_id": "8720",
+   "run_mode": "full",
+   "source_sha256": "d29a842a6364d421f8e3877a7c712decbfc4b6f7d4710eeb493544f136117364"
+  },
+  {
+   "path": "frame_reference_v1_full_efca6d/frame_reference_v1.pdf",
+   "stage": "frame_reference_v1",
+   "kind": "pdf",
+   "sha256": "e805cabfe05670182338eef72244cb66a65b5e09ec09558785b927dfa0d13f11",
+   "bytes": 888659,
+   "run_id": "20260930T152952Z_frame_reference_v1_full",
+   "slurm_job_id": "8720",
+   "run_mode": "full",
+   "source_sha256": "99d6e5452e3f0f55abb8e2498afc507f809423db02b581eb002557b404b94e6d"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "frame_reference_v1": {
+    "ipynb": 346,
+    "html": 332,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

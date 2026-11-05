@@ -1,0 +1,58 @@
+schema: digital-twin-experiment-v1
+id: c3_segment_figure_v1
+study: semantics_zones_anomalies
+protocol: c3_segment_figure_v1
+week_navigation: week_11
+task_cards: [G1-24, G1-12S]
+inputs:
+  - role: wss_products
+    path: the pinned WSS RESULT_PHASE products named by DT_C3FIG_PRE, DT_C3FIG_HIT, DT_C3FIG_POST and DT_C3FIG_POST_CHECK in DT_C3FIG_OPD_DIR, each checked against the maps attempt's inputs.csv sha256
+  - role: segment_change_maps
+    path: the c3_segment_change maps attempt named by DT_C3FIG_MAPS_ATTEMPT (inputs.csv, summary.json hexagon frame and pitch, bump_fits.csv)
+  - role: sign_orientation_sources
+    path: stpsf opds.py and mast_wss.py, poppy sign_conventions_for_coordinates_and_phase.ipynb and dms.py at the branch commit resolved at run time
+  - role: target_scene_configuration
+    path: config/targets/jwst/anomaly_scenes.yaml, fault_registry.yaml, c3_segment_mapping.json and primary_mirror_flight_layout.json
+  - role: pinned_target_scene
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/<version>/ with its manifest_sha256, never current/
+  - role: inspector_camera
+    path: interface/v2/inspector_spec_v1.yaml and interface/v2/pixel_footprint_v1.csv
+outputs:
+  - outputs/scenes/jwst_c3_segment_figure/{anomaly_scene.usda,healthy_scene.usda,cameras.usda,views.json,layers/figure_C3FIG.usda,isolation.json,truth/simulator_truth.json,masks/*,REPRODUCE.json,SCENE_MANIFEST.csv,README.md}
+  - outputs/renders/ and outputs/renders/sensor/ev<stops>/, kept in the attempt until the sealed record exists
+  - outputs/sources/raw/ and outputs/tables/{sources,quotes,gpu_cost,observability,observability_channels}.csv
+  - outputs/figures/{c3_figure_map,healthy_figure_difference,compute_usage}.png with sidecars
+  - outputs/probe/render_probe.json, outputs/compute.parquet, outputs/run_summary.json
+knobs:
+  DT_RUN_MODE: full or test, default full
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+  DT_C3FIG_MAPS_ATTEMPT, DT_C3FIG_OPD_DIR: maps attempt and pinned WSS folder, required
+  DT_C3FIG_SEGMENT, DT_C3FIG_SEG_ORDER: segment and HEX<seg>Z order, defaults C3 and the RESULT_PHASE order
+  DT_C3FIG_PRE, DT_C3FIG_HIT, DT_C3FIG_POST, DT_C3FIG_POST_CHECK: WSS products, defaults R2022052301-NRCA3_FP1-57, R2022052701-NRCA3_FP1-0, R2023050804-NRCA3_FP1-1, R2022062004-NRCA3_FP1-1
+  DT_C3FIG_OPD_SIGN: +1 or -1, default +1 (positive OPD is surface advanced toward the secondary)
+  DT_C3FIG_HEX_GUARD_PX: unreported-pixel guard inside the fitted hexagon, default 0.5 px
+  DT_C3FIG_HEX_ANGLE_STEP_DEG: scene hexagon support-function scan step, default 0.25 deg
+  DT_C3FIG_FRONT_MAX_DEG: front-face cone about +V1, default 30 deg
+  DT_C3FIG_SAMPLES_PER_PITCH: map cells per WSS pupil pixel, default 2
+  DT_C3FIG_DISC_FRACTION: polar-ring disc over the patch's inscribed radius, default 0.98
+  DT_C3FIG_PUPIL_SPLINE_ORDER: spline order sampling the pupil map, default 3
+  DT_C3FIG_BUMP_FOOTPRINT_FWHM: bump footprint diameter in fitted FWHM, default 2
+  DT_C3FIG_READBACK_LOCATE_SHRINK: relative pull toward the site when locating readback vertices, default 1e-6
+  DT_C3FIG_GLINT_STEP_DEG, DT_C3FIG_GLINT_MAX_DEG, DT_C3FIG_GLINT_AZ_STEP_DEG: cone search for the clear direction nearest the specular ray, defaults 1, 60 and 10 deg
+  DT_C3FIG_SUN_PROBE_M: bump-to-sun occlusion segment length, default 1000 m
+  DT_C3FIG_GLINT_PRESET: preset whose sun places the glint views, default mirror_specular
+  DT_C3FIG_RENDER_PRESETS: comma list or all, default mirror_specular,grazing_relief in test mode and all in full mode
+  DT_C3FIG_STPSF_REPO, DT_C3FIG_POPPY_REPO, DT_C3FIG_SOURCE_BRANCH: source repositories and branch, defaults spacetelescope/stpsf, spacetelescope/poppy, develop
+  DT_SCENES_EXPOSURE_STOPS, DT_RANGE_SAMPLES, DT_RANGE_DETECT_SIGMA, DT_SCENES_OCCLUSION_TOLERANCE_M, DT_SCENES_PROBE_S, DT_SCENES_CAPTURE_HEARTBEAT_S, DT_SCENES_EXPECTED_GPUS: shared with anomaly_scene_composer_v2
+  G1_12S_RESOLVABLE_PIXELS, G1_12S_CONTRAST_*, G1_12S_RGB_CHANGE_MIN: observability thresholds shared with programs/anomaly_visibility.py
+status: executed
+runs_of_record:
+  - attempt: c3_segment_figure_v1__20261004T231617Z__apmc5__15cc0f
+    slurm_job: 10521
+    commit: 063974bc
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/c3_segment_figure_v1__20261004T231617Z__apmc5__15cc0f/attempt
+    proof_set: docs/notebooks/c3_segment_figure_v1_full_15cc0f
+    note: "C3 segment figure scene run of record, job 10521 (D-apmc5-462)"
+source: notebooks/experiments/semantics_zones_anomalies/c3_segment_figure_v1.py
+entrypoint: sbatch/run_c3_segment_figure_v1.sbatch

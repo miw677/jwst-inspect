@@ -1,0 +1,30 @@
+# The mesh- and issue-specific allowlist the release validator is scored against, applied after the topology repair
+# overlay composes over the candidate. Every finding must match exactly one entry here on rule, severity, and the
+# entry's scope: a mesh_set entry only matches prims the repair report placed in that named set, and a
+# message_patterns entry only matches findings whose message carries one of the listed identifiers. Anything
+# unmatched is an unexplained finding and fails the bar regardless of severity, so a regression in a repaired
+# defect class (zero-area faces, invalid normals, unindexed or unreferenced primvars) can never pass silently.
+
+schema: 2
+max_errors: 0
+
+rules:
+  WeldChecker:
+    severity: WARNING
+    mesh_set: seam_meshes
+    reason: coincident points the constrained weld intentionally kept apart because merging them would author non-manifold topology; the repair report records every seam mesh and its kept point count, and this entry matches only those meshes.
+
+  ManifoldChecker:
+    severity: WARNING
+    mesh_set: manifold_inherent_meshes
+    reason: vertex fans left split where the only faces joining them were degenerate zero-area faces the repair removed; the violation is inherent to the delivered geometry and repairing it would require authoring faces the export does not contain.
+
+  MaterialPathChecker:
+    severity: FAILURE
+    message_patterns: ["OmniPBR.mdl", "OmniSurface.mdl"]
+    reason: MDL modules resolve through the Omniverse container's MDL search paths; the host validation lane carries no MDL distribution, and the render lane proves the same materials compile in-container by producing the release renders.
+
+  MissingReferenceChecker:
+    severity: FAILURE
+    message_patterns: ["OmniPBR.mdl", "OmniSurface.mdl"]
+    reason: the same host-context MDL resolution gap as MaterialPathChecker, raised by the stage dependency walker rather than the material checker.

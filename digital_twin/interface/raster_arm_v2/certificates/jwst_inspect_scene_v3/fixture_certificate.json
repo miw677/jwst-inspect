@@ -1,0 +1,112 @@
+{
+  "run_id": "20261026T133610Z_lane_fixtures_v1_full",
+  "stage": "lane_fixtures_v1",
+  "config_hash": "baa7b7e37904e622babc4de855e1c177a405d7a2a22e91de153ea0f7a9149e21",
+  "bars": {
+    "projection_px": 0.5,
+    "depth_m": 0.001,
+    "depth_fraction": 0.001
+  },
+  "fixture_sound": true,
+  "reference": "pt_mdl",
+  "sensor": {
+    "width": 2464,
+    "height": 2056,
+    "fx": 4637.68115942029,
+    "fy": 4637.68115942029,
+    "cx": 1232.0,
+    "cy": 1028.0,
+    "focal_length_mm": 16.0,
+    "horizontal_aperture_mm": 8.5008,
+    "vertical_aperture_mm": 7.0932
+  },
+  "sensor_spec": {
+    "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v3/inspector_spec_v1_2.yaml",
+    "sha256": "c3cd977c4cbc95c5242570dbcc75c2fbe1741a4b1bffc2deb7eff74ec428d2a1",
+    "camera_source": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml",
+    "camera_source_sha256": "efebf5ab09cc08623e9e622332f7486a290af40d2c096f480d91bc2ec5fb21bc"
+  },
+  "release": {
+    "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3/jwst_inspect_scene_v3.usda",
+    "sha256": "e62838b7016d0f4e31fd7814388bcdac6945cd8f6c0e6283c6ebbb36d82b6989"
+  },
+  "sun": {
+    "path": "/World/Environment/Sun",
+    "toward": [
+      0.5198368767369423,
+      0.24240391148058069,
+      0.8191519793562705
+    ],
+    "irradiance_rgb": [
+      148598.00199564546,
+      127570.4601744404,
+      128389.46677099355
+    ],
+    "irradiance_luma": 132100.04784189974,
+    "angle_deg": 0.5299999713897705
+  },
+  "gain": 7.8125e-05,
+  "albedo": {
+    "target": 0.06088171294847134,
+    "backdrop": 0.006088171294847134
+  },
+  "luma_sources": {
+    "pt_mdl": "HdrColor",
+    "nvdiffrast_preview": "radiance times gain",
+    "nvdiffrast_preview_normals": "radiance times gain"
+  },
+  "encoding": {
+    "pt_mdl": {
+      "encoding": "linear",
+      "ratio_says": "linear",
+      "width_says": "linear",
+      "width_gap_px": 0.43202220928196766,
+      "edge_floor_px": 0.0
+    }
+  },
+  "reference_gain_ratio": 3.134982130126953,
+  "lanes": [
+    {
+      "lane": "pt_mdl",
+      "targets": 90,
+      "worst_edge_error_px": 0.01815628541703518,
+      "worst_depth_error_over_bar": 0.0011692557185583041,
+      "missing_edges": 0,
+      "targets_at_eight_bit_ceiling": 0,
+      "encoding": "linear",
+      "edge_floor_px": 0.0,
+      "distance_floor_m": 0.0,
+      "radiometric_ratio_median": 3.134982130126953,
+      "backdrop_side_spread_max": 7.378439161509487e-05,
+      "verdict": "PASS"
+    },
+    {
+      "lane": "nvdiffrast_preview",
+      "targets": 90,
+      "worst_edge_error_px": 0.2222222222221717,
+      "worst_depth_error_over_bar": 0.001684836895776698,
+      "missing_edges": 0,
+      "targets_at_eight_bit_ceiling": 0,
+      "encoding": "linear",
+      "edge_floor_px": 0.0,
+      "distance_floor_m": 0.0,
+      "radiometric_ratio_median": 1.0000000005149843,
+      "backdrop_side_spread_max": 2.0816681711721685e-17,
+      "verdict": "PASS"
+    },
+    {
+      "lane": "nvdiffrast_preview_normals",
+      "targets": 90,
+      "worst_edge_error_px": 0.2222222222221717,
+      "worst_depth_error_over_bar": 0.001684836895776698,
+      "missing_edges": 0,
+      "targets_at_eight_bit_ceiling": 0,
+      "encoding": "linear",
+      "edge_floor_px": 0.0,
+      "distance_floor_m": 0.0,
+      "radiometric_ratio_median": 1.0000000005149843,
+      "backdrop_side_spread_max": 2.0816681711721685e-17,
+      "verdict": "PASS"
+    }
+  ]
+}

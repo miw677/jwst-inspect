@@ -1,0 +1,26 @@
+{
+  "subject": "one validation view as color and as surface normals, the two directly viewable buffers of the five every release render carries",
+  "figure": "label_buffers_pair.png",
+  "chain_job": "4025",
+  "columns": 2,
+  "cell_width_px": 1280,
+  "px": [
+    2602,
+    782
+  ],
+  "sources": [
+    {
+      "week": "week_04",
+      "path": "/data/groups/digital_twin/runs/20260905T004253Z_week_04_full/renders/three_quarter_upper__rgb.png",
+      "label": "rgb: what a camera would see, path traced at 128 spp",
+      "sha256": "8a958b1c51665e6d1f67724daf905835a25a8566cb1712c96bc809f4a7b3a15f"
+    },
+    {
+      "week": "week_04",
+      "path": "/data/groups/digital_twin/runs/20260905T004253Z_week_04_full/renders/three_quarter_upper__normals.png",
+      "label": "normals: the surface direction encoded per pixel",
+      "sha256": "c44f331401dbf2af5bd0e73ba5408f205a97d56ec043605de8dbf2f8182620b7"
+    }
+  ],
+  "built_utc": "2026-09-05T01:59:33.772487Z"
+}

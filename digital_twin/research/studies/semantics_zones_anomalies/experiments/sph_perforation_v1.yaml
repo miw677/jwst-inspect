@@ -1,0 +1,59 @@
+schema: digital-twin-experiment-v1
+id: sph_perforation_v1
+study: semantics_zones_anomalies
+protocol: sph_perforation_v1
+week_navigation: week_10
+inputs:
+  - role: material_models
+    path: the sph_materials_v1 attempt of config/damage/sph_materials_v2.yaml named by DT_SPH_MATERIALS_ATTEMPT (polyimide, 304 steel and Pyrex tables with digests)
+  - role: laboratory_values
+    path: the damage_sources_v1 attempt of config/damage/sources_v4.yaml named by DT_DAMAGE_SOURCES_ATTEMPT (Neish-Kibe equation 3, JWST and Kent film thicknesses, Kent agreement and shot table, the NASA sunshield page for the layer spacing)
+  - role: solver
+    path: miluphcuda 2bb081c2 built by tools/build_miluphcuda.sh crater_v3
+outputs:
+  - outputs/runs/<case>/{impact.0000,material.cfg,impact.<n>.h5,conserved_quantities.log,miluphcuda.output,segments.json,done.json}
+  - outputs/tables/{scenarios,hole_growth,hole_comparison,hole_resolution,debris_spray,debris_footprint,gates,gpu_cost,heartbeats}.csv
+  - outputs/figures/{hole_growth,hole_views,hole_comparison,debris_spray,compute_usage}.png with sidecars
+  - outputs/media/<case>_cross_section.mp4 and <case>_frames/
+  - outputs/compute.parquet and outputs/run_summary.json
+knobs:
+  DT_SEED: project seed and the ring-phase seed, default 50
+  DT_ATTEMPT_ROOT, DT_SPH_MATERIALS_ATTEMPT, DT_DAMAGE_SOURCES_ATTEMPT: attempt root and input attempts
+  DT_FILM_LAYERS: particles across the smaller of film thickness and projectile, the resolution ladder, default 8,12,16 (test mode 8)
+  DT_FILM_NK_RATIOS, DT_FILM_NK_LAYERS, DT_FILM_NK_SPEED_KMS: Neish-Kibe projectile over film ratios, default 0.5,1,2,4 (test 1), their spacing, default 12 (test 8), and speed, default 5
+  DT_FILM_RESOLUTION_RATIO: the ratio rerun over the layer ladder, default 1
+  DT_FILM_KENT_DIAMETER_MM, DT_FILM_KENT_LAYERS: the Kent sphere, default 0.1 mm, and film layers, default 8 (test 4)
+  DT_FILM_RADIUS_DH: film disc radius over the expected hole radius, default 3
+  DT_FILM_END_CROSSINGS: run end in film sound crossings of the expected hole radius after contact, default 10 (test 3)
+  DT_FILM_KENT_END_CROSSINGS: run end of the Kent case alone, default the common run end
+  DT_FILM_VOXEL_FRAC, DT_FILM_BAND_T: hole voxel over the spacing, default 1, and film band in thicknesses about the original plane, default 3
+  DT_FILM_VIDEO_CASE: case rendered as a cross-section video, default the resolution ratio at the ladder spacing
+  DT_SPH_SML_FACTOR, DT_SPH_DUMPS, DT_SPH_RK_PRECISION: as in sph_crater_cp1b
+  DT_GATE_NK_TOL: Neish-Kibe agreement, default 0.0792, the mean error magnitude the paper quotes for its fitted contours
+  DT_GATE_KENT_TOL: Kent agreement, default the upper end of Kent's stated 1 to 2 percent
+  DT_GATE_FILM_PLATEAU, DT_GATE_FILM_PLATEAU_DUMPS: hole change allowed over the last dumps, default 0.02 over 3
+  DT_GATE_FILM_RESOLUTION_FRAC: hole change between the two finest spacings, default the Neish-Kibe tolerance
+  DT_GATE_ENERGY_TOL: energy conservation, default 0.01
+status: executed
+runs_of_record:
+  - attempt: sph_perforation_v1__20261004T001051Z__apmc5__258cf4
+    slurm_job: 10018
+    commit: 64ca9717
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_perforation_v1__20261004T001051Z__apmc5__258cf4/attempt
+    proof_set: docs/notebooks/sph_perforation_v1_full_258cf4
+    note: "perforation CP2 run, job 10018"
+  - attempt: sph_perforation_v1__20261004T021419Z__apmc5__c29e53
+    slurm_job: 10232
+    commit: 89ef42d3
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_perforation_v1__20261004T021419Z__apmc5__c29e53/attempt
+    proof_set: docs/notebooks/sph_perforation_v1_full_c29e53
+    note: "perforation refinement run of record, job 10232 (D-apmc5-367)"
+  - attempt: sph_perforation_v1__20261004T000423Z__apmc5__3e534d
+    commit: 64ca9717
+    mode: test
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_perforation_v1__20261004T000423Z__apmc5__3e534d/attempt
+    note: "test-mode perforation run; not a run of record"
+source: notebooks/experiments/semantics_zones_anomalies/sph_perforation_v1.py
+entrypoint: sbatch/run_sph_perforation_v1.sbatch

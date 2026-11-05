@@ -1,0 +1,27 @@
+# Impact environment inputs of this target for lane L2 (G1-24): every value is a catalog fact key or a target knob, never a number.
+# The damage profile of lane L1 absorbs this file when it lands; until then the impact environment notebook reads it.
+schema: impact_environment_target_v1
+target: jwst
+host_semantic_class: primary_mirror_segment
+flux_model:
+  source_id: tm4527
+  note: the catalog source whose Gruen flux, speed distribution, density steps, shielding radius and mass limit drive the environment; the impact_env module reads it from here
+area:
+  route: fact_area
+  fact: {source_id: rigby_2023, fact: unobscured_area_m2, index: 0}
+  note: the measured unobscured telescope area is the primary area that sees the sky past the secondary and its struts
+trajectory:
+  states_table: jwst_states.csv
+  note: JPL Horizons -170 heliocentric states written by the catalog attempt
+attitude:
+  exposure_fact: {source_id: moorhead_2023, fact: half_sky}
+  pointing: isotropic
+  pointing_fact: {source_id: moorhead_2023, fact: cycle1_pointing}
+  avoidance_zone_fact: {source_id: moorhead_2023, fact: maz_ram_deg, index: 0}
+  avoidance_policy_fact: {source_id: rigby_2023, fact: ram_pointing_policy}
+observed:
+  count_fact: {source_id: rigby_2023, fact: impacts_counted, index: 0}
+  window_fact: {source_id: rigby_2023, fact: window}
+  threshold_facts:
+    - {source_id: moorhead_2023, fact: kmin_first_months, index: 0, label: Moorhead kmin, first months}
+    - {source_id: moorhead_2023, fact: kmin_to_date, index: 0, label: Moorhead kmin, to date (17 months)}

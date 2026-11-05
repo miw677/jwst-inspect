@@ -1,0 +1,27 @@
+schema: digital-twin-experiment-v1
+id: observatory_launch_hash_resume_v1
+study: reuse_reproduction
+protocol: native_observatory_v1
+week_navigation: week_08
+inputs:
+- role: observatory_world_publication
+  path: /data/shared/assets/digital_twin/solar_system_observatory/versions/v4/handoff/manifest.json
+- role: current_publication_session
+  path: /data/shared/ov-cache/observatory-sessions/apmc5/native_observatory_v1__20261013T211012Z__apmc5__1e3456
+outputs:
+- logs/run_<n>_<label>.log
+- outputs/run_<n>_<label>/workload_inputs.json
+- outputs/measurement.json
+knobs:
+  OBS_HASH_CACHE_CHECKPOINT_S: seconds between launch-input hash cache checkpoints, default documented in src/observatory/launching.py
+  OBS_PUBLICATION_PROGRESS_FILES: files between hydration verification progress lines, default documented in src/observatory/publication.py
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: executed
+goal: 'The launch-input hash cache of a current-publication session survives an interrupted launch and is not re-filled for inputs hydration already verified, so the first launch after a publication or a raw-tree permission sweep reaches the GPU job instead of restarting a 179 GB hash on every attempt.'
+evidence_bar: prepare_inputs, the launcher's own call, run interrupted, resumed and warm against the live v4 session with the cache entry counts, bytes hashed and wall time of each run recorded; a unit test is not the measurement
+executed:
+  date: 2026-10-13
+  attempt: /data/groups/digital_twin/records/runs/reuse_reproduction/observatory_launch_hash_resume_v1__20261013T213853Z__apmc5__0a4850
+  measurement: outputs/measurement.json
+  hydration_overlap: outputs/hydration_overlap.json
+  result: a run killed by SIGTERM after 74 s left 493 checkpointed digests that the next run reused (to_hash 3766 then 3273); the resumed run hashed 141.8 GB in 229.4 s and the warm run hashed nothing in 2.7 s; all 3754 cached digests the v4 publication records match it; hydration already verifies 3754 of the 3766 inputs the launch found uncached (167.3 GB of 179.2 GB)

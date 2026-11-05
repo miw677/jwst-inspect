@@ -1,0 +1,126 @@
+schema: digital-twin-experiment-v1
+id: anomaly_scene_composer_v2
+study: semantics_zones_anomalies
+protocol: anomaly_scene_composer_v2
+week_navigation: week_11
+task_cards: [G1-24, G1-12S]
+inputs:
+  - role: target_scene_configuration
+    path: config/targets/<target>/anomaly_scenes.yaml (scene pin, ranges, material sources and the per-anomaly composer records)
+  - role: target_fault_registry
+    path: config/targets/<target>/fault_registry.yaml (host family by family_class, substrate, capture view and lighting, confounders, observability rules)
+  - role: pinned_target_scene
+    path: /data/shared/assets/digital_twin/<scene>/versions/<version>/ with its PUBLICATION.json manifest_sha256, never current/
+  - role: published_reference_presets
+    path: <pinned scene>/validation_renders/<preset>/{views.json,kit_contract.json,<view>.sidecar.json}
+  - role: inspector_camera
+    path: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml with interface/v2/inspector_spec_v1.yaml and interface/v2/pixel_footprint_v1.csv
+  - role: physics_run
+    path: the sph_crater_cp1b attempt named by DT_CP1B_ATTEMPT (c3_a20 and test_dx25nm dumps and metrics tables), with the CP0 sources and materials attempts named by DT_DAMAGE_SOURCES_ATTEMPT and DT_SPH_MATERIALS_ATTEMPT
+  - role: measured_optical_constants
+    path: /data/shared/raw/env_lighting/optical_constants/*.yml checked against /data/shared/raw/manifest.csv
+  - role: truth_schema
+    path: config/common/anomaly_scene_truth_v1.schema.json
+outputs:
+  - outputs/scenes/<target>_<scene>/{anomaly_scene.usda,healthy_scene.usda,cameras.usda,layers/damage_<key>.usda,truth/simulator_truth.json,masks/*,lighting_presets.json,views.json,REPRODUCE.json,SCENE_MANIFEST.csv,README.md}
+  - outputs/renders/{<state>__<preset>__<view>__*.npy,*.png,*.sidecar.json,capture_report_<state>.json,capture_<state>.log} and outputs/renders/sensor/ev<stops>/, kept in the attempt until the sealed record exists
+  - outputs/scenes/<target>_<scene>/{materials/<module>.mdl,layers/materials_<key>.usda}
+  - outputs/fresnel_check/{fresnel_patch.usda,views.json,renders/,capture_report.json,capture.log}
+  - outputs/writer_exercise/<key>/{damage_<key>.usda,isolation.json}
+  - outputs/swap/<target>_records.json
+  - outputs/tables/{damage_fields,observability,observability_channels,isolation,gpu_cost,ripple_diagnosis,mdl_closed_form_checks,fresnel_patch}.csv, ripple_diagnosis.json, ripple_render.json, sensor_models.json
+  - outputs/figures/{damage_fields,micro_mesh_profile,ripple_profiles,class_angle_curves,fresnel_patch,healthy_damaged_mask,ripple_render,compute_usage}.png with sidecars
+  - outputs/probe/{gpu_probe.json,render_probe.json}, outputs/compute.parquet, outputs/run_summary.json
+knobs:
+  DT_RUN_MODE: full or test, default full; test renders the family preset and the registry's lighting confounders and writes the micrometre writer exercise
+  DT_SCENES_MDL_ANGLE_SAMPLES: incidence samples of each class's measured curve over 0 to 90 degrees, default 91
+  DT_SCENES_MDL_MODULE: MDL module name written into the scene folder, default damage_classes_v2
+  DT_FRESNEL_VIEW_ANGLES_DEG: flat-patch view incidence angles, default 0,45,60,75,80,85
+  DT_FRESNEL_DISTANCE_M, DT_FRESNEL_TILE_M, DT_FRESNEL_GAP_M, DT_FRESNEL_DOME_INTENSITY, DT_FRESNEL_ROI_PX: flat-patch geometry, defaults 40 m, 1 m, 0.2 m, 1.0 and 4 px
+  DT_FRESNEL_TOLERANCE: worst per-channel absolute reflectance residual the proof accepts, default 0.02
+  DT_RIPPLE_CELL_FACTORS: map-cell multiples of the ripple sweep, default 0.5,0.75,1,1.5,2
+  DT_RIPPLE_BINS_PER_DX, DT_RIPPLE_TREND_SIGMA_H, DT_RIPPLE_RIM_HALF_WIDTH_H: radial bin, trend width and rim window, defaults 8 per dx, 2 h and 4 h
+  DT_RIPPLE_REFERENCE_RENDER: an earlier attempt's render folder whose unfiltered diagnostic view is measured beside this run's, default none
+  DT_RELIEF_FILTER: off, on or auto, default off; auto filters a ripple fixed in metres at or below DT_RELIEF_CUTOFF_H smoothing lengths (default 2) whose native-cell rim residual locks to the shell phase with coherence at least DT_RIPPLE_LOCK_COHERENCE (default 0.5)
+  DT_SCENES_EXPOSURE_STOPS: exposure-change confounder stops applied in the camera model, default -1,0,1
+  DT_RANGE_SAMPLES, DT_RANGE_DETECT_SIGMA: range returns per capture and the standard errors a change must exceed, defaults 1 and 3
+  DT_SUNSHIELD_CLASS: semantic class measured for the D-apmc5-348 deviation, default sunshield_membrane
+  DT_SCENES_LWIR_INPUT: D-apmc5-349 hook for lane L7's LWIR frames, recorded and not consumed, default none
+  DT_TARGET: target whose configuration composes the scene, default jwst
+  DT_SCENES_SWAP_TARGET: target the swap records exercise, default roman
+  DT_SEED: project seed, default 50; each anomaly draws from the seed plus its global anomaly id
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+  DT_CP1B_ATTEMPT, DT_DAMAGE_SOURCES_ATTEMPT, DT_SPH_MATERIALS_ATTEMPT: physics and source attempts, required
+  DT_ASSETS_ROOT: published asset tree, default /data/shared/assets
+  DT_RAW_MANIFEST: shared raw manifest that pins the optical-constant digests, default /data/shared/raw/manifest.csv
+  DT_CIE_DIR: team CIE cache with its manifest, default data/cie
+  DT_SCENES_RENDER_PRESETS: family, confounders or all, default confounders in test mode and all in full mode
+  DT_SCENES_DIAGNOSTIC_NEAR_MULTIPLE: diagnostic camera range over the capture camera's near plane, default 1.5
+  DT_SCENES_DIAGNOSTIC_TARGET_PX: pixels the damage spans in the diagnostic view, default 256
+  DT_SCENES_OCCLUSION_TOLERANCE_M: margin a blocking hit must keep before the site, default 0.01 m
+  DT_SCENES_SITE_ATTEMPTS: seeded host-face draws before a site is refused, default 64
+  DT_SCENES_MAX_PATCH_FACES: largest host patch grown around one site, default 4096
+  DT_SCENES_PROBE_S: device sampling window of the GPU probe during the damaged capture, default 120 s
+  DT_SCENES_CAPTURE_HEARTBEAT_S: capture progress print cadence, default 30 s
+  DT_SCENES_EXPECTED_GPUS: CUDA devices the allocation must expose, default 1
+  DT_DAMAGE_MESH_CELL_FRACTION: micro-mesh vertex spacing over the physics map cell, default 1.0
+  DT_DAMAGE_DIAMETER_PERCENTILE: radius percentile enclosing the damaged cells, default 95
+  DT_DAMAGE_SPALL_RTOL: relative tolerance for a particle at the run's tension cutoff, default 1e-9
+  DT_DAMAGE_REPRO_RTOL: relative agreement that marks a rebuilt metric an exact reproduction, default 1e-6
+  DT_DAMAGE_REPRO_CELLS: largest rebuilt-minus-table length difference accepted, in map cells, default 1.0
+  DT_DAMAGE_REPRO_INTERPOLATE: read the radial profile with bin interpolation as the executed CP1b notebook did, default 1
+  DT_SPH_EJECTA_SPEED_FRAC: the CP1b ejecta cut, default 0.02
+  G1_12S_RESOLVABLE_PIXELS, G1_12S_CONTRAST_*: observability thresholds shared with programs/anomaly_visibility.py
+status: executed
+runs_of_record:
+  - attempt: anomaly_scene_composer_v2__20261004T200104Z__apmc5__7da1f7
+    slurm_job: 10440
+    commit: 325000f5
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_composer_v2__20261004T200104Z__apmc5__7da1f7/attempt
+    proof_set: docs/notebooks/anomaly_scene_composer_v2_full_7da1f7
+    note: "C3-energy crater scene on Segment_13, job 10440, CP4 panel"
+  - attempt: anomaly_scene_composer_v2__20261005T023201Z__apmc5__9db9a5
+    slurm_job: 10604
+    commit: f610aece
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_composer_v2__20261005T023201Z__apmc5__9db9a5/attempt
+    proof_set: docs/notebooks/anomaly_scene_composer_v2_full_9db9a5
+    note: "laboratory-energy microcrater scene on Segment_13, job 10604 (D-apmc5-504)"
+  - attempt: anomaly_scene_composer_v2__20261005T030339Z__apmc5__63581a
+    slurm_job: 10624
+    commit: 103a7cee
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_composer_v2__20261005T030339Z__apmc5__63581a/attempt
+    proof_set: docs/notebooks/anomaly_scene_composer_v2_full_63581a
+    note: "C3-energy crater record 3 on Segment_13, job 10624 (D-apmc5-507, D-apmc5-510)"
+  - attempt: anomaly_scene_composer_v2__20261005T030339Z__apmc5__6467c8
+    slurm_job: 10625
+    commit: 103a7cee
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_composer_v2__20261005T030339Z__apmc5__6467c8/attempt
+    proof_set: docs/notebooks/anomaly_scene_composer_v2_full_6467c8
+    note: "microcrater record 4 on Segment_05, job 10625 (D-apmc5-507)"
+  - attempt: anomaly_scene_composer_v2__20261005T032836Z__apmc5__030795
+    slurm_job: 10656
+    commit: 067927a9
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_composer_v2__20261005T032836Z__apmc5__030795/attempt
+    proof_set: docs/notebooks/anomaly_scene_composer_v2_full_030795
+    note: "C3-energy crater record 5 on Segment_17, job 10656 (D-apmc5-510)"
+  - attempt: anomaly_scene_composer_v2__20261005T042408Z__apmc5__eb3b45
+    slurm_job: 10697
+    commit: 74ae5e97
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_composer_v2__20261005T042408Z__apmc5__eb3b45/attempt
+    proof_set: docs/notebooks/anomaly_scene_composer_v2_full_eb3b45
+    note: "C3-energy crater record 6 on Segment_06, job 10697 (D-apmc5-514)"
+  - attempt: anomaly_scene_composer_v2__20261005T042408Z__apmc5__2d9489
+    slurm_job: 10698
+    commit: 74ae5e97
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/anomaly_scene_composer_v2__20261005T042408Z__apmc5__2d9489/attempt
+    proof_set: docs/notebooks/anomaly_scene_composer_v2_full_2d9489
+    note: "C3-energy crater record 7 on Segment_01, job 10698 (D-apmc5-514)"
+source: notebooks/experiments/semantics_zones_anomalies/anomaly_scene_composer_v2.py
+entrypoint: sbatch/run_anomaly_scene_composer_v2.sbatch

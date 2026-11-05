@@ -1,0 +1,74 @@
+# The required scene hierarchy and safety regions, as data rather than literals inside a notebook cell.
+# Sourced from digital_twin_plan_rev5.md section 1 (main deliverables), section 5 quality floors, and the
+# proposal's validation dimensions. Counts are the ratified floors: a bar may be raised, never lowered.
+# Patterns are matched against prim paths by the contract validator, so a rename is a change here, not in code.
+
+extra_required_subtrees:
+  - inspector
+
+components:
+  primary_mirror_segments:
+    pattern: '/PrimaryMirror/Segment_'
+    count: 18
+    compare: exactly
+    type: Xform
+    note: the 6.5 m segmented gold primary. The floor is that each segment is individually posable, so the check is for a transformable prim rather than a mesh; a segment carries its geometry by reference underneath its own transform.
+  secondary_support:
+    pattern: '/SecondarySupport'
+    count: 1
+    compare: at_least
+    type: ''
+    note: the secondary mirror support structure and its struts
+  sunshield_layers:
+    pattern: '/Sunshield/Layer_'
+    count: 5
+    compare: exactly
+    type: Xform
+    note: five separate membrane layers, not one merged shell, so per-layer occlusion is representable. Each layer is a transformable prim carrying its membrane by reference, for the same reason the segments are.
+  spacecraft_bus:
+    pattern: '/Bus'
+    count: 1
+    compare: at_least
+    type: ''
+    note: the warm side bus carrying the spacecraft systems
+  isim:
+    pattern: '/ISIM'
+    count: 1
+    compare: at_least
+    type: ''
+    note: the integrated science instrument module on the cold side
+  solar_array:
+    pattern: '/SolarArray'
+    count: 1
+    compare: at_least
+    type: ''
+    note: the solar array, the only subtree carrying an albedo map in the recovered network
+  antenna:
+    pattern: '/Antenna'
+    count: 1
+    compare: at_least
+    type: ''
+    note: the high gain antenna assembly
+  star_trackers:
+    pattern: '/StarTracker'
+    count: 1
+    compare: at_least
+    type: ''
+    note: star tracker heads, a keep-out consideration for the inspector approach
+
+zones:
+  approach_corridor:
+    path: /World/Zones/ApproachCorridor
+    note: the volume the inspector may transit; dimensions are knobs with provenance, authored in week 3
+  keep_out_shell:
+    path: /World/Zones/KeepOutShell
+    note: the inner boundary the inspector may never cross, sized from the observatory envelope
+  standoff_shell:
+    path: /World/Zones/StandoffShell
+    note: the nominal inspection distance the policy holds
+  mirror_survey_zone:
+    path: /World/Zones/MirrorSurvey
+    note: the region a mirror survey task must cover
+  sunshield_survey_zone:
+    path: /World/Zones/SunshieldSurvey
+    note: the region a sunshield survey task must cover

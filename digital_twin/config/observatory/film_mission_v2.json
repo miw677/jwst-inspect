@@ -1,0 +1,805 @@
+{
+  "schema": "observatory-film-v1",
+  "title": "VERITAS H mission, five-minute cut: Earth launch, JWST encounter, Roman encounter, Earth capture",
+  "purpose": "The connected inspector mission in under five minutes as one native take: the recorded archive flies VERITAS from liftoff at 180 s/s through ascent, arrivals, departures and the Earth capture burn, each seek landing just before its mission event; each telescope dwell reseeds its pinned ephemeris and runs the proximity controller live for a 20 s approach, then frames the telescope; cruises and the captured coast hold 8 s at the Director's Coast hour/s. The full surveys with their mounted-camera photographs are the retained B5 sequences, not part of this cut. Every camera action is waited on, the transport plays through every dwell, and the sky rule holds as in film_mission_v1.",
+  "transport": {
+    "require_playing": true,
+    "require_encounter_complete": false
+  },
+  "years": [
+    2026
+  ],
+  "playback": {
+    "rate_s_per_s": 3600.0,
+    "label": "Coast hour/s",
+    "chapter_rates": {
+      "ascent_and_burns": 180.0,
+      "proximity": 60.0
+    },
+    "note": "Cruise chapters request the Director's Coast hour/s rate; ascent, arrivals, departures and the capture burn request 180 s/s; the proximity chapters request 60 s/s, which the solver bounds at about 16 simulated seconds per wall second, so each encounter is shown for its first minutes of approach."
+  },
+  "sky_rule": {
+    "default": "daylight camera, physical sky",
+    "planet": "a chapter that arrives at a body, a telescope or VERITAS at physical dimensions opens with the daylight camera and the physical sky",
+    "zoomed_out": "a chapter framed on Earth and the telescopes together, the transfer context or the solar system runs the dark-sky camera and the enhanced sky"
+  },
+  "chapters": [
+    {
+      "id": "overview",
+      "title": "Solar system overview before the mission, dark-sky camera and enhanced sky",
+      "sky": "zoomed_out",
+      "actions": [
+        [
+          "renderer",
+          {
+            "mode": "pathtraced"
+          }
+        ],
+        [
+          "frame",
+          {
+            "frame": "heliocentric"
+          }
+        ],
+        [
+          "rate",
+          {
+            "value": 3600.0
+          }
+        ],
+        [
+          "play",
+          {}
+        ],
+        [
+          "sky",
+          {
+            "enhanced": true
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "dark_sky"
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "Sun",
+            "preset": "solar_system",
+            "transition_s": 4.0
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 6.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 2.5,
+          "pitch_deg_per_s": 0.3
+        }
+      }
+    },
+    {
+      "id": "mission-start",
+      "title": "Earth two minutes before liftoff: the recorded mission is loaded, daylight camera",
+      "sky": "planet",
+      "actions": [
+        [
+          "mission",
+          {
+            "running": true
+          }
+        ],
+        [
+          "seek",
+          {
+            "utc": "2026-06-10T11:29:30"
+          }
+        ],
+        [
+          "reseed",
+          {}
+        ],
+        [
+          "rate",
+          {
+            "value": 180.0
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "daylight"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": false
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "Earth",
+            "preset": "terminator",
+            "transition_s": 4.0
+          }
+        ],
+        [
+          "play",
+          {}
+        ]
+      ],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.0,
+          "pitch_deg_per_s": 0.0
+        }
+      },
+      "until": {
+        "kind": "mission_event",
+        "event": "liftoff"
+      }
+    },
+    {
+      "id": "ascent",
+      "title": "Liftoff and ascent to upper stage separation, chase camera on VERITAS H",
+      "sky": "planet",
+      "actions": [
+        [
+          "rate",
+          {
+            "value": 180.0
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "preset": "inspector_chase",
+            "transition_s": 4.0
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.5,
+          "pitch_deg_per_s": 0.2
+        }
+      },
+      "until": {
+        "kind": "mission_event",
+        "event": "upper stage separation"
+      }
+    },
+    {
+      "id": "cruise-a",
+      "title": "Leg A cruise: Earth and the telescopes with the VERITAS path, dark-sky camera and enhanced sky",
+      "sky": "zoomed_out",
+      "actions": [
+        [
+          "rate",
+          {
+            "value": 3600.0
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "dark_sky"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": true
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "EarthTelescopes",
+            "transition_s": 4.0
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 8.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.0,
+          "pitch_deg_per_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "leg-a-arrival",
+      "title": "Leg A arrival burn end and station arrival at JWST, chase camera",
+      "sky": "planet",
+      "actions": [
+        [
+          "seek",
+          {
+            "utc": "2026-07-16T11:57:50"
+          }
+        ],
+        [
+          "reseed",
+          {}
+        ],
+        [
+          "rate",
+          {
+            "value": 180.0
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "daylight"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": false
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "preset": "inspector_chase",
+            "transition_s": 4.0
+          }
+        ],
+        [
+          "play",
+          {}
+        ]
+      ],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.0,
+          "pitch_deg_per_s": 0.1
+        }
+      },
+      "until": {
+        "kind": "mission_event",
+        "event": "leg_a arrival at JWST"
+      }
+    },
+    {
+      "id": "jwst-handover",
+      "title": "JWST dwell: handover to the proximity controller, approach to the survey ring",
+      "sky": "planet",
+      "actions": [
+        [
+          "seek",
+          {
+            "utc": "2026-07-16T12:10:50"
+          }
+        ],
+        [
+          "reseed",
+          {}
+        ],
+        [
+          "encounter",
+          {
+            "running": true,
+            "config": "encounter_jwst.json"
+          }
+        ],
+        [
+          "rate",
+          {
+            "value": 60.0
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "preset": "inspector_chase",
+            "transition_s": 4.0
+          }
+        ],
+        [
+          "play",
+          {}
+        ]
+      ],
+      "dwell": {
+        "seconds": 20.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 0.8,
+          "pitch_deg_per_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "jwst-view",
+      "title": "JWST retreat: final mounted-camera photograph and completed departure clearance",
+      "sky": "planet",
+      "actions": [
+        [
+          "focus",
+          {
+            "target": "JWST",
+            "preset": "shield_edge",
+            "transition_s": 4.0
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 8.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.5,
+          "pitch_deg_per_s": 0.2
+        }
+      }
+    },
+    {
+      "id": "hop-to-roman-departure",
+      "title": "Leg B departure burn from the JWST station, chase camera",
+      "sky": "planet",
+      "actions": [
+        [
+          "encounter",
+          {
+            "running": false
+          }
+        ],
+        [
+          "mission",
+          {
+            "running": true
+          }
+        ],
+        [
+          "seek",
+          {
+            "utc": "2026-08-25T13:00:20"
+          }
+        ],
+        [
+          "reseed",
+          {}
+        ],
+        [
+          "rate",
+          {
+            "value": 180.0
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "preset": "inspector_chase",
+            "transition_s": 4.0
+          }
+        ],
+        [
+          "play",
+          {}
+        ]
+      ],
+      "dwell": {
+        "seconds": 8.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.0,
+          "pitch_deg_per_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "cruise-b",
+      "title": "Leg B cruise between the two telescopes, dark-sky camera and enhanced sky",
+      "sky": "zoomed_out",
+      "actions": [
+        [
+          "rate",
+          {
+            "value": 3600.0
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "dark_sky"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": true
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "EarthTelescopes",
+            "transition_s": 4.0
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 8.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.0,
+          "pitch_deg_per_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "leg-b-arrival",
+      "title": "Leg B arrival at Roman, chase camera",
+      "sky": "planet",
+      "actions": [
+        [
+          "seek",
+          {
+            "utc": "2026-10-06T11:57:50"
+          }
+        ],
+        [
+          "reseed",
+          {}
+        ],
+        [
+          "rate",
+          {
+            "value": 180.0
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "daylight"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": false
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "preset": "inspector_chase",
+            "transition_s": 4.0
+          }
+        ],
+        [
+          "play",
+          {}
+        ]
+      ],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.0,
+          "pitch_deg_per_s": 0.1
+        }
+      },
+      "until": {
+        "kind": "mission_event",
+        "event": "leg_b arrival at Roman"
+      }
+    },
+    {
+      "id": "roman-handover",
+      "title": "Roman dwell: handover to the proximity controller, approach to the survey ring",
+      "sky": "planet",
+      "actions": [
+        [
+          "seek",
+          {
+            "utc": "2026-10-06T12:10:50"
+          }
+        ],
+        [
+          "reseed",
+          {}
+        ],
+        [
+          "encounter",
+          {
+            "running": true,
+            "config": "encounter_roman.json"
+          }
+        ],
+        [
+          "rate",
+          {
+            "value": 60.0
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "preset": "inspector_chase",
+            "transition_s": 4.0
+          }
+        ],
+        [
+          "play",
+          {}
+        ]
+      ],
+      "dwell": {
+        "seconds": 20.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 0.8,
+          "pitch_deg_per_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "roman-view",
+      "title": "Roman second survey pass: mounted-camera photograph, then the full vehicle circuit",
+      "sky": "planet",
+      "actions": [
+        [
+          "focus",
+          {
+            "target": "Roman",
+            "preset": "optics_three_quarter",
+            "transition_s": 4.0
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 8.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.5,
+          "pitch_deg_per_s": 0.2
+        }
+      }
+    },
+    {
+      "id": "return-departure",
+      "title": "Leg C departure burn from the Roman station, chase camera",
+      "sky": "planet",
+      "actions": [
+        [
+          "encounter",
+          {
+            "running": false
+          }
+        ],
+        [
+          "mission",
+          {
+            "running": true
+          }
+        ],
+        [
+          "seek",
+          {
+            "utc": "2026-10-09T13:00:20"
+          }
+        ],
+        [
+          "reseed",
+          {}
+        ],
+        [
+          "rate",
+          {
+            "value": 180.0
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "preset": "inspector_chase",
+            "transition_s": 4.0
+          }
+        ],
+        [
+          "play",
+          {}
+        ]
+      ],
+      "dwell": {
+        "seconds": 8.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.0,
+          "pitch_deg_per_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "cruise-c",
+      "title": "Leg C cruise back toward Earth, dark-sky camera and enhanced sky",
+      "sky": "zoomed_out",
+      "actions": [
+        [
+          "rate",
+          {
+            "value": 3600.0
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "dark_sky"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": true
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "EarthTelescopes",
+            "transition_s": 4.0
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 8.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.0,
+          "pitch_deg_per_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "earth-capture",
+      "title": "Earth capture burn at perigee, chase camera",
+      "sky": "planet",
+      "actions": [
+        [
+          "seek",
+          {
+            "utc": "2026-11-11T19:15:00"
+          }
+        ],
+        [
+          "reseed",
+          {}
+        ],
+        [
+          "rate",
+          {
+            "value": 180.0
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "daylight"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": false
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "VERITAS",
+            "preset": "inspector_chase",
+            "transition_s": 4.0
+          }
+        ],
+        [
+          "play",
+          {}
+        ]
+      ],
+      "dwell": {
+        "seconds": 0.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.0,
+          "pitch_deg_per_s": 0.1
+        }
+      },
+      "until": {
+        "kind": "mission_event",
+        "event": "leg_c arrival at Earth"
+      }
+    },
+    {
+      "id": "captured-coast",
+      "title": "Two days of the captured orbit, Earth and the telescopes, dark-sky camera and enhanced sky",
+      "sky": "zoomed_out",
+      "actions": [
+        [
+          "rate",
+          {
+            "value": 3600.0
+          }
+        ],
+        [
+          "exposure",
+          {
+            "mode": "dark_sky"
+          }
+        ],
+        [
+          "sky",
+          {
+            "enhanced": true
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "EarthTelescopes",
+            "transition_s": 4.0
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 8.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 1.0,
+          "pitch_deg_per_s": 0.1
+        }
+      }
+    },
+    {
+      "id": "finale",
+      "title": "Return to the solar system overview",
+      "sky": "zoomed_out",
+      "actions": [
+        [
+          "frame",
+          {
+            "frame": "heliocentric"
+          }
+        ],
+        [
+          "focus",
+          {
+            "target": "Sun",
+            "preset": "solar_system",
+            "transition_s": 4.0
+          }
+        ]
+      ],
+      "dwell": {
+        "seconds": 6.0,
+        "motion": {
+          "kind": "orbit",
+          "yaw_deg_per_s": 2.5,
+          "pitch_deg_per_s": 0.3
+        }
+      }
+    }
+  ]
+}

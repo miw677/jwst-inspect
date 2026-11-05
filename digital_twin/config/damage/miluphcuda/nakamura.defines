@@ -1,0 +1,16 @@
+# Compile-time overrides on the pinned upstream include/parameter.h that reproduce test_cases/nakamura/parameter.h.
+# The upstream test case predates FAST_INTEGRATION_SCHEME, a late-stage granular-flow switch, so it is turned off here.
+FRAGMENTATION 1
+DAMAGE_ACTS_ON_S 1
+VON_MISES_PLASTICITY 1
+COLLINS_PLASTICITY_SIMPLE 0
+PALPHA_POROSITY 0
+STRESS_PALPHA_POROSITY 0
+MAX_NUM_FLAWS 40
+MAX_NUM_INTERACTIONS 200
+VARIABLE_SML 0
+INTEGRATE_SML 0
+READ_INITIAL_SML_FROM_PARTICLE_FILE 0
+TOO_MANY_INTERACTIONS_KILL_PARTICLE 0
+MORE_OUTPUT 0
+FAST_INTEGRATION_SCHEME 0

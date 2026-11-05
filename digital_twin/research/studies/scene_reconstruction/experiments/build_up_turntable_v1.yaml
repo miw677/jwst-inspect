@@ -1,0 +1,59 @@
+schema: digital-twin-experiment-v1
+id: build_up_turntable_v1
+study: scene_reconstruction
+protocol: build_up_turntable_v1
+task_cards: [G1-15S]
+inputs:
+  - role: scene
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda
+  - role: exposure_calibration
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/lighting_exposure_v1.json
+outputs:
+  - usd/jwst_build_up_rotation.usda
+  - frames/chunk_*/
+  - jwst_build_up_turntable.mp4
+  - jwst_build_up_turntable_poster.png
+  - jwst_build_up_turntable.sidecar.json
+  - progress.jsonl
+knobs:
+  DT_TURNTABLE_SCENE: the pinned scene release the layer sublayers
+  DT_TURNTABLE_LIGHTING: the release lighting preset whose calibrated exposure is held
+  DT_TURNTABLE_WIDTH, DT_TURNTABLE_HEIGHT: frame size, default 3840 by 2160
+  DT_TURNTABLE_TOTAL_SPP: path-traced samples per pixel, default 128 as in the production settings
+  DT_TURNTABLE_CHUNK_FRAMES: the checkpoint interval, frames per capture launch
+  DT_TURNTABLE_WORKERS: concurrent capture launches
+  DT_TURNTABLE_TEST_FRAMES: frames rendered in test mode
+  DT_CAPTURE_TIME_SETTLE_UPDATES, DT_CAPTURE_TIME_CODE_TOLERANCE: timeline settling and read-back tolerance in capture_suite
+  DEMO_*: the build-up motion, order and camera, see tools/jwst_build_up_rotation.py
+serves:
+  - G1-15S, the build-up turntable shot (request 213)
+status: executed
+finding: docs/findings/g1_15s_build_up_turntable_finding.md
+attempts:
+  - root: records/runs/scene_reconstruction/build_up_turntable_v1__20261025T163849Z__apmc5__5ab19b
+    role: run_of_record
+    note: "full mode at 1eb5c26b with a clean tree, team card, 12 slices, 3 workers: launch A (job 26076) finished chunks 0 to 19 and was cancelled as the interruption test; launch B (job 26090) skipped those 20, redid the 3 in flight (31 partial frames kept under frames/interrupted/) and encoded 777 frames, every sidecar presentation with its read-back time code 0 to 776"
+  - root: records/runs/scene_reconstruction/build_up_turntable_v1__20261025T160627Z__apmc5__a9ddb8
+    role: ladder
+    note: "test mode, 96 frames, 1 worker on 4 slices, job 26066: 896 s"
+  - root: records/runs/scene_reconstruction/build_up_turntable_v1__20261025T162124Z__apmc5__7e84cb
+    role: ladder
+    note: "test mode, 96 frames, 2 workers on 8 slices, job 26069: 562 s"
+  - root: records/runs/scene_reconstruction/build_up_turntable_v1__20261025T163055Z__apmc5__f0f513
+    role: ladder
+    note: "test mode, 96 frames, 3 workers on 12 slices, job 26073: 437 s, the operating point"
+  - root: records/runs/scene_reconstruction/build_up_turntable_v1__20261025T181755Z__apmc5__4f6a47
+    role: test
+    note: "test mode at 64831f17, job 26091: each chunk logged as it finished, before the sequence closed"
+  - root: records/runs/scene_reconstruction/build_up_turntable_v1__20261025T160104Z__apmc5__812e38
+    role: test
+    note: "first structural test at 1eb5c26b, job 26062, 4 frames"
+  - root: records/runs/scene_reconstruction/build_up_turntable_v1__20261025T185749Z__apmc5__a56954
+    role: check
+    note: "Script Editor wrapper in headless Isaac Sim at d06b34b2, job 26114: applied when opened as a file and when pasted with DT_PACKAGE_ROOT (one layer, frames 0 to 776 at 60 fps), refused when pasted with no location"
+  - root: records/runs/scene_reconstruction/build_up_turntable_v1__20261025T185544Z__apmc5__ebc359
+    role: superseded
+    note: "the same check at 4d46dc55, job 26113, read the timeline before Kit applied it"
+  - root: records/runs/scene_reconstruction/snapshots_2026-10-25/g1_15s_turntable_ops
+    role: operations
+    note: "scheduler accounting, ECC after the runs, per-minute DCGM clock and power of the team and admin cards, and the power governor's clock-lock writes on the team card"

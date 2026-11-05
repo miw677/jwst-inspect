@@ -1,0 +1,205 @@
+{
+  "policy": "Group 1 Phase 1 ratified acceptance floors",
+  "ratified_utc": "2026-08-02T15:38:40+00:00",
+  "authoriser": "apmc5",
+  "rule": "a knob may move a bar in the stricter direction; moving it in the looser direction than its ratified floor is a hard failure regardless of environment overrides",
+  "plan_revision": 5,
+  "floors": {
+    "SEGMENTS_REQUIRED": {
+      "direction": "min",
+      "floor": 18,
+      "note": "eighteen primary mirror segments, published observatory composition"
+    },
+    "SUNSHIELD_LAYERS_REQUIRED": {
+      "direction": "min",
+      "floor": 5,
+      "note": "five sunshield membrane layers, published observatory composition"
+    },
+    "LABEL_COVERAGE_FLOOR": {
+      "direction": "min",
+      "floor": 1.0,
+      "note": "every renderable gprim under a labeled ancestor"
+    },
+    "TEX_PIXEL_TOL": {
+      "direction": "max",
+      "floor": 0.0,
+      "note": "texture conversion is bit-exact in decoded float space"
+    },
+    "SCALE_TOL_FRAC": {
+      "direction": "max",
+      "floor": 0.05,
+      "note": "landmark residual band for a scale claim"
+    },
+    "SWEEP_FRAMES": {
+      "direction": "min",
+      "floor": 20,
+      "note": "timed frames per samples-per-pixel setting per block",
+      "exempt_modes": [
+        "test"
+      ]
+    },
+    "SWEEP_BLOCKS": {
+      "direction": "min",
+      "floor": 3,
+      "note": "independent persistent-process blocks per device",
+      "exempt_modes": [
+        "test"
+      ]
+    },
+    "GATE_OCCUPANCY_MIN": {
+      "direction": "min",
+      "floor": 0.08,
+      "note": "subject occupancy floor"
+    },
+    "GATE_LUM_P50_MIN": {
+      "direction": "min",
+      "floor": 18.0,
+      "note": "median subject luminance floor"
+    },
+    "GATE_CONTRAST_MIN": {
+      "direction": "min",
+      "floor": 8.0,
+      "note": "subject luminance standard deviation floor"
+    },
+    "GATE_EDGE_DENSITY_MIN": {
+      "direction": "min",
+      "floor": 0.02,
+      "note": "subject edge density floor"
+    },
+    "GATE_CLASS_PIXEL_FLOOR": {
+      "direction": "min",
+      "floor": 200,
+      "note": "per-class visible pixel floor"
+    },
+    "GATE_SHADOW_CLIP_MAX": {
+      "direction": "max",
+      "floor": 0.35,
+      "note": "shadow clipping ceiling"
+    },
+    "GATE_OVERLAY_OCCLUSION_MAX": {
+      "direction": "max",
+      "floor": 0.35,
+      "note": "zone overlay occlusion ceiling"
+    },
+    "BASELINE_SAT_MAX": {
+      "direction": "max",
+      "floor": 0.2,
+      "note": "highlight saturation ceiling"
+    },
+    "BASELINE_EDGE_MAX": {
+      "direction": "max",
+      "floor": 0.02,
+      "note": "frustum margin clipping ceiling"
+    },
+    "BASELINE_NONBG_MIN": {
+      "direction": "min",
+      "floor": 0.02,
+      "note": "non-background content floor"
+    },
+    "REGISTRY_COVERAGE_FLOOR": {
+      "direction": "min",
+      "floor": 1.0,
+      "note": "every final-manifest path carries one current provenance record"
+    },
+    "CLASS_VIEW_MIN_TARGET_FRAC": {
+      "direction": "min",
+      "floor": 0.05,
+      "note": "a class-targeted view must put at least this share of pixels on the framed class; full-frame views where a component held under one percent were rejected"
+    },
+    "CLASS_VIEW_MIN_INSTANCE_PX": {
+      "direction": "min",
+      "floor": 8,
+      "note": "pixels an instance must own in its class view to count as separably visible"
+    },
+    "LABEL_PRECISION_FLOOR": {
+      "direction": "min",
+      "floor": 1.0,
+      "note": "matcher precision against the independent material-anchored instance reference"
+    },
+    "LABEL_RECALL_FLOOR": {
+      "direction": "min",
+      "floor": 1.0,
+      "note": "matcher recall against the independent material-anchored instance reference"
+    },
+    "PHYSICS_COLLIDER_COVERAGE_FLOOR": {
+      "direction": "min",
+      "floor": 1.0,
+      "note": "every labeled component instance carries a collision approximation"
+    },
+    "PHYSICS_SMOKE_DRIFT_MAX": {
+      "direction": "max",
+      "floor": 0.001,
+      "note": "center-of-mass drift ceiling in stage units across the zero-gravity smoke window; a body at rest stays at rest to solver precision"
+    },
+    "PHYSICS_OVERLAP_FRAC_MAX": {
+      "direction": "max",
+      "floor": 0.9,
+      "note": "share of sampled colliders permitted to overlap another collider; the previous 1.0 admitted every possible measurement and so tested nothing"
+    },
+    "PHYSICS_LOD_FIDELITY_TOL_FRAC": {
+      "direction": "max",
+      "floor": 0.1,
+      "note": "per-class collider fidelity limit as a share of that class's own bounding diagonal, replacing a single 2.5 m scalar that a mirror segment passed trivially and a membrane could not fail"
+    },
+    "PHYSICS_LOD_FIDELITY_TOL_FLOOR_M": {
+      "direction": "max",
+      "floor": 0.25,
+      "note": "smallest absolute per-class limit the fractional derivation may produce, so a sub-metre class is held to a reachable bar rather than to ray-sampling resolution"
+    },
+    "PHYSICS_LOD_MEASURED_MIN": {
+      "direction": "min",
+      "floor": 2,
+      "note": "distinct collider levels that must survive de-duplication; two levels whose distance arrays are bit-identical are one level, and a fidelity-versus-cost recommendation between them measures nothing"
+    },
+    "SWEEP_QUALITY_HIGHLIGHT_TOL": {
+      "direction": "max",
+      "floor": 0.02,
+      "note": "convergence tolerance in the highlight band, which is the band this phase reads appearance from; a single whole-image tolerance let shadow noise set the verdict for both"
+    },
+    "SWEEP_QUALITY_SHADOW_TOL": {
+      "direction": "max",
+      "floor": 0.1,
+      "note": "convergence tolerance in the shadow band, deliberately looser than the highlight band and still a bar rather than an absence of one"
+    },
+    "SWEEP_QUALITY_REFERENCE_REPEATS": {
+      "direction": "min",
+      "floor": 2,
+      "note": "independent renders of the reference per block; a single-launch reference cannot separate a sample count's error from the reference's own noise, which is the defect that left the phase 1 sweep unable to resolve itself"
+    },
+    "SWEEP_DENOISER_OFF_REPEATS": {
+      "direction": "min",
+      "floor": 2,
+      "note": "renders in the denoiser-off arm, so the denoiser is a declared and tested condition rather than an undocumented default running under every measurement",
+      "exempt_modes": [
+        "test"
+      ]
+    },
+    "SWEEP_LOD_PILOT": {
+      "direction": "min",
+      "floor": 1,
+      "note": "the G1-17 entry pilot runs on every scientific run; it is what publishes the render instrument's noise floor, and week 3 may not commit sweep hours without one",
+      "exempt_modes": [
+        "test"
+      ]
+    },
+    "SWEEP_LOD_PILOT_REPEATS": {
+      "direction": "min",
+      "floor": 3,
+      "note": "renders per arm per camera in the pilot; the within-arm spread is the noise floor itself, and two points estimate it poorly",
+      "exempt_modes": [
+        "test"
+      ]
+    },
+    "SWEEP_LOD_PILOT_DETECT_RATIO": {
+      "direction": "min",
+      "floor": 3.0,
+      "note": "multiple of the measured repeat noise the between-arm difference must clear before an LOD difference counts as detected; below it the curve is a picture of the instrument"
+    }
+  },
+  "amended_utc": "2026-08-10T02:24:54+00:00",
+  "amendments": [
+    "2026-08-02: added the class-targeted visibility and label-matcher floors introduced with component instance identity",
+    "2026-08-06: plan revision 4; added the G1-20 physics floors (collider coverage, zero-gravity drift ceiling)",
+    "2026-08-09: plan revision 5; ratified the remediation floors the phase 1 review required, being the real collider overlap ceiling and per-class fidelity limits with an absolute floor and a de-duplicated level count, the per-band convergence tolerances, the multi-launch reference and the denoiser-off arm, and the LOD noise-floor pilot with its detection ratio"
+  ]
+}

@@ -1,0 +1,29 @@
+schema: digital-twin-experiment-v1
+id: roman_stationkeeping_v1
+study: reuse_reproduction
+protocol: native_observatory_v1
+week_navigation: week_08
+inputs:
+- role: observatory_world_publication
+  path: /data/shared/assets/digital_twin/solar_system_observatory_v1
+- role: development_attempt
+  path: /data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/attempt
+- role: runtime_configuration
+  path: config/observatory/observatory.json
+outputs:
+- outputs/validation/roman_stationkeeping/<id>/result.json
+- outputs/mission_design/latest.json
+- outputs/validation/roman_controlled_resume/<id>/result.json
+knobs:
+  OBS_STATIONKEEPING_HORIZON_S: independent check horizon
+  OBS_STATIONKEEPING_CORRECTION_TOL_M: correction acceptance tolerance
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: executed
+attempts:
+  - root: /data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/attempt
+    note: controlled stationkeeping failed at its fourth correction opportunity; the served Roman arc is not extrapolated and the mission dwells inside it
+requirements:
+- OBS-06
+successor_step: 6
+goal: Diagnose the sustained Roman stationkeeping failure at its fourth correction opportunity from the retained receipts, resolve a continuous target branch on official coverage with qualified engineering extrapolation, and pass an independent full-horizon propagation check before native promotion.
+evidence_bar: native receipts in the allocated attempt, the OBS ledger axes advanced in the handoff record, and an executed notebook set; a directory that exists is not a pass

@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "floodlight_attribution_v1_full_b44053",
+ "description": "G1-27 rerun under the capture fix f3b5f984, Roman v4 grazing_relief, three arms at 128 samples, job 24987",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/floodlight_attribution_v1__20261021T141801Z__sbaral__b44053",
+ "created_utc": "2026-10-21T15:38:09Z",
+ "collected_by": "sbaral",
+ "portable": {
+  "replacements": {
+   "floodlight_attribution_v1": {
+    "ipynb": 113,
+    "html": 112,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "floodlight_attribution_v1_full_b44053/floodlight_attribution_v1.ipynb",
+   "stage": "floodlight_attribution_v1",
+   "kind": "ipynb",
+   "sha256": "824f3c7a9b115c0102f78a4fd78e2c4ffbd1a4802fd34beda6b4a084aa2887d5",
+   "bytes": 469738,
+   "source_sha256": "d51f2bbb97e969ffe71e233f017c57e2fa9e7b1b18ee8f468a79b42b195b589d",
+   "run_id": "20261021T144057Z_floodlight_attribution_v1_full",
+   "slurm_job_id": "24987",
+   "run_mode": "full"
+  },
+  {
+   "path": "floodlight_attribution_v1_full_b44053/floodlight_attribution_v1.html",
+   "stage": "floodlight_attribution_v1",
+   "kind": "html",
+   "sha256": "6aeff5bc5a4c202b8189585065b1140cf50c92eafc6adfd3c57062d22a1e5026",
+   "bytes": 882801,
+   "source_sha256": "b7bf7eb605652e70e604bf60c51801066914f7e8ab7abd6f3169fb0819d1dd09",
+   "run_id": "20261021T144057Z_floodlight_attribution_v1_full",
+   "slurm_job_id": "24987",
+   "run_mode": "full"
+  },
+  {
+   "path": "floodlight_attribution_v1_full_b44053/floodlight_attribution_v1.pdf",
+   "stage": "floodlight_attribution_v1",
+   "kind": "pdf",
+   "sha256": "d5b86f63e92f74e3ce3a23e11f79914f9417ee0a9da04205d2e87bf058d16101",
+   "bytes": 455494,
+   "source_sha256": "eec2aea187e6c545aadaf473db86954637789893b70859e21aa8f07609d8a090",
+   "run_id": "20261021T144057Z_floodlight_attribution_v1_full",
+   "slurm_job_id": "24987",
+   "run_mode": "full"
+  }
+ ]
+}

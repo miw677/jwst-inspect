@@ -1,0 +1,93 @@
+# Experiment layer for floodlight_attribution_v1 (G1-14, G1-08); overridable with DT_<NAME>.
+# The notebook renders one mission scene combination's declared views with the inspector's lights on and off under each setting arm, to attribute the darkening job 14800 measured.
+layer: experiment
+experiment: floodlight_attribution_v1
+knobs:
+  FA_PACKAGE:
+    value: /data/shared/assets/digital_twin/mission_scene/versions/v3
+    note: the published mission scene the validation run of record read; pinned, never current/
+  FA_RELEASE_ROOT_PATTERN:
+    value: _inspect_scene_v[0-9_]+\.usda$
+    note: file-name pattern of the target release root whose declared views are rendered
+  FA_TARGET:
+    value: jwst
+    note: the target on which job 14800's ablations measured the floodlight effect
+  FA_SCENARIO:
+    value: healthy
+  FA_PRESET:
+    value: mirror_specular
+    note: the preset of job 14800's ablations
+  FA_ARM_SETTINGS:
+    value: '{"reference": {}, "firefly_off": {"/rtx/pathtracing/fireflyFilter/enabled": false}, "many_light_off": {"/rtx/pathtracing/lightcache/cached/enabled": false}, "denoiser_off": {"RENDER_DENOISER": false}}'
+    note: setting arms as JSON; keys starting with / are Kit launch settings read back after the stage opens, any other key is a knob of the Kit contract. The three paths are the path tracer's firefly filter (energy loss per its tooltip), many-light sampling and the OptiX denoiser, read from omni.rtx.settings.core 0.7.1 in the pinned isaac-sim-6.1.0 image
+  FA_DENOISER_KNOB:
+    value: RENDER_DENOISER
+    note: the Kit contract knob an arm overrides to turn the denoiser off
+  FA_SPP_KNOB:
+    value: TOTAL_SPP
+    note: the arm key that sets an arm's own sample count; an arm of FA_ARM_SETTINGS that carries it renders at that count
+  FA_SPP_PER_ITERATION:
+    value: 128
+    units: samples
+    note: the Kit per-iteration sample count (capture reports, kit.samples_per_iteration); an arm above it renders with --accumulate-total and must reach its count by iterations (D-mmaciejewski-002)
+  FA_HDR_ANNOTATOR:
+    value: HdrColor
+    note: the colour before the eight-bit clamp, linear in scene radiance under the linear tone map (src/dtlib/lanemetrics.py, raster_verdict_v1); read beside rgb when the annotators include it
+  FA_VIEW_NAMES:
+    value: ''
+    note: empty renders every declared view of the preset
+  FA_VIEW_NAMES_TEST:
+    value: mirror_face_on
+  FA_WIDTH:
+    value: 1920
+    units: px
+  FA_HEIGHT:
+    value: 1080
+    units: px
+  FA_TOTAL_SPP:
+    value: 128
+    units: samples
+    note: the published validation sample count, the count at which job 14800 measured the effect
+  FA_VARIANT_PRIM:
+    value: /World/Environment
+  FA_VARIANT_SET:
+    value: lighting
+  FA_INSPECTOR_ROOT:
+    value: /World/Inspector
+    note: lights under this prim are the ones turned off
+  FA_ANNOTATORS:
+    value: rgb,distance_to_camera,normals,semantic_segmentation,instance_segmentation,HdrColor
+    note: the release bundle plus the unclipped colour; jobs 15329 and 15364 ran without HdrColor
+  FA_CAPTURE_WORKERS:
+    value: 1
+    units: workers
+    note: one worker finishes the nine launches within the plan gate's small-job window
+  FA_REQUIRED_MIB:
+    value: 8400
+    units: MiB
+    note: the per-worker budget of mission_scene_validation_v1 (MSV_REQUIRED_MIB), the same scene and frame
+  FA_CAPTURE_TIMEOUT_S:
+    value: 7200.0
+    units: s
+  FA_CACHE_ENABLED:
+    value: true
+  FA_CACHE_FAMILY:
+    value: floodlight_attribution
+    note: per-arm Kit shader cache family per worker lane (D-apmc5-077)
+  FA_MAX_WARMUP_S:
+    value: 60.0
+    units: s
+    note: the normal-start ceiling of D-apmc5-041
+  FA_DEGRADED_RELAUNCHES:
+    value: 1
+    units: relaunches
+  FA_QUANTA:
+    value: 1.0
+    units: quanta
+    note: per-pixel change threshold in eight-bit linear quanta, as mission_scene_validation_v1
+  FA_POSE_ATOL:
+    value: 0.000001
+    units: scene units
+  FA_FIGURE_DPI:
+    value: 150
+    units: dpi

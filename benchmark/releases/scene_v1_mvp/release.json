@@ -1,0 +1,231 @@
+{
+  "schema": "benchmark-development-mvp-release-v1",
+  "release_id": "scene_v1_mvp_20261003",
+  "scope": "Nominal scene-v1 independent-view dataset and B6 component-segmentation models for within-scene development",
+  "source_contract_commit": "f6c4ef8daa548a5dece02890e1f74bd662813792",
+  "candidate_identity": {
+    "config_sha256": "44c3ce6e0f906a25c029c8d73678d998610d88bac4100e2091c8a3423ecf7933",
+    "experiment_id": "scene_check_3297183736a1",
+    "release_manifest_sha256": "69e6de4e91338257483e8f82643140a50738b44bc8cfbf1c50d62dc42e450bad",
+    "run_id": "run_1f99d76_prod10k_1080p_w4_20260929T161010Z",
+    "scene_sha256": "8d078b2407efe209ff107ad5f6fb572e432dc12b1955936ad9d7cde72e20bc18",
+    "schema": "b5-release-candidate-v1",
+    "seed": 50,
+    "split_identity": null
+  },
+  "dataset_root": "/data/groups/benchmark/runs/b5_10k_8470_candidate/dataset",
+  "shared_dataset_root": "/data/shared/datasets/benchmark_scene_v1_mvp_20261003",
+  "selection": {
+    "rule": "Exactly the frames in the sealed development split; pair modalities share membership",
+    "original_frames": 10000,
+    "counts": {
+      "train": 7038,
+      "val": 1455,
+      "test": 1480
+    },
+    "excluded_frames": [
+      "0186",
+      "0309",
+      "0936",
+      "1062",
+      "1255",
+      "1494",
+      "2047",
+      "2193",
+      "2426",
+      "2770",
+      "2795",
+      "3500",
+      "3628",
+      "4264",
+      "4601",
+      "4832",
+      "5024",
+      "6037",
+      "6261",
+      "6432",
+      "6797",
+      "6972",
+      "7570",
+      "8349",
+      "8530",
+      "8555",
+      "8666"
+    ],
+    "artifacts_per_frame": 8,
+    "renderer_intermediates": "Excluded: only exact finalized manifest rows are copied"
+  },
+  "acceptance": {
+    "decision": "D-chuang-011",
+    "authority": "Crystal requested this scoped development MVP in PR149",
+    "candidate_disposition": "Selected subset approved for development MVP packaging; original full candidate is not accepted as wholly quality-passing",
+    "quality_disposition": "Every selected frame passes the retained nominal per-frame checks in both reports; excluded failed frames and orphan renderer intermediates remain outside MVP",
+    "quality_not_claimed": [
+      "New image-quality assessment",
+      "Full G2-03 release acceptance",
+      "Family-held-out generalization",
+      "Operational inspection performance"
+    ],
+    "split_decision": "D-chuang-010",
+    "original_split_identity": null,
+    "later_work_not_prerequisites": [
+      "Group 1/Group 3 receiving sign-off",
+      "Temporal episodes",
+      "Anomaly coverage",
+      "Native paired inspection integration",
+      "B3 family-based evaluation and full B4 mission protocol"
+    ],
+    "asset_publication": "Not yet performed"
+  },
+  "model_seeds": [
+    1,
+    2,
+    3
+  ],
+  "pins": {
+    "dataset_schema": {
+      "kind": "repository",
+      "path": "benchmark/interface/synthetic_schema_v2.json",
+      "sha256": "258ec398512967ffdf39b57ebb87d3f518480e96086699cce3c48c7ffd037d6b",
+      "bytes": 37740
+    },
+    "semantic_contract": {
+      "kind": "repository",
+      "path": "digital_twin/interface/v1/semantic_labels_v1.json",
+      "sha256": "58feaa1e7f8aa4f2cd492dcc7df38e5661e5e09b466c7dc8f888cd89d34ed2f0",
+      "bytes": 5299
+    },
+    "class_alias_map": {
+      "kind": "repository",
+      "path": "benchmark/interface/class_alias_map.json",
+      "sha256": "06151e6a215797bfd628a93179955749248dfdd1346bc51f069c043aca58b852",
+      "bytes": 8351
+    },
+    "scorer": {
+      "kind": "repository",
+      "path": "benchmark/src/perception/metrics.py",
+      "sha256": "ca0274b8654876d510a3ac5f8b9a0e5533d96f3c2f9a59603f55298fd33655d9",
+      "bytes": 8023
+    },
+    "model_and_evaluation": {
+      "kind": "repository",
+      "path": "benchmark/src/perception/perception_baseline.py",
+      "sha256": "b016d30b2bc683120e694a39034d027c448a6164e7d7dedad7151ab26431a7ab",
+      "bytes": 59219
+    },
+    "scoring_profile": {
+      "kind": "repository",
+      "path": "benchmark/releases/scene_v1_mvp/scoring.json",
+      "sha256": "15d4e766b1c4fe2fdb8bb17871d05692e33c88bda82169a3cd0f779029a63757",
+      "bytes": 1376
+    },
+    "candidate_identity": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/b5_10k_8470_20260930/release_identity.json",
+      "sha256": "64df5a07100896ce2c3686ac24fc9866f4b0192b92bbd93c287f69bfb8a5828e",
+      "bytes": 460
+    },
+    "artifact_manifest": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/b5_10k_8470_20260930/release_manifest.tsv",
+      "sha256": "69e6de4e91338257483e8f82643140a50738b44bc8cfbf1c50d62dc42e450bad",
+      "bytes": 7808890
+    },
+    "integrity_report": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/b5_10k_8470_20260930/release_integrity.json",
+      "sha256": "61255c9a8ae4f903a4c08fc03d768e2034a7a5e80e50aee75b817ce57f8d5127",
+      "bytes": 1042
+    },
+    "copy_hash_report": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/b5_10k_8470_20260930/shared_dataset_hash_verify.txt",
+      "sha256": "c24e67c45caa08ea2a40dce5d95e46fd91633dd48a0833659cfa5ee9610dbc8a",
+      "bytes": 378
+    },
+    "production_config": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/b5_10k_8470_20260930/production_config.yaml",
+      "sha256": "99f6c65f621a0dc9e872e5936aeb941c538a2f176a85d9149fcc8f29041a2d06",
+      "bytes": 15768
+    },
+    "run_manifest": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/b5_10k_8470_20260930/run_manifest.json",
+      "sha256": "c143007a239ca9b0d33fd7d5c4dc47dee5721b577e8dd31c983b5e28363a8ab0",
+      "bytes": 994
+    },
+    "split": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/b6_split_10k_1080p_8470/splits.json",
+      "sha256": "5db78ca4dac899739acae856d61b264964f5f2fabba490ddfa4bf9bba29490fd",
+      "bytes": 165154
+    },
+    "split_metadata": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/b6_split_10k_1080p_8470/manifest.json",
+      "sha256": "5e058aab7e2871a0cbad8038f08302b993c9f645bb37f1bbae9b2d100dfdc967",
+      "bytes": 1672
+    },
+    "nominal_sharded": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/b6_training_budget_9327/validation/nominal_validation.json",
+      "sha256": "3ea7a216829381b90493d667c7f4c4d4bea9e9af628b9348c142960653da1cd5",
+      "bytes": 10285460
+    },
+    "nominal_full": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/b6_training_budget_9327/validation_full/nominal_validation.json",
+      "sha256": "b4a52f3c8f29b2cdcf53ebad36fcec98a4e81790bf910005b16dc551c047a3fc",
+      "bytes": 10285252
+    },
+    "model_retention_manifest": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/b6_training_budget_9327/manifest.json",
+      "sha256": "70c020ec81b6ccba96d07c25893bd313f8dff0854a200d357b524ee064388222",
+      "bytes": 1458380
+    },
+    "checkpoint_rescore": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/b6_training_budget_9327/evidence/curve_rescore.csv",
+      "sha256": "d6765a141bb93c240a605b794eb71f3cd774c526b86b0c03f72e0431e8d217f2",
+      "bytes": 377
+    },
+    "seed_1_checkpoint": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/b6_training_budget_9327/seeds/seed_1/unet_best.pt",
+      "sha256": "150f20a65d6a1b6c9125ca7450bf760446d7fb4c5fdc932f785325962fa532ff",
+      "bytes": 7760139
+    },
+    "seed_1_metrics": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/b6_training_budget_9327/seeds/seed_1/perception_metrics.json",
+      "sha256": "5d12c2877215a3f3b5fe371f96661a64f90e678cf5f2c02f281142bba096c0c3",
+      "bytes": 3588
+    },
+    "seed_2_checkpoint": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/b6_training_budget_9327/seeds/seed_2/unet_best.pt",
+      "sha256": "a1d7512d3ae067e4e60f717e4f47fa98680cde6791f102c02d23d0e92072ce1e",
+      "bytes": 7760139
+    },
+    "seed_2_metrics": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/b6_training_budget_9327/seeds/seed_2/perception_metrics.json",
+      "sha256": "48d4b52eeaa59807b945747d8ed326316f901dca002e48dc42bcbedf6aa5fb2f",
+      "bytes": 3568
+    },
+    "seed_3_checkpoint": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/b6_training_budget_9327/seeds/seed_3/unet_best.pt",
+      "sha256": "3e4f7aafc4bbfe56d9419237b51270e2bc3201c98a3ee3175ee701e3ab0d168c",
+      "bytes": 7760139
+    },
+    "seed_3_metrics": {
+      "kind": "retained",
+      "path": "/data/groups/benchmark/records/b6_training_budget_9327/seeds/seed_3/perception_metrics.json",
+      "sha256": "de0f624a90ceeac3911623329f46a9a4174c4c9c92186b77e497b6c902c7a6b3",
+      "bytes": 3599
+    }
+  }
+}

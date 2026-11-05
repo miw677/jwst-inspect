@@ -1,0 +1,6 @@
+range_m,range_source,ifov_rad,footprint_m,resolvable_m
+5,interface/v2/mission_contract_v0.yaml#minimum_clearance,0.000215625,0.001078125,0.00215625
+10,inspector_spec.yaml#exclusions.safety.surface_standoff_m[0],0.000215625,0.00215625,0.0043125
+25,interface/v2/mission_contract_v0.yaml#survey_clearance,0.000215625,0.005390625,0.01078125
+30,inspector_spec.yaml#exclusions.safety.surface_standoff_m[1],0.000215625,0.00646875,0.0129375
+60,interface/v2/mission_contract_v0.yaml#initial_clearance,0.000215625,0.0129375,0.025875

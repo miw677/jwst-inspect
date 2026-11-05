@@ -1,0 +1,4 @@
+-r g2_16_inference_boundary_requirements.txt
+matplotlib==3.11.0
+jupytext==1.19.5
+ipykernel==7.3.0

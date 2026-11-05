@@ -1,0 +1,36 @@
+# The ordered stage DAG one target build executes; sbatch/run_pipeline.sbatch reads this rather than baking an order in.
+# Each stage is one registered experiment; its notebook opens runs under the shared attempt root so later stages resolve upstream artifacts by experiment id.
+schema: digital-twin-pipeline-v1
+stages:
+- experiment: calibrated_environment_v1
+  study: lighting_epochs
+  notebook: notebooks/experiments/lighting_epochs/calibrated_environment_v1.py
+  produces: ephemeris sun vector, star-map dome, Lambertian calibration verdict, lighting presets
+- experiment: geometry_rebuild_v1
+  study: scene_reconstruction
+  notebook: notebooks/experiments/scene_reconstruction/geometry_rebuild_v1.py
+  produces: corpus audit, raw import and alignment, camera rig, mirror segments, component subtrees, LOD candidates, geometry metrics
+- experiment: measured_materials_v1
+  study: materials_radiometry
+  notebook: notebooks/experiments/materials_radiometry/measured_materials_v1.py
+  produces: converted textures with byte-identity drill, textured material library, measured n and k material layers
+- experiment: labels_and_zones_v1
+  study: semantics_zones_anomalies
+  notebook: notebooks/experiments/semantics_zones_anomalies/labels_and_zones_v1.py
+  produces: semantics layer, safety and survey zones, label coverage verdict
+- experiment: physics_overlay_v1
+  study: inspector_physics
+  notebook: notebooks/experiments/inspector_physics/physics_overlay_v1.py
+  produces: physics overlay with cited masses, collider fidelity verdict, PhysX episode with trace
+- experiment: lookdev_review_v1
+  study: materials_radiometry
+  notebook: notebooks/experiments/materials_radiometry/lookdev_review_v1.py
+  produces: the gate's candidate rendered through every rig view, component close-ups and a neutral plate per preset, contact sheets, and the optical-visibility, colour-evidence, blank-frame and depth-fight verdicts a person reviews before the release chain
+- experiment: validation_renders_v1
+  study: render_fidelity_regression
+  notebook: notebooks/experiments/render_fidelity_regression/validation_renders_v1.py
+  produces: render throughput baseline, LOD sweep and working-LOD decision, path-traced validation set with sidecars, preset renders with reproduction check, rebuild filmstrip
+- experiment: release_gate_v1
+  study: reuse_reproduction
+  notebook: notebooks/experiments/reuse_reproduction/release_gate_v1.py
+  produces: release candidate with topology repair, scale and frames gate, package with manifest, eight-dimension acceptance verdict, glare consistency, downstream consumability records

@@ -1,0 +1,36 @@
+# Measured optics v2 detail for the Roman target (G1-11S). Same basis vocabulary as the JWST file. Roman carries its
+# own silver mirror model (D-168); only the coating is added here, because no Roman surface detail has a public source.
+schema: measured_optics_v2
+target: roman
+release_stage: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_2/roman_inspect_scene_v0_2.usda
+families:
+  silver_mirror:
+    applies_to_class: primary_mirror
+    material: /World/Looks/MeasuredMaterials/silver_mirror
+    shader_model: OmniPBR
+    detail: protected_coating
+    metal_table:
+      value: Ag_Johnson
+      basis: measured
+      source: /data/shared/raw/env_lighting/optical_constants/Ag_Johnson.yml (Johnson and Christy 1972 via refractiveindex.info), the table v0.1 grounds the mirror on
+    metal_table_alternate:
+      value: Ag_Johnson
+      basis: measured
+      source: no second measured silver table is held; the measured-input arm is not run for Roman
+    metal_thickness_nm:
+      value: 400
+      basis: public_source
+      source: config/targets/roman/target.yaml MIRROR_TABLE note (protected silver under 400 nm thick per the NASA completion release)
+      note: an upper bound on the whole coating, used only for the half-space transmission check
+    overcoat_material:
+      value: SiO2
+      basis: design_assumption
+      note: the protection layer material is not stated in the cited release; silica is assumed so the Roman and JWST coatings share one method
+    overcoat_table_url:
+      value: https://raw.githubusercontent.com/polyanskiy/refractiveindex.info-database/master/database/data/main/SiO2/nk/Malitson.yml
+      basis: measured
+      source: Malitson 1965 fused silica dispersion via refractiveindex.info, fetched into the attempt with its sha256
+    overcoat_thickness_nm:
+      value: 25
+      basis: design_assumption
+      note: not published; reported across the thickness ladder

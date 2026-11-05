@@ -1,0 +1,116 @@
+# Measured optics v2 carried onto the current JWST release v3 (G1-11S, reopened at the owner's instruction of 2026-10-26).
+# Each family names the class it applies to and, under maps_to, every v3 release material that class is bound to; the
+# run gives each class its own copy of each such material, so one family's detail never reaches another class that shares
+# the material. Every parameter carries a value and a basis: measured (a measured table or an image measurement in the
+# run), public_source (a cited public statement), design_assumption (our choice, stated as such) or derived (computed in
+# the run). The layer composes over the untouched release; inclusion is the delivery owner's recorded decision.
+schema: measured_optics_v2
+target: jwst
+release_stage: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3/jwst_inspect_scene_v3.usda
+families:
+  gold_mirror:
+    applies_to_class: primary_mirror_segment
+    detail: protected_coating
+    maps_to:
+      - {material: gold_overcoated, shader_model: OmniPBR}
+    metal_table:
+      value: Au_Johnson
+      basis: measured
+      source: /data/shared/raw/env_lighting/optical_constants/Au_Johnson.yml (Johnson and Christy 1972 via refractiveindex.info), the table the v3 library grounds gold_overcoated on (material_library_v1.json)
+    metal_table_alternate:
+      value: Au_Babar
+      basis: measured
+      source: /data/shared/raw/env_lighting/optical_constants/Au_Babar.yml (Babar and Weaver 2015 via refractiveindex.info)
+    metal_thickness_nm:
+      value: 100
+      basis: public_source
+      source: https://science.nasa.gov/mission/webb/webbs-mirrors/ (the gold layer is 1000 Angstroms, 100 nanometers)
+    overcoat_material:
+      value: SiO2
+      basis: public_source
+      source: https://science.nasa.gov/mission/webb/webbs-mirrors/ (a thin layer of amorphous SiO2 is deposited on top of the gold)
+    overcoat_table_url:
+      value: https://raw.githubusercontent.com/polyanskiy/refractiveindex.info-database/master/database/data/main/SiO2/nk/Malitson.yml
+      basis: measured
+      source: Malitson 1965 fused silica dispersion via refractiveindex.info, fetched into the attempt with its sha256
+    overcoat_thickness_nm:
+      value: 25
+      basis: design_assumption
+      note: NASA states the material but not the thickness; the run fits the published OTE throughput as a consistency check and renders the 16 and 50 nm sensitivity arms (owner decision of 2026-10-26)
+  aluminised_kapton:
+    applies_to_class: sunshield_membrane
+    detail: rip_stop_grid
+    maps_to:
+      - {material: aluminised_kapton_membrane, shader_model: OmniSurface}
+      - {material: si_coated_kapton_membrane, shader_model: OmniSurface}
+    base_normal_map:
+      value: release_bound
+      basis: derived
+      source: the normal map each v3 membrane material already binds, read through composition, which the rip-stop grid composes onto
+    seam_period_m:
+      value: 1.83
+      basis: public_source
+      source: https://science.nasa.gov/mission/webb/webbs-sunshield/ (reinforcing strips are thermal spot bonded about every 6 feet, forming a grid of rip-stops)
+    seam_width_m:
+      value: measured_in_run
+      basis: measured
+      source: the strip width measured in the run against the spacing of adjacent strips in /data/shared/raw/telescope_photos/jwst_sunshield/sunshield_test_2019_50218709482.jpg (the October 2019 flight sunshield deployment), scaled by seam_period_m
+    seam_strength:
+      value: 2.0
+      basis: design_assumption
+      note: normal-map slope scale of the seam trough
+  mli_foil:
+    applies_to_class: thermal_blanket
+    detail: crinkle_and_stitch
+    maps_to:
+      - {material: black_kapton_mli, shader_model: OmniPBR}
+      - {material: si_coated_kapton_blanket, shader_model: OmniPBR}
+      - {material: silver_mli, shader_model: OmniPBR}
+    release_detail_normal:
+      value: replaced
+      basis: design_assumption
+      note: the release binds a derived crinkle normal on these materials; the v2 crinkle and stitch map is the same kind of relief at the specified scale, so it replaces the release map rather than stacking a second crinkle on it
+    crinkle_correlation_m:
+      value: 0.02
+      basis: design_assumption
+      note: no public photograph carries the blanket crinkle at a known scale (owner decision of 2026-10-26)
+    crinkle_strength:
+      value: 1.0
+      basis: design_assumption
+    stitch_period_m:
+      value: 0.30
+      basis: design_assumption
+    stitch_width_m:
+      value: 0.004
+      basis: design_assumption
+    stitch_strength:
+      value: 1.5
+      basis: design_assumption
+    roughness_log_sigma:
+      value: 0.25
+      basis: design_assumption
+      note: lognormal spread of roughness about each copy's release roughness, which the map preserves
+    roughness_correlation_m:
+      value: 0.05
+      basis: design_assumption
+  bus_surface:
+    applies_to_class: spacecraft_bus
+    detail: panel_seams
+    maps_to:
+      - {material: si_coated_kapton_blanket, shader_model: OmniPBR}
+      - {material: silver_mli, shader_model: OmniPBR}
+      - {material: second_surface_mirror, shader_model: OmniPBR}
+      - {material: aluminium_structure, shader_model: OmniPBR}
+    base_normal_map:
+      value: release_bound
+      basis: derived
+      source: the normal map each v3 bus material already binds, where it binds one, read through composition
+    seam_period_m:
+      value: 0.50
+      basis: design_assumption
+    seam_width_m:
+      value: 0.01
+      basis: design_assumption
+    seam_strength:
+      value: 1.5
+      basis: design_assumption

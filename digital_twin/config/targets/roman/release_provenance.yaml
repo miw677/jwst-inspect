@@ -1,0 +1,39 @@
+# Provenance the Roman release manifest records for every file it ships. From v4 every file is a derived work of
+# NASA's RST_Model_V004 through roman_reference_model v1 and the measured lighting corpus, and the root carries the
+# reference model's technical metadata and flight track; licences carry forward from the sources' rows.
+schema: release_provenance_v1
+license_review_status: pending
+license_review_owed_for: [env_lighting]
+
+upstream:
+  roman_geometry:
+    license: NASA media usage / US Gov public domain
+    license_documented_in: the asset_manifest.csv of /data/shared/assets/digital_twin/roman_reference_model/versions/v1 and the raw manifest row of roman_geometry/RST_Model_V004.glb
+    contributes: NASA's 2025 Roman model RST_Model_V004 the hierarchy is rebuilt from, through the reference model's geometry layer
+  roman_technical_information:
+    license: CC0 1.0
+    license_documented_in: the raw manifest rows under roman_technical_information/ and the reference model's technical metadata layer
+    contributes: the technical metadata layer the release root carries
+  roman_ephemeris:
+    license: JPL Horizons, US Gov public domain
+    license_documented_in: the raw manifest rows under roman_ephemeris/ and the reference model's flight track layer
+    contributes: the flight track layer the release root carries (Horizons -211 trajectory, nominal attitude, Sun and Earth directions)
+  env_lighting:
+    license: pending license review
+    license_documented_in: plans/data_plan.md section 8 names the sources and states no licence
+    sources: NASA SVS Deep Star Maps 2020; TSIS-1 Hybrid Solar Reference Spectrum via LASP LISIRD; refractiveindex.info n and k data for silver, aluminium and silicon
+    contributes: the measured solar spectrum and optical constants behind the authored sun and the material layers, and the star map used as background only
+
+roles:
+  root:
+    intended_use: the published interface contract and the acceptance evidence a consumer reads before loading the scene
+    derives_from: [roman_geometry, env_lighting, roman_technical_information, roman_ephemeris]
+  layers:
+    intended_use: the composed USD layers the scene references
+    derives_from: [roman_geometry, env_lighting]
+  validation_renders:
+    intended_use: path-traced validation evidence, each render reproducible from its own settings sidecar
+    derives_from: [roman_geometry, env_lighting]
+  package:
+    intended_use: the release candidate layers the gate scores the eight acceptance dimensions against
+    derives_from: [roman_geometry, env_lighting]

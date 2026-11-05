@@ -1,0 +1,19 @@
+{
+  "subject": "three frames of the seven-lane film and every lane's per-frame difference from the path tracer along the move",
+  "figure": "film_frames.png",
+  "frames": [
+    0,
+    360,
+    719
+  ],
+  "film": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/outputs/runs/20260929T085618Z_lane_explainer_v1_full/film/lane_film.mp4",
+  "per_lane_mean_mapd_levels": {
+    "pt_mdl": 0.0,
+    "pt_preview_normals": 10.577821468517262,
+    "rt2": 4.975914593271834,
+    "legacy": 4.970275890955236,
+    "minimal_m3": 17.544252298491,
+    "storm_preview_normals": 16.650754090728395,
+    "nvdiffrast_preview_normals": 15.287990001175785
+  }
+}

@@ -1,0 +1,30 @@
+{
+ "created_utc": "2026-08-12T22:55:48+00:00",
+ "data": {
+  "az_deg": 0.0,
+  "class": "primary_mirror_segment",
+  "crop_box_x0y0x1y1": [
+   0,
+   0,
+   2560,
+   2560
+  ],
+  "elev_deg": 15.0,
+  "height": 2560,
+  "instances_in_class": 18,
+  "spp": 255,
+  "stage": "/data/groups/digital_twin/phase_1_week_1_2/assets/deck/paired_render/paired_textured.usda",
+  "wall_s": 134.0,
+  "width": 2560
+ },
+ "dpi": 170,
+ "figure": "hero_primary_mirror.png",
+ "generator": "assets/deck/build_figures.py",
+ "run_id": "20260812T162233Z_full_scientific",
+ "seed": 50,
+ "sha256": "6416253f05a74a60c7227b952d0a981204fd61fab7d8bd436210400944ef44a3",
+ "sources": [
+  "assets/deck/paired_render/out/hero_mirror_textured/rgb_f000.npy",
+  "assets/deck/paired_render/paired_render.sidecar.json"
+ ]
+}

@@ -1,0 +1,185 @@
+{
+  "schema": "observatory-earth-atmosphere-v1",
+  "purpose": "Sourced definition of the clear-sky Earth atmosphere the scene's scattering shell carries: the U.S. Standard Atmosphere 1976 air and mid-latitude ozone profiles, the NASA OBPG sea-level Rayleigh optical thickness computed after Bodhaine et al. (1999), the Serdyuchenko-Gorshelev ozone absorption cross-sections, and a three-layer OPAC aerosol whose boundary-layer loading is fitted to the retained MODIS Aqua ocean aerosol optical thickness and Angstrom exponent, integrated against the retained TSIS-1 HSRS solar spectrum and CIE 1931 observer to the rendering primaries. Cloud optics are not modelled here.",
+  "standard_atmosphere": {
+    "title": "U.S. Standard Atmosphere, 1976",
+    "report": "NOAA-S/T 76-1562 (NASA-TM-X-74335), U.S. Government Printing Office, Washington, D.C., October 1976",
+    "landing": "https://ntrs.nasa.gov/citations/19770009539",
+    "url": "https://ntrs.nasa.gov/api/citations/19770009539/downloads/19770009539.pdf",
+    "sha256": "23eb6b68346d4abc6071fc598872d51c40cf8c613d1a5d1006c6261bcd09dcea",
+    "bytes": 18101069,
+    "license": "U.S. Government work, public domain",
+    "text_layer": "scanned; the constants below were read from the page images at the cited pages",
+    "constants": {
+      "g0_m_s2": {"value": 9.80665, "table": "Table 2", "printed_page": 2, "pdf_page": 18},
+      "g0_prime_m2_s2_per_geopotential_m": {"value": 9.80665, "table": "Table 2", "printed_page": 2, "pdf_page": 18},
+      "P0_Pa": {"value": 101325.0, "table": "Table 2", "printed_page": 2, "pdf_page": 18},
+      "r0_m": {"value": 6356766.0, "table": "Table 2", "printed_page": 2, "pdf_page": 18},
+      "T0_K": {"value": 288.15, "table": "Table 2", "printed_page": 2, "pdf_page": 18},
+      "R_star_J_per_kmol_K": {"value": 8314.32, "table": "Table 2", "printed_page": 2, "pdf_page": 18},
+      "M0_kg_per_kmol": {"value": 28.9644, "equation": "(21)", "printed_page": 9, "pdf_page": 25}
+    },
+    "layers": {
+      "table": "Table 4",
+      "printed_page": 3,
+      "pdf_page": 19,
+      "base_geopotential_km_prime": [0.0, 11.0, 20.0, 32.0, 47.0, 51.0, 71.0, 84.852],
+      "molecular_scale_temperature_gradient_K_per_km_prime": [-6.5, 0.0, 1.0, 2.8, 0.0, -2.8, -2.0]
+    },
+    "equations": {
+      "geopotential": "eq (18): H = (g0 / g0') r0 Z / (r0 + Z), printed page 8 (pdf 24)",
+      "temperature": "eq (23): T_M = T_M,b + L_M,b (H - H_b), printed page 10 (pdf 26)",
+      "pressure": "eqs (33a) and (33b), printed page 12 (pdf 28)",
+      "number_density": "N proportional to P / T below 80 km where M = M0 (eq (21) and the discussion of eq (34), printed pages 9 and 12); the 80 to 86 km molecular weight ratio of Table 8 differs from one by at most 4.2e-4 and is not applied"
+    },
+    "domain_top_geometric_m": 86000.0,
+    "domain_basis": "the lower-atmosphere definition by T_M(H) ends at 84.852 km' (86 km geometric); above it the standard changes formulation and the density is below 6e-6 of sea level",
+    "check_rows": {
+      "table": "Table I, geometric altitude, metric units",
+      "rows": [
+        {"Z_m": 0, "T_K": 288.150, "P_mb": 1013.25, "rho_kg_m3": 1.2250, "printed_page": 53, "pdf_page": 68},
+        {"Z_m": 500, "T_K": 284.900, "rho_kg_m3": 1.1673, "printed_page": 53, "pdf_page": 68},
+        {"Z_m": 10000, "T_K": 223.252, "P_mb": 264.99, "rho_kg_m3": 0.41351, "printed_page": 57, "pdf_page": 72},
+        {"Z_m": 30000, "T_K": 226.509, "P_mb": 11.970, "rho_kg_m3": 0.018410, "printed_page": 63, "pdf_page": 78},
+        {"Z_m": 48000, "T_K": 270.650, "P_mb": 1.0229, "rho_kg_m3": 0.0013167, "printed_page": 65, "pdf_page": 80},
+        {"Z_m": 75000, "T_K": 208.399, "P_mb": 0.023881, "rho_kg_m3": 3.9921e-5, "printed_page": 67, "pdf_page": 82}
+      ],
+      "tolerance_relative": 1e-4,
+      "tolerance_basis": "the table prints five significant figures"
+    }
+  },
+  "ozone_profile": {
+    "table": "Table 18, Mid-latitude ozone model",
+    "document": "standard_atmosphere",
+    "printed_page": 38,
+    "pdf_page": 54,
+    "geometric_altitude_m": [2000, 4000, 6000, 8000, 10000, 12000, 14000, 16000, 18000, 20000, 22000, 24000, 26000, 28000, 30000, 32000, 34000, 36000, 38000, 40000, 42000, 44000, 46000, 48000, 50000, 52000, 54000, 56000, 58000, 60000, 62000, 64000, 66000, 68000, 70000, 72000, 74000],
+    "number_density_m3": [6.8e17, 5.8e17, 5.7e17, 6.5e17, 1.13e18, 2.02e18, 2.35e18, 2.95e18, 4.04e18, 4.77e18, 4.86e18, 4.54e18, 4.03e18, 3.24e18, 2.52e18, 2.03e18, 1.58e18, 1.22e18, 8.73e17, 6.07e17, 3.98e17, 2.74e17, 1.69e17, 1.03e17, 6.64e16, 3.84e16, 2.55e16, 1.61e16, 1.12e16, 7.33e15, 4.81e15, 3.17e15, 1.72e15, 7.5e14, 5.4e14, 2.2e14, 1.7e14],
+    "printed_total_atm_cm": 0.345,
+    "below_first_row": "the table starts at 2 km; its first value is held to the surface",
+    "above_last_row": "zero above 74 km, where the tabulated density is 3.5e-5 of its peak",
+    "interpolation": "linear in the logarithm of number density between rows",
+    "column_tolerance_relative": 0.01,
+    "column_check": "the recipe integrates the transcribed profile with the stated interpolation and surface rule and requires agreement with the printed total ozone amount"
+  },
+  "rayleigh": {
+    "url": "https://web.archive.org/web/20250404213952id_/https://oceancolor.gsfc.nasa.gov/resources/docs/rsr/sources/hires/rayleigh_bodhaine.txt",
+    "original_url": "https://oceancolor.gsfc.nasa.gov/resources/docs/rsr/sources/hires/rayleigh_bodhaine.txt",
+    "retrieval": "the original path now answers 301 to the Earthdata OB.DAAC landing page; the Internet Archive raw snapshot of 2025-04-04 returns the published bytes",
+    "producer": "NASA Ocean Biology Processing Group (B. Franz, 5 November 2008)",
+    "method": "Bodhaine, B.A., Wood, N.B., Dutton, E.G., Slusser, J.R. (1999), On Rayleigh Optical Depth Calculations, J. Atmos. Oceanic Technol. 16, 1854-1861, doi:10.1175/1520-0426(1999)016<1854:ORODC>2.0.CO;2",
+    "conditions": "file header: P = 1013.25 mb, T = 288.15 K, CO2 = 360 ppm",
+    "columns": ["wavelength_nm", "tau_r", "depolarization"],
+    "wavelength_convention": "not stated in the file header; taken as vacuum like the other retained spectra, where an air-vacuum shift near 3e-4 moves a lambda^-4 weighting by about 0.1 percent",
+    "sha256": "d8ed90e33189578a2736c2c754da538fdb4407e9dc80c42bf594c5aef7d71ee4",
+    "bytes": 625612,
+    "license": "NASA, public domain",
+    "use": "sea-level vertical Rayleigh optical thickness; the recipe distributes it with altitude in proportion to the standard atmosphere number density so the rendered vertical optical depth equals the table"
+  },
+  "ozone_cross_section": {
+    "url": "https://zenodo.org/records/5793207/files/SerdyuchenkoGorshelev5digits_latest.dat?download=1",
+    "doi": "10.5281/zenodo.5793207",
+    "citation": "Serdyuchenko, A., Gorshelev, V., Weber, M., Burrows, J.P. (2014), Serdyuchenko-Gorshelev UV/VIS/NIR ozone absorption cross-section, Version 1.0, Zenodo; Atmos. Meas. Tech. 7, 609-624 and 625-636",
+    "md5": "c2b00d277776d5388a66cdc463cd6b2e",
+    "bytes": 12536239,
+    "header_lines": 45,
+    "wavelength_convention": "vacuum (file header, column 1)",
+    "units": "cm^2 per molecule",
+    "temperatures_K": [293, 283, 273, 263, 253, 243, 233, 223, 213, 203, 193],
+    "temperature_rule": "the column whose temperature is nearest the ozone-number-density-weighted mean standard temperature",
+    "license": "Creative Commons Attribution 4.0 International (Zenodo record)"
+  },
+  "phase_function": {
+    "model": "isotropic Henyey-Greenstein lobe (anisotropy 0)",
+    "basis": "the renderer's MDL volume offers one Henyey-Greenstein lobe; the Rayleigh phase function is symmetric with zero asymmetry parameter, so the isotropic lobe keeps its mean cosine and loses only the (1 + cos^2) shape",
+    "shell": "the scattering shell integrates the Rayleigh phase function 3/(16 pi) (1 + cos^2) and the tabulated OPAC aerosol phase functions directly; the volume lobe above applies only to the volume path"
+  },
+  "aerosol": {
+    "optical_properties": {
+      "title": "Optical Properties of Aerosols and Clouds (OPAC) 4.0 software and data package",
+      "citation": "Hess, M., Koepke, P., Schult, I. (1998), Optical Properties of Aerosols and Clouds: The Software Package OPAC, Bull. Amer. Meteor. Soc. 79, 831-844; version 4.0: Koepke, P., Gasteiger, J., Hess, M. (2015), Atmos. Chem. Phys. 15, 5947-5956",
+      "url": "https://zenodo.org/records/7275005/files/opac_40b.zip?download=1",
+      "doi": "10.5281/zenodo.7275005",
+      "md5": "04163f8d40758e59744ae5fce1dd3253",
+      "sha256": "561d95f60e7151861f0114f7e654b85fb763ed367263ba76255780fc735d110d",
+      "bytes": 1004668,
+      "license": "public domain (Zenodo record, repackaged by J. Gasteiger from the original OPAC 4.0 distribution)",
+      "component_directory": "opac_40b/optdat",
+      "background_file": "opac_40b/opac40/extback_40.dat",
+      "configuration_file": "opac_40b/opac40/opac_40.cfg",
+      "component_units": "extinction, scattering and absorption coefficients in 1/km and the volume phase function in 1/(km sr), each per particle per cm3 (component file headers); the phase function integrates over the sphere to the scattering coefficient",
+      "paper": {
+        "url": "https://pure.mpg.de/rest/items/item_3365752/component/file_3365754/content",
+        "sha256": "207aa8f7da4d2d2974879288b58fc7752a1a09485d2ccf58589462468fdd36af",
+        "bytes": 14943986,
+        "use": "Tables 3, 4 and 5 and section 5 define the layers below and their printed check values"
+      }
+    },
+    "layers": {
+      "boundary": {
+        "definition": "opac_40.cfg aerosol type 6, maritime clean: components at relative humidity 80 percent (paper Table 4), mixing layer 0 to 2 km with scale height 1 km (Table 5)",
+        "components_per_cm3": {"waso80": 1500.0, "ssam80": 20.0, "sscm80": 0.0032},
+        "bottom_km": 0.0,
+        "top_km": 2.0,
+        "scale_height_km": 1.0,
+        "check_550nm": {"extinction_per_km": 0.090, "single_scattering_albedo": 0.997, "table": "Table 3", "tolerance_relative": 0.01}
+      },
+      "free_troposphere": {
+        "definition": "paper section 5a: continental components at relative humidity 50 percent, number fractions 0.6 water-soluble and 0.4 soot of 730 particles per cm3 at sea level, scale height 8 km between 2 and 12 km (Table 5); extinction from extback_40.dat as the OPAC program integrates it",
+        "total_per_cm3": 730.0,
+        "number_fractions": {"waso50": 0.6, "soot00": 0.4},
+        "omitted": {"inso00": 0.00017, "reason": "the printed insoluble fraction would add 35 percent to the 550 nm extinction; without it the mixture reproduces extback_40.dat and the Table 3 single-scattering albedo, so the tabulated background omits it"},
+        "bottom_km": 2.0,
+        "top_km": 12.0,
+        "scale_height_km": 8.0,
+        "check_550nm": {"extinction_per_km": 0.00296, "single_scattering_albedo": 0.934, "source": "extback_40.dat free tropos. column and Table 3", "tolerance_relative": 0.01}
+      },
+      "stratosphere": {
+        "definition": "paper section 5a: background sulfate droplets, 3 particles per cm3, homogeneous between 12 and 35 km (Table 5, Z = 99 km); extinction from extback_40.dat",
+        "components_per_cm3": {"suso00": 3.0},
+        "bottom_km": 12.0,
+        "top_km": 35.0,
+        "scale_height_km": null,
+        "check_550nm": {"extinction_per_km": 0.000214, "single_scattering_albedo": 1.0, "source": "extback_40.dat stratosphere column and Table 3", "tolerance_relative": 0.01}
+      }
+    },
+    "type_check_550nm": {"optical_depth": 0.096, "table": "Table 3", "tolerance_relative": 0.01, "rule": "the maritime-clean column of the three layers at their OPAC loadings"},
+    "loading": {
+      "aot": "inputs/ocean/nasa/C3380709369-OB_CLOUD/AQUA_MODIS.20250901_20250930.L3m.MO.RRS.aot_869.4km.nc",
+      "angstrom": "inputs/ocean/nasa/C3380709369-OB_CLOUD/AQUA_MODIS.20250901_20250930.L3m.MO.RRS.angstrom.4km.nc",
+      "variables": {"aot": "aot_869", "angstrom": "angstrom"},
+      "product": "NASA OBPG MODIS Aqua Level-3 mapped monthly, September 2025, R2022.0.3: aerosol optical thickness at 869 nm and Angstrom exponent 443 to 865 nm over ocean",
+      "statistic": "cosine-latitude area-weighted means over cells valid in both products of tau(869) and of tau(443) = tau(869) (869/443)^alpha",
+      "fit": "the boundary-layer water-soluble and sea-salt number densities, coarse sea salt held at the maritime-clean ratio to accumulation sea salt, are solved so the three-layer column equals the MODIS means at 443 and 869 nm; the free troposphere and stratosphere keep their OPAC columns",
+      "scope": "the ocean mean stands for the whole globe; land aerosol, dust and smoke plumes are not represented"
+    }
+  },
+  "multiple_scattering": {
+    "method": "Hillaire, S. (2020), A Scalable and Production Ready Sky and Atmosphere Rendering Technique, Computer Graphics Forum 39(4), 13-22, doi:10.1111/cgf.14050: second-order isotropic transfer summed as a geometric series of all higher orders",
+    "ground_albedo": 0.0,
+    "ground_albedo_basis": "the scene renders the ground's own reflection; the transfer counts orders scattered inside the atmosphere only"
+  },
+  "surface": {
+    "purpose": "light the land, ocean and cloud surfaces under the shell with the sunlight that survives the path through this atmosphere plus the diffuse sky it scatters down, because the renderer's sun reaches a surface under the shell unattenuated",
+    "rule": "each generated land, cloud and ocean material computes the Sun zenith cosine from an Earth-to-Sun direction input (land from its atmosphere_up vertex primvar, clouds and ocean from their shading normal) and tints its diffuse lobe by g = T + D / cos(theta_sun), capped at one, and its specular lobe by T: T the direct-beam transmittance to the surface altitude from the shell's Sun table and D the downward diffuse irradiance on a horizontal surface per unit normal solar irradiance, integrated over the sky from the same medium's single scattering and multiple-scattering source (D-apmc5-010)",
+    "cloud_altitude_knob": "OBS_CLOUD_LAYER_ALTITUDE_M",
+    "ocean_source": "assets/materials/observatory/OceanSurface.mdl",
+    "preview_surface": {
+      "source": "kit/mdl/rtx/UsdPreviewSurface.mdl in the isaac-sim 6.1.0 container",
+      "sha256": "d01e8ddb59337da77ac045de4ef155ab8471ae52dfde0952651cd7465b618e34",
+      "emissive_scale": 1133.6,
+      "emissive_scale_line": 406,
+      "emission_line": 494,
+      "ior": 1.5,
+      "ior_line": 465,
+      "specular_exponent": 5.0,
+      "specular_layer_lines": "568-575",
+      "rule": "the generated land and cloud materials repeat this implementation's metallic-workflow specular layer (Schlick curve from ((1 - ior) / (1 + ior))^2 to 1 with exponent 5 over GGX with alpha = roughness^2) and its emission of emissiveColor * pi * emissiveScale, so replacing the preview surface changes only the illumination"
+    }
+  },
+  "rendering_primaries": {
+    "rule": "thin-medium colour match: each channel coefficient is the ratio of the rendering-primary value of the solar spectrum weighted by the spectral coefficient to that of the solar spectrum alone, so single-scattered and slightly attenuated sunlight keep their integrated colour",
+    "transmittance_airmasses": [1, 5, 20, 40],
+    "transmittance_check": "for each airmass the recipe reports the spectrally integrated transmitted colour against the per-channel exponential it implies"
+  }
+}

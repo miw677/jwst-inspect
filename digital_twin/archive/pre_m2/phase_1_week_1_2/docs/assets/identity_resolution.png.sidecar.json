@@ -1,0 +1,142 @@
+{
+ "created_utc": "2026-08-07T02:56:09+00:00",
+ "data": {
+  "crop_box_x0y0x1y1": [
+   167,
+   160,
+   1113,
+   1027
+  ],
+  "delivered_roots": 36,
+  "instances": [
+   {
+    "instance": "primary_mirror_segment_01",
+    "meshes": 2,
+    "pixels": 23651,
+    "roots": 2
+   },
+   {
+    "instance": "primary_mirror_segment_02",
+    "meshes": 2,
+    "pixels": 19638,
+    "roots": 2
+   },
+   {
+    "instance": "primary_mirror_segment_03",
+    "meshes": 2,
+    "pixels": 15895,
+    "roots": 2
+   },
+   {
+    "instance": "primary_mirror_segment_04",
+    "meshes": 2,
+    "pixels": 17726,
+    "roots": 2
+   },
+   {
+    "instance": "primary_mirror_segment_05",
+    "meshes": 2,
+    "pixels": 20545,
+    "roots": 2
+   },
+   {
+    "instance": "primary_mirror_segment_06",
+    "meshes": 2,
+    "pixels": 24968,
+    "roots": 2
+   },
+   {
+    "instance": "primary_mirror_segment_07",
+    "meshes": 2,
+    "pixels": 24795,
+    "roots": 2
+   },
+   {
+    "instance": "primary_mirror_segment_08",
+    "meshes": 2,
+    "pixels": 19073,
+    "roots": 2
+   },
+   {
+    "instance": "primary_mirror_segment_09",
+    "meshes": 2,
+    "pixels": 24977,
+    "roots": 2
+   },
+   {
+    "instance": "primary_mirror_segment_10",
+    "meshes": 2,
+    "pixels": 20544,
+    "roots": 2
+   },
+   {
+    "instance": "primary_mirror_segment_11",
+    "meshes": 2,
+    "pixels": 23636,
+    "roots": 2
+   },
+   {
+    "instance": "primary_mirror_segment_12",
+    "meshes": 2,
+    "pixels": 19639,
+    "roots": 2
+   },
+   {
+    "instance": "primary_mirror_segment_13",
+    "meshes": 2,
+    "pixels": 17727,
+    "roots": 2
+   },
+   {
+    "instance": "primary_mirror_segment_14",
+    "meshes": 2,
+    "pixels": 12145,
+    "roots": 2
+   },
+   {
+    "instance": "primary_mirror_segment_15",
+    "meshes": 2,
+    "pixels": 12104,
+    "roots": 2
+   },
+   {
+    "instance": "primary_mirror_segment_16",
+    "meshes": 2,
+    "pixels": 15894,
+    "roots": 2
+   },
+   {
+    "instance": "primary_mirror_segment_17",
+    "meshes": 2,
+    "pixels": 17449,
+    "roots": 2
+   },
+   {
+    "instance": "primary_mirror_segment_18",
+    "meshes": 2,
+    "pixels": 17449,
+    "roots": 2
+   }
+  ],
+  "overlay_alpha": 0.55,
+  "resolved_instances": 18,
+  "roots_visible": 36,
+  "zoomed_instance": "primary_mirror_segment_01",
+  "zoomed_root_pixels": {
+   "mirror1": 529,
+   "mirror1b": 23122
+  }
+ },
+ "dpi": 170,
+ "figure": "identity_resolution.png",
+ "generator": "assets/deck/build_figures.py",
+ "run_id": "20260803T211030Z_full_scientific",
+ "seed": 50,
+ "sha256": "a9c7c1a913af218d7fe7ba274b40f642d8c7e67d9d4d7152813a47c28a8cf4f2",
+ "sources": [
+  "runs/20260803T211030Z_full_scientific/outputs/capture/class_view_primary_mirror_segment/rgb_f000.png",
+  "runs/20260803T211030Z_full_scientific/outputs/capture/class_view_primary_mirror_segment/instance_id_segmentation_f000.npy",
+  "runs/20260803T211030Z_full_scientific/interface/component_hierarchy.csv",
+  "runs/20260803T211030Z_full_scientific/outputs/reports/component_instances.json"
+ ]
+}

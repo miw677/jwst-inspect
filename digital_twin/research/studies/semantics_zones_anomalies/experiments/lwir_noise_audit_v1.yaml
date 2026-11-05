@@ -1,0 +1,30 @@
+schema: digital-twin-experiment-v1
+id: lwir_noise_audit_v1
+study: semantics_zones_anomalies
+protocol: lwir_noise_audit_v1
+week_navigation: week_11
+task_cards: [G1-24, G1-12S]
+inputs:
+  - role: perforation_run
+    path: an anomaly_scene_perforation_v2 attempt, its outputs/tables/observability_lwir.csv and outputs/lwir/lwir_<scene>_<view>.npz frames, passed as --source-attempt
+  - role: inspector_camera
+    path: interface/v2/inspector_spec_v1_1.yaml for the thermal camera and its noise model
+outputs:
+  - outputs/uniform_validation.csv, the NETD camera_frame recovers on uniform scenes by noisy minus noise-free and by two independent realisations, against the slope-scaled datasheet value
+  - outputs/surround_noise_audit.csv, each saved damaged frame's surround residual reproduced and decomposed into slope, line and temporal parts
+  - outputs/observability_lwir_recomputed.csv, the LWIR verdicts recomputed from the saved frames with the noise-only estimator
+knobs:
+  DT_LWIR_AUDIT_UNIFORM_T_K: uniform-scene temperatures, default the reference and the run's surround medians
+  DT_LWIR_AUDIT_TOLERANCE_FRAC: allowed relative error of a recovered NETD, default 0.02
+  DT_LWIR_AUDIT_SEED_OFFSET: seed offset of the second realisation, default 101
+status: executed
+run_of_record: lwir_noise_audit_v1__20261004T210348Z__apmc5__3239d3 (slurm 10463, COMPLETED, commit 728e1635, source attempt anomaly_scene_perforation_v2__20261004T201901Z__apmc5__bab3a8; estimator kept by D-apmc5-400, line and column terms kept by D-apmc5-416)
+test_runs: [lwir_noise_audit_v1__20261004T210124Z__apmc5__4824e1 (slurm 10461, FAILED with an empty-array IndexError), lwir_noise_audit_v1__20261004T210251Z__apmc5__62d78c (slurm 10462, COMPLETED)]
+runs_of_record:
+  - attempt: lwir_noise_audit_v1__20261004T210348Z__apmc5__3239d3
+    slurm_job: 10463
+    commit: 728e1635
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/lwir_noise_audit_v1__20261004T210348Z__apmc5__3239d3/attempt
+    note: "LWIR noise audit, estimator kept by D-apmc5-400, line and column terms by D-apmc5-416"
+entry_point: tools/lwir_noise_audit.py --source-attempt <perforation attempt> --out <attempt>/outputs

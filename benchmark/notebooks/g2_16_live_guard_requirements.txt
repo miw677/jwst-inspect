@@ -1,0 +1,2 @@
+-r g2_16_inference_boundary_requirements.txt
+matplotlib==3.11.0

@@ -1,0 +1,32 @@
+{
+  "subject": "the three shipped lighting presets through the metering view each one was calibrated on, every cell at its own measured exposure",
+  "figure": "lighting_presets_grid.png",
+  "chain_job": "3523",
+  "columns": 3,
+  "cell_width_px": 1280,
+  "px": [
+    3896,
+    782
+  ],
+  "sources": [
+    {
+      "week": "week_05",
+      "path": "/data/groups/digital_twin/runs/20260821T193657Z_week_05_full/renders/validation/mirror_specular/three_quarter_upper__rgb.png",
+      "label": "mirror_specular, three_quarter_upper: sun on the gold, the glare case",
+      "sha256": "af093461e1d00a56f55b134c8ff60bab3d231265b0b2af2314ab04854f1113e4"
+    },
+    {
+      "week": "week_05",
+      "path": "/data/groups/digital_twin/runs/20260821T193657Z_week_05_full/renders/validation/sunshield_backlit/three_quarter_lower__rgb.png",
+      "label": "sunshield_backlit, three_quarter_lower: sun behind the membranes",
+      "sha256": "490a138e9b357d7e0572e62f1a4e1d8a73a5b31267de6a40776d93b4bfde8f54"
+    },
+    {
+      "week": "week_05",
+      "path": "/data/groups/digital_twin/runs/20260821T193657Z_week_05_full/renders/validation/grazing_relief/secondary_instrument_side__rgb.png",
+      "label": "grazing_relief, secondary_instrument_side: low sun, relief by shadow",
+      "sha256": "e67d7c8c00219d6c9fcbbf833c7f0432fd0b28c973899b2ca3cd86983ff9eb53"
+    }
+  ],
+  "built_utc": "2026-08-22T02:48:10.060634Z"
+}

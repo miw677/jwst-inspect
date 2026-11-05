@@ -1,0 +1,100 @@
+{
+ "created_utc": "2026-08-07T02:56:10+00:00",
+ "data": {
+  "lanes": [
+   {
+    "kind": "cache_warm_launch",
+    "milestones": {
+     "annotators_complete": 0.0,
+     "container_ready": 9.784,
+     "file_write_completes": 0.076,
+     "first_render_begins": 3.671,
+     "kit_initialized": 26.345,
+     "lights_ready": 0.001,
+     "renderer_completes": 0.761,
+     "stage_opened": 0.136
+    },
+    "stage": "material_check",
+    "total_s": 40.775
+   },
+   {
+    "kind": "cold_launch",
+    "milestones": {
+     "annotators_complete": 0.0,
+     "container_ready": 9.671,
+     "file_write_completes": 0.074,
+     "first_render_begins": 315.349,
+     "kit_initialized": 29.149,
+     "lights_ready": 0.001,
+     "renderer_completes": 0.733,
+     "stage_opened": 0.389
+    },
+    "stage": "material_check",
+    "total_s": 355.367
+   },
+   {
+    "kind": "cache_warm_launch",
+    "milestones": {
+     "annotators_complete": 0.0,
+     "container_ready": 8.554,
+     "file_write_completes": 0.07,
+     "first_render_begins": 12.141,
+     "kit_initialized": 26.48,
+     "lights_ready": 0.001,
+     "renderer_completes": 2.074,
+     "stage_opened": 0.207
+    },
+    "stage": "scene_check_model_a",
+    "total_s": 49.527
+   },
+   {
+    "kind": "cold_launch",
+    "milestones": {
+     "annotators_complete": 0.0,
+     "container_ready": 8.962,
+     "file_write_completes": 0.068,
+     "first_render_begins": 325.147,
+     "kit_initialized": 28.837,
+     "lights_ready": 0.03,
+     "renderer_completes": 2.084,
+     "stage_opened": 0.608
+    },
+    "stage": "scene_check_model_a",
+    "total_s": 365.736
+   }
+  ],
+  "persistent_stats": [
+   {
+    "cv": 0.0219,
+    "device_name": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+    "device_uuid": "GPU-6fef62e5-5a2d-df2f-5d7c-322253bec328",
+    "frames": 24,
+    "max_s": 0.725,
+    "median_s": 0.7,
+    "min_s": 0.668,
+    "p95_s": 0.723,
+    "stage": "material_check"
+   },
+   {
+    "cv": 0.0092,
+    "device_name": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+    "device_uuid": "GPU-6fef62e5-5a2d-df2f-5d7c-322253bec328",
+    "frames": 24,
+    "max_s": 2.113,
+    "median_s": 2.066,
+    "min_s": 2.037,
+    "p95_s": 2.089,
+    "stage": "scene_check_model_a"
+   }
+  ]
+ },
+ "dpi": 170,
+ "figure": "latency_waterfall_dark.png",
+ "generator": "assets/deck/build_figures.py",
+ "run_id": "20260803T211030Z_full_scientific",
+ "seed": 50,
+ "sha256": "ddc640495dc211aa24c5aae12b961f7ad3027cb0805854ba98bf7e855a45e9d4",
+ "sources": [
+  "runs/20260803T211030Z_full_scientific/outputs/figures/render_latency_waterfall.png.sidecar.json"
+ ]
+}

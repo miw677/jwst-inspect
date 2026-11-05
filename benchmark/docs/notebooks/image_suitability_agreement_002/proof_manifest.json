@@ -1,0 +1,482 @@
+{
+  "schema": "benchmark-notebook-proof-set-v1",
+  "set": "image_suitability_agreement_002",
+  "records_read": "/data/groups/benchmark/records/b1_pilots",
+  "collected_by": "csiu",
+  "scheduler_job_id": "7816",
+  "retention_status": "pending_custodian",
+  "figure_sidecars": {
+    "pilot_1_0118.sidecar.json": {
+      "frame": "0118",
+      "pilot": "pilot_1",
+      "measurements": [
+        {
+          "pilot": "pilot_1",
+          "frame": "0118",
+          "mode": "rt",
+          "subject_pixels": 269439,
+          "frame_pixels": 2073600,
+          "subject_nonblack_pct": 31.615319237378404,
+          "subject_near_white_pct": 2.9939986416220368,
+          "subject_channel_ceiling_pct": 2.9965966322618476,
+          "subject_median_luma": 0.0,
+          "frame_nonblack_pct": 4.2827932098765435
+        },
+        {
+          "pilot": "pilot_1",
+          "frame": "0118",
+          "mode": "pt",
+          "subject_pixels": 269439,
+          "frame_pixels": 2073600,
+          "subject_nonblack_pct": 30.10551553412832,
+          "subject_near_white_pct": 3.320232037678287,
+          "subject_channel_ceiling_pct": 3.416357691351289,
+          "subject_median_luma": 0.0,
+          "frame_nonblack_pct": 4.033613040123457
+        }
+      ],
+      "input_manifest_sha256": "5d6b637ca5380d7890aacf25869679639d52693769c97815810da04cd72a68c1",
+      "image_sha256": "9509fab126d0f9d989ee1ed6643a930de2a01c877c2526362a917e03b7a8abcc",
+      "overlay_rule": "Subject pixels with any channel >= 255; no brightness correction"
+    },
+    "pilot_1_0194.sidecar.json": {
+      "frame": "0194",
+      "pilot": "pilot_1",
+      "measurements": [
+        {
+          "pilot": "pilot_1",
+          "frame": "0194",
+          "mode": "rt",
+          "subject_pixels": 177453,
+          "frame_pixels": 2073600,
+          "subject_nonblack_pct": 6.806309276259066,
+          "subject_near_white_pct": 0.43110006593295125,
+          "subject_channel_ceiling_pct": 0.43110006593295125,
+          "subject_median_luma": 0.0,
+          "frame_nonblack_pct": 0.6091820987654321
+        },
+        {
+          "pilot": "pilot_1",
+          "frame": "0194",
+          "mode": "pt",
+          "subject_pixels": 177453,
+          "frame_pixels": 2073600,
+          "subject_nonblack_pct": 14.19699864189391,
+          "subject_near_white_pct": 0.4835083092424473,
+          "subject_channel_ceiling_pct": 0.4835083092424473,
+          "subject_median_luma": 0.0,
+          "frame_nonblack_pct": 1.2426697530864197
+        }
+      ],
+      "input_manifest_sha256": "5d6b637ca5380d7890aacf25869679639d52693769c97815810da04cd72a68c1",
+      "image_sha256": "e309c2a5f8cd0fc25bfc81950e9364811c3f01a94ae6b59eb04261366960ab89",
+      "overlay_rule": "Subject pixels with any channel >= 255; no brightness correction"
+    },
+    "pilot_1_0022.sidecar.json": {
+      "frame": "0022",
+      "pilot": "pilot_1",
+      "measurements": [
+        {
+          "pilot": "pilot_1",
+          "frame": "0022",
+          "mode": "rt",
+          "subject_pixels": 153434,
+          "frame_pixels": 2073600,
+          "subject_nonblack_pct": 10.96758215258678,
+          "subject_near_white_pct": 0.7084479320098545,
+          "subject_channel_ceiling_pct": 0.7084479320098545,
+          "subject_median_luma": 0.0,
+          "frame_nonblack_pct": 0.8407118055555555
+        },
+        {
+          "pilot": "pilot_1",
+          "frame": "0022",
+          "mode": "pt",
+          "subject_pixels": 153434,
+          "frame_pixels": 2073600,
+          "subject_nonblack_pct": 14.540453875933625,
+          "subject_near_white_pct": 0.7736225347706506,
+          "subject_channel_ceiling_pct": 0.7736225347706506,
+          "subject_median_luma": 0.0,
+          "frame_nonblack_pct": 1.09813850308642
+        }
+      ],
+      "input_manifest_sha256": "5d6b637ca5380d7890aacf25869679639d52693769c97815810da04cd72a68c1",
+      "image_sha256": "d71368f40865952784a3a48e979dcdc592f32da1069658f9010f11373aa97323",
+      "overlay_rule": "Subject pixels with any channel >= 255; no brightness correction"
+    },
+    "agreement.sidecar.json": {
+      "source": "/home/csiu/jwst_inspect-pr84/benchmark/notebooks/image_suitability/agreement.json",
+      "source_sha256": "90dd910c17532adcf5b67030f4ac104f5ab7166614d4823ef3b45cc9f99eea5b",
+      "status": "V1 owner rejection decisions recorded; reviewer confirmation pending; inspector-lighting correction deferred to V2 handoff",
+      "dataset_root": "/data/groups/benchmark/records/b1_pilots",
+      "release_authorization": false,
+      "decisions": [
+        {
+          "frame": "0194",
+          "requested_label": "Published low-clipping example",
+          "decision": "Rejected for V1; inspector-lighting correction deferred to V2",
+          "owner_observation": "Detail is missing in the middle section of the solar panel and most of the JWST optical mirror area is not visible. Other details remain visible, but the missing detail may affect diagnosis.",
+          "nominal_acceptance": "Rejected under the current V1 acceptance criteria; no failed-test waiver",
+          "special_case_retention": "Retain only as rejected-capture or difficult-case evidence; exclude from accepted nominal captures",
+          "requested_action": "V2 handoff: Turn on inspector lighting and recapture; distinguish shadow from geometric occlusion. No lighting correction or corrected-capture acceptance is claimed for V1."
+        },
+        {
+          "frame": "0189",
+          "requested_label": "High-clipping example",
+          "decision": "Rejected for V1; inspector-lighting correction deferred to V2",
+          "owner_observation": "Most detail is not visible in dark areas, while bright areas remove information from the JWST gold mirror region.",
+          "nominal_acceptance": "Rejected under the current V1 acceptance criteria; no failed-test waiver",
+          "special_case_retention": "Retain only as rejected-capture or difficult-case evidence; exclude from accepted nominal captures",
+          "requested_action": "V2 handoff: Turn on inspector lighting and tune capture exposure or light direction so shadow recovery does not worsen clipping. No lighting correction or corrected-capture acceptance is claimed for V1."
+        },
+        {
+          "frame": "0118",
+          "requested_label": "Component detail can be hidden",
+          "decision": "Rejected for V1; inspector-lighting correction deferred to V2",
+          "owner_observation": "Detail is missing in the middle section of the solar panel rather than its end. The owner does not expect this particular location to raise a safe-zone warning, but missing detail in other sections may hide an issue.",
+          "nominal_acceptance": "Rejected under the current V1 acceptance criteria; no failed-test waiver",
+          "special_case_retention": "Retain only as rejected-capture or difficult-case evidence; exclude from accepted nominal captures",
+          "requested_action": "V2 handoff: Turn on inspector lighting and recheck diagnostic component detail. Safe-zone warning behavior requires its own geometry/controller check and is not established by this image review. No lighting correction or corrected-capture acceptance is claimed for V1."
+        },
+        {
+          "frame": "0022",
+          "requested_label": "Original nonblack-floor failure",
+          "decision": "Rejected for V1; inspector-lighting correction deferred to V2",
+          "owner_observation": "The intended V2 handoff includes inspector lighting. A capture in which required target detail is effectively black is a failed nominal capture.",
+          "nominal_acceptance": "Rejected under the current V1 acceptance criteria; no failed-test waiver",
+          "special_case_retention": "Retain only as rejected-capture or difficult-case evidence; exclude from accepted nominal captures",
+          "requested_action": "V2 handoff: Turn on inspector lighting, recapture, and demonstrate that the required features are observable. No lighting correction or corrected-capture acceptance is claimed for V1."
+        }
+      ]
+    },
+    "detail_0022.sidecar.json": {
+      "pilot": "pilot_1",
+      "frame": "0022",
+      "bounds": [
+        {
+          "mode": "rt",
+          "xyxy": [
+            669,
+            329,
+            1306,
+            919
+          ]
+        },
+        {
+          "mode": "pt",
+          "xyxy": [
+            669,
+            329,
+            1306,
+            919
+          ]
+        }
+      ],
+      "image_sha256": "7a66c98194b11c2ca09e78eae59acaee8e96c5ecc5d1bc4101bca4463ea8d647",
+      "input_manifest_sha256": "5d6b637ca5380d7890aacf25869679639d52693769c97815810da04cd72a68c1"
+    },
+    "pilot_2_0189.sidecar.json": {
+      "frame": "0189",
+      "pilot": "pilot_2",
+      "measurements": [
+        {
+          "pilot": "pilot_2",
+          "frame": "0189",
+          "mode": "rt",
+          "subject_pixels": 201437,
+          "frame_pixels": 2073600,
+          "subject_nonblack_pct": 29.396287673069,
+          "subject_near_white_pct": 8.64488649056529,
+          "subject_channel_ceiling_pct": 8.858849168722728,
+          "subject_median_luma": 0.0,
+          "frame_nonblack_pct": 2.983024691358025
+        },
+        {
+          "pilot": "pilot_2",
+          "frame": "0189",
+          "mode": "pt",
+          "subject_pixels": 201437,
+          "frame_pixels": 2073600,
+          "subject_nonblack_pct": 28.531501164135687,
+          "subject_near_white_pct": 8.837006111091805,
+          "subject_channel_ceiling_pct": 9.428257966510621,
+          "subject_median_luma": 0.0,
+          "frame_nonblack_pct": 2.8565779320987654
+        }
+      ],
+      "input_manifest_sha256": "5d6b637ca5380d7890aacf25869679639d52693769c97815810da04cd72a68c1",
+      "image_sha256": "d48acdb7f03f4d1feb698240a66aeea17dca9002af11054fda55c6e41de61109",
+      "overlay_rule": "Subject pixels with any channel >= 255; no brightness correction"
+    },
+    "detail_0194.sidecar.json": {
+      "pilot": "pilot_1",
+      "frame": "0194",
+      "bounds": [
+        {
+          "mode": "rt",
+          "xyxy": [
+            583,
+            312,
+            1338,
+            939
+          ]
+        },
+        {
+          "mode": "pt",
+          "xyxy": [
+            583,
+            312,
+            1338,
+            939
+          ]
+        }
+      ],
+      "image_sha256": "ac30b690b9e72186a3eb8bab9f397d74b44e6420b36ef870b858a6bcf6d085de",
+      "input_manifest_sha256": "5d6b637ca5380d7890aacf25869679639d52693769c97815810da04cd72a68c1"
+    },
+    "detail_0118.sidecar.json": {
+      "pilot": "pilot_1",
+      "frame": "0118",
+      "bounds": [
+        {
+          "mode": "rt",
+          "xyxy": [
+            248,
+            330,
+            1627,
+            936
+          ]
+        },
+        {
+          "mode": "pt",
+          "xyxy": [
+            248,
+            330,
+            1627,
+            936
+          ]
+        }
+      ],
+      "image_sha256": "f75862c84ecbef0e8f26ef7f2c9a8c7a1691a46cf4fb0d4d8591c4bb6dbda235",
+      "input_manifest_sha256": "5d6b637ca5380d7890aacf25869679639d52693769c97815810da04cd72a68c1"
+    },
+    "pilot_1_0189.sidecar.json": {
+      "frame": "0189",
+      "pilot": "pilot_1",
+      "measurements": [
+        {
+          "pilot": "pilot_1",
+          "frame": "0189",
+          "mode": "rt",
+          "subject_pixels": 201437,
+          "frame_pixels": 2073600,
+          "subject_nonblack_pct": 29.46231327908974,
+          "subject_near_white_pct": 8.64141145866946,
+          "subject_channel_ceiling_pct": 8.864806366258433,
+          "subject_median_luma": 0.0,
+          "frame_nonblack_pct": 2.9891010802469133
+        },
+        {
+          "pilot": "pilot_1",
+          "frame": "0189",
+          "mode": "pt",
+          "subject_pixels": 201437,
+          "frame_pixels": 2073600,
+          "subject_nonblack_pct": 28.533486896647588,
+          "subject_near_white_pct": 8.836013244835854,
+          "subject_channel_ceiling_pct": 9.427761533382647,
+          "subject_median_luma": 0.0,
+          "frame_nonblack_pct": 2.8568190586419755
+        }
+      ],
+      "input_manifest_sha256": "5d6b637ca5380d7890aacf25869679639d52693769c97815810da04cd72a68c1",
+      "image_sha256": "f55d7c8c434d914cfffc1fc1cccb9713fcebe8bdd885185ddf2e02ef3a44a7e4",
+      "overlay_rule": "Subject pixels with any channel >= 255; no brightness correction"
+    },
+    "compute.sidecar.json": {
+      "source": "/home/csiu/runs/image_suitability_002/telemetry.csv",
+      "sha256": "04606462c0447b6400c891f23df846ca1c8af121c27a2f70770a64a3f0a76921",
+      "columns": [
+        "elapsed_s",
+        "phase",
+        "cpu_pct",
+        "gpu_pct",
+        "gpu_memory_gib",
+        "ram_gib",
+        "disk_gib",
+        "network_gib"
+      ]
+    },
+    "pilot_2_0022.sidecar.json": {
+      "frame": "0022",
+      "pilot": "pilot_2",
+      "measurements": [
+        {
+          "pilot": "pilot_2",
+          "frame": "0022",
+          "mode": "rt",
+          "subject_pixels": 153434,
+          "frame_pixels": 2073600,
+          "subject_nonblack_pct": 11.697537703507697,
+          "subject_near_white_pct": 0.7097514240650703,
+          "subject_channel_ceiling_pct": 0.7104031700926783,
+          "subject_median_luma": 0.0,
+          "frame_nonblack_pct": 0.8951099537037037
+        },
+        {
+          "pilot": "pilot_2",
+          "frame": "0022",
+          "mode": "pt",
+          "subject_pixels": 153434,
+          "frame_pixels": 2073600,
+          "subject_nonblack_pct": 14.550230066347748,
+          "subject_near_white_pct": 0.7723190427154346,
+          "subject_channel_ceiling_pct": 0.7723190427154346,
+          "subject_median_luma": 0.0,
+          "frame_nonblack_pct": 1.0988618827160492
+        }
+      ],
+      "input_manifest_sha256": "5d6b637ca5380d7890aacf25869679639d52693769c97815810da04cd72a68c1",
+      "image_sha256": "dbfecbd9ab042fa9a47b9ae1b16905c85baac63e32a150fb7974a041c38d5f99",
+      "overlay_rule": "Subject pixels with any channel >= 255; no brightness correction"
+    },
+    "pilot_2_0194.sidecar.json": {
+      "frame": "0194",
+      "pilot": "pilot_2",
+      "measurements": [
+        {
+          "pilot": "pilot_2",
+          "frame": "0194",
+          "mode": "rt",
+          "subject_pixels": 177453,
+          "frame_pixels": 2073600,
+          "subject_nonblack_pct": 6.9083081153883,
+          "subject_near_white_pct": 0.42997300693704815,
+          "subject_channel_ceiling_pct": 0.42997300693704815,
+          "subject_median_luma": 0.0,
+          "frame_nonblack_pct": 0.6184895833333333
+        },
+        {
+          "pilot": "pilot_2",
+          "frame": "0194",
+          "mode": "pt",
+          "subject_pixels": 177453,
+          "frame_pixels": 2073600,
+          "subject_nonblack_pct": 14.204888054865231,
+          "subject_near_white_pct": 0.4835083092424473,
+          "subject_channel_ceiling_pct": 0.4835083092424473,
+          "subject_median_luma": 0.0,
+          "frame_nonblack_pct": 1.2433449074074074
+        }
+      ],
+      "input_manifest_sha256": "5d6b637ca5380d7890aacf25869679639d52693769c97815810da04cd72a68c1",
+      "image_sha256": "cf2f44fe82dc693be8bb83c962185ad59f8c63aeffecd8a64f477bd062b1008a",
+      "overlay_rule": "Subject pixels with any channel >= 255; no brightness correction"
+    },
+    "pilot_2_0118.sidecar.json": {
+      "frame": "0118",
+      "pilot": "pilot_2",
+      "measurements": [
+        {
+          "pilot": "pilot_2",
+          "frame": "0118",
+          "mode": "rt",
+          "subject_pixels": 269439,
+          "frame_pixels": 2073600,
+          "subject_nonblack_pct": 31.69548580569257,
+          "subject_near_white_pct": 2.989916084902334,
+          "subject_channel_ceiling_pct": 2.992142934022172,
+          "subject_median_luma": 0.0,
+          "frame_nonblack_pct": 4.291666666666667
+        },
+        {
+          "pilot": "pilot_2",
+          "frame": "0118",
+          "mode": "pt",
+          "subject_pixels": 269439,
+          "frame_pixels": 2073600,
+          "subject_nonblack_pct": 30.1044021095684,
+          "subject_near_white_pct": 3.3198608961583145,
+          "subject_channel_ceiling_pct": 3.4156154083113432,
+          "subject_median_luma": 0.0,
+          "frame_nonblack_pct": 4.033468364197531
+        }
+      ],
+      "input_manifest_sha256": "5d6b637ca5380d7890aacf25869679639d52693769c97815810da04cd72a68c1",
+      "image_sha256": "dd926b01a84c211932e13c7fc248ad08efa5bedc2ba67fb82ecd8b4a4de4054f",
+      "overlay_rule": "Subject pixels with any channel >= 255; no brightness correction"
+    },
+    "detail_0189.sidecar.json": {
+      "pilot": "pilot_1",
+      "frame": "0189",
+      "bounds": [
+        {
+          "mode": "rt",
+          "xyxy": [
+            554,
+            109,
+            1286,
+            908
+          ]
+        },
+        {
+          "mode": "pt",
+          "xyxy": [
+            554,
+            109,
+            1286,
+            908
+          ]
+        }
+      ],
+      "image_sha256": "a6234f232124705870900d64e72e15b46fc0e5b2c7502a3cc19c8ed3c54c2a61",
+      "input_manifest_sha256": "5d6b637ca5380d7890aacf25869679639d52693769c97815810da04cd72a68c1"
+    }
+  },
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 1024,
+      "sha256": "d5565b0c998cf17e452dee25e2cbcb34f3f1db7d59f9adc577f6ca40c94e90cf",
+      "attempt_root": "/home/csiu/runs/image_suitability_002",
+      "scheduler_job_id": "7816",
+      "kind": "md"
+    },
+    {
+      "path": "example & agreement for the generated images are suitable.html",
+      "bytes": 2172812,
+      "sha256": "4818815ee0765e8d02d73b776df7ab6b4e530c98b7f0afe3e869e88aa8d5a8e4",
+      "attempt_root": "/home/csiu/runs/image_suitability_002",
+      "scheduler_job_id": "7816",
+      "kind": "html"
+    },
+    {
+      "path": "example & agreement for the generated images are suitable.ipynb",
+      "bytes": 1853148,
+      "sha256": "84119f7a4d95c1bb5802c41f337acb48bd4da6d34a89c1348bd429386bbb0607",
+      "attempt_root": "/home/csiu/runs/image_suitability_002",
+      "scheduler_job_id": "7816",
+      "kind": "ipynb"
+    },
+    {
+      "path": "example & agreement for the generated images are suitable.pdf",
+      "bytes": 2167224,
+      "sha256": "edc018d8ceec56e60191e84bb3f3db008c9eda509cc018327924d3864834c4a4",
+      "attempt_root": "/home/csiu/runs/image_suitability_002",
+      "scheduler_job_id": "7816",
+      "kind": "pdf",
+      "exported_from": "example & agreement for the generated images are suitable.html",
+      "exporter": "google-chrome --headless=new --print-to-pdf",
+      "exported_by": "cseo"
+    },
+    {
+      "path": "verification.json",
+      "bytes": 184,
+      "sha256": "8d7406082bf0c360a5179d0e80cfb51ab417a973929febd6fce54144bc0c6876",
+      "attempt_root": "/home/csiu/runs/image_suitability_002",
+      "scheduler_job_id": "7816",
+      "kind": "json"
+    }
+  ]
+}

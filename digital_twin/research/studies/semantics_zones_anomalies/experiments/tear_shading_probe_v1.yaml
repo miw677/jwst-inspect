@@ -1,0 +1,23 @@
+schema: digital-twin-experiment-v1
+id: tear_shading_probe_v1
+study: semantics_zones_anomalies
+protocol: tear_shading_probe_v1
+week_navigation: week_12
+task_cards: [G1-12S, G1-24]
+inputs:
+  - role: scene
+    path: sealed record anomaly_scene_combined_v1__20261005T064357Z__apmc5__35e4d9 (scenes/jwst_combined_anomalies, renders/views_*_sunshield_backlit.json and its launch log)
+  - role: renderer
+    path: /data/shared/containers/isaac-sim-6.1.0.sqsh, programs.capture_suite
+outputs:
+  - outputs/tear_shading_probe.json
+  - outputs/renders/
+  - outputs/stages/
+knobs:
+  DT_ATTEMPT_ROOT, DT_TEAR_PROBE_SOURCE, DT_TEAR_PROBE_SCENE: attempt root, sealed source outputs and scene folder
+  DT_TEAR_PROBE_PRESET, DT_TEAR_PROBE_VIEW_PRESET, DT_TEAR_PROBE_KEYS, DT_TEAR_PROBE_VIEW: launch preset (sunshield_backlit), view lighting (grazing_relief), damages (A0517,A0518,A0519) and view (closeup)
+  DT_TEAR_PROBE_MATERIAL: film material whose detail normal map is switched off
+  DT_TEAR_PROBE_RGB_LEVEL, DT_TEAR_PROBE_NORMAL_LEVEL, DT_TEAR_PROBE_DILATE_PX: the difference audit's levels (2 and 1 counts) and dilation (8 px)
+  DT_TEAR_PROBE_HEARTBEAT_S: container step heartbeat, default 60 s
+status: planned
+runs_of_record: []

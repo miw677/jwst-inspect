@@ -1,0 +1,141 @@
+{
+  "subject": "nvdiffrast's intermediate buffers for the focus view, from triangle ids to the final supersampled frame, with the sun's shadow map",
+  "figure": "raster_stages.png",
+  "view": "mirror_specular__mirror_oblique",
+  "buffers": {
+    "triangle_id": {
+      "path": "focus__triangle_id.npy",
+      "shape": [
+        1080,
+        1920
+      ],
+      "dtype": "int32",
+      "sha256": "c8a27cab772d9977aea5ab4a516917eb841641520071f69661e57db4d275d765"
+    },
+    "barycentric": {
+      "path": "focus__barycentric.npy",
+      "shape": [
+        1080,
+        1920,
+        2
+      ],
+      "dtype": "float32",
+      "sha256": "bb9c54ee6a5d366017b1e150cd3cfb1f0a45c945cdfc354b52109760e870a795"
+    },
+    "ndc_depth": {
+      "path": "focus__ndc_depth.npy",
+      "shape": [
+        1080,
+        1920
+      ],
+      "dtype": "float32",
+      "sha256": "fb7a99add6787e221c2fdd7d6bdfccb72c14cd4b21b1a09dc919b01292c31617"
+    },
+    "uv": {
+      "path": "focus__uv.npy",
+      "shape": [
+        1080,
+        1920,
+        2
+      ],
+      "dtype": "float32",
+      "sha256": "8923b8fe608f08b715543ad35bbe27a8d28b218c967729dd9f61c2bead317196"
+    },
+    "color_centre_sample": {
+      "path": "focus__color_centre_sample.npy",
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "dtype": "float32",
+      "sha256": "c2570c21054272a0fa282fe28932d29f3300a8fb9f0e0be0b7ade1142d4cd88f"
+    },
+    "albedo": {
+      "path": "focus__albedo.npy",
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "dtype": "float32",
+      "sha256": "ce97accc7d82da40aea037f17f610c68bbb6b70a2523b4f9419cfe2175bdbfdd"
+    },
+    "emissive": {
+      "path": "focus__emissive.npy",
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "dtype": "float32",
+      "sha256": "5319c5a4fa603cd501927bb6001fa64460eab83705c923c14afec98cf7bfc1bc"
+    },
+    "diffuse": {
+      "path": "focus__diffuse.npy",
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "dtype": "float32",
+      "sha256": "745027c954dda5b24ad9a09f4bbded2f059a5a40c0f16b74751aff4d6f38b4a3"
+    },
+    "specular": {
+      "path": "focus__specular.npy",
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "dtype": "float32",
+      "sha256": "d6acd2305df6f6286b01896ff6f0cd4df9974b6d02b8dca76f390f4883afdb53"
+    },
+    "shading_normal": {
+      "path": "focus__shading_normal.npy",
+      "shape": [
+        1080,
+        1920,
+        3
+      ],
+      "dtype": "float32",
+      "sha256": "a8b059d2d0e3b46718559ee6464f2f702b2d0b3e4eb6376f30c0b5018fcba03d"
+    },
+    "sun_visibility": {
+      "path": "focus__sun_visibility.npy",
+      "shape": [
+        1080,
+        1920
+      ],
+      "dtype": "float32",
+      "sha256": "44dff5d5944f872d91d162a92039f47dbca7882c1ce34384232b1df428db4b74"
+    }
+  },
+  "shadow_maps": [
+    {
+      "light": null,
+      "reduction": 4,
+      "texel_m": 0.016452489588409662,
+      "right": [
+        -0.42261821031570435,
+        0.9063077569007874,
+        0.0
+      ],
+      "up": [
+        -0.7424038052558899,
+        -0.3461885452270508,
+        0.5735765099525452
+      ],
+      "forward": [
+        -0.5198369026184082,
+        -0.24240390956401825,
+        -0.8191519975662231
+      ],
+      "path": "shadow_map_0.npy",
+      "sha256": "b4939f404b609bff62b42f27cfabec006732ff3f566bd91c4ac4422272ddcfe1"
+    }
+  ],
+  "gain": 0.00012246006779140895,
+  "covered_fraction": 0.41356240354938273,
+  "triangles_in_view": 13599
+}

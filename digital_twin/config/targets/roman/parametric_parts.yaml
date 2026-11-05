@@ -1,0 +1,105 @@
+# Flight-geometry parts for the Roman target, as data. The NASA outreach model is the 2015 AFTA-era design: its
+# secondary mirror is part of the lens material, its instrument volume is three unlabelled boxes, a single sheet
+# stands in for the six-panel solar array sun shield, and it has no aperture cover, star trackers or thrusters.
+# The parametric_parts program applies these rules on the rebuilt hierarchy in the composed frame (X along the
+# telescope axis, aperture at -X, Z up, the sun shield facing +Y) and writes them into the component-subtree overlay.
+# Every number resolves through its knob; a part with no published location is marked approximate.
+schema: 1
+target: roman
+crease_deg: {value: 30.0, knob: PARTS_CREASE_DEG, basis: design_assumption}
+splits:
+  - material: Afta_lens
+    keep: largest
+    keep_rest: true
+    note: the lens material holds three connected pieces; the largest is the primary, the piece about one aperture forward of it is the secondary, and the central piece stays with the primary
+    pieces:
+      - {pick: farthest_from_kept, class: secondary_mirror, group: /World/SecondaryMirror, prefix: Element, basis: measured}
+  - material: Afta_Instrument1_sm
+    keep: largest_volume
+    keep_class: wide_field_instrument
+    note: approximate; the instrument material is three boxes. The largest is taken as the Wide Field Instrument, the flat plate as its radiator and the remaining box as the Coronagraph Instrument
+    pieces:
+      - {pick: flattest, class: wide_field_instrument, appearance_group: wfi_radiator, group: /World/Instruments, prefix: Radiator, basis: design_assumption}
+      - {pick: rest, class: coronagraph, group: /World/Instruments, prefix: Coronagraph, basis: design_assumption}
+region_splits:
+  - materials: [Afta_black_sm, Afta_blackout, Afta_blackout2]
+    region: {axis: 0, bounds_of: /World/OpticalBarrel, axial_to: /World/PrimaryMirror, radius_fraction: 1.0, across_fraction: [0.0, 0.5]}
+    class: secondary_support_strut
+    group: /World/SecondarySupport
+    prefix: Strut
+    basis: measured
+    note: the black material families span the secondary's six support struts, its housing and the baffle at its back, a baffle ring at the barrel wall and black bus parts; every connected piece whose centre lies inside the barrel between its aperture end and the primary mirror and which spans less than half the barrel across is secondary support (the struts span 0.30 of it, the housing and baffles under 0.20)
+  - materials: [Afta_black_sm, Afta_blackout, Afta_blackout2]
+    region: {axis: 0, bounds_of: /World/OpticalBarrel, axial_to: /World/PrimaryMirror, radius_fraction: 1.0, across_fraction: [0.9, 1.1]}
+    class: optical_barrel
+    group: /World/OpticalBarrel
+    prefix: BaffleRing
+    appearance_group: Afta-schnoozle-inside
+    basis: measured
+    note: the black annulus spanning the barrel's full width just ahead of the primary (0.99 of it across) is a barrel baffle ring, not bus; it takes the barrel interior's black binding
+replacements:
+  - retire_class: solar_array_sunshield
+    class: solar_array_sunshield
+    group: /World/SolarArraySunShield
+    prefix: FlightPanel
+    panels: 6
+    fixed: 2
+    normal_axis: 1
+    width_axis: 2
+    sun_side_sign: 1.0
+    width_m: {value: 4.4, knob: ROMAN_DEPLOYED_WIDTH_M, basis: public_source, source: "https://assets.science.nasa.gov/content/dam/science/missions/rst/education/Final%20Roman%20Press%20Kit-508compliant.pdf"}
+    thickness_m: {value: 0.05, knob: ROMAN_SASS_THICKNESS_M, basis: design_assumption}
+    gap_m: {value: 0.0, knob: ROMAN_SASS_GAP_M, basis: design_assumption, note: "the panels meet at their joints, because the flight shade passes no sunlight to the telescope; the 20 mm slots of v2 let a sun-limb ray reach the primary mirror at 118.8 deg elongation (mission_frames_v1 MF-04, D-apmc5-201)"}
+    note: the outreach model draws one sheet 7.64 m across; the flight solar array sun shield is six panels, two fixed and four deployed (NASA Building Roman page), spanning the published 4.4 m deployed width, drawn flat at the sheet's own height and plane
+cross_section_fits:
+  - name: spacecraft_body_width
+    root: /World
+    axis: 0
+    interface: {prim: /World/OpticalBarrel, side: 1}
+    target_m: {value: 4.4, knob: ROMAN_DEPLOYED_WIDTH_M, basis: public_source, source: "https://assets.science.nasa.gov/content/dam/science/missions/rst/education/Final%20Roman%20Press%20Kit-508compliant.pdf"}
+    exclude: [/World/PrimaryMirror, /World/SecondaryMirror, /World/ApertureCover, /World/SolarArraySunShield, /World/OpticalBarrel]
+    rigid: [/World/HighGainAntenna]
+    note: the delivered spacecraft body aft of the optical barrel runs wider than the published observatory width; a radial field about the barrel axis, identity forward of the barrel's aft face and easing to the factor over the measured gap to the first oversize vertex, brings it to the width without a crack, while flight-dimension parts keep their size and the antenna moves with the field at its centre
+parts:
+  - name: aperture_cover
+    class: aperture_cover
+    group: /World/ApertureCover
+    prefix: Cover
+    shape: disc
+    anchor: {prim: /World/OpticalBarrel, axis: 0, side: -1.0}
+    radius_m: {from_anchor_rank: 1, fraction: 1.0}
+    thickness_m: {value: 0.05, knob: ROMAN_COVER_THICKNESS_M, basis: design_assumption}
+    open_deg: {value: 90.0, knob: ROMAN_COVER_OPEN_DEG, basis: design_assumption, note: approximate; the deployable aperture cover opens once in orbit and its open angle is not published. Swung back over the barrel's sun side it stays inside the published 12.7 m deployed length; a forward visor on this model's 3.97 m barrel would take the envelope to 16.97 m}
+    hinge_axis: 2
+    hinge_side_axis: 1
+    hinge_side_sign: 1.0
+    segments: 64
+  - name: star_trackers
+    class: star_tracker
+    group: /World/StarTracker
+    prefix: Head
+    shape: box_array
+    anchor: {prim: /World/Instruments, axis: 1, side: -1.0}
+    size_m: [{value: 0.25, knob: ROMAN_TRACKER_X_M, basis: design_assumption}, {value: 0.25, knob: ROMAN_TRACKER_Y_M, basis: design_assumption}, {value: 0.35, knob: ROMAN_TRACKER_Z_M, basis: design_assumption}]
+    offsets_m: [[-0.4, -0.13, 0.0], [0.0, -0.13, 0.0], [0.4, -0.13, 0.0]]
+    note: approximate; three tracker heads on the outboard face of the instrument carrier inside the bus envelope, no published location
+  - name: thrusters
+    class: propulsion_component
+    group: /World/Propulsion
+    prefix: Thruster
+    shape: box_array
+    anchor: {prim: /World/SupportTruss, axis: 0, side: 1.0}
+    size_m: [{value: 0.3, knob: ROMAN_THRUSTER_X_M, basis: design_assumption}, {value: 0.15, knob: ROMAN_THRUSTER_Y_M, basis: design_assumption}, {value: 0.15, knob: ROMAN_THRUSTER_Z_M, basis: design_assumption}]
+    offsets_m: [[-0.15, 1.4, 1.4], [-0.15, -1.4, 1.4], [-0.15, 1.4, -1.4], [-0.15, -1.4, -1.4]]
+    note: approximate; four thruster pods flush with the aft face of the support structure at its corners, no published location
+rescales:
+  - prims: [/World/PrimaryMirror, /World/SecondaryMirror]
+    measure: {prim: /World/PrimaryMirror, axis_rank: 0}
+    target_m: {value: 2.4, knob: ROMAN_PRIMARY_DIAMETER_M, basis: public_source, source: "https://science.nasa.gov/mission/roman-space-telescope/telescope/"}
+    pivot: {prim: /World/PrimaryMirror, point: centre}
+    note: the primary and secondary scale together about the primary centre so the optical layout keeps its proportion
+  - prims: [/World/HighGainAntenna]
+    measure: {prim: /World/HighGainAntenna, axis_rank: 0}
+    target_m: {value: 1.7, knob: ROMAN_ANTENNA_DIAMETER_M, basis: public_source, source: "https://assets.science.nasa.gov/content/dam/science/missions/rst/education/Final%20Roman%20Press%20Kit-508compliant.pdf"}
+    pivot: {prim: /World/HighGainAntenna, point: nearest_to, of: /World/Bus}
+    note: the dish scales about the point of its assembly nearest the bus, its mount interface

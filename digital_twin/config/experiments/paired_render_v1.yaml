@@ -1,0 +1,88 @@
+# Experiment layer for paired_render_v1; overridable with DT_<NAME>. This stage answers the open register item on
+# render-mode naming and produces the paired evidence G1-18 and G1-27 consume.
+layer: experiment
+experiment: paired_render_v1
+knobs:
+  PAIRED_STAGE:
+    value: /data/shared/assets/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda
+    note: the published release scene both lanes render, so the only declared difference between them is the render mode
+  PAIRED_SOURCE_REPORT:
+    value: /data/shared/assets/jwst_inspect_scene_v1_1/validation_renders/mirror_specular/capture_report.json
+    note: retained report the views, their variants and their calibrated exposure are read back from, so both lanes and the retained set share cameras
+  PAIRED_VIEWS:
+    value: 12
+    units: views
+    note: the G1-14 floor of declared views per release, rendered in the retained order on both lanes
+  PAIRED_VIEWS_TEST:
+    value: 2
+    units: views
+  PAIRED_WIDTH:
+    value: 1920
+    units: px
+  PAIRED_HEIGHT:
+    value: 1080
+    units: px
+  PAIRED_TOTAL_SPP:
+    value: 128
+    units: samples
+    note: held identical on both lanes; what the fast lane does with a sample count is the question the probe answers
+  PAIRED_TOTAL_SPP_TEST:
+    value: 16
+    units: samples
+  PAIRED_ANNOTATORS:
+    value: rgb,distance_to_camera,normals,semantic_segmentation,instance_segmentation
+  PROBE_MODES:
+    value: RaytracedLighting,RealTimePathTracing,PathTracing
+    note: the two candidate fast modes the build offers plus the reference path tracer as the control; the control is what makes an accumulating lane's behaviour legible
+  PROBE_MODES_TEST:
+    value: PathTracing
+  PROBE_SPP_LADDER:
+    value: 1,128
+    units: samples
+    note: the two rungs the sample-response test sweeps; a lane that rasterizes returns the same bytes and the same per-frame cost at both
+  PROBE_LAUNCH_SPP_LADDER:
+    value: 1,128
+    units: samples
+    note: launch-time samples per pixel per frame; two rungs so the finding's launch-cost reading rests on the run of record rather than on jobs 6337 and 7022. A single rung is allowed, and the finding then reports the launch-cost ratio as unmeasured instead of a rung divided by itself
+  PROBE_LAUNCH_SPP_LADDER_TEST:
+    value: 1
+    units: samples
+  PROBE_FLAG_VARIANTS:
+    value: default,rt_disabled
+    note: launch-setting variants the probe sweeps. default is the lane as the study runs it, with the flag the contract declares; rt_disabled declares /persistent/rtx/modes/rt/enabled false, so the run of record carries the declared-false row itself. rt_enabled stays available. The flag-absent row cannot be expressed through the contract any more, which always declares the flag for RTX Real-Time; it rests on proof set paired_render_v1_full_784d72 (job 6337) and the sealed job 7024 probe
+  PROBE_SUBSTITUTION_VARIANTS:
+    value: rt_disabled
+    note: flag variants whose probe records the mode the build substitutes rather than refusing, because declaring the setting that withdraws the mode is the measurement; every other probe refuses the moment its mode is not held. Empty makes every variant refuse, which is how the refusal path is taken for real
+  PROBE_FLAG_VARIANTS_TEST:
+    value: default
+  PROBE_FLAG_VARIANT_MODES:
+    value: RaytracedLighting
+    note: modes the non-default variants are swept for; the reference and the real-time path tracer are probed once each as controls rather than twice
+  PROBE_REPEATS:
+    value: 3
+    units: frames
+    note: identical frames rendered back to back; an accumulating lane converges between them and a rasterizing lane repeats itself
+  PROBE_WIDTH:
+    value: 1920
+    units: px
+  PROBE_HEIGHT:
+    value: 1080
+    units: px
+  PAIRED_FAST_RENDER_MODE:
+    value: RaytracedLighting
+    note: the stage's one fast-lane knob, DT_PAIRED_FAST_RENDER_MODE. RTX Real-Time, which this build holds once /persistent/rtx/modes/rt/enabled is true at launch; the contract declares that flag with the lane, and the notebook passes this value into every Kit contract it builds, so each sidecar's fast_render_mode is the lane this stage declared
+  PAIRED_COMPARE_MODES:
+    value: RealTimePathTracing
+    note: further candidate lanes rendered beside the fast lane and the reference in the same job, so the two fast modes are timed and compared in one allocation; cross-job cost moved 13 to 35 percent between identical configurations (D-sbaral-002), which is why the comparison is not taken across jobs
+  PAIRED_REQUIRED_MIB:
+    value: 7800
+    units: MiB
+    note: one launch at a time holds the card beside this notebook's kernel. In job 7707 the largest pid-attributed launch peak was 5901 MiB (the reference lane's capture report) and the kernel's CUDA context 554 MiB, so the guard is their sum with twenty percent headroom, which three slices cover; it replaces 9500, sized from a 7362 MiB reading in job 6513 (D-sbaral-003). A shortfall still blocks the stage rather than shrinking the frame, the sample count or the view list
+  PAIRED_TIMEOUT_S:
+    value: 7200.0
+    units: s
+    note: container step guard, sized from the 285.8 s the twelve-view 1080p capture took on 2026-09-22 with wide headroom
+  PAIRED_STALL_WINDOW_S:
+    value: 900.0
+    units: s
+    note: no new log line, frame or byte for this long is what makes a step a stall; nothing is cancelled for elapsed time alone

@@ -1,0 +1,70 @@
+# Complete surface thermal model of JWST and Roman for the inspector LWIR view (G1-26), as data. The solvers in src/dtlib/thermal_surface.py and src/dtlib/surface_model.py name no
+# target or material; this file maps each pinned scene onto them. Every number names its source in config/thermal/thermal_sources_v1.yaml, a sealed record, or states the
+# structural choice and why. Every visible side of every triangle gets a temperature and a low and high bracket; only closed-solid interiors and sealed cavities are exempt.
+schema: thermal_model_v2
+task_cards: [G1-26]
+sources: config/thermal/thermal_sources_v1.yaml
+case_rule: per class the coldest pairing (the lowest solar absorptance over emittance at its rows' range ends), the reference row at the lower median of the mid-value ratio and the hottest pairing; one case takes every class at the same end
+classes:
+  # kind conductive: a painted, bare or composite sheet whose front and back share one temperature (the isothermal limit of through-thickness conduction); kind blanket: an MLI outer layer whose two sides are separate nodes, coupled to its body's sourced interior only through the leak
+  solar_cells: {kind: conductive, rows: [{source: henninger_1984, table: solar_cells}], note: "Henninger's spacecraft solar cell rows; the electrical power the array delivers is removed from the cell faces in proportion to the sunlight each absorbs"}
+  amber_kapton: {kind: blanket, rows: [{source: henninger_1984, table: kapton_aluminum_backing, min_mil: 1.0}], note: aluminium-backed Kapton seen through the film, the gauges from 1 mil up that a blanket outer layer uses}
+  silver_mli: {kind: blanket, rows: [{source: henninger_1984, table: teflon_aluminum_backing}, {source: henninger_1984, table: vapor_deposited, item: Aluminum}], note: the releases render this class with aluminium reflectance; aluminium-backed Teflon or bare vapour-deposited aluminium bound it}
+  black_paint: {kind: conductive, rows: [{source: henninger_1984, table: black_coatings}]}
+  aluminium_structure:
+    kind: conductive
+    rows:
+      - {source: henninger_1984, table: metals, item: Buffed Aluminum}
+      - {source: henninger_1984, table: anodized_aluminum, item: Plain}
+      - {source: kauder_2005, table: metals, item: 'Aluminum Polished|Buffed Aluminum|Alodyne Aluminum .*|Irridite Aluminum'}
+      - {source: kauder_2005, table: anodized_aluminum, item: Plain}
+    note: both releases render this class as bare metal (Al_Mathewson, metallic 1.0, brushed or machined hardware), so the bare and chromate-conversion aluminium rows of both reports bound it and the dyed and sealed anodize rows, which read as coloured, do not
+  white_radiator: {kind: conductive, rows: [{source: henninger_1984, table: white_coatings}], note: every white coating row of Henninger 1984, UV-aged rows included; the release renders a white thermal paint with no measured table}
+  white_paint: {kind: conductive, rows: [{source: henninger_1984, table: white_coatings}]}
+  carbon_composite: {kind: conductive, rows: [{source: kauder_2005, table: composite, item: 'M46J/RS-3 Composite Substrate|M55J/954-3'}], note: Kauder's two carbon fibre composite substrates with both values; M40 graphite states no emittance and is left out}
+  m55j_composite: {kind: conductive, rows: [{source: kauder_2005, table: composite, item: M55J/954-3}]}
+  second_surface_mirror: {kind: conductive, rows: [{source: kauder_2005, table: composite, item: 'Helios Second Surface Mirror/Silver Backing / .*'}, {source: kauder_2005, table: solar_cells_osr, item: OSR}], note: the release renders silver behind a fused-silica cover, an optical solar reflector}
+  black_kapton_mli: {kind: blanket, rows: [{source: kauder_2005, table: films, item: Black Kapton}]}
+  beryllium_substrate: {kind: conductive, rows: [{source: kauder_2005, table: metals, item: 'Beryllium / .*'}], note: the release renders a machined beryllium substrate (Be_Rakic-LD)}
+  gold_overcoated: {kind: conductive, rows: [{source: henninger_1984, table: vapor_deposited, item: Gold}, {source: kauder_2005, table: vapor_deposited, item: Gold}, {source: kauder_2005, table: metals, item: Gold Plated Beryllium Mirror}]}
+  si_coated_kapton_blanket: {kind: blanket, rows: [{source: cp3, table: si_coating}], note: the CP3 run of record's Si-coated Kapton (TFAWS 2023 emittance, its absorptance bracket), the coating the release binds}
+leak:
+  low: {value: 0.0, note: a perfect blanket, the adiabatic outer layer}
+  high: {record: c586d3, file: outputs/raw/ntrs_20180004588.pdf, pattern: 'conservative\s+ε\*\s+value of (0\.\d+)', note: the JWST flight-model through-thickness effective emissivity that OTIS testing showed too large (ICES-2018-35), the conservative end}
+  reference: high
+targets:
+  jwst:
+    scene: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/jwst_inspect_scene_v4.usda
+    prior_scene: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda  # asset-lineage: the release the CP3 run of record solved, against which geometry and bindings are proven
+    cp3_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sunshield_thermal_v1__20261004T151653Z__apmc5__1c0ee1/attempt
+    cp3_config: config/thermal/sunshield_thermal_v1.yaml
+    set_points: the CP3 membrane cells and the tower and telescope-side blanket core profile, fixed (D-apmc5-372); each cell's bracket is its reference scaled by its layer's coldest and hottest case mean over the reference mean, each band's the CP3 bus and telescope ends; the bodies of CP3's telescope-side boundary keep it, at CP3's cold_k and cold_eps (OTIS 2019 goals, secondary mirror low to primary mirrors high), with the primary mirror at CP3's top_k (the OTIS primary mirror goals), since the reduced model has no path for their conduction and radiators and a free radiative solve placed the primary mirror above those goals (run af0392, D-apmc5-898)
+    primary_mirror_prims: [/World/PrimaryMirror]
+    conducted_fittings: {classes: [aluminium_structure], note: "bare metal parts mounted on CP3's bus boundary bodies conduct into the bus, so they keep CP3's bus boundary (TFAWS 2023 bus room temperature, bus_eps bounds), the conducted limit; their isolated-part solve of run af0392 is the comparator (D-apmc5-898)"}
+    conducted_assemblies: {prims: [/World/SunshieldBoom], gap_m: 0.01, note: "the scene splits each boom into segments with modelled gaps; segments whose surfaces come within gap_m conduct as one isothermal part, the conducted limit across a joint, open aluminium sheets included; 95 percent of boom segments have a neighbour within 0.0103 m and the gap distribution breaks above 0.01 m (run 02bce1 state), and the per-patch solve of run 02bce1, up to 788.8 K on its bare aluminium, is the comparator (D-apmc5-901)"}
+    membrane_solar: the membranes absorb sunlight at their CP3 coatings and reflect the rest, so sunlight they reflect onto the booms, blankets and arrays is traced; the coated copies take their layer's cells and, as in CP3, stay out of the ray meshes
+    isothermal_parts: every outward conductive patch of one closed part (one prim, whatever coating each face carries, such as the secondary mirror's gold face on its M55J body) shares one temperature, the isothermal limit of in-plane conduction in a metal, paint or composite part (DT_SURFACE_ISOTHERMAL_PARTS)
+    interiors:
+      - {prims: [/World/Bus, /World/Propulsion, /World/StarTracker, /World/ThermalBlanket], cp3: bus_k, note: the spacecraft bus room temperature (TFAWS 2023) behind the bus blankets and the sun-side blanket that wraps it}
+      - {prims: [/World/PrimaryMirror, /World/MirrorBackplane, /World/SecondaryMirror, /World/ISIM, /World/StrayLightBaffle], cp3: cold_k, note: the OTIS 2019 flight-like goals behind the telescope-side blankets}
+    power:
+      - {name: bus_radiators, class: second_surface_mirror, prims: [/World/Bus], low: jwst_draw_low_w, high: jwst_draw_high_w, note: the bus dissipates the electrical load it draws (TFAWS 2023 2138 W, Rigby 2023 1.5 kW measured) through its optical solar reflector radiators, spread by area}
+    draw:
+      - {name: solar_array, class: solar_cells, prims: [/World/SolarArray], low: jwst_draw_low_w, high: jwst_draw_high_w}
+    sun: {rule: the beam along the CP3 stack normal at the CP3 irradiance, the full-illumination bound CP3 solved}
+    floor: {env: DT_SURFACE_FLOOR_K_JWST, cp3: cold_k, end: low, note: "the coldest OTIS 2019 flight-like goal CP3 holds any telescope-side body at; a reached side the radiative solve puts below it (a shadowed boom wrap facing deep space) is held there, its conduction into the structure the sources do not give"}
+    comparators:
+      telescope_side: {cp3: cold_k, note: OTIS 2019 flight-like goals of the bodies CP3 held at the telescope-side boundary, reported beside the solved bracket}
+  roman:
+    scene: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v5/roman_inspect_scene_v5.usda
+    v1_config: config/thermal/roman_thermal_v1.yaml
+    set_points: the mirrors and the instrument carrier of roman_thermal_v1.yaml, with its sources and emittance bounds
+    solved_classes: [solar_cells, amber_kapton, silver_mli, black_paint, aluminium_structure, white_radiator, carbon_composite]
+    interiors: the blanket leak interiors of roman_thermal_v1.yaml
+    power:
+      - {name: coronagraph, class: white_radiator, prims: [/World/Instruments/Coronagraph], low: cgi_power_low_w, high: cgi_power_high_w, note: the Coronagraph Instrument's operating power rejected through its white enclosure, spread by area}
+    draw:
+      - {name: solar_array, class: solar_cells, prims: [/World/SolarArraySunShield], low: roman_draw_low_w, high: roman_draw_high_w}
+    floor: {env: DT_SURFACE_FLOOR_K_ROMAN, default: 50.0, note: "the owner's implausibility line for Roman's warm telescope (the v2 state had 144 sides below it); a reached side below it is held there and its heater power reported"}
+reference_rule: reference coatings, the conservative leak, set points at their reference end, the radiator power at its high end and the draw at its low end, the warm end of every input CP3 and v1 took as their reference
+bracket_rule: every combination of the cold and hot coating cases, both set-point ends and both leak ends (and Roman's three attitudes), the cold case with the low power and the high draw and the hot case with the high power and the low draw, beside the reference; each side's low and high are its coldest and hottest value over them

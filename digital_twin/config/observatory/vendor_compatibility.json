@@ -1,0 +1,174 @@
+{
+  "schema": "observatory-vendor-compatibility-v1",
+  "source_image": "/data/shared/containers/isaac-sim-6.1.0.sqsh",
+  "source_receipt": "config/observatory/vendor_compatibility_sources.json",
+  "qualification": "Exact pinned installed-source compatibility; native import and feature validation remain required. Vendor source is read locally, not redistributed.",
+  "providers": {
+    "usd": "extscache/omni.usd.libs-1.0.3+00c488ae.lx64.r.cp312",
+    "usdex": "extscache/omni.usdex.libs-2.3.0+110.0.0.lx64.r.cp312.u7f4",
+    "hoops": "extscache/omni.kit.converter.hoops_core-512.0.0+110.1.2.lx64.r.cp312.u7f4",
+    "animation": "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4",
+    "tools": "extscache/omni.graph.tools-1.81.0+00c488ae"
+  },
+  "files": {
+    "extscache/omni.usd.libs-1.0.3+00c488ae.lx64.r.cp312/config/extension.toml": "c03b4c2ddf31b8dd2adbad5b2a7ef2b6372b5a3f6e4e7606d94209a154103f4c",
+    "extscache/omni.usdex.libs-2.3.0+110.0.0.lx64.r.cp312.u7f4/config/extension.toml": "9fbd0d05b8d02633c1c3f8aa7c15fa7107632724e500b3c6cdc6d629ae7ff4e6",
+    "extscache/omni.kit.converter.hoops_core-512.0.0+110.1.2.lx64.r.cp312.u7f4/config/extension.toml": "9dfc1cb01979864b472cc8834602dcae69573dccdb995e27095b5d766d2487a9",
+    "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/config/extension.toml": "5538039759a02a13b0a0ec4493f61cfc2333f89d9f7df02d18a39d297fa925c8",
+    "extscache/omni.graph.tools-1.81.0+00c488ae/config/extension.toml": "021350aa919a3e7e6393669f95c91aae4f52f6c74cd9086f28385fd245731cc6",
+    "extscache/omni.graph.tools-1.81.0+00c488ae/omni/graph/tools/_impl/internal/versions.py": "de37f1d1c1eb694b4254fde32a3bfab97de774d775ae74f05b5b4a8913ebfa57",
+    "extscache/omni.graph.tools-1.81.0+00c488ae/omni/graph/tools/_impl/internal/node_type_definition.py": "4377d715e58519d4cdf093ab1c3fe0a354479a170cc7c5d99905246acbb8b033",
+    "extscache/omni.kit.converter.hoops_core-512.0.0+110.1.2.lx64.r.cp312.u7f4/omni/converter/hoops/__init__.py": "30befcabf8abb6409ee29f1b195b65ed89e281fb559f2fe193072fc388bfe805",
+    "extscache/omni.graph.tools-1.81.0+00c488ae/omni/graph/tools/_impl/internal/file_utils.py": "2cfc17d5b4998a26d49253cf27b557e1098969ba0106ce96d1e963070f0113b5",
+    "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/nodes/OgnExtractCharacterPoseBundle.ogn": "02d39bb687f13ae07ea1626cb4e7cc3587234c5b9a8baa6d42110d6774f028ee",
+    "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/TestOgnExtractCharacterPoseBundle.py": "6c53176f32144423f16375c4175ae03d59c410f9f163a76543f121aa3a5b1adb",
+    "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/usd/OgnExtractCharacterPoseBundleTemplate.usda": "e345b0c93f07a52a7a9c57119574f7d673eaf3c8a054ddbf785e5de458a0054a",
+    "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/nodes/OgnGetCharacterJointTransform.ogn": "aae17c7e70bf13eab81865ad35d18bdc0b6f0a5cbd89ec40f08963392a7e3cc7",
+    "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/TestOgnGetCharacterJointTransform.py": "5c81622113cf37ef4bad8f0ad606a1f44ffe9c06b9ad343ed8f55049920744b8",
+    "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/usd/OgnGetCharacterJointTransformTemplate.usda": "3117a3e3e8cf9047d734848ee353d8d1c0602a9a33580099984ee745b1b34775",
+    "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/nodes/OgnGetCharacterWorldTransform.ogn": "03d225dd44ad472925fd205ab9a0cd0cedd60cbdd1493caabb3aa5a645072c7b",
+    "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/TestOgnGetCharacterWorldTransform.py": "b20ff8b8315478bfa23084aeb2a7712c620eee22b119542211ead151538c64ec",
+    "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/usd/OgnGetCharacterWorldTransformTemplate.usda": "e15d0624df183d8569b101a874bd8327e956643984dfadab4dd9f24047f7e15e",
+    "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/nodes/OgnSetCharacterWorldTransform.ogn": "de25c75d145b2c8f1db14c4a022b05b50a79d1a2b381376100117e6476b1bdbe",
+    "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/TestOgnSetCharacterWorldTransform.py": "aefcc079440e2e61d4d26469e1ff996145c2c43f29fcf514ce57e4f73ba3f621",
+    "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/usd/OgnSetCharacterWorldTransformTemplate.usda": "71f8558fd6878c57ebb2fddfb44721d8d9f17a46e8855e4c19902a3539a878e6",
+    "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/nodes/OgnUpdateCharacter.ogn": "cbe099ebea385e495133d649621dd148c20c4b5e4c21b76ce860d6a214ad4be4",
+    "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/TestOgnUpdateCharacter.py": "d05e388ea18d3cd1108ae5219310dd12115239045c1f4da24a67139a0ed5714a",
+    "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/usd/OgnUpdateCharacterTemplate.usda": "71e09f711fdc1b61a14cc769299c2c77dcc0c27ba9b991aac2bf41986a683cfd",
+    "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/nodes/OgnWriteAnimationGraphVariable.ogn": "11d992f5167d79b9f10d66058a9a17d45cbb8b55653b2e1ac5d6849f3d4b39d7",
+    "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/TestOgnWriteAnimationGraphVariable.py": "02c2cd97d92430bc5d0bcb0597401bac448fd8f48c40e679f309a67d0e8de4fb",
+    "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/usd/OgnWriteAnimationGraphVariableTemplate.usda": "c1e1d1b409e30af70a3350f90fe88b1d4e6472e6236d26c014ac73f0ae01ea4b"
+  },
+  "animation_nodes": [
+    {
+      "definition": "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/nodes/OgnExtractCharacterPoseBundle.ogn",
+      "test": "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/TestOgnExtractCharacterPoseBundle.py",
+      "template": "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/usd/OgnExtractCharacterPoseBundleTemplate.usda"
+    },
+    {
+      "definition": "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/nodes/OgnGetCharacterJointTransform.ogn",
+      "test": "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/TestOgnGetCharacterJointTransform.py",
+      "template": "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/usd/OgnGetCharacterJointTransformTemplate.usda"
+    },
+    {
+      "definition": "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/nodes/OgnGetCharacterWorldTransform.ogn",
+      "test": "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/TestOgnGetCharacterWorldTransform.py",
+      "template": "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/usd/OgnGetCharacterWorldTransformTemplate.usda"
+    },
+    {
+      "definition": "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/nodes/OgnSetCharacterWorldTransform.ogn",
+      "test": "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/TestOgnSetCharacterWorldTransform.py",
+      "template": "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/usd/OgnSetCharacterWorldTransformTemplate.usda"
+    },
+    {
+      "definition": "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/nodes/OgnUpdateCharacter.ogn",
+      "test": "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/TestOgnUpdateCharacter.py",
+      "template": "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/usd/OgnUpdateCharacterTemplate.usda"
+    },
+    {
+      "definition": "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/nodes/OgnWriteAnimationGraphVariable.ogn",
+      "test": "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/TestOgnWriteAnimationGraphVariable.py",
+      "template": "extscache/omni.anim.graph.core-110.3.0+110.3.0.lx64.r.cp312.u7f4/omni/anim/graph/core/ogn/tests/usd/OgnWriteAnimationGraphVariableTemplate.usda"
+    }
+  ],
+  "libraries": [
+    {
+      "name": "libusd_tf.so",
+      "provider": "usd",
+      "path": "extscache/omni.usd.libs-1.0.3+00c488ae.lx64.r.cp312/bin/libusd_tf.so"
+    },
+    {
+      "name": "libusd_arch.so",
+      "provider": "usd",
+      "path": "extscache/omni.usd.libs-1.0.3+00c488ae.lx64.r.cp312/bin/libusd_arch.so"
+    },
+    {
+      "name": "libusd_vt.so",
+      "provider": "usd",
+      "path": "extscache/omni.usd.libs-1.0.3+00c488ae.lx64.r.cp312/bin/libusd_vt.so"
+    },
+    {
+      "name": "libusd_work.so",
+      "provider": "usd",
+      "path": "extscache/omni.usd.libs-1.0.3+00c488ae.lx64.r.cp312/bin/libusd_work.so"
+    },
+    {
+      "name": "libusd_gf.so",
+      "provider": "usd",
+      "path": "extscache/omni.usd.libs-1.0.3+00c488ae.lx64.r.cp312/bin/libusd_gf.so"
+    },
+    {
+      "name": "libusd_sdf.so",
+      "provider": "usd",
+      "path": "extscache/omni.usd.libs-1.0.3+00c488ae.lx64.r.cp312/bin/libusd_sdf.so"
+    },
+    {
+      "name": "libusd_ar.so",
+      "provider": "usd",
+      "path": "extscache/omni.usd.libs-1.0.3+00c488ae.lx64.r.cp312/bin/libusd_ar.so"
+    },
+    {
+      "name": "libusd_kind.so",
+      "provider": "usd",
+      "path": "extscache/omni.usd.libs-1.0.3+00c488ae.lx64.r.cp312/bin/libusd_kind.so"
+    },
+    {
+      "name": "libusd_python.so",
+      "provider": "usd",
+      "path": "extscache/omni.usd.libs-1.0.3+00c488ae.lx64.r.cp312/bin/libusd_python.so"
+    },
+    {
+      "name": "libusd_usd.so",
+      "provider": "usd",
+      "path": "extscache/omni.usd.libs-1.0.3+00c488ae.lx64.r.cp312/bin/libusd_usd.so"
+    },
+    {
+      "name": "libusd_usdGeom.so",
+      "provider": "usd",
+      "path": "extscache/omni.usd.libs-1.0.3+00c488ae.lx64.r.cp312/bin/libusd_usdGeom.so"
+    },
+    {
+      "name": "libusd_usdLux.so",
+      "provider": "usd",
+      "path": "extscache/omni.usd.libs-1.0.3+00c488ae.lx64.r.cp312/bin/libusd_usdLux.so"
+    },
+    {
+      "name": "libusd_usdPhysics.so",
+      "provider": "usd",
+      "path": "extscache/omni.usd.libs-1.0.3+00c488ae.lx64.r.cp312/bin/libusd_usdPhysics.so"
+    },
+    {
+      "name": "libusd_usdShade.so",
+      "provider": "usd",
+      "path": "extscache/omni.usd.libs-1.0.3+00c488ae.lx64.r.cp312/bin/libusd_usdShade.so"
+    },
+    {
+      "name": "libusd_usdUtils.so",
+      "provider": "usd",
+      "path": "extscache/omni.usd.libs-1.0.3+00c488ae.lx64.r.cp312/bin/libusd_usdUtils.so"
+    },
+    {
+      "name": "libusdex_core.so",
+      "provider": "usdex",
+      "path": "extscache/omni.usdex.libs-2.3.0+110.0.0.lx64.r.cp312.u7f4/bin/libusdex_core.so"
+    },
+    {
+      "name": "libusdex_rtx.so",
+      "provider": "usdex",
+      "path": "extscache/omni.usdex.libs-2.3.0+110.0.0.lx64.r.cp312.u7f4/bin/libusdex_rtx.so"
+    },
+    {
+      "name": "libomni_converter_hoops.so",
+      "provider": "hoops",
+      "path": "extscache/omni.kit.converter.hoops_core-512.0.0+110.1.2.lx64.r.cp312.u7f4/bin/libomni_converter_hoops.so"
+    }
+  ],
+  "hoops_module": "omni.converter.hoops",
+  "hoops_source": "extscache/omni.kit.converter.hoops_core-512.0.0+110.1.2.lx64.r.cp312.u7f4/omni/converter/hoops/__init__.py",
+  "selector_module": "omni.graph.tools._impl.internal.node_type_definition",
+  "selector_source": "extscache/omni.graph.tools-1.81.0+00c488ae/omni/graph/tools/_impl/internal/node_type_definition.py",
+  "references": [
+    "https://docs.omniverse.nvidia.com/kit/docs/kit-manual/latest/guide/extensions_advanced.html",
+    "https://docs.python.org/3.12/library/importlib.html"
+  ]
+}

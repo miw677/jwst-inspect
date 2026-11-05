@@ -1,0 +1,419 @@
+{
+ "schema": "dt-weekly-status-figures-spec-v1",
+ "report": "2026-09-24_group1_weekly_status",
+ "figures": [
+  {
+   "file": "f01_observatory_demo_day.png",
+   "role": "report",
+   "kind": "copy",
+   "source": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/outputs/validation/director_controls/43fa559e8f8441c2aec64eb077c69faa/20260924T223657Z/01_demo_day.png",
+   "caption": "Solar System Observatory in Isaac Sim, Demo Day scene.",
+   "shows": {
+    "session": "43fa559e8f8441c2aec64eb077c69faa",
+    "director_proof": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/outputs/validation/director_controls/43fa559e8f8441c2aec64eb077c69faa/20260924T223657Z/result.json",
+    "steps_passed": "15 of 15",
+    "scene": "demo_day",
+    "veritas_phase": "dwell_roman",
+    "console_note": "the one Console error is the session's deliberate invalid-request check (inspect validation_invalid_inspector at 22:36:18 UTC)"
+   },
+   "crop": [
+    0.0,
+    0.0,
+    1.0,
+    0.715
+   ]
+  },
+  {
+   "file": "f02_veritas_h_v6.png",
+   "role": "report",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/inspector_microsat_v2/validation_renders/candidate/mission/oblique_front_left__rgb.png",
+   "crop": [
+    0.22,
+    0.0,
+    0.78,
+    1.0
+   ],
+   "caption": "VERITAS H v6 path traced from its published package.",
+   "shows": {
+    "package": "/data/shared/assets/digital_twin/inspector_microsat_v2/manifest.json",
+    "meshes": 387,
+    "materials": 23,
+    "triangles": 299124,
+    "judgement": "35 of 35 criteria over 23 views",
+    "fixtures": "5 of 5"
+   }
+  },
+  {
+   "file": "f03_veritas_at_jwst.png",
+   "role": "report",
+   "kind": "copy",
+   "source": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/outputs/scientific/784b889fa00a4d469468376fe82b20cc/db5e89fe11784392a1b7967afdcea692/rgb.png",
+   "crop": [
+    0.32,
+    0.17,
+    0.74,
+    0.79
+   ],
+   "caption": "VERITAS H on its survey ring at JWST, floodlights on.",
+   "shows": {
+    "sidecar": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/inspector_microsat_v2__20260921T212136Z__apmc5__fb2b17/logs/veritas_controls/jobs/live_proof_v6/shadow_proof.sidecar.json",
+    "capture": "shadow_chase_lamps_on",
+    "clearance_m": 25.0,
+    "range_m": 44.3,
+    "sun_angle_deg": 123.1,
+    "job": 6759
+   }
+  },
+  {
+   "file": "f04_onboard_jwst.png",
+   "role": "report",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/solar_system_observatory_v1/evidence/attempt/outputs/scientific/d033d2371e154994b2aeeb8d617bc8cd/b870159def2342a7b66faa566d0990fb/rgb.png",
+   "caption": "Onboard navigation-camera photograph of JWST, v6 survey frame 460.",
+   "shows": {
+    "sequence": "/data/shared/assets/digital_twin/solar_system_observatory_v1/evidence/attempt/outputs/sequences/0acf4e52026c4bf18c9e0fcd37345f30/manifest.json",
+    "photographs": 898,
+    "components_resolved": "16 of 16",
+    "frame_index": 460,
+    "coverage": "/data/shared/assets/digital_twin/solar_system_observatory_v1/evidence/attempt/outputs/sequences/0acf4e52026c4bf18c9e0fcd37345f30/coverage_manifest.json"
+   }
+  },
+  {
+   "file": "f05_onboard_roman.png",
+   "role": "report",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/solar_system_observatory_v1/evidence/attempt/outputs/scientific/2475591bfc4b4d399325045464d4f909/0114cc50e7b94494af8b7d8c62489db6/rgb.png",
+   "caption": "Onboard navigation-camera photograph of Roman, v6 survey frame 381.",
+   "shows": {
+    "sequence": "/data/shared/assets/digital_twin/solar_system_observatory_v1/evidence/attempt/outputs/sequences/57855daa7d904579b419a48179afd2a5/manifest.json",
+    "coverage": "/data/shared/assets/digital_twin/solar_system_observatory_v1/evidence/attempt/outputs/sequences/57855daa7d904579b419a48179afd2a5/coverage_manifest.json",
+    "photographs": 713,
+    "components_resolved": "8 of 8",
+    "frame_index": 381,
+    "components_resolved_in_frame": 6
+   }
+  },
+  {
+   "file": "o01_floodlights_off_on.png",
+   "role": "option",
+   "kind": "grid",
+   "columns": 2,
+   "tiles": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/outputs/scientific/784b889fa00a4d469468376fe82b20cc/1388afc9b2684870bcd75c3e984a6f4b/rgb.png",
+     "crop": [
+      0.3,
+      0.0,
+      0.95,
+      1.0
+     ],
+     "label": "JWST shadowed side, floodlights off"
+    },
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/outputs/scientific/784b889fa00a4d469468376fe82b20cc/d369fd65cd9742e2afd93228b538b457/rgb.png",
+     "crop": [
+      0.3,
+      0.0,
+      0.95,
+      1.0
+     ],
+     "label": "floodlights on"
+    }
+   ],
+   "caption": "VERITAS H camera view of JWST's shadowed side at 25 m, floodlights off and on: lower-left luma 2.78 against 33.66, a 12.1 times gain, 123.1 degrees from the Sun.",
+   "shows": {
+    "sidecar": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/inspector_microsat_v2__20260921T212136Z__apmc5__fb2b17/logs/veritas_controls/jobs/live_proof_v6/shadow_proof.sidecar.json",
+    "ratio": 12.1
+   }
+  },
+  {
+   "file": "o02_floodlight_closeup.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "/data/shared/assets/digital_twin/inspector_microsat_v2/validation_renders/candidate/mission/close_floodlight_left_top__rgb.png",
+   "caption": "VERITAS H v6 floodlight close-up: seven-emitter LED cluster behind a fused-silica cover in a finned head.",
+   "shows": {
+    "package": "inspector_microsat_v2"
+   }
+  },
+  {
+   "file": "o03_earth_atmosphere.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/outputs/validation/atmosphere_live/5701b8ea294847f58fd66d10a06b3442/20260923T233814Z/after.png",
+   "crop": [
+    0.25,
+    0.05,
+    0.8,
+    0.95
+   ],
+   "caption": "Earth under the sourced atmosphere shell in the live observatory session (real-time path tracer): haze, limb rim and softened ocean glint.",
+   "shows": {
+    "receipt": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/outputs/validation/atmosphere_live/5701b8ea294847f58fd66d10a06b3442/20260923T233814Z/receipt.json"
+   }
+  },
+  {
+   "file": "o04_focus_l2.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/outputs/validation/director_controls/43fa559e8f8441c2aec64eb077c69faa/20260924T223657Z/13_focus_l2.png",
+   "caption": "Observatory focused on Sun-Earth L2 with JWST, Roman and the VERITAS H mission path.",
+   "shows": {
+    "director_proof": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/outputs/validation/director_controls/43fa559e8f8441c2aec64eb077c69faa/20260924T223657Z/result.json",
+    "step": "focus_l2"
+   }
+  },
+  {
+   "file": "o05_focus_earth_telescopes.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/outputs/validation/director_controls/43fa559e8f8441c2aec64eb077c69faa/20260924T223657Z/14_focus_earth_telescopes.png",
+   "caption": "Earth and Telescopes framing: both telescope orbits around L2 and the VERITAS H return path.",
+   "shows": {
+    "director_proof": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/outputs/validation/director_controls/43fa559e8f8441c2aec64eb077c69faa/20260924T223657Z/result.json",
+    "step": "focus_earth_telescopes"
+   }
+  },
+  {
+   "file": "o06_director_inspect_jwst.png",
+   "role": "option",
+   "kind": "copy",
+   "source": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/outputs/validation/director_controls/43fa559e8f8441c2aec64eb077c69faa/20260924T223657Z/02_inspect_jwst.png",
+   "caption": "Inspect JWST completed by button: VERITAS H in retreat after two survey passes, clearance 59.5 m, state and resources on the Director panel.",
+   "shows": {
+    "director_proof": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260918T014101Z__apmc5__c3fe99/outputs/validation/director_controls/43fa559e8f8441c2aec64eb077c69faa/20260924T223657Z/result.json",
+    "step": "inspect_jwst",
+    "elapsed_s": 2259.8
+   }
+  },
+  {
+   "file": "o07_veritas_orbit_views.png",
+   "role": "option",
+   "kind": "grid",
+   "columns": 4,
+   "tiles": [
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat_v2/validation_renders/candidate/mission/orbit_00__rgb.png",
+     "crop": [
+      0.3,
+      0.05,
+      0.7,
+      0.95
+     ]
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat_v2/validation_renders/candidate/mission/orbit_01__rgb.png",
+     "crop": [
+      0.3,
+      0.05,
+      0.7,
+      0.95
+     ]
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat_v2/validation_renders/candidate/mission/orbit_02__rgb.png",
+     "crop": [
+      0.3,
+      0.05,
+      0.7,
+      0.95
+     ]
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat_v2/validation_renders/candidate/mission/orbit_03__rgb.png",
+     "crop": [
+      0.3,
+      0.05,
+      0.7,
+      0.95
+     ]
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat_v2/validation_renders/candidate/mission/orbit_04__rgb.png",
+     "crop": [
+      0.3,
+      0.05,
+      0.7,
+      0.95
+     ]
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat_v2/validation_renders/candidate/mission/orbit_05__rgb.png",
+     "crop": [
+      0.3,
+      0.05,
+      0.7,
+      0.95
+     ]
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat_v2/validation_renders/candidate/mission/orbit_06__rgb.png",
+     "crop": [
+      0.3,
+      0.05,
+      0.7,
+      0.95
+     ]
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat_v2/validation_renders/candidate/mission/orbit_07__rgb.png",
+     "crop": [
+      0.3,
+      0.05,
+      0.7,
+      0.95
+     ]
+    }
+   ],
+   "caption": "VERITAS H v6 orbit views from the published validation set, eight azimuths under one mission light.",
+   "shows": {
+    "package": "inspector_microsat_v2"
+   }
+  },
+  {
+   "file": "o08_jwst_survey_sequence.png",
+   "role": "option",
+   "kind": "grid",
+   "columns": 3,
+   "tiles": [
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260924T223821Z__apmc5__ece217/outputs/scientific/d033d2371e154994b2aeeb8d617bc8cd/77dc52bd2ba844809784571f9024337e/rgb.png",
+     "label": "frame 60"
+    },
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260924T223821Z__apmc5__ece217/outputs/scientific/d033d2371e154994b2aeeb8d617bc8cd/c3d1cd7995cd46fda52cc9cb3840f8bc/rgb.png",
+     "label": "frame 124"
+    },
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260924T223821Z__apmc5__ece217/outputs/scientific/d033d2371e154994b2aeeb8d617bc8cd/b870159def2342a7b66faa566d0990fb/rgb.png",
+     "label": "frame 460"
+    },
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260924T223821Z__apmc5__ece217/outputs/scientific/d033d2371e154994b2aeeb8d617bc8cd/caed02b88cec469983b855d072292113/rgb.png",
+     "label": "frame 516"
+    },
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260924T223821Z__apmc5__ece217/outputs/scientific/d033d2371e154994b2aeeb8d617bc8cd/36a4b2e2b3d54095b224c74774f9b9ff/rgb.png",
+     "label": "frame 572"
+    },
+    {
+     "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260924T223821Z__apmc5__ece217/outputs/scientific/d033d2371e154994b2aeeb8d617bc8cd/8b2bac675b4b41b48cdca4ef99c62e62/rgb.png",
+     "label": "frame 908"
+    }
+   ],
+   "caption": "Six onboard photographs from the v6 JWST survey (898 photographs, 16 of 16 components resolved).",
+   "shows": {
+    "sequence": "0acf4e52026c4bf18c9e0fcd37345f30"
+   }
+  },
+  {
+   "file": "o09_roman_survey_sequence.png",
+   "role": "option",
+   "kind": "grid",
+   "columns": 3,
+   "tiles": [
+    {
+     "path": "/data/shared/assets/digital_twin/solar_system_observatory_v1/evidence/attempt/outputs/scientific/2475591bfc4b4d399325045464d4f909/ccaf58547d7c4a28a4ce8a782bc9c31d/rgb.png",
+     "label": "frame 56"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/solar_system_observatory_v1/evidence/attempt/outputs/scientific/2475591bfc4b4d399325045464d4f909/b6ab910b385944b482ffb744ef121c9c/rgb.png",
+     "label": "frame 78"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/solar_system_observatory_v1/evidence/attempt/outputs/scientific/2475591bfc4b4d399325045464d4f909/0114cc50e7b94494af8b7d8c62489db6/rgb.png",
+     "label": "frame 381"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/solar_system_observatory_v1/evidence/attempt/outputs/scientific/2475591bfc4b4d399325045464d4f909/4aa504292a564e7e9ea34a5ea76c4025/rgb.png",
+     "label": "frame 432"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/solar_system_observatory_v1/evidence/attempt/outputs/scientific/2475591bfc4b4d399325045464d4f909/9b375d8a11af4c679d421fde3ffaf251/rgb.png",
+     "label": "frame 540"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/solar_system_observatory_v1/evidence/attempt/outputs/scientific/2475591bfc4b4d399325045464d4f909/16c6034282bd4441aefbf8a6b7ea3856/rgb.png",
+     "label": "frame 776"
+    }
+   ],
+   "caption": "Six onboard photographs from the v6 Roman survey (713 photographs, 8 of 8 components resolved).",
+   "shows": {
+    "sequence": "57855daa7d904579b419a48179afd2a5",
+    "coverage": "/data/shared/assets/digital_twin/solar_system_observatory_v1/evidence/attempt/outputs/sequences/57855daa7d904579b419a48179afd2a5/coverage_manifest.json"
+   }
+  },
+  {
+   "file": "o10_veritas_buffers.png",
+   "role": "option",
+   "kind": "buffers",
+   "view_dir": "/data/shared/assets/digital_twin/inspector_microsat_v2/validation_renders/candidate/mission",
+   "view": "oblique_front_left",
+   "caption": "One VERITAS H v6 capture as colour, normals, semantic and instance buffers from a single render pass.",
+   "shows": {
+    "package": "inspector_microsat_v2"
+   }
+  },
+  {
+   "file": "o11_golden_set.png",
+   "role": "option",
+   "kind": "grid",
+   "columns": 4,
+   "tiles": [
+    {
+     "path": "/data/shared/assets/digital_twin/render_regression_golden_v1/golden/approach__rgb.png",
+     "label": "approach"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/render_regression_golden_v1/golden/array_antenna_side__rgb.png",
+     "label": "array_antenna_side"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/render_regression_golden_v1/golden/bus_detail__rgb.png",
+     "label": "bus_detail"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/render_regression_golden_v1/golden/mirror_closeup__rgb.png",
+     "label": "mirror_closeup"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/render_regression_golden_v1/golden/mirror_face_on__rgb.png",
+     "label": "mirror_face_on"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/render_regression_golden_v1/golden/mirror_oblique__rgb.png",
+     "label": "mirror_oblique"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/render_regression_golden_v1/golden/secondary_instrument_side__rgb.png",
+     "label": "secondary_instrument_side"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/render_regression_golden_v1/golden/sunshield_backlit__rgb.png",
+     "label": "sunshield_backlit"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/render_regression_golden_v1/golden/sunshield_closeup__rgb.png",
+     "label": "sunshield_closeup"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/render_regression_golden_v1/golden/sunshield_top__rgb.png",
+     "label": "sunshield_top"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/render_regression_golden_v1/golden/three_quarter_lower__rgb.png",
+     "label": "three_quarter_lower"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/render_regression_golden_v1/golden/three_quarter_upper__rgb.png",
+     "label": "three_quarter_upper"
+    }
+   ],
+   "caption": "G1-18 render regression golden set: twelve fixed JWST views the suite compares on every release.",
+   "shows": {
+    "asset": "/data/shared/assets/digital_twin/render_regression_golden_v1"
+   }
+  }
+ ]
+}

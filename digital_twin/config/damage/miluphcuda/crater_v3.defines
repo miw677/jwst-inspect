@@ -1,0 +1,18 @@
+# Same overrides as crater_v2_restart.defines with strength_v3.patch in place of strength_v2.patch: a material flagged no_tension in material.cfg carries
+# no tension. Materials without the flag run the crater_v2_restart code path; an HDF5 restart continues the running extremes and the dump numbering.
+rk2adaptive.h RK2_USE_ENERGY_ERROR 0
+patch energy_sign.patch
+patch strength_v3.patch
+patch restart_extremes.patch
+VON_MISES_PLASTICITY 1
+COLLINS_PLASTICITY_SIMPLE 0
+PALPHA_POROSITY 0
+STRESS_PALPHA_POROSITY 0
+MAX_NUM_INTERACTIONS 512
+VARIABLE_SML 1
+FIXED_NOI 0
+INTEGRATE_SML 1
+READ_INITIAL_SML_FROM_PARTICLE_FILE 1
+TOO_MANY_INTERACTIONS_KILL_PARTICLE 0
+MORE_OUTPUT 1
+FAST_INTEGRATION_SCHEME 0

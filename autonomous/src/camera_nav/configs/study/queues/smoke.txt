@@ -1,0 +1,14 @@
+# Freeze smoke test: the 12 FAST development starts and one truth start with the tagged code.
+smoke-fast-dev000 --arm camera --start dev000 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+smoke-fast-dev001 --arm camera --start dev001 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+smoke-fast-dev002 --arm camera --start dev002 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+smoke-fast-dev003 --arm camera --start dev003 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+smoke-fast-dev004 --arm camera --start dev004 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+smoke-fast-dev005 --arm camera --start dev005 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+smoke-fast-dev006 --arm camera --start dev006 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+smoke-fast-dev007 --arm camera --start dev007 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+smoke-fast-dev008 --arm camera --start dev008 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+smoke-fast-dev009 --arm camera --start dev009 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+smoke-fast-dev010 --arm camera --start dev010 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+smoke-fast-dev011 --arm camera --start dev011 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+smoke-truth-dev000 --arm truth --start dev000 --log-imu --log-obs

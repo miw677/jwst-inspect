@@ -1,0 +1,20 @@
+{
+  "observed_at_utc": "2026-10-15T02:35:49.101392+00:00",
+  "dataset_root": "/data/shared/datasets/benchmark_scene_v2_10k_candidate_20261014",
+  "evidence_root": "/data/shared/datasets/benchmark_scene_v2_10k_evidence_20261014",
+  "metadata_hash_entries_verified": 10,
+  "sampled_dataset_metadata": [
+    "dataset/frame_0000.json"
+  ],
+  "run_reports_verified": 4,
+  "full_payload_rehashed_this_check": false,
+  "files": {
+    "/data/shared/datasets/benchmark_scene_v2_10k_candidate_20261014/COPY_RECEIPT.json": "ff46235214246fb22cdac91f81b4a36d6f25b3cdb68808cded31ebdcb699293f",
+    "/data/shared/datasets/benchmark_scene_v2_10k_candidate_20261014/metadata_hashes.json": "626a7c35368ef57dc0b999ef7cfbb4fa22f6bb9d2ceb883ea328ac674dfbf63d",
+    "/data/shared/datasets/benchmark_scene_v2_10k_candidate_20261014/consumer_profile.json": "22f91d0d9ee0cb9355113069330fe432645423e39ea14313dfe241fe682ea839",
+    "/data/shared/datasets/benchmark_scene_v2_10k_candidate_20261014/shared_copy.json": "2f4201c0087414884057b7b6a098d257e17f7d342e781bd7c0ff15f1769cfc24",
+    "/data/shared/datasets/benchmark_scene_v2_10k_evidence_20261014/COPY_RECEIPT.json": "d752f3cf128e8d5a436a929a9dc87ad3528ac8aac974c7d43ec873c74ae68e20",
+    "/data/shared/datasets/benchmark_scene_v2_10k_evidence_20261014/COPY_MANIFEST.json": "5b570e157d46477793a9552e4c602e5c0771b8c49ff18eb718625eee8688dcd9",
+    "/data/shared/datasets/benchmark_scene_v2_10k_evidence_20261014/COPY_MANIFEST.sha256": "6afd052aec51e5ac770e6dd54bd1b50dfe73b6755a99349135461b730dabeee9"
+  }
+}

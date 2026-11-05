@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "inspector_v3_build_v1_full_f3834d",
+ "description": "inspector_v3_build_v1 full run, job 25882: the v3 asset with visible telephoto and LWIR lenses, its structural, mass and spot photometry checks, the exterior renders, the close views of each addition, the beam demonstration at 10, 20 and 44 m and the sensor geometry; acceptance IV3-01 to IV3-13 green",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/inspector_v3_build_v1__20261025T004218Z__apmc5__f3834d",
+ "created_utc": "2026-10-25T01:08:49Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "inspector_v3_build_v1": {
+    "ipynb": 84,
+    "html": 79,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "inspector_v3_build_v1_full_f3834d/inspector_v3_build_v1.ipynb",
+   "stage": "inspector_v3_build_v1",
+   "kind": "ipynb",
+   "sha256": "dc199d10675f60324711ca2560291580e696a6c97c8399e86f80e6c2b7ab57c7",
+   "bytes": 3740794,
+   "source_sha256": "e411e84dca0abd6c99dc95ca72f2ad818445f6f930b3032a512b8c09517e5d16",
+   "run_id": "20261025T004223Z_inspector_v3_build_v1_full",
+   "slurm_job_id": "25882",
+   "run_mode": "full"
+  },
+  {
+   "path": "inspector_v3_build_v1_full_f3834d/inspector_v3_build_v1.html",
+   "stage": "inspector_v3_build_v1",
+   "kind": "html",
+   "sha256": "46278088177bb64cc811f0eab9d107ce5fb00b1bb4cda6e757080deee706072c",
+   "bytes": 4404320,
+   "source_sha256": "2400128d6b15aced19a4a6333af21d7ef1f55ba6b4a397427e52004eb992c7e2",
+   "run_id": "20261025T004223Z_inspector_v3_build_v1_full",
+   "slurm_job_id": "25882",
+   "run_mode": "full"
+  },
+  {
+   "path": "inspector_v3_build_v1_full_f3834d/inspector_v3_build_v1.pdf",
+   "stage": "inspector_v3_build_v1",
+   "kind": "pdf",
+   "sha256": "ef1034d6454e918d1f0021f9342786a0ae38b1a57d67e39dbcfe18e8f1760ebd",
+   "bytes": 3133237,
+   "source_sha256": "86e85b2bc12ce18b0d10bb2f1b2abadc8be439a8e59ffee7338dd2fd533eb435",
+   "run_id": "20261025T004223Z_inspector_v3_build_v1_full",
+   "slurm_job_id": "25882",
+   "run_mode": "full"
+  }
+ ]
+}

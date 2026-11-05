@@ -1,0 +1,71 @@
+mdl 1.7;
+import ::anno::*;
+import ::df::*;
+import ::math::*;
+import ::state::*;
+import ::tex::*;
+
+// Radial altitude of the shading point above the reference ellipsoid, in metres; object space is the body-fixed frame of the body the shell belongs to.
+float radial_altitude_m(float3 radii_m, float meters_per_unit)
+{
+    float3 p = state::transform_point(state::coordinate_internal, state::coordinate_object, state::position()) * meters_per_unit;
+    float scaled = math::length(p / radii_m);
+    return math::length(p) * (1.0 - 1.0 / math::max(scaled, 1.0e-6));
+}
+
+// Natural logarithm of the relative densities (air, aerosol, ozone) at an altitude, read from a profile whose texel centres span zero to the top altitude.
+float3 profile_log_density(uniform texture_2d profile, float altitude_m, uniform float top_altitude_m)
+{
+    float width = float(tex::width(profile));
+    float u = (math::clamp(altitude_m / top_altitude_m, 0.0, 1.0) * (width - 1.0) + 0.5) / width;
+    return tex::lookup_float3(profile, float2(u, 0.5), tex::wrap_clamp, tex::wrap_clamp);
+}
+
+// Coefficients are reference-density values in inverse metres; the relative density profile scales them with altitude.
+export material EarthAtmosphere(
+    uniform texture_2d profile = texture_2d() [[anno::description("float texture: natural log of relative air, aerosol and ozone density, texel centres from zero to the top altitude")]],
+    uniform bool use_profile = false [[anno::description("false: analytic exponentials from the scale heights")]],
+    uniform float3 radii_m = float3(6378137.0, 6378137.0, 6356752.0),
+    uniform float meters_per_unit = 1.0,
+    uniform float top_altitude_m = 100000.0,
+    uniform float coefficient_scale = 1.0 [[anno::description("renderer unit correction measured by the calibration probe")]],
+    uniform color rayleigh_scattering = color(0.0),
+    uniform float rayleigh_scale_height_m = 8000.0,
+    uniform color aerosol_scattering = color(0.0),
+    uniform color aerosol_absorption = color(0.0),
+    uniform float aerosol_scale_height_m = 1200.0,
+    uniform color ozone_absorption = color(0.0),
+    uniform float anisotropy = 0.0
+) = let {
+    float altitude = math::max(radial_altitude_m(radii_m, meters_per_unit), 0.0);
+    float3 log_density = use_profile
+        ? profile_log_density(profile, altitude, top_altitude_m)
+        : float3(-altitude / rayleigh_scale_height_m, -altitude / aerosol_scale_height_m, -1.0e4);
+    float3 density = altitude <= top_altitude_m ? math::exp(log_density) : float3(0.0);
+    color scattering = coefficient_scale * (rayleigh_scattering * density.x + aerosol_scattering * density.y);
+    color absorption = coefficient_scale * (aerosol_absorption * density.y + ozone_absorption * density.z);
+} in material(
+    ior: color(1.0),
+    surface: material_surface(scattering: df::specular_bsdf(tint: color(1.0), mode: df::scatter_transmit)),
+    volume: material_volume(
+        scattering: df::anisotropic_vdf(directional_bias: anisotropy),
+        absorption_coefficient: absorption,
+        scattering_coefficient: scattering
+    )
+);
+
+// Spatially constant coefficients in inverse metres, the homogeneous comparison case of the calibration probe.
+export material UniformMedium(
+    uniform color scattering = color(0.0),
+    uniform color absorption = color(0.0),
+    uniform float coefficient_scale = 1.0,
+    uniform float anisotropy = 0.0
+) = material(
+    ior: color(1.0),
+    surface: material_surface(scattering: df::specular_bsdf(tint: color(1.0), mode: df::scatter_transmit)),
+    volume: material_volume(
+        scattering: df::anisotropic_vdf(directional_bias: anisotropy),
+        absorption_coefficient: coefficient_scale * absorption,
+        scattering_coefficient: coefficient_scale * scattering
+    )
+);

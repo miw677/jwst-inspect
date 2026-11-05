@@ -1,0 +1,74 @@
+{
+ "target": "jwst",
+ "root": "/World",
+ "up": [
+  0.0,
+  0.0,
+  1.0
+ ],
+ "scenes": {
+  "v1_1": {
+   "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/jwst_inspect_scene_v1_1.usda",
+   "require_semantic_classes": 0,
+   "max_unlabelled_fraction": 1.0,
+   "annotators": "rgb,distance_to_camera"
+  },
+  "v2": {
+   "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda",
+   "require_semantic_classes": 0,
+   "max_unlabelled_fraction": 1.0,
+   "annotators": "rgb,distance_to_camera"
+  },
+  "v3": {
+   "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3/jwst_inspect_scene_v3.usda",
+   "require_semantic_classes": 0,
+   "max_unlabelled_fraction": 1.0,
+   "annotators": "rgb,distance_to_camera"
+  }
+ },
+ "views": [
+  {
+   "name": "three_quarter",
+   "direction": [
+    1.0,
+    -0.85,
+    0.3
+   ]
+  }
+ ],
+ "labels": {
+  "v1_1": "First build",
+  "v2": "Refined structure and materials",
+  "v3": "Current twin"
+ },
+ "lightings": [
+  {
+   "name": "camera_dark",
+   "kind": "camera",
+   "lights": [
+    {
+     "kind": "distant",
+     "intensity_from": "/World/Environment/Sun",
+     "offset_up_deg": 25.0,
+     "offset_right_deg": 35.0
+    },
+    {
+     "kind": "distant",
+     "intensity_from": "/World/Environment/Sun",
+     "intensity_scale": 0.3,
+     "offset_up_deg": 10.0,
+     "offset_right_deg": -55.0
+    }
+   ],
+   "exposure": {
+    "mode": "ladder",
+    "scope": "view"
+   },
+   "stars": {
+    "from": "/World/Environment/StarDome",
+    "display_gain": 100000.0
+   }
+  }
+ ],
+ "exposure_from": "exposure ladder per render under camera lights over a dark background; the driver sets DT_EXPOSURE_TARGET_MEDIAN and DT_EXPOSURE_CLIPPED_MAX for print"
+}

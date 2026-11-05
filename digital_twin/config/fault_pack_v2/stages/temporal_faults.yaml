@@ -1,0 +1,61 @@
+schema: fault-pack-v2-stage-card-v1
+stage: temporal_faults
+task_card: G1-24
+owner: L3
+checkpoint:
+  id: cp5
+  decisions:
+  - D-apmc5-352
+  - D-apmc5-374
+notebook: notebooks/experiments/semantics_zones_anomalies/inspector_faults_v2.py
+entry_point: sbatch/run_inspector_faults_v2.sbatch
+target_knob: null
+lane:
+  branch: apmc5/fp2-temporal
+  commit: f42c1194
+approval:
+  state: pending
+  detail: no_approval_recorded
+  decisions: []
+  note: D-apmc5-352 sets the replay gate and D-apmc5-374 cites d56200 for the leak-force uncertainty; no decision approves CP5 or names d56200 the run of record
+runs:
+  jwst:
+  - attempt: inspector_faults_v2__20261004T154129Z__apmc5__d56200
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/inspector_faults_v2__20261004T154129Z__apmc5__d56200/attempt
+    role: latest_full
+    primary: true
+    note: full mode, 22 gates, the latest inspector_faults_v2 attempt
+    digests:
+      outputs/run_summary.json: 064b49b6848431ef9d8cd0c504f1701876fc2089bc4d0d4a828eed544f68ae50
+      outputs/tables/gates.csv: 2c0cf47a382258ca751e0aa3ebefd16bd9d482170e12f17d2fb4406c56f4f440
+      outputs/figures/anomaly_timelines.png: a12a0211df2832841bdca9fb43555f913f0730500fa52fd78a54224ba7a19f14
+      exports/inspector_faults_v2/inspector_faults_v2.ipynb: 58183fc884393421cf8587112195c24e90daf6c51d37dc6affab1f644cbb0a04
+  - attempt: inspector_faults_v2__20261004T025619Z__apmc5__061b9f
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/inspector_faults_v2__20261004T025619Z__apmc5__061b9f/attempt
+    role: superseded
+    note: full mode, 13 gates; the Roman divergence traced to an unreplayed lamp switch-off (D-apmc5-352)
+    digests:
+      outputs/run_summary.json: ceb1ee5db9732ad9d4d77f0d985c446a9873a025c1666e639de5acd0aa8d3790
+      outputs/tables/gates.csv: feba571be66aa70a2dc29aa87d6c5e716e7402875b31fe328b849cf592dd953d
+      exports/inspector_faults_v2/inspector_faults_v2.ipynb: d006fb6be1870c82c8677a4204b4c36d3509d8871ce747e61a744139008988b1
+gates: outputs/tables/gates.csv
+summary: outputs/run_summary.json
+figure: outputs/figures/anomaly_timelines.png
+gaps: outputs/tables/gaps.csv
+headline:
+- label: gates passed
+  file: outputs/run_summary.json
+  key: gates_passed
+- label: gates
+  file: outputs/run_summary.json
+  key: gates
+- label: selected boresight
+  file: outputs/run_summary.json
+  key: selected_boresight
+- label: leak tolerance
+  file: outputs/run_summary.json
+  key: leak_tolerance
+named_gaps:
+- No decision approves CP5 for this stage or names its run of record; d56200 is carried as the latest full run.
+- The real-gas Starling gate is a consistency check, not independent evidence, because its tolerance carries the real over ideal gap (D-apmc5-374).
+note: No target knob; one run replays both the JWST and Roman encounter receipts.

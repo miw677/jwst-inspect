@@ -1,0 +1,62 @@
+schema: digital-twin-experiment-v1
+id: lane_fixtures_v1
+study: render_fidelity_regression
+protocol: lane_fixtures_v1
+week_navigation: week_10
+inputs:
+  - role: release_scene
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda
+  - role: release_scene
+    path: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v3/roman_inspect_scene_v3.usda
+  - role: sensor_spec
+    path: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml
+  - role: range_table
+    path: interface/v2/pixel_footprint_v1.csv
+  - role: lane_catalogue
+    path: config/lanes/raster_lanes_v1.yaml
+outputs:
+  - fixture/fixtures.usda
+  - fixture/plan.json
+  - reports/fixture_targets.csv
+  - reports/lane_agreement.csv
+  - reports/repeat_floor.csv
+  - reports/radiometry.csv
+  - reports/fixture_certificate.json
+  - figures/edge_errors.png
+  - figures/depth_errors.png
+knobs:
+  DT_FIXTURE_LANES: catalogue ids measured, the reference first
+  DT_FIXTURE_GRID_FRACTION: target grid extent as a fraction of the half frame
+  DT_FIXTURE_TARGET_PX: target side in pixels at every range
+  DT_FIXTURE_BACKSET_M: backdrop distance behind the targets
+  DT_FIXTURE_TARGET_LINEAR: linear output level the target albedo is solved for
+  DT_FIXTURE_BACKDROP_LINEAR: linear output level the backdrop albedo is solved for
+  DT_FIXTURE_SUBPIXEL_PHASED: one sub-pixel phase per target on each axis
+  DT_FIXTURE_PROJECTION_TOL_PX: plan section 3.2 point-projection bar
+  DT_FIXTURE_DEPTH_TOL_M: plan section 3.2 absolute depth bar
+  DT_FIXTURE_DEPTH_TOL_FRACTION: plan section 3.2 relative depth bar
+  DT_FIXTURE_REPEATS: launches per lane for the repeat floor
+  DT_FIXTURE_SETTLE_FRAMES: settle frames the temporal lanes are also captured after
+serves:
+  - G1-27 sensor and renderer alignment, paired sensor fixtures due October 2
+  - G1-18 render regression suite, which consumes the paired evidence
+status: executed
+attempts:
+  - root: records/runs/render_fidelity_regression/lane_fixtures_v1__20261026T133559Z__apmc5__7eadf3
+    note: "run of record for rasterized_arm v2_r1 on JWST v3: job 26518 at 22d37237, admin tier with four slices, DT_FIXTURE_LANES=pt_mdl,nvdiffrast_preview,nvdiffrast_preview_normals, the camera read through inspector v3's specification (D-apmc5-714), 6 of 6 lanes measured with sound controls, PASSED; against attempt 3f05ec only config_hash, run_id and the sensor_spec fields differ; proof set docs/notebooks/lane_fixtures_v1_full_7eadf3"
+  - root: records/runs/render_fidelity_regression/lane_fixtures_v1__20261026T133559Z__apmc5__c675ca
+    note: "run of record for rasterized_arm v2_r1 on Roman v5: job 26519 at 22d37237 through DT_FIXTURE_RELEASE_STAGE, the same tier, lanes and camera source, 6 of 6 lanes measured with sound controls, PASSED; against attempt f02da3 only config_hash, run_id and the sensor_spec fields differ; proof set docs/notebooks/lane_fixtures_v1_full_c675ca"
+  - root: records/runs/render_fidelity_regression/lane_fixtures_v1__20261026T130018Z__apmc5__3f05ec
+    note: "superseded on JWST v3: job 26493 read the camera from inspector v2's sheet directly; replaced by attempt 7eadf3, which reads the same camera bytes through v3's specification (D-apmc5-714)"
+  - root: records/runs/render_fidelity_regression/lane_fixtures_v1__20261026T130018Z__apmc5__f02da3
+    note: "superseded on Roman v5: job 26494, as attempt 3f05ec, replaced by attempt c675ca (D-apmc5-714)"
+  - root: records/runs/render_fidelity_regression/lane_fixtures_v1__20261026T000535Z__apmc5__8d6f5f
+    note: "run of record for rasterized_arm v2 on JWST v2 after the Group 3 fixes: job 26252 at 489155c3, batch with four slices, DT_FIXTURE_LANES=pt_mdl,nvdiffrast_preview,nvdiffrast_preview_normals, PASSED; every certificate field equals the request 240 certificate; proof set docs/notebooks/lane_fixtures_v1_full_8d6f5f"
+  - root: records/runs/render_fidelity_regression/lane_fixtures_v1__20261026T000535Z__apmc5__a33e5e
+    note: "run of record for rasterized_arm v2 on Roman v4 after the Group 3 fixes: job 26253 at 489155c3 through DT_FIXTURE_RELEASE_STAGE, batch with four slices, the same three lanes, PASSED; every certificate field equals the request 240 certificate; proof set docs/notebooks/lane_fixtures_v1_full_a33e5e"
+  - root: records/runs/render_fidelity_regression/lane_fixtures_v1__20260929T164642Z__apmc5__f986d5
+    note: "run of record on Roman v3: job 8457 at 6cf8a128 through DT_FIXTURE_RELEASE_STAGE, interactive tier with four slices, 20 of 20 launches, PASSED; test job 8444, full jobs 8447 (Storm texture scan read MDL modules, fixed in 6cf8a128) and 8449 (scratch full) failed in the same attempt (D-apmc5-222); proof set docs/notebooks/lane_fixtures_v1_full_f986d5; sealed under records/runs/render_fidelity_regression"
+  - root: records/runs/render_fidelity_regression/lane_fixtures_v1__20260929T032911Z__apmc5__e42b5e
+    note: "run of record on JWST v2: job 8366 at 7853e398, interactive tier with four slices, 16 of 16 launches, preflight GO, PASSED in 18 min 11 s; proof set docs/notebooks/lane_fixtures_v1_full_e42b5e; test run job 8365 in the same attempt"
+  - root: records/runs/render_fidelity_regression/lane_fixtures_v1__20260928T235858Z__apmc5__d0d898
+    note: "run of record on JWST v1.1: job 8287; proof set docs/notebooks/lane_fixtures_v1_full_d0d898"

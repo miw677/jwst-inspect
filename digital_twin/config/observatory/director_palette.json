@@ -1,0 +1,46 @@
+{
+  "schema": "observatory-presentation-palette-v1",
+  "scope": "Annotation and operator-interface identifiers only; never physical surface colors or illumination",
+  "targets": {
+    "VERITAS": "#A51C30",
+    "JWST": "#76B900",
+    "Roman": "#FFFFFF",
+    "Sun": "#FFD166",
+    "Mercury": "#9A9A9A",
+    "Venus": "#D6B98C",
+    "Earth": "#3D8BFF",
+    "Moon": "#B8BCC2",
+    "Mars": "#C65A3A",
+    "Jupiter": "#B98768",
+    "Saturn": "#C9B77D",
+    "Uranus": "#79D4D8",
+    "Neptune": "#496DDF",
+    "L2": "#E0C36A",
+    "EarthTelescopes": "#5AA7E8"
+  },
+  "theme": {
+    "background": "#121212",
+    "panel": "#1A1A1A",
+    "text": "#E8E8E8",
+    "heading": "#F2F2F2",
+    "accent": "#76B900",
+    "border": "#3A3A3A",
+    "hover": "#3A3A3A",
+    "pressed": "#121212",
+    "selected": "#1F2A14",
+    "disabled": "#9A9A9A"
+  },
+  "categories": {
+    "Transport": "#76B900",
+    "Playback Rate": "#76B900",
+    "Focus": "#FFD166",
+    "Navigation": "#3D8BFF",
+    "Context Views": "#79D4D8",
+    "Reference Frames": "#79D4D8",
+    "Tours": "#D6B98C",
+    "Ocean Data": "#3D8BFF",
+    "Capture": "#FFFFFF",
+    "Diagnostics": "#B8BCC2",
+    "VERITAS": "#A51C30"
+  }
+}

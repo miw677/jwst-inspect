@@ -1,0 +1,38 @@
+{
+  "subject": "the same primary mirror close-up at four rebuild stages, showing what each appearance layer contributes",
+  "figure": "progression_mirror_closeup.png",
+  "chain_job": "3523",
+  "columns": 2,
+  "cell_width_px": 1280,
+  "px": [
+    2602,
+    1550
+  ],
+  "sources": [
+    {
+      "week": "week_05",
+      "path": "/data/groups/digital_twin/runs/20260821T193657Z_week_05_full/renders/rebuild/hierarchy_rebuilt/mirror_closeup__rgb.png",
+      "label": "hierarchy_rebuilt: geometry only, default shading",
+      "sha256": "4e8c0be047e0f0347773312d15ce13244819ae0f7a3e22f89d066084fa0eb270"
+    },
+    {
+      "week": "week_05",
+      "path": "/data/groups/digital_twin/runs/20260821T193657Z_week_05_full/renders/rebuild/materials_bound/mirror_closeup__rgb.png",
+      "label": "materials_bound: measured gold surface, flat",
+      "sha256": "c2284d58fdd0b7b334c9cbac15b0182c18226949109f6d86c5952c4804869595"
+    },
+    {
+      "week": "week_05",
+      "path": "/data/groups/digital_twin/runs/20260821T193657Z_week_05_full/renders/rebuild/textures_bound/mirror_closeup__rgb.png",
+      "label": "textures_bound: the converted maps give the segments their finish",
+      "sha256": "cc1ca677d967f2067e0532b533072a716d34c44a8bd47990041ae1840c0ed9bc"
+    },
+    {
+      "week": "week_05",
+      "path": "/data/groups/digital_twin/runs/20260821T193657Z_week_05_full/renders/rebuild/final/mirror_closeup__rgb.png",
+      "label": "final: the published release candidate",
+      "sha256": "bef8424e04ac521cab321a1abb7c3a1c2275cb15c73694f57e2cc07712b2ac28"
+    }
+  ],
+  "built_utc": "2026-08-22T02:48:10.060634Z"
+}

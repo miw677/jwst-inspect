@@ -1,0 +1,41 @@
+# Provenance the release manifest records for every file it ships, so the manifest carries source, licence,
+# retrieved-at and intended use rather than only path, role, bytes and sha256.
+#
+# Every file in the package is a derived work: a check against the raw corpus manifest by sha256 found zero
+# of the 442 released files byte-identical to a raw file, because the geometry is rebuilt and the textures
+# are converted. So a file's source is the run that produced it together with the upstream datasets it
+# derives from, and its licence is the upstream licence carried forward.
+#
+# A licence is recorded only where the data plan documents one. Where it does not, this file says so and
+# names the specific upstream sources a reviewer has to check, because the plan schedules a licence review
+# before the final release ships and an invented licence would defeat it.
+schema: release_provenance_v1
+license_review_status: pending
+license_review_owed_for: [env_lighting]
+
+upstream:
+  jwst_geometry:
+    license: NASA media usage / US Gov public domain
+    license_documented_in: plans/data_plan.md sections 1 and 6
+    contributes: the model A geometry the hierarchy is rebuilt from and the source texture maps the converted maps derive from
+  env_lighting:
+    license: pending license review
+    license_documented_in: plans/data_plan.md section 8 names the sources and states no licence
+    sources: NASA SVS Deep Star Maps 2020; TSIS-1 Hybrid Solar Reference Spectrum via LASP LISIRD; refractiveindex.info n and k data for gold, aluminium and silicon
+    contributes: the measured solar spectrum and optical constants behind the authored sun and the MDL materials, and the star map used as background only
+
+# Keyed on the role the packager already records, which is the top-level path component inside the package.
+# A file whose role appears in no rule ships with no provenance, which the release gate now fails on.
+roles:
+  root:
+    intended_use: the published interface contract and the acceptance evidence a consumer reads before loading the scene
+    derives_from: [jwst_geometry, env_lighting]
+  layers:
+    intended_use: the composed USD layers the scene references and the converted texture maps its materials read
+    derives_from: [jwst_geometry, env_lighting]
+  validation_renders:
+    intended_use: path-traced validation evidence, each render reproducible from its own settings sidecar
+    derives_from: [jwst_geometry, env_lighting]
+  package:
+    intended_use: the release candidate layers the week 5 dry run scores the eight acceptance dimensions against before the release is packaged
+    derives_from: [jwst_geometry, env_lighting]

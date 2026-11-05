@@ -1,0 +1,105 @@
+{
+  "record": "true-scale direct-session renderer and scene sizing",
+  "measured_utc": "2026-09-17T03:36Z",
+  "device": {
+    "gres": "mig:dt (one eighth of the team MIG instance)",
+    "uuid": "MIG-04d4e5fd-ee47-51b8-820b-dd668c0f395a",
+    "instance_total_mib": 24192,
+    "source": "measured",
+    "note": "historical record: measured on a MIG instance of the team card; the MIG layout retired on 2026-09-17 (the card is one shard:user pool again), so a rerun on the whole card supersedes these numbers"
+  },
+  "stage": {
+    "value": "${DT_PRIVATE_SCRATCH}/demo_data/truescale_dual.usdc",
+    "opened_prims": 6835,
+    "jwst_asset_descendants": 5582,
+    "roman_asset_descendants": 300,
+    "source": "measured"
+  },
+  "scene_cost_finding": {
+    "value": "the per-frame transform of the full JWST asset (5582 prims) is the dominant cost while it is sub-pixel",
+    "overview_fps_mesh_visible": 3.4,
+    "overview_fps_mesh_hidden": 20.7,
+    "fix": "craft mesh shown only at DT_DEMO_CRAFT_MESH_SHOW_PX (3 px); the constant-pixel marker carries it otherwise",
+    "overview_fps_after_fix": 20.1,
+    "dynamics_play_fps_before": 4.4,
+    "dynamics_play_fps_after": 18.2,
+    "source": "measured, A/B by hiding scene subtrees while playing at 6h_per_s"
+  },
+  "renderer_ladder": {
+    "protocol": "60 frames after 8 warm-up frames per mode, timeline playing",
+    "overview_sun_scale": {
+      "RaytracedLighting": 36.0,
+      "RealTimePathTracing": 32.7,
+      "PathTracing": 34.5
+    },
+    "close_jwst_mesh": {
+      "RaytracedLighting": 29.6,
+      "RealTimePathTracing": 32.0,
+      "PathTracing": 29.6
+    },
+    "verdict": "all three modes hold 30 to 36 fps on this instance; the scene is geometry-bound, not fill-bound, so no per-preset renderer override is warranted and RealTimePathTracing (the streaming-app default, physical lighting) is kept everywhere",
+    "renderer_override_per_preset": "none",
+    "source": "measured"
+  },
+  "vram": {
+    "peak_used_mib": 3841,
+    "headroom_mib": 20351,
+    "note": "well inside the instance budget; the direct picker floor is JWST_GUI_VRAM_MIN_MIB=11000",
+    "source": "measured via jwst-mig-mem"
+  },
+  "dynamics": {
+    "integrator": "DOP853 double precision, Sun+Earth+Moon+planets point-mass with indirect terms plus cannonball SRP",
+    "rtol": 1e-10,
+    "residual_km_at_4p5_days": 4.74,
+    "cpu_ms_per_tick_typical": 10.7,
+    "source": "measured, seed 2026-10-01 TDB, JWST"
+  },
+  "kit_110_3_gate": {
+    "measured_utc": "2026-09-17T20:50Z to 2026-09-17T21:05Z",
+    "image": "/data/shared/containers/isaac-sim-6.1.0.sqsh",
+    "image_sha256": "e0d9b58ceb1f9bd935338ddae1188f78f4d6399fb5a72eff1b2df2eab91f4f08",
+    "kit_version": "110.3 (Isaac Sim 6.1.0-rc.26+release.49347.2d230af4.gl)",
+    "driver": "580.178.04",
+    "member_cold_stream": {
+      "job": 5154,
+      "gres": "gres/shard:user:4",
+      "device_uuid": "GPU-0663d34b-8e26-1cbf-1839-95829593d38c",
+      "kit_error_lines": 0,
+      "mcp_verify": "PASS x4 through jwst-mcp-seat",
+      "log": "${DT_PRIVATE_SCRATCH}/logs/isaac_20260917T183646Z.log",
+      "source": "measured"
+    },
+    "admin_director_stream": {
+      "job": 5167,
+      "gres": "gres/shard:admin:4 (untyped admin request landed on the Workstation Edition; jwst-stream now types the default onto the team card)",
+      "stage": "${DT_PRIVATE_SCRATCH}/demo_data/truescale_dual.usdc",
+      "director_commands_registered": 17,
+      "milestones": "STAGE_READY ok, DEMO_READY ok (7326 samples)",
+      "kit_error_lines": 0,
+      "vram_used_mib_kit_process": 5884,
+      "renderer": "RealTimePathTracing pt_total_spp=512",
+      "log": "${DT_PRIVATE_SCRATCH}/logs/gate61_director_stream.log",
+      "source": "measured"
+    },
+    "pipeline_test_mode": {
+      "attempt": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/target_build_v1__20260917T184448Z__apmc5__3e9bdc",
+      "jobs": [
+        5155,
+        5156,
+        5159
+      ],
+      "stages_green": [
+        "calibrated_environment_v1",
+        "geometry_rebuild_v1",
+        "measured_materials_v1",
+        "labels_and_zones_v1",
+        "physics_overlay_v1",
+        "validation_renders_v1"
+      ],
+      "release_gate_v1": "PASS 6, FAIL 0, BLOCKED 1 (GATE-04 publishing disabled in test mode), gate_green=True",
+      "fix_required": "libnvToolsExt moved to /isaac-sim/exts/isaacsim.pip.nv/pip_prebundle in 6.1.0 (DT_NVTX_LIBRARY_ALSO)",
+      "source": "measured"
+    },
+    "native_window_ladder": "pending: the renderer fps ladder of this record reruns in a native window on the Max-Q once the X screen moves there (maxq-display)"
+  }
+}

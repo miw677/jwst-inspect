@@ -1,0 +1,12 @@
+{
+ "frames_compared": 1000,
+ "bbox_raw_data_identical": 554,
+ "bbox_label_normalized_identical": 1000,
+ "bbox_label_normalized_differ": [],
+ "refined_bbox_identical_excluding_source_paths": 1000,
+ "refined_bbox_differ": [],
+ "resume_boundaries": {
+  "pilot1": 918,
+  "pilot2": 554
+ }
+}

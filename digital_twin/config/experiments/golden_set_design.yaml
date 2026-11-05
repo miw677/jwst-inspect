@@ -1,0 +1,140 @@
+# Experiment layer for golden_set_design (G1-18); overridable with DT_<NAME>. The golden set is the published v1.1
+# validation set of one lighting preset, rendered again under the release camera, exposure and sample count; every
+# threshold the suite applies is derived in the run from the floor comparison (a second launch, or an accumulated anchor
+# when the second launch is identical) before any perturbation is compared.
+layer: experiment
+experiment: golden_set_design
+knobs:
+  REGRESSION_RELEASE_STAGE:
+    value: /data/shared/assets/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda
+    note: the published v1.1 stage every golden arm and perturbation composes over
+  REGRESSION_VIEWS_DIR:
+    value: /data/shared/assets/jwst_inspect_scene_v1_1/validation_renders
+    note: published capture reports; each supplies pose, lens and calibrated exposure of every golden view
+  REGRESSION_GOLDEN_PRESET:
+    value: mirror_specular
+    note: the stage's default lighting selection; one preset, because a perturbation's local opinion on the sun overrides every preset's variant opinion at once
+  REGRESSION_VIEW_NAMES:
+    value: ''
+    note: empty renders every published view of the golden preset
+  REGRESSION_VIEW_NAMES_TEST:
+    value: mirror_face_on,three_quarter_upper,sunshield_top
+  REGRESSION_WIDTH:
+    value: 1920
+    units: px
+    note: the published validation frame width
+  REGRESSION_HEIGHT:
+    value: 1080
+    units: px
+  REGRESSION_TOTAL_SPP:
+    value: 128
+    units: samples
+    note: the sample count every published validation render carries (capture_report.json total_spp)
+  REGRESSION_TOTAL_SPP_TEST:
+    value: 16
+    units: samples
+  REGRESSION_ANCHOR_FACTOR:
+    value: 4
+    units: ratio
+    note: the project's convergence-anchor multiple (LOD_FLOOR_ANCHOR_FACTOR, config/experiments/validation_renders_v1.yaml); the anchor raises the renderer's accumulation limit to this multiple of the golden count and its effective count is read back; it sets the floor only when the repeat is identical to the golden set, which run bd68ad did not find (repeat_identical false)
+  REGRESSION_RELABEL_MIN_PIXELS:
+    value: 0
+    units: px
+    note: a view is semantic drift when more pixels than this keep their instance prim and change class; zero because segmentation of an unchanged prim is deterministic, and RG-02 measures it on the repeat
+  REGRESSION_TIE_DEPTH_M:
+    value: 0.0
+    units: m
+    note: a pixel showing another prim of the same class at a distance change no larger than this is a tie between coincident surfaces, never moved geometry; zero because in run b8261b (job 6833) all 3,234,475 same-class swaps away from the tilted segment sat at exactly zero distance change and all 274 swaps involving it changed by at least 1.9e-5 m; the image metrics and change region read these tie pixels as unchanged in every comparison with the golden view
+  REGRESSION_DETECT_RATIO:
+    value: 3.0
+    units: ratio
+    note: a metric breaches at this multiple of its floor (LOD_DETECT_RATIO, config/experiments/validation_renders_v1.yaml)
+  REGRESSION_SUN_DELTA_DEG:
+    value: 2.0
+    units: deg
+    note: design assumption; sun fixture rotates the preset sun about the world up axis by this angle, fifteen times finer than the 30 degree validation sun offset
+  REGRESSION_ROUGHNESS_FACTOR:
+    value: 2.0
+    units: ratio
+    note: design assumption; material fixture raises the gold mirror's roughness by one octave, capped at one
+  REGRESSION_SEGMENT_PRIM:
+    value: /World/PrimaryMirror/Segment_00
+    note: the primary mirror segment the geometry fixture tilts
+  REGRESSION_SEGMENT_TILT_DEG:
+    value: 1.0
+    units: deg
+    note: design assumption; geometry fixture tilts the segment about its own local x axis through its centre
+  REGRESSION_GOLD_SHADER:
+    value: /World/Looks/MeasuredMaterials/gold_mirror/MdlSurface
+  REGRESSION_ROUGHNESS_INPUT:
+    value: reflection_roughness_constant
+  REGRESSION_SUN_PRIM:
+    value: /World/Environment/Sun
+  REGRESSION_LABEL_FROM:
+    value: secondary_mirror
+    note: the class the label fixture relabels
+  REGRESSION_LABEL_TO:
+    value: primary_mirror_segment
+  REGRESSION_LABEL_ATTRIBUTE:
+    value: semantics:labels:class
+  REGRESSION_MISSING_BUFFER:
+    value: normals
+    note: the buffer the missing-buffer fixture removes from one view of a copy of the repeat set
+  REGRESSION_EXPECTED_CHANGES:
+    value: config/regression/expected_changes_v1.yaml
+  REGRESSION_REGION_SIGMA_PX:
+    value: 1.5
+    units: px
+    note: smoothing of the local noise map for the change-region check; the structural similarity window's sigma
+  REGRESSION_TILE_PX:
+    value: 16
+    units: px
+    note: side of the square tiles the worst-tile metric averages over; at least one primary mirror segment's mean footprint in the view built for the mirror (mirror_specular/mirror_face_on carries 2015 segment pixels over 18 segments in the sealed v1.1 glare review record, about 11 px square), rounded up to a power of two
+  REGRESSION_EMBED_PYTHON:
+    value: /data/shared/env/miniforge3/envs/jwst-base/bin/python
+    note: the torch environment the embedding step runs in; the notebook kernel carries no torch
+  REGRESSION_EMBED_WEIGHTS:
+    value: /data/shared/assets/digital_twin/resnet50_imagenet1k_weights/versions/v2/resnet50-0676ba61.pth
+    note: torchvision ResNet-50 IMAGENET1K_V1 weights, the published copy, version v2 (request 20260930T171914Z-digital_twin-resnet50_imagenet1k_weights-v2-7eb51b5b, reproduced by Slurm job 8756) so a consumer needs no private cache; nothing is downloaded, and the digest is checked against REGRESSION_EMBED_WEIGHTS_SHA256
+  REGRESSION_EMBED_WEIGHTS_SHA256:
+    value: 0676ba61b6795bbe1773cffd859882e5e297624d384b6993f7c9e683e722fb8a
+    note: pinned digest; torchvision names the file by its first eight hex digits
+  REGRESSION_EMBED_SHORT_SIDE:
+    value: 224
+    units: px
+    note: the network's evaluation crop size; the whole frame is resized to it on the short side rather than cropped
+  REGRESSION_EMBED_BATCH:
+    value: 12
+    units: views
+  REGRESSION_EMBED_PRECISION:
+    value: fp32
+    note: fp32 turns off TF32 for convolutions and matmuls so the embedding floor does not depend on a card's default reduced-precision path; the ledger records the modes read back
+  REGRESSION_SSIM_FLOOR:
+    value: 0.9999193549156189
+    note: measured; structural similarity floor at the detection ratio over the worst repeat view (sunshield_closeup), with instance-tie pixels read as unchanged in every metric, config/regression/golden_thresholds_v2.json, the threshold record of golden_set_design run 20260925T044220Z_golden_set_design_full (job 7135, proof set docs/notebooks/golden_set_design_full_3e2b03, embeddings on untied frames at FP32); v1 from run 45aa66 stays as the superseded record
+  REGRESSION_MAPD_CEILING:
+    value: 4.6943083361838944e-05
+    note: measured; mean absolute pixel difference ceiling over the worst repeat view (sunshield_closeup), with instance-tie pixels read as unchanged in every metric, config/regression/golden_thresholds_v2.json, the threshold record of golden_set_design run 20260925T044220Z_golden_set_design_full (job 7135, proof set docs/notebooks/golden_set_design_full_3e2b03, embeddings on untied frames at FP32); v1 from run 45aa66 stays as the superseded record
+  REGRESSION_TILE_MAD_CEILING:
+    value: 0.0008370860014110804
+    note: measured; worst-tile luma difference ceiling over the worst repeat view (sunshield_backlit), with instance-tie pixels read as unchanged in every metric, config/regression/golden_thresholds_v2.json, the threshold record of golden_set_design run 20260925T044220Z_golden_set_design_full (job 7135, proof set docs/notebooks/golden_set_design_full_3e2b03, embeddings on untied frames at FP32); v1 from run 45aa66 stays as the superseded record
+  REGRESSION_EMBEDDING_RMSE_CEILING:
+    value: 0.000936572599635667
+    note: measured; embedding distance ceiling over the worst repeat view (sunshield_closeup), with instance-tie pixels read as unchanged in every metric, config/regression/golden_thresholds_v2.json, the threshold record of golden_set_design run 20260925T044220Z_golden_set_design_full (job 7135, proof set docs/notebooks/golden_set_design_full_3e2b03, embeddings on untied frames at FP32); v1 from run 45aa66 stays as the superseded record
+  REGRESSION_CAPTURE_WORKERS:
+    value: 1
+    units: workers
+    note: concurrent Kit captures; the grant bounds concurrency at the per-capture peak below
+  REGRESSION_REQUIRED_MIB:
+    value: 6300
+    units: MiB
+    note: per-worker budget asserted before capture; the published 1080p mirror_specular capture peaked at 6,212.8 MiB in the Kit process (validation_renders/mirror_specular/capture_report.json memory_peak)
+  REGRESSION_CAPTURE_TIMEOUT_S:
+    value: 7200.0
+    units: s
+    note: the client deadline renderstage requires; the stall window in the batch script decides liveness
+  REGRESSION_ANNOTATORS:
+    value: rgb,distance_to_camera,normals,semantic_segmentation,instance_segmentation
+  REGRESSION_CACHE_ENABLED:
+    value: true
+    note: attempt-scoped capture cache so a resumed run reuses finished arms; each arm keys on its own output directory

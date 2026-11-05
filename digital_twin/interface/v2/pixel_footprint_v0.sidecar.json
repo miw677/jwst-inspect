@@ -1,0 +1,45 @@
+{
+  "generated_by": "python -m dtlib.inspector_spec --write-footprint",
+  "specification": "interface/v2/inspector_spec_v0.yaml",
+  "extends": {
+    "path": "/data/shared/assets/digital_twin/inspector_microsat_v2/inspector_spec.yaml",
+    "sha256": "e498af83749e288d742cc3f4301aa94afbf957fd14cec8e837b08164feda52c1",
+    "publication": "20260924T214203Z-digital_twin-inspector_microsat_v2-0367f447 (v6, candidate_09, the G1-23 sheet of September 25)",
+    "superseded": [
+      {
+        "sha256": "4e86d38e116e9f8bccc4e7091b832e2ad2a915bac95f7905b8a48ea3bad3f09a",
+        "publication": "20260922T054230Z-digital_twin-inspector_microsat_v2-f4cd4e79 (v4, candidate_05)",
+        "readable_copy": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2.replaced_20260924T215627Z/inspector_spec.yaml",
+        "differs_in": [
+          "actuators.cold_gas.axes_basis",
+          "actuators.thrusters",
+          "mass.center_of_mass_wet_body_m",
+          "mass.dry_kg",
+          "mass.inertia_wet_com_body_kg_m2",
+          "mass.initial_wet_kg",
+          "stores.hydrazine_kg.initial_kg"
+        ],
+        "unchanged": "the camera, and the cold-gas thrust, minimum impulse and command delay this specification restates"
+      },
+      {
+        "sha256": "abc89ed2f263d18ca16e970ca43871ef094e57f45f2e4cc228c61205bf1b7d35",
+        "publication": "20260921T231253Z-digital_twin-inspector_microsat_v2-1cb13848 (first publication, candidate_04)",
+        "readable_copy": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2.replaced_20260922T054256Z/inspector_spec.yaml",
+        "retained_copy": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2.replaced_20260922T054256Z/inspector_spec.yaml",
+        "differs_in": [
+          "actuators.cold_gas.axes_basis",
+          "actuators.thrusters",
+          "mass.center_of_mass_wet_body_m",
+          "mass.dry_kg",
+          "mass.inertia_wet_com_body_kg_m2",
+          "mass.initial_wet_kg",
+          "stores.hydrazine_kg.initial_kg"
+        ],
+        "unchanged": "the camera, the exclusions, radiation pressure and the observable and truth-only field lists",
+        "note": "benchmark/interface/inspector_sensor_reference_v1.json still pins this digest; every field it copies (schema, qualification, frame, camera, observable and truth-only fields) is unchanged in the current sheet, so only the pinned digest is stale"
+      }
+    ]
+  },
+  "rows": 5,
+  "table_sha256": "7e539100710aff4b5b1f1840850090b1a40077dab7e3b24091d75213a4cd4b2f"
+}

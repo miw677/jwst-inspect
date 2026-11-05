@@ -1,0 +1,121 @@
+# Experiment layer for mission_scene_validation_v1 (G1-14); overridable with DT_<NAME>.
+# The notebook renders each target release's declared validation views through the published mission scene root, once per recorded target and scenario combination.
+layer: experiment
+experiment: mission_scene_validation_v1
+knobs:
+  MSV_PACKAGE:
+    value: /data/shared/assets/digital_twin/mission_scene/versions/v3
+    note: the published mission scene version the set is rendered from; pinned, never current/
+  MSV_RELEASE_ROOT_PATTERN:
+    value: _inspect_scene_v[0-9_]+\.usda$
+    note: file-name pattern of a target release root; exactly one composed layer per target must match, and its folder supplies the declared views and the shipped frames
+  MSV_ALL_PRESET_COMBINATIONS:
+    value: 'jwst:healthy,roman:'
+    note: target:scenario combinations rendered under every lighting preset of their release; a target without a scenario set is written with an empty scenario
+  MSV_SCENARIO_PRESET:
+    value: mirror_specular
+    note: lighting preset every other combination renders under, and the preset of the repeat launch
+  MSV_REPEAT_COMBINATION:
+    value: 'jwst:healthy'
+    note: combination rendered a second time under the scenario preset, so the run measures its own repeat difference per view
+  MSV_ABLATION_COMBINATION:
+    value: 'jwst:healthy'
+    note: combination rendered under the scenario preset with the inspector deactivated and with only its lights deactivated; test job 14594 showed healthy mission frames darker than the release root rendered in the same job on up to 20 percent of pixels with the inspector out of frame
+  MSV_BASELINE_SCENARIO:
+    value: healthy
+    note: scenario variant every damage scenario of the same target is compared with
+  MSV_VIEW_NAMES:
+    value: ''
+    note: empty renders every declared view of each release preset
+  MSV_VIEW_NAMES_TEST:
+    value: mirror_face_on
+    note: one declared view per launch in a structural test run; each preset's calibration view always renders as well
+  MSV_MIN_VIEWS:
+    value: 12
+    units: views
+    note: the card's floor of declared views per release
+  MSV_MIN_VIEWS_TEST:
+    value: 1
+    units: views
+  MSV_MIN_WIDTH:
+    value: 1920
+    units: px
+    note: the card's floor on frame width
+  MSV_MIN_HEIGHT:
+    value: 1080
+    units: px
+  MSV_WIDTH:
+    value: 1920
+    units: px
+    note: the published validation frame width (release capture reports)
+  MSV_HEIGHT:
+    value: 1080
+    units: px
+  MSV_TOTAL_SPP:
+    value: 128
+    units: samples
+    note: the sample count every published validation render carries (capture_report.json total_spp); the same in test mode, because a request below one Kit iteration renders a whole iteration
+  MSV_VARIANT_PRIM:
+    value: /World/Environment
+    note: prim carrying the lighting variant set each view selects its preset through
+  MSV_VARIANT_SET:
+    value: lighting
+  MSV_INSPECTOR_ROOT:
+    value: /World/Inspector
+    note: prim path prefix whose instance pixels count as the inspector
+  MSV_ANNOTATORS:
+    value: rgb,distance_to_camera,normals,semantic_segmentation,instance_segmentation
+    note: the published release bundle, so sidecars and buffers match the shipped renders
+  MSV_CAPTURE_WORKERS:
+    value: 2
+    units: workers
+    note: concurrent Kit launches over independent combination and preset launches; the count the batch script's plan measures
+  MSV_REQUIRED_MIB:
+    value: 8400
+    units: MiB
+    note: per-worker budget asserted before capture, the largest per-view Kit process reading over the 25 views of test job 14521 (8,303 MiB, view_quality.csv process_mib) rounded up to the next 100 MiB; 14488's launch peaks reached 8,139 MiB
+  MSV_CAPTURE_TIMEOUT_S:
+    value: 7200.0
+    units: s
+    note: outer deadline the container step requires; the batch script's stall window fires first on a silent step
+  MSV_CACHE_ENABLED:
+    value: true
+    note: attempt-scoped capture cache; a resumed run reuses finished launches and reports them as cached
+  MSV_DARK_QUANTA:
+    value: 1.0
+    units: quanta
+    note: a pixel below this many eight-bit linear quanta is dark; also the per-pixel change threshold of the comparisons
+  MSV_LIT_MIN_FRACTION:
+    value: 0.02
+    units: fraction
+    note: least lit share of labelled surface for a frame to count as lit, the share the exposure ladder treats as a subject (EXPOSURE_SUBJECT_MIN_FRACTION); below it a rendered frame is recorded as physically dark. At 0.001, test job 14521 accepted a Roman mirror view with 99.5 percent of its surface dark
+  MSV_DETECT_RATIO:
+    value: 3.0
+    units: ratio
+    note: a scenario view counts as showing its damage at this multiple of the view's repeat difference (LOD_DETECT_RATIO, config/experiments/validation_renders_v1.yaml)
+  MSV_POSE_ATOL:
+    value: 0.000001
+    units: scene units
+    note: largest gap between a declared and a rendered camera pose
+  MSV_UNIT_RTOL:
+    value: 0.000001
+    units: ratio
+    note: relative tolerance between the metres per scene unit a capture reports and the published root's
+  MSV_THUMBNAIL_STRIDE:
+    value: 4
+    units: px
+    note: pixel stride of the contact sheet thumbnails
+  MSV_FIGURE_DPI:
+    value: 150
+    units: dpi
+  MSV_CACHE_FAMILY:
+    value: mission_validation
+    note: Kit shader cache family every launch of one target shares per worker lane, warmed by one discarded launch per lane (D-apmc5-077); per-name cold caches cost 249 to 310 s per launch in test job 13773
+  MSV_MAX_WARMUP_S:
+    value: 60.0
+    units: s
+    note: the longest shader warm-up or stage load a launch may spend and still count as a normal start, the rule of D-apmc5-041 that a cold start moves pixels
+  MSV_DEGRADED_RELAUNCHES:
+    value: 1
+    units: relaunches
+    note: rounds in which a launch over the warm-up ceiling is evicted from the capture cache and rendered again

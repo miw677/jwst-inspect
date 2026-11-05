@@ -1,0 +1,22 @@
+schema: digital-twin-experiment-v1
+id: target_build_v1
+study: reuse_reproduction
+protocol: target_build_v1
+week_navigation: week_07
+inputs:
+  - role: pipeline_stages
+    path: config/common/pipeline_stages.yaml
+outputs:
+  - runs/ledger.csv
+  - publish/<release_name>/
+  - reports/pipeline_summary.json
+knobs:
+  DT_TARGET: target config layer selection, default jwst
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: executed
+attempts:
+  - root: records/runs/reuse_reproduction/target_build_v1__20260924T031004Z__apmc5__959e27
+    note: JWST chain of September 24, stages in job 6626, validation renders in job 6629 and the release gate in job 6678, green to the end; proof sets docs/notebooks/jwst_full_959e27 (release gate job 6661, which produced the published glare baseline) and docs/notebooks/jwst_full_959e27_r2 (release gate job 6678) Re-gated September 25 at the package self-containment definition, job 7234 at e9cbeb6 with a clean worktree, one owner on the interactive tier (its plan declared four on 12 slices, but RELEASE_RENDER_WORKERS stayed at its default of 1, so its nine launches ran in series as steps 7234.0 to 7234.8; D-apmc5-064 and D-apmc5-066 as corrected by D-apmc5-098), green 7/7, GATE-01 with 0 package escapes, GATE-06 on the stratified estimator at -7.44e-5 stops against 2.013e-3 with the certified repeat at -5.42e-5 (D-apmc5-066); proof set docs/notebooks/jwst_full_959e27_r3.
+
+  - root: records/runs/reuse_reproduction/target_build_v1__20260924T234451Z__apmc5__211a9a
+    note: Roman chain of September 24 evening, stages 1 to 5 in jobs 6971 and 6977, validation renders in job 7025 and the release gate in jobs 7065 and 7068 at nine owners on the whole team card, green to the end; the relocatable release published as roman_inspect_scene_v0_2 (request 20260925T030128Z-digital_twin-roman_inspect_scene_v0_2-6663356b); proof set docs/notebooks/roman_full_211a9a

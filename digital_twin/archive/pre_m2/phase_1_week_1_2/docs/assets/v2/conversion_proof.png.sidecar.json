@@ -1,0 +1,45 @@
+{
+ "created_utc": "2026-08-12T22:55:48+00:00",
+ "data": {
+  "manifest_row": {
+   "channels": "3",
+   "channels_match": "True",
+   "converted_utc": "2026-08-12T16:22:41+00:00",
+   "dst": "09_jwst_a_refl_gold01.png",
+   "dst_colorspace": "srgb_rec709_scene",
+   "dst_mb": "0.35",
+   "dst_pixel_type": "uint8",
+   "dst_sha256": "e4bd7ff72a1e7db87dc9e0661a68061a87f99150ba4b28bb6dc3309527585660",
+   "dst_value_range": "0..1",
+   "hdr_range_ok": "True",
+   "height": "1024",
+   "license": "NASA media usage guidelines (science.nasa.gov 3D resources)",
+   "native_resolution_preserved": "True",
+   "orientation_match": "True",
+   "pixel_max_abs_diff": "0.0",
+   "pixel_ok": "True",
+   "source_url": "local-extraction-from:https://assets.science.nasa.gov/content/dam/science/cds/3d/resources/model/james-webb-space-telescope-%28a%29/James%20Webb%20Space%20Telescope%20%28A%29.zip",
+   "src": "09_jwst_a_refl_gold01.iff",
+   "src_colorspace": "",
+   "src_mb": "1.05",
+   "src_pixel_type": "uint8",
+   "src_sha256": "1452817e497f50388b1471afb9f3b5c5b65080c6bea67f2bf7db9454e86d48a9",
+   "src_value_range": "0..1",
+   "target_usd_colorspace": "raw",
+   "width": "1024"
+  },
+  "map": "09_jwst_a_refl_gold01",
+  "measured_max_abs_diff": 0.0
+ },
+ "dpi": 170,
+ "figure": "conversion_proof.png",
+ "generator": "assets/deck/build_figures.py",
+ "run_id": "20260812T162233Z_full_scientific",
+ "seed": 50,
+ "sha256": "e0fe1758d249b7eae5003c60a8ca19180d1d69cdab7f3c3c301d1851f8528c64",
+ "sources": [
+  "/data/shared/raw/jwst_geometry/model_a/src/sourceimages/09_jwst_a_refl_gold01.iff",
+  "runs/20260812T162233Z_full_scientific/materials/textures_model_a/09_jwst_a_refl_gold01.png",
+  "runs/20260812T162233Z_full_scientific/materials/textures_model_a/conversion_manifest.csv"
+ ]
+}

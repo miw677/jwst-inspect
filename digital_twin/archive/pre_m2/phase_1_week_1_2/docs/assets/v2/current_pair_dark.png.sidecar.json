@@ -1,0 +1,56 @@
+{
+ "created_utc": "2026-08-12T22:55:53+00:00",
+ "data": {
+  "crop_box_x0y0x1y1": [
+   693,
+   422,
+   1166,
+   783
+  ],
+  "metrics": {
+   "frame_mean_abs_diff": 0.09161056455761317,
+   "frame_psnr_db": 40.64161905254902,
+   "frame_ssim": 0.9987735748291016,
+   "ssim_window": 7,
+   "subject_frac_of_frame": 0.03302324459876543,
+   "subject_mean_abs_diff": 2.4349927712954713,
+   "subject_psnr_db": 26.381011682836103,
+   "subject_ssim": 0.9646880626678467,
+   "textured_mean": 8.038084812242799,
+   "textured_subject_mean": 238.9366794690188,
+   "untextured_mean": 8.045760513117283,
+   "untextured_subject_mean": 238.9983692821434
+  },
+  "render": {
+   "container": "/data/shared/containers/isaac-sim-6.0.1.sqsh",
+   "gres": "gpu:user:1",
+   "height": 1080,
+   "mode": "PathTracing",
+   "spp": 128,
+   "wall_s": 73.0,
+   "width": 1920
+  },
+  "run_id": "20260812T162233Z_full_scientific",
+  "stages": {
+   "textured": {
+    "path": "/data/groups/digital_twin/phase_1_week_1_2/assets/deck/paired_render_20260812T162233Z_lit2/paired_textured.usda",
+    "sha256": "7d3f5df56432e854afe702fc038c6a73792711699cb40a736e519792acda9838"
+   },
+   "untextured": {
+    "path": "/data/groups/digital_twin/phase_1_week_1_2/assets/deck/paired_render_20260812T162233Z_lit2/paired_untextured.usda",
+    "sha256": "20222cd45d6bfb22de527f802d3926b796e9d091ece10bdfbb14ff439d403cb8"
+   }
+  }
+ },
+ "dpi": 170,
+ "figure": "current_pair_dark.png",
+ "generator": "assets/deck/build_figures.py",
+ "run_id": "20260812T162233Z_full_scientific",
+ "seed": 50,
+ "sha256": "69820d801fb4abb2c8129e932da089190bca18e96b70cdaa2e6aeb1eb84f1c1b",
+ "sources": [
+  "assets/deck/paired_render_20260812T162233Z_full_scientific/paired_render.sidecar.json",
+  "assets/deck/paired_render_20260812T162233Z_full_scientific/out/material_pair_untextured/rgb_f000.npy",
+  "assets/deck/paired_render_20260812T162233Z_full_scientific/out/material_pair_textured/rgb_f000.npy"
+ ]
+}

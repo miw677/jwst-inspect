@@ -1,0 +1,99 @@
+schema: digital-twin-experiment-v1
+id: floodlight_attribution_v1
+study: render_fidelity_regression
+protocol: floodlight_attribution_v1
+week_navigation: week_12
+task_cards: [G1-14, G1-08, G1-27]
+inputs:
+  - role: published
+    path: /data/shared/assets/digital_twin/mission_scene/versions/v3 (FA_PACKAGE)
+  - role: declared_views
+    path: validation_renders/<preset>/capture_report.json of the JWST release the mission root composes
+  - role: configuration
+    path: config/experiments/floodlight_attribution_v1.yaml
+outputs:
+  - outputs/runs/<run>/tables/{lane_warmup.csv,launches.csv,views.csv,attribution.csv,attribution_summary.csv}
+  - outputs/runs/<run>/figures/{attribution.png,compute_usage.png} with their sidecars
+  - outputs/runs/<run>/reports/{acceptance.json,run_summary.json}
+knobs:
+  FA_PACKAGE, FA_TARGET, FA_SCENARIO, FA_PRESET, FA_ARM_SETTINGS, FA_VIEW_NAMES, FA_TOTAL_SPP, FA_CAPTURE_WORKERS: see config/experiments/floodlight_attribution_v1.yaml
+serves:
+  - OI-22, the explanation of the floodlight effect in the mission scene validation set
+  - G1-27, the firefly filter, denoiser and sample count of the October 23 production settings candidate (docs/findings/g1_27_production_settings_finding.md)
+status: executed
+runs_of_record:
+  - attempt: floodlight_attribution_v1__20261014T205829Z__sbaral__a1a1ec
+    slurm_job: 15329
+    commit: 300f5eda
+    mode: full
+    sealed_record: records/runs/render_fidelity_regression/floodlight_attribution_v1__20261014T205829Z__sbaral__a1a1ec
+    proof_set: docs/notebooks/floodlight_attribution_v1_full_a1a1ec
+    note: "FA-01 to FA-04 green; arms reference, firefly_off, many_light_off and denoiser_off, eight-bit rgb only. Lights on minus off, relative mean on labelled surface, median over 12 views: -0.0437, -0.0089, -0.0440 and -0.0491; the darkening survives every arm"
+  - attempt: floodlight_attribution_v1__20261014T213742Z__sbaral__6c2c26
+    slurm_job: 15364
+    commit: 300f5eda
+    mode: full
+    sealed_record: records/runs/render_fidelity_regression/floodlight_attribution_v1__20261014T213742Z__sbaral__6c2c26
+    proof_set: docs/notebooks/floodlight_attribution_v1_full_6c2c26
+    note: "FA-01 to FA-04 green; arms reference and firefly_and_denoiser_off (FA_ARM_SETTINGS from the environment), eight-bit rgb only; the combined arm still reads -0.0366 median, which the third run traces to clipping of its noisy frames"
+  - attempt: floodlight_attribution_v1__20261015T164512Z__sbaral__6a8ced
+    slurm_job: 17296
+    commit: e39ae8fe
+    mode: full
+    sealed_record: records/runs/render_fidelity_regression/floodlight_attribution_v1__20261015T164512Z__sbaral__6a8ced
+    proof_set: docs/notebooks/floodlight_attribution_v1_full_6a8ced
+    note: "FA-01 to FA-04 green; arms reference, converged_512 (accumulated, 512 reached on every frame) and firefly_and_denoiser_off, with HdrColor. On the unclipped colour the lights move the target by -0.0377 median at 128 samples with the default settings, -0.0058 at 512, and -0.0014 with the firefly filter and denoiser off (darker share 0.55), so the darkening is a bias of the default 128-sample render, not added light; with the lights off, the unclamped undenoised render is +0.384 median brighter than the default (+0.003 to +2.63), and 512 samples with the defaults +0.016"
+  - attempt: floodlight_attribution_v1__20261020T183418Z__sbaral__b34a0c
+    slurm_job: 24685
+    commit: 03c42651
+    mode: full
+    sealed_record: records/runs/render_fidelity_regression/floodlight_attribution_v1__20261020T183418Z__sbaral__b34a0c
+    proof_set: docs/notebooks/floodlight_attribution_v1_full_b34a0c
+    note: "G1-27, JWST v2 under sunshield_backlit; arms reference, firefly_off, firefly_and_denoiser_off, converged_512 and firefly_off_512; FA-01 to FA-04 green. Its eight-bit rgb is linear (HdrColor on the rgb render product, protocol revision of October 21); its HdrColor readings stand: firefly off against on at 512 samples +1.343 median on the labelled surface, lights off"
+  - attempt: floodlight_attribution_v1__20261020T183418Z__sbaral__538589
+    slurm_job: 24686
+    commit: 03c42651
+    mode: full
+    sealed_record: records/runs/render_fidelity_regression/floodlight_attribution_v1__20261020T183418Z__sbaral__538589
+    proof_set: docs/notebooks/floodlight_attribution_v1_full_538589
+    note: "G1-27, Roman v4 under grazing_relief; the same five arms; every capture complete, FA-03 failed on mirror_closeup's all-zero linear eight-bit frame in every denoised arm; HdrColor readings stand: firefly off against on at 512 samples +0.041 median"
+  - attempt: floodlight_attribution_v1__20261021T141801Z__sbaral__d069b0
+    slurm_job: 24986
+    commit: f3b5f984
+    mode: full
+    sealed_record: records/runs/render_fidelity_regression/floodlight_attribution_v1__20261021T141801Z__sbaral__d069b0
+    proof_set: docs/notebooks/floodlight_attribution_v1_full_d069b0
+    note: "G1-27 rerun under the capture fix, JWST v2 under sunshield_backlit; arms reference, firefly_off and firefly_and_denoiser_off at 128 samples, one worker; FA-01 to FA-04 green; rgb gamma-encoded (sidecar rgb_encoding srgb or undetermined, none linear); delivered spacecraft mean of 255, default against firefly off: bus_detail 87.63 to 104.27, three_quarter_lower 73.32 to 95.16"
+  - attempt: floodlight_attribution_v1__20261021T141801Z__sbaral__b44053
+    slurm_job: 24987
+    commit: f3b5f984
+    mode: full
+    sealed_record: records/runs/render_fidelity_regression/floodlight_attribution_v1__20261021T141801Z__sbaral__b44053
+    proof_set: docs/notebooks/floodlight_attribution_v1_full_b44053
+    note: "G1-27 rerun under the capture fix, Roman v4 under grazing_relief; the same three arms; FA-01 to FA-04 green; three_quarter_lower 6.71 to 10.22 of 255, firefly off"
+  - attempt: floodlight_attribution_v1__20261025T081904Z__apmc5__6f3fb6
+    slurm_job: 25941
+    commit: 965b40ed
+    mode: full
+    sealed_record: records/runs/render_fidelity_regression/floodlight_attribution_v1__20261025T081904Z__apmc5__6f3fb6
+    proof_set: docs/notebooks/floodlight_attribution_v1_full_6f3fb6
+    note: "G1-27 rerun of d069b0 on the merged head under the lit-pixel encoding check (JWST v2, sunshield_backlit, three arms at 128 samples), FA-01 to FA-04 green; all 84 captures record rgb_encoding srgb, where the whole-frame check had left 56 of d069b0's undetermined"
+  - attempt: floodlight_attribution_v1__20261025T081907Z__apmc5__7f4e8f
+    slurm_job: 25942
+    commit: 965b40ed
+    mode: full
+    sealed_record: records/runs/render_fidelity_regression/floodlight_attribution_v1__20261025T081907Z__apmc5__7f4e8f
+    proof_set: docs/notebooks/floodlight_attribution_v1_full_7f4e8f
+    note: "G1-27 rerun of b44053 on the merged head under the lit-pixel encoding check (Roman v4, grazing_relief, three arms at 128 samples), FA-01 to FA-04 green; 77 captures srgb and 7 undetermined with 0 or 1 lit pixels, where the whole-frame check had left 38 of b44053's undetermined"
+superseded_runs:
+  - attempt: floodlight_attribution_v1__20261014T200544Z__sbaral__cc6c25
+    slurm_job: 15219
+    note: "FAILED: launch firefly_off__lights_off never started its container (enroot could not mount the home directory); not reused"
+  - attempt: floodlight_attribution_v1__20261015T164512Z__sbaral__6a8ced
+    slurm_job: 17294
+    note: "FAILED in 34 s on a YAML parse error in the experiment configuration, before any render; the same attempt then ran job 17296"
+retired_attempts:
+  - attempt: floodlight_attribution_v1__20261025T044444Z__apmc5__6874ae and ...__00b30c
+    note: "cancelled after one minute (jobs 25906, 25907): the run script's sizing record failed to parse, fixed in 965b40ed"
+  - attempt: floodlight_attribution_v1__20261025T044549Z__apmc5__837af8 and ...__e4b2e7
+    note: "jobs 25908 and 25909 ran beside three other renderer owners on one card, failed render graphs during warm-up and reached their 3 h limit unwatched (D-apmc5-677); kept unsealed in scratch with the suffix __timeout_contention"

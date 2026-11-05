@@ -1,0 +1,111 @@
+# Published JWST dimensions the rebuilt hierarchy is validated against, as data with a citation per row rather
+# than as numbers inside a notebook cell. Every entry carries the page it came from, the sentence it came from,
+# and when that page was read, so a reviewer can check the reference without re-deriving it.
+#
+# Schema 2: every entry gates. Each declares the measurement that maps the published figure onto the model
+# (measure: extent_rank ranks the world box extents longest-first and reads one rank; axis_extent reads the box
+# span along a named world axis; bracket requires the published figure to lie between two ranked extents), the
+# coordinate frame, and the deployment state on both sides. Where the delivered model is known to differ from
+# the published figure, a model_deviation block records the expected model value, where it was measured, and
+# why the gap exists; the gate then scores the measurement against expected_m so a real regression still fails
+# while the documented deviation does not. A reference with an unexplained gap has no deviation block and fails.
+
+schema: 2
+
+references:
+  primary_mirror_widest_point_m:
+    value: 6.6
+    units: m
+    component: primary_mirror_segments
+    measure: extent_rank
+    statistic: whole
+    axis_rank: 0
+    frame: stage world axes, Z up
+    published_state: deployed
+    model_state: deployed
+    source_url: https://science.nasa.gov/mission/webb/science-overview/science-explainers/telescope-overview/
+    source_quote: "Diameter of primary mirror: 6.6 meters (21.7 feet)"
+    retrieved_at_utc: 2026-08-19T05:27:00Z
+    note: the corner-to-corner span of the segment array, which is the widest in-plane extent of the mirror
+
+  primary_mirror_effective_diameter_m:
+    value: 6.5
+    units: m
+    component: primary_mirror_segments
+    measure: bracket
+    bracket:
+      lower_rank: 1
+      upper_rank: 0
+    frame: stage world axes, Z up
+    published_state: deployed
+    model_state: deployed
+    source_url: https://science.nasa.gov/mission/webb/fact-sheet/
+    source_quote: "Diameter of Primary Mirror | 6.5 m (21.3 ft) approximately"
+    retrieved_at_utc: 2026-08-19T05:27:00Z
+    note: an area-effective aperture of a hexagonal array, so it must lie between the flat-to-flat span of the array and the corner-to-corner span rather than equal either
+
+  primary_mirror_segment_flat_to_flat_m:
+    value: 1.32
+    units: m
+    component: primary_mirror_segments
+    measure: extent_rank
+    statistic: median_member
+    axis_rank: 1
+    frame: stage world axes, Z up
+    published_state: deployed
+    model_state: deployed
+    source_url: https://science.nasa.gov/mission/webb/science-overview/science-explainers/telescope-overview/
+    source_quote: "Segment Diameter | 1.32 m (4.3 ft)"
+    retrieved_at_utc: 2026-08-19T05:27:00Z
+    note: flat-to-flat across one hexagonal segment, which is the second longest extent of a segment whose corner-to-corner span is longer
+
+  sunshield_length_m:
+    value: 21.197
+    units: m
+    component: sunshield_layers
+    measure: axis_extent
+    axis: X
+    frame: stage world axes, X the sunshield long axis
+    published_state: deployed
+    model_state: deployed
+    source_url: https://science.nasa.gov/mission/webb/webbs-sunshield/
+    source_quote: "The sunshield is roughly the size of a tennis court. Actual dimensions: 21.197 m x 14.162 m (69.5 ft x 46.5 ft)"
+    retrieved_at_utc: 2026-08-19T05:27:00Z
+    note: the long axis of the deployed five-layer stack
+    model_deviation:
+      expected_m: 19.6709
+      measured_on: run 20260820T142617Z_week_04_test candidate scene_v1_1_candidate.usda with the topology repair overlay composed
+      explanation: the delivered model-A membranes are authored shorter than the published tip-to-tip figure, a 7.2 percent geometry gap in the source export that a uniform rescale cannot close without breaking the mirror and width references, so the gate scores the model against its own measured membrane outline and reports the published gap alongside
+
+  sunshield_width_m:
+    value: 14.162
+    units: m
+    component: sunshield_layers
+    measure: extent_rank
+    statistic: whole
+    axis_rank: 1
+    frame: stage world axes, Y the sunshield short axis
+    published_state: deployed
+    model_state: deployed
+    source_url: https://science.nasa.gov/mission/webb/webbs-sunshield/
+    source_quote: "The sunshield is roughly the size of a tennis court. Actual dimensions: 21.197 m x 14.162 m (69.5 ft x 46.5 ft)"
+    retrieved_at_utc: 2026-08-19T05:27:00Z
+    note: the short axis of the deployed five-layer stack
+
+  observatory_height_m:
+    value: 8.0
+    units: m
+    component: observatory
+    measure: axis_extent
+    axis: Z
+    frame: stage world axes, Z up
+    published_state: stowed
+    model_state: deployed
+    source_url: https://science.nasa.gov/mission/webb/science-overview/science-explainers/telescope-overview/
+    source_quote: "Height of entire observatory: 8 meters (28 feet)"
+    retrieved_at_utc: 2026-08-19T05:27:00Z
+    note: the published height is quoted for the launch configuration while the delivered export is deployed, with the tower extended and the mirror wings open
+    model_deviation:
+      expected_m: 12.0328
+      measured_on: run 20260820T142617Z_week_04_test candidate scene_v1_1_candidate.usda with the topology repair overlay composed
+      explanation: the deployed observatory stands taller than the stowed launch figure because the deployable tower assembly and open mirror wings extend the Z span, so the gate scores the deployed model against its own measured deployed height and reports the stowed figure alongside

@@ -1,0 +1,22 @@
+{
+  "status": "done",
+  "param_hash": "3a961d45f64ab1711530e46e2a87c2d46d0481020d4e122148f68a24c4a3ec0b",
+  "outputs": {
+    "rgb_f000.npy": "ab9feba4bd6ac71212786e59eff07f8da990a7183fd86bf929cc6bbc3b13f629",
+    "rgb_f000.png": "adb8fdcac793a24e0b470cca6e6a0306bf6012e77b201c02f33736ef0c6a3dbf",
+    "instance_id_segmentation_f000.npy": "7bdd339d5d6da61ec0dbb00b53aef4f05c7c4f4a9936d5ece6fde28f5657529f",
+    "instance_id_segmentation_f000_info.json": "aaf605517943831f4f5b0ccbd46d995b79aed2103c2ad0508d25f0d13063baf5"
+  },
+  "record": {
+    "frame": 0,
+    "az_deg": 35.0,
+    "elev_deg": 20.0,
+    "distance_units": 77.462,
+    "spp": 128,
+    "attempts": 1,
+    "rt_subframes": 1,
+    "frame_digest": "4ce4c8fa29d0ea82",
+    "frame_s": 7.19
+  },
+  "created_utc": "2026-08-06T23:49:30Z"
+}

@@ -1,0 +1,113 @@
+# Experiment layer for thermal_optics_v1; overridable with DT_<NAME>.
+layer: experiment
+experiment: thermal_optics_v1
+knobs:
+  STPSF_DATA_DIR:
+    value: /data/shared/raw/stpsf_data/stpsf-data
+    note: STPSF reference data package in the shared raw tree; tarball sha256 and retrieval note in /data/shared/raw/provenance/stpsf_data_record.json
+  CALIBRATION_JSON_JWST:
+    value: data/calibration/mission_frames_jwst.json
+  TO_SOLAR_FLUX_W_M2:
+    value: 1361.0
+    units: W/m2
+    note: IAU 2015 B3 total solar irradiance at one astronomical unit
+  TO_SHIELD_ABSORPTIVITY:
+    value: 0.35
+    units: fraction
+    note: engineering estimate for the sun-facing aluminised-kapton solar absorptivity, labeled an estimate
+  TO_LAYER_EMISSIVITY:
+    value: 0.45
+    units: fraction
+    note: engineering estimate for the exposed end faces' infrared emissivity, labeled an estimate
+  TO_INNER_EMISSIVITY:
+    value: 0.02
+    units: fraction
+    note: engineering estimate for the vapour-deposited aluminium inner faces between layers, labeled an estimate
+  TO_VENT_FRACTION:
+    value: 0.35
+    units: fraction
+    note: fraction of each layer's emission vented to space from the open V-groove edges, the design mechanism that cools the stack; an engineering estimate, labeled
+  TO_COLD_SINK_K:
+    value: 3.0
+    units: K
+    note: deep-space background sink temperature
+  TO_CLOSURE_TOL_FRACTION:
+    value: 1.0e-06
+    units: fraction
+    note: energy-closure tolerance of the solved steady state; the solver must balance, whatever the estimates are
+  TO_HOT_BAND_K:
+    value: "300,400"
+    units: K
+    note: documented hot-side band; the JWST observatory pages quote a maximum sunshield hot-side temperature near 383 kelvin
+  TO_COLD_BAND_K:
+    value: "20,80"
+    units: K
+    note: documented cold-side band; the observatory pages quote layer-five and optics temperatures tens of kelvin
+  TO_CTE_PER_K:
+    value: 2.0e-08
+    units: 1/K
+    note: assumed effective expansion coefficient of the backplane path, an illustrative coupling scale
+  TO_LEVER_M:
+    value: 2.0
+    units: m
+  TO_DT_STEPS_K:
+    value: "0.5,1.0,2.0,4.0"
+    units: K
+    note: temperature steps for the linearity gate of the pointing coupling
+  TO_LINEARITY_TOL_FRACTION:
+    value: 1.0e-06
+    units: fraction
+    note: a first-order model must respond linearly to machine precision
+  TO_PSF_FILTER:
+    value: F200W
+    note: NIRCam filter for the diffraction-scale gate
+  TO_PSF_FOV_ARCSEC:
+    value: 4.0
+    units: arcsec
+  TO_PSF_OVERSAMPLE:
+    value: 4
+  TO_PRIMARY_DIAMETER_M:
+    value: 6.5
+    units: m
+    note: JWST primary aperture scale for the wavelength-over-diameter expectation
+  TO_FWHM_BAND_FRACTION:
+    value: 0.25
+    units: fraction
+    note: allowed deviation of the measured full width at half maximum from the diffraction expectation; a segmented obscured pupil is not an ideal circular aperture
+  TO_FLUX_TOL:
+    value: 0.02
+    units: fraction
+    note: allowed departure of total PSF flux from unit normalization within the computed field
+  TO_JITTER_SIGMA_MAS:
+    value: 30.0
+    units: mas
+    note: Gaussian jitter for the quadrature-broadening gate
+  TO_JITTER_TOL_FRACTION:
+    value: 0.15
+    units: fraction
+  TO_ROMAN_SCA:
+    value: 8
+    note: Roman wide-field instrument sensor chip assembly for the GalSim stamp
+  TO_ROMAN_BANDPASS:
+    value: H158
+    note: Roman filter for the stamp
+  TO_STAMP_PIXELS:
+    value: 64
+    units: px
+  TO_SKY_LEVEL_E:
+    value: 400.0
+    units: electron
+    note: sky level per pixel for the noise-statistics gate
+  TO_READ_NOISE_E:
+    value: 8.5
+    units: electron
+    note: Roman-scale read noise for the statistics gate; the gate tests the statistics, not the hardware value
+  TO_NOISE_STAMPS:
+    value: 200
+    note: repeated seeded stamps whose per-pixel variance is measured
+  TO_NOISE_STAMPS_TEST:
+    value: 40
+  TO_NOISE_TOL_FRACTION:
+    value: 0.05
+    units: fraction
+    note: allowed departure of measured variance from the Poisson plus read-noise prediction

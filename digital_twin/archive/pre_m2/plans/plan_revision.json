@@ -1,0 +1,14 @@
+{
+  "revision": 5,
+  "path": "/data/groups/digital_twin/plans/digital_twin_plan_rev5.md",
+  "sha256": "cf77cbb7d30eda423c715d37235cf363e3f1f4bfdc10f2965527f59e73ac8536",
+  "frozen_utc": "2026-08-10T02:21:34+00:00",
+  "git_commit": "not_a_git_worktree",
+  "git_worktree_state": "dirty",
+  "supersedes": {
+    "revision": 4,
+    "sha256": "5279257fb4f60db7c5fae2e32a32c9383c8fafe0ae15b6dcc4824cbbe2d463a1"
+  },
+  "change": "re-baseline on the phase 1 weeks 1-2 full scientific review of 2026-08-09: the G1-17 sweep and curve gain a noise-floor entry condition and lose the inherited sample-count preset, the G1-17 peak-GPU-memory column is gated on per-child resource attribution, G1-20 requires an explicit asserted physics device decision with de-duplicated collider candidates and class-specific fidelity limits, G1-02 scale requires off-plane independently sourced landmarks before any anisotropic claim, and member onboarding evidence is tiered evidence_only",
+  "authoriser": "apmc5"
+}

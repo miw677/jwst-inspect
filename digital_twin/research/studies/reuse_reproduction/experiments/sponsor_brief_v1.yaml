@@ -1,0 +1,37 @@
+schema: digital-twin-experiment-v1
+id: sponsor_brief_v1
+study: reuse_reproduction
+protocol: sponsor_brief_v1
+week_navigation: week_14
+inputs:
+  - role: scenes
+    path: the pinned JWST and Roman scene versions named in config/brief/explode_v1.json
+  - role: photographs
+    path: /data/shared/raw/telescope_photos/<target> with photo_provenance.csv
+  - role: observatory
+    path: the published solar_system_observatory v7 package and its sealed live session
+outputs:
+  - outputs/exploded/<target>/<target>_exploded_labelled.png
+  - outputs/exploded/<target>/<target>_explode_assemble.mp4
+  - outputs/exploded/<target>/<target>_exploded.sidecar.json
+  - outputs/triptychs/<target>/<photo>_triptych.png
+  - outputs/stills/
+  - outputs/film/sponsor_film.mp4
+  - outputs/brief/sponsor_brief.pdf
+knobs:
+  BRIEF_STILL_WIDTH: still and frame width in pixels
+  BRIEF_STILL_HEIGHT: still and frame height in pixels
+  BRIEF_EXPLODE_TOTAL_SPP: path-traced samples per pixel for exploded frames
+  BRIEF_EXPLODE_FRAMES: frames from assembled to fully exploded
+  BRIEF_EXPLODE_HOLD_FRAMES: frames held fully exploded
+  BRIEF_EXPLODE_GAP_FRAC: gap between exploded units as a fraction of their mean extent
+  BRIEF_EXPLODE_PLACE_TOL_M: allowed displacement error of an exploded unit
+  BRIEF_EXPLODE_OVERLAP_TOL_M: allowed overlap depth between exploded units
+  BRIEF_TRIPTYCH_MIN_IOU: silhouette IoU floor for a triptych
+  BRIEF_VIDEO_FPS: animation and film frame rate
+  BRIEF_VIDEO_CODEC: ffmpeg encoder
+serves:
+  - G1-15S hero renders and cinematics
+  - G1-16 documentation and reuse guide
+status: planned
+attempts: []

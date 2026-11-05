@@ -1,0 +1,41 @@
+--- a/lib/kokkos/core/src/Cuda/Kokkos_Cuda_Instance.hpp
++++ b/lib/kokkos/core/src/Cuda/Kokkos_Cuda_Instance.hpp
+@@ -266,7 +266,11 @@
+       cudaGraph_t graph, const cudaGraphNode_t* from, const cudaGraphNode_t* to,
+       size_t numDependencies) const {
+     if constexpr (setCudaDevice) set_cuda_device();
++#if CUDART_VERSION >= 13000
++    return cudaGraphAddDependencies(graph, from, to, nullptr, numDependencies);
++#else
+     return cudaGraphAddDependencies(graph, from, to, numDependencies);
++#endif
+   }
+ 
+   template <bool setCudaDevice = true>
+@@ -346,7 +350,12 @@
+                                       cudaMemoryAdvise advice,
+                                       int device) const {
+     if constexpr (setCudaDevice) set_cuda_device();
++#if CUDART_VERSION >= 13000
++    cudaMemLocation location{device == cudaCpuDeviceId ? cudaMemLocationTypeHost : cudaMemLocationTypeDevice, device == cudaCpuDeviceId ? 0 : device};
++    return cudaMemAdvise(devPtr, count, advice, location);
++#else
+     return cudaMemAdvise(devPtr, count, advice, device);
++#endif
+   }
+ 
+   template <bool setCudaDevice = true>
+@@ -354,8 +363,13 @@
+       const void* devPtr, size_t count, int dstDevice,
+       cudaStream_t stream = nullptr) const {
+     if constexpr (setCudaDevice) set_cuda_device();
++#if CUDART_VERSION >= 13000
++    cudaMemLocation location{dstDevice == cudaCpuDeviceId ? cudaMemLocationTypeHost : cudaMemLocationTypeDevice, dstDevice == cudaCpuDeviceId ? 0 : dstDevice};
++    return cudaMemPrefetchAsync(devPtr, count, location, 0, get_input_stream(stream));
++#else
+     return cudaMemPrefetchAsync(devPtr, count, dstDevice,
+                                 get_input_stream(stream));
++#endif
+   }
+ 
+   template <bool setCudaDevice = true>

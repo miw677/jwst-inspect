@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "g1_24_fault_pack_v2_full_e9d130",
+ "description": "fault pack v2 run of record, job 10870, 31 families, 179 of 182 gates",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130",
+ "created_utc": "2026-10-05T15:54:43Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "g1_24_fault_pack_v2": {
+    "ipynb": 1,
+    "html": 1,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "g1_24_fault_pack_v2_full_e9d130/g1_24_fault_pack_v2.ipynb",
+   "stage": "g1_24_fault_pack_v2",
+   "kind": "ipynb",
+   "sha256": "89dabd2673179ee508ecff550f5ce5df9eea9d03ae15de0626ff00abf415758c",
+   "bytes": 574863,
+   "source_sha256": "7295ac5b270ebb6d69b1a5e0dc0c3019a91a7a59d665258433ff7d0f0d91e5b0",
+   "run_id": "g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130",
+   "slurm_job_id": "10870",
+   "run_mode": "full"
+  },
+  {
+   "path": "g1_24_fault_pack_v2_full_e9d130/g1_24_fault_pack_v2.html",
+   "stage": "g1_24_fault_pack_v2",
+   "kind": "html",
+   "sha256": "33548ca5c9291396cb818935d6e28dd02002151332fd837b5bf66ebbd55ac67b",
+   "bytes": 984235,
+   "source_sha256": "04a40466df2d472d1abb5239e2fccac12353cc3c0287e701a7eabc077d09f16e",
+   "run_id": "g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130",
+   "slurm_job_id": "10870",
+   "run_mode": "full"
+  },
+  {
+   "path": "g1_24_fault_pack_v2_full_e9d130/g1_24_fault_pack_v2.pdf",
+   "stage": "g1_24_fault_pack_v2",
+   "kind": "pdf",
+   "sha256": "dd4bd9253b7df25afa35aa333c854a5927e63f60eca86e51a42153011b1be9c3",
+   "bytes": 363244,
+   "source_sha256": "a480e1d90408af29a90443cb4a869ff4764528ccac0d4bec40e6558dd1925984",
+   "run_id": "g1_24_fault_pack_v2__20261005T152350Z__apmc5__e9d130",
+   "slurm_job_id": "10870",
+   "run_mode": "full"
+  }
+ ]
+}

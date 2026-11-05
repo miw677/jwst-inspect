@@ -1,0 +1,70 @@
+{
+  "schema": "g2_19_pilot_review_v1",
+  "usage": "diagnostic_only_not_receiver_labels",
+  "owner_proposal": {
+    "request": 142,
+    "commit": "bd93a91f7ca8eab5d8e4160430cca82fa1fe2c22",
+    "repository_path": "benchmark/docs/g2_19_working_submission/ontology.yaml",
+    "local_path": "interface/g2_19_owner_reconciliation_draft.yaml",
+    "sha256": "0b8a8de9ca1352302ea032222ceefe89ada4875318fcc7b75288e1d8d9e69e3b"
+  },
+  "record_root": "/data/groups/digital_twin/records/runs/semantics_zones_anomalies/g1_12s_anomaly_variants_v1__20260930T020531Z__apmc5__0a6051",
+  "metadata": {
+    "seal": {
+      "path": "seal.json",
+      "sha256": "fec49186df448aea55e85ff315e1c471c4453a4eae5ae4331c76db28441d7327"
+    },
+    "handoff": {
+      "path": "attempt/outputs/group2_handoff.json",
+      "sha256": "181036be6f370b9f0582cf4677f0dd5784835c8b7ca051ef63534c5c23710185"
+    },
+    "acceptance": {
+      "path": "attempt/outputs/visibility_acceptance.json",
+      "sha256": "87363687359a16a8fc21f24d02b9ac53c78ff1b61dd1c9277f7f4c57a13bd9a9"
+    },
+    "truth_index": {
+      "path": "attempt/outputs/truth/truth_index.json",
+      "sha256": "149bfe2c427ffb3d3c598ab66ce757150bc7760ca99f094dc25730cf6a375fbc"
+    },
+    "manifest": {
+      "path": "manifest.csv",
+      "sha256": "465b43d1d7ef82abf735ba5559ff79efa745fddf10da3120c9384444cbcd01d4"
+    }
+  },
+  "renders_relative_root": "attempt/outputs/renders",
+  "paired_capture_fields": [
+    "position",
+    "look_at",
+    "up",
+    "auxiliary_variants",
+    "camera_params",
+    "camera_to_world",
+    "camera_intrinsics",
+    "width",
+    "height",
+    "total_spp",
+    "renderer",
+    "denoiser",
+    "exposure",
+    "stage"
+  ],
+  "producer_registry_sha256": "41bbf5a1e8d92abbb7c8e64aef79942bc73690734c0f6a389e7ea7b758288713",
+  "canonical_registry": {
+    "commit": "229419be57fbb445d6d43c8e12e681c61fed81f3",
+    "repository_path": "digital_twin/config/targets/jwst/fault_registry.yaml",
+    "sha256": "41bbf5a1e8d92abbb7c8e64aef79942bc73690734c0f6a389e7ea7b758288713"
+  },
+  "pilot_scene": {
+    "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda",
+    "sha256": "e62838b7016d0f4e31fd7814388bcdac6945cd8f6c0e6283c6ebbb36d82b6989"
+  },
+  "healthy_variant": {
+    "selection": "healthy",
+    "evidence": "attempt/outputs/renders/c3_micrometeoroid_closeup_healthy.sidecar.json"
+  },
+  "quantity_fields": {
+    "mli_missing": "characteristic_size_m",
+    "sunshield_tear": "tear_length_m",
+    "c3_micrometeoroid": "crater_diameter_m"
+  }
+}

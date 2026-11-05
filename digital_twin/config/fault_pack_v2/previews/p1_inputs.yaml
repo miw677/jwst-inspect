@@ -1,0 +1,117 @@
+schema: fault-pack-v2-preview-inputs-v1
+preview: P1
+plan_section: 6d
+supplied_by: session_a
+provisional: true
+scene:
+  deliverable: digital_twin/jwst_inspect_scene
+  version: v2
+  pin_decision: D-apmc5-348
+read_rule: read every CSV with pandas float_precision='round_trip'; the default parser drops the last digits and changes radial bin counts (CP1b table check)
+families:
+- family: mirror_crater
+  site: primary mirror segment C3, the 2022 strike
+  approval:
+    state: approved
+    decisions:
+    - D-apmc5-326
+  attempt: sph_crater_cp1b__20261003T145851Z__apmc5__b96d3b
+  files:
+    metrics:
+      path: outputs/tables/c3_crater_metrics.csv
+      sha256: 17032227682bded2cf24bd9613dc3b3a4eec6cff393d22a4be9b245aec96f482
+    scenarios:
+      path: outputs/tables/scenarios.csv
+      sha256: cf28efc440c8964dc23dc2bfc6fd247cce678130d18e6e622befa2ccd499efb2
+  already_rendered:
+    attempt: anomaly_scene_composer_v2__20261004T200104Z__apmc5__7da1f7
+    note: CP4 crater run of record; CP4 held for the shape check
+  open_issues:
+  - CP4 held for a crater shape check (D-apmc5-389)
+  - rim ripple convergence verdict rests on the 35 and 25 nm pair (D-apmc5-388)
+  - coating-loss footprint changes when the 25 nm calibration lands (P2)
+  case: c3_a20
+  run_dir: outputs/runs/c3_a20
+- family: sunshield_perforation
+  site: sunshield membrane stack with debris spray on the layer behind
+  approval:
+    state: approved
+    decisions:
+    - D-apmc5-367
+  attempt: sph_perforation_v1__20261004T021419Z__apmc5__c29e53
+  files:
+    holes:
+      path: outputs/tables/hole_comparison.csv
+      sha256: 97ccaba9b27a620f90728b8f62940fa49fec8ecd34beee98f7b157cd2137b124
+    debris_footprint:
+      path: outputs/tables/debris_footprint.csv
+      sha256: f2f5a5c8043eb74f8d27e5a0a96fccb71a0b5cfc2b24aa88873cbcb00b5e59ec
+    debris_spray:
+      path: outputs/tables/debris_spray.csv
+      sha256: 072b81f1d7e75f42c396218e2ceea97b596c05d645b248016d09b83269b0a735
+    scenarios:
+      path: outputs/tables/scenarios.csv
+      sha256: 32bd8808cf025bc980e9e73b0c62841e108e9131f70ac98c01306722843260e0
+  already_rendered:
+    attempt: anomaly_scene_perforation_v2__20261004T201901Z__apmc5__bab3a8
+    note: test mode; holes below 2 px at 25 m
+  open_issues:
+  - every severity draw of the perforation sweep lies outside the CP2 range (D-apmc5-396 to D-apmc5-399)
+  - Kent hole sizes remain a named gap (D-apmc5-367)
+- family: sunshield_tear
+  site: sunshield membrane, arrested at a rip-stop
+  approval:
+    state: approved
+    decisions:
+    - D-apmc5-334
+    - D-apmc5-390
+  attempt: pd_tear_v1__20261004T010512Z__apmc5__5c4f4e
+  files:
+    arrest:
+      path: outputs/tables/arrest.csv
+      sha256: 5c7e1891feac1f9a3b9aebc7f978678378c61c659a75ba9f37f212a42050e433
+    conditions:
+      path: outputs/tables/conditions.csv
+      sha256: f983a967e1b7f51adb75949fce86f1f6c9782f72d81bc1f4de211511be6684c3
+    design_tension:
+      path: outputs/tables/design_tension.csv
+      sha256: 2cf1602035b35bc82da2041cb60fc792b2cabd73c3ea4e4a2983879ccbe6ef24
+  already_rendered:
+    attempt: anomaly_scene_tear_v1__20261004T204549Z__apmc5__da7e92
+    note: lane L10 tear scene, test mode, running at the time of writing
+- family: thermal_hot_spot
+  site: sunshield, sunlight through a perforation onto the next layer
+  approval:
+    state: approved
+    decisions:
+    - D-apmc5-371
+    - D-apmc5-372
+  attempt: sunshield_thermal_v1__20261004T151653Z__apmc5__1c0ee1
+  files:
+    summary:
+      path: outputs/tables/spot_summary.csv
+      sha256: 85fbea2ac726aca83f1790ee87bc345b0322b19853b48f560c52cc62070ef405
+    bracket:
+      path: outputs/tables/spot_bracket.csv
+      sha256: 752333074512724c6527521467e935abb508801866fb57fd050144f573f8df9a
+    inputs:
+      path: outputs/tables/spot_inputs.csv
+      sha256: d009980069b39a0b777b67502c68ef54bd7d8a3bcbd833c2d116e118634267c9
+    holes:
+      path: outputs/tables/spot_holes.csv
+      sha256: 7166120450080346077f5d0a0516c079f6dbda243df401c60f3791e6946914ef
+    radial_profiles:
+      path: outputs/tables/radial_profiles.csv
+      sha256: 17c11d087f71edee63b34513d76013b769cf36cd5781de792ed5d0f9f0153cd4
+  open_issues:
+  - the LWIR view goes through lane L7's lwir_sensor.camera_frame; session A's sensor_frame is retired (D-apmc5-370, D-apmc5-376)
+  - the layer 5 maximum is a named gap (D-apmc5-372)
+not_drawn:
+- family: mli_petaling
+  reason: no JWST blanket construction is sourced; the MLI model is an empirical fit for HST-like construction only
+  decisions:
+  - D-apmc5-379
+- family: leak_plume
+  reason: nitrogen gives no RGB or LWIR signature; leaks ship as dynamics and far-field column density
+  decisions:
+  - D-apmc5-378

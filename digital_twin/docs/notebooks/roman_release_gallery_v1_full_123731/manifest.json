@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "roman_release_gallery_v1_full_123731",
+ "description": "roman_release_gallery_v1 on the published roman_inspect_scene v4, job 13463, 4 of 4: the roman_side_by_side v3 gallery",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/roman_release_gallery_v1__20261011T164843Z__apmc5__123731",
+ "created_utc": "2026-10-11T17:36:30Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "roman_release_gallery_v1": {
+    "ipynb": 45,
+    "html": 39,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "roman_release_gallery_v1_full_123731/roman_release_gallery_v1.ipynb",
+   "stage": "roman_release_gallery_v1",
+   "kind": "ipynb",
+   "sha256": "eb87788fa9e8cdee9d6485b07fa99d6a8e1f4d425b31b2987a4cce5d8f329407",
+   "bytes": 22819787,
+   "source_sha256": "99c371ab110a1b3b2e1199b60eb1ae9ad980d0fc09ce311cf45048f057e1a8b4",
+   "run_id": "20261011T164853Z_roman_release_gallery_v1_full",
+   "slurm_job_id": "13463",
+   "run_mode": "full"
+  },
+  {
+   "path": "roman_release_gallery_v1_full_123731/roman_release_gallery_v1.html",
+   "stage": "roman_release_gallery_v1",
+   "kind": "html",
+   "sha256": "ee4200d9ea092fff227eae764cb0d03d1db9d7a5a7f1cf8edc07da0c3f35ac41",
+   "bytes": 23257308,
+   "source_sha256": "45552652c301b6a4d2bbe0a4966e89c0c4c7a15724cc32bd87c059d9c115b685",
+   "run_id": "20261011T164853Z_roman_release_gallery_v1_full",
+   "slurm_job_id": "13463",
+   "run_mode": "full"
+  },
+  {
+   "path": "roman_release_gallery_v1_full_123731/roman_release_gallery_v1.pdf",
+   "stage": "roman_release_gallery_v1",
+   "kind": "pdf",
+   "sha256": "215d8c5b2d9d5e06f0534ff05fcf3e7608bd2891f3ba97a9e959b6fec22cea40",
+   "bytes": 20250563,
+   "source_sha256": "4190d939178ba0e9a7c5bedd4474f15aa04733d3de6bdd1a539daa51b2603029",
+   "run_id": "20261011T164853Z_roman_release_gallery_v1_full",
+   "slurm_job_id": "13463",
+   "run_mode": "full"
+  }
+ ]
+}

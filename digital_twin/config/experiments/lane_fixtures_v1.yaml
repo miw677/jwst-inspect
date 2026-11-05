@@ -1,0 +1,104 @@
+# Experiment layer for lane_fixtures_v1 (G1-27); overridable with DT_<NAME>. A target grid over the full field of view at
+# every published range, lit by the release sun, measured in every lane of the rasterization study against the pinhole
+# projection, the plane distances and the Lambert prediction under the published exposure.
+layer: experiment
+experiment: lane_fixtures_v1
+knobs:
+  FIXTURE_RELEASE_STAGE:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3/jwst_inspect_scene_v3.usda
+    note: the pinned release version the fixture layer composes over, so the fixtures travel the release's frame, units and sun; JWST v3, the current version since its October 26 derived release (D-apmc5-702) (the v1.1 run of record is attempt lane_fixtures_v1__20260928T235858Z__apmc5__d0d898)
+  FIXTURE_SENSOR_SPEC:
+    value: /data/shared/assets/digital_twin/inspector_microsat/versions/v3/inspector_spec_v1_2.yaml
+    note: inspector v3's specification, whose camera geometry adopts the published camera block it pins (D-apmc5-714); every expectation is derived from that block
+  FIXTURE_RANGE_TABLE:
+    value: interface/v2/pixel_footprint_v1.csv
+    note: the published footprint table; one target grid per row
+  FIXTURE_LANE_CATALOGUE:
+    value: config/lanes/raster_lanes_v1.yaml
+  FIXTURE_LANES:
+    value: pt_mdl,rt2,legacy,legacy_dlaa,legacy_unlimited_rr_off_aa0,minimal_m3,storm_preview,nvdiffrast_preview,storm_preview_normals,nvdiffrast_preview_normals
+    note: the reference first; every renderer family that shades the material, with Legacy at its held reconstruction, at DLAA and with no DLSS at all, so whether reconstruction moves an edge is measured; Minimal at mode 3, the mode the build's settings widget names full material evaluation
+  FIXTURE_TEMPORAL_MODES:
+    value: RealTimePathTracing,RaytracedLighting
+    note: RTX modes that accumulate across frames, captured both straight after the pose and after the settle frames
+  FIXTURE_ANNOTATORS:
+    value: rgb,HdrColor,distance_to_camera,semantic_segmentation
+    note: HdrColor carries RTX's display-encoded value before the eight-bit clamp, measured in raster_verdict_v1, so edges are read without quantisation
+  FIXTURE_LANES_TEST:
+    value: pt_mdl,nvdiffrast_preview
+  FIXTURE_GRID_FRACTION:
+    value: 0.8
+    note: target centres at the centre, edges and corners of this fraction of the half frame, so the bar holds over the field of view and not only at the principal point
+  FIXTURE_TARGET_PX:
+    value: 120
+    units: px
+    note: target side at every range, so the instrument response is constant across ranges
+  FIXTURE_BACKSET_M:
+    value: 0.01
+    units: m
+    note: backdrop distance behind the target plane, ten times the absolute depth bar; any shadow band a lane still casts is at most (u - cx) times backset over range pixels wide, two pixels at the nearest range
+  FIXTURE_STANDOFF_FACTOR:
+    value: 2.0
+    note: nearest fixture plane distance from the scene centre as a multiple of the scene's bounding radius, toward the sun
+  FIXTURE_LATERAL_SPACING_FACTOR:
+    value: 1.5
+    note: lateral spacing between range groups as a multiple of the widest backdrop, so no group enters another's frustum
+  FIXTURE_BACKDROP_MARGIN:
+    value: 1.3
+    note: backdrop half width as a multiple of the frame's half extent at the backdrop plane
+  FIXTURE_TARGET_LINEAR:
+    value: 0.2
+    note: linear output level the target albedo is solved for under the exposure-gain model; RTX's frame is linear under the Linear tonemap operator and the path tracer read pi times the model in test job 8250, so this keeps the reference near 0.63 of its eight-bit ceiling
+  FIXTURE_BACKDROP_LINEAR:
+    value: 0.02
+    note: linear output level the backdrop albedo is solved for, a tenth of the target's so every edge carries the same contrast well above one eight-bit step
+  FIXTURE_SUBPIXEL_PHASED:
+    value: true
+    note: give the nine targets nine different sub-pixel phases on each axis, so a lane that samples pixel centres is measured across the pixel
+  FIXTURE_EDGE_WINDOW_PX:
+    value: 12
+    units: px
+    note: search window around each expected edge for the fifty-percent crossing
+  FIXTURE_PROJECTION_TOL_PX:
+    value: 0.5
+    units: px
+    note: plan section 3.2, noiseless point-projection error at most 0.5 pixels over the field of view
+  FIXTURE_DEPTH_TOL_M:
+    value: 0.001
+    units: m
+    note: plan section 3.2, depth error at most the larger of 1 millimetre and 0.1 percent of range
+  FIXTURE_DEPTH_TOL_FRACTION:
+    value: 0.001
+    note: plan section 3.2, the relative half of the depth bar
+  FIXTURE_REPEATS:
+    value: 2
+    units: launches
+    note: separate launches per lane, so the repeat floor is the lane's own
+  FIXTURE_REPEATS_TEST:
+    value: 1
+    units: launches
+  FIXTURE_SETTLE_FRAMES:
+    value: 16
+    units: frames
+    note: frames at a still pose after which the temporal lanes are also captured, beside the capture straight after the pose
+  FIXTURE_TOTAL_SPP:
+    value: 128
+    units: samples
+    note: the path tracer's sample count; the real-time lanes sample per effect and declare it in their lane
+  FIXTURE_CLIPPING:
+    value: 1.0,2000
+    note: near and far planes for the rasterizers, the near plane setting their depth precision at the longest range
+  FIXTURE_REQUIRED_MIB:
+    value: 11000
+    units: MiB
+    note: one launch at the sensor frame beside the notebook kernel, from the bring-up's peak; blocked rather than shrunk
+  FIXTURE_STALL_WINDOW_S:
+    value: 900.0
+    units: s
+  EXPOSURE_F_NUMBER:
+    value: 8.0
+    note: the published camera's resolved aperture
+  EXPOSURE_FILM_ISO:
+    value: 100.0
+    units: ISO
+    note: the published camera's resolved film speed

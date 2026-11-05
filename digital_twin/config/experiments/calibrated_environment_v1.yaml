@@ -1,0 +1,80 @@
+# Experiment layer for calibrated_environment_v1; overridable with DT_<NAME>. Carried forward from the frozen weeks 1 to 6 configs (decision D-155).
+layer: experiment
+experiment: calibrated_environment_v1
+knobs:
+  EPHEMERIS_SAMPLE_STRIDE:
+    value: 1
+    units: rows
+    note: 1 reads every state; a larger stride is the test-mode reduction
+  EPHEMERIS_SAMPLE_STRIDE_TEST:
+    value: 12
+    units: rows
+  AU_IN_METRES:
+    value: 149597870700.0
+    units: m
+    note: the IAU definition of the astronomical unit, used to convert Horizons vectors to scene units
+  SUN_ANGULAR_DIAMETER_DEG:
+    value: 0.53
+    units: deg
+    note: the sun's angular diameter at 1 AU, which sets the DistantLight cone and therefore shadow softness
+  ENVIRONMENT_BAND_NM_LOW:
+    value: 400.0
+    units: nm
+  ENVIRONMENT_BAND_NM_HIGH:
+    value: 700.0
+    units: nm
+  STARMAP_SELECTION:
+    value: starmap_2020_16k
+    note: which all-sky map becomes the dome light; the 16k map is the highest resolution available in the corpus
+  DOME_INTENSITY_SCALE:
+    value: 1.0
+    units: multiplier
+    note: multiplier on the star map's own values; 1.0 keeps the map physically as measured, and the dome is background-only because the map has no established radiometric scale
+  CAL_TARGET_REFLECTANCE:
+    value: 0.18
+    units: fraction
+    note: albedo of the Lambertian calibration plate; the photographic grey-card value, chosen so the plate sits mid-band under a correct exposure
+  CAL_TARGET_SIZE_M:
+    value: 1.0
+    units: m
+    note: edge length of the square calibration plate
+  CAL_CAMERA_DISTANCE_M:
+    value: 3.0
+    units: m
+    note: height of the calibration camera above the plate
+    looking straight down along the sun axis: null
+  CAL_TOLERANCE:
+    value: 0.1
+    units: fraction
+    note: allowed relative error between measured and expected plate luminance before the calibration gate fails
+  CAL_RENDER_WIDTH:
+    value: 512
+    units: px
+  CAL_RENDER_HEIGHT:
+    value: 512
+    units: px
+  CAL_RENDER_SPP:
+    value: 256
+    units: samples
+    note: enough samples that residual path-tracing noise is far inside the gate tolerance
+  CAL_RENDER_SPP_TEST:
+    value: 64
+    units: samples
+  CAL_REQUIRED_MIB:
+    value: 11602
+    units: MiB
+    note: the budget the calibration render asserts; matches the measured week 2 baseline requirement
+  CAL_TIMEOUT_S:
+    value: 3600.0
+    units: s
+  CAL_TONEMAP_OP:
+    value: 0
+    note: RTX tone mapping operator for the gate render; 0 is Clamp, which skips the tone curve but not exposure; the light-response probe measured HdrColor as post-exposure under every operator
+  CAL_EXPOSURE_TIME_S:
+    value: 0.02
+    units: s
+    note: fixed exposure time for the gate render; enters the exposure factor the gate divides out, so it must match the capture contract
+  CAL_EXPOSURE_CONSTANT:
+    value: 31.831
+    note: measured RTX camera response constant; buffer = nits * time * iso * responsivity / (fnumber^2 * constant); the delta-sun probe case measured 31.79, matching 100/pi within 0.13 percent; provenance
+      data/calibration/light_response_verdict.json

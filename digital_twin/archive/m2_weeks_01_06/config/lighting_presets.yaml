@@ -1,0 +1,31 @@
+# Named lighting presets for the release, as data rather than as numbers inside a notebook cell. A preset is a
+# sun direction and a dome scale; the sun's photometric illuminance, angular diameter and spectrum-derived colour
+# stay as week 3 derived them from the measured spectrum, because a preset chooses where the sun is, not how
+# bright the sun is. The dome is background-only (zero diffuse and specular contribution) because the star map
+# has no established radiometric scale, so the dome scale here affects only what the camera sees behind the asset.
+#
+# Azimuth is measured in the observatory plane from the +x axis, elevation above that plane. The direction is
+# where the sun sits as seen from the target, so the light arrives from it.
+#
+# The set exists to exercise the three regimes an inspection camera actually meets on this asset: the mirror
+# lit and specular, the cold side in shadow against the star background, and the grazing angle that throws the
+# segment gaps and the sunshield layer edges into relief.
+
+presets:
+  mirror_specular:
+    sun_azimuth_deg: 25.0
+    sun_elevation_deg: 55.0
+    dome_intensity_scale: 1.0
+    note: the sun high on the optics side, which is the glare regime the benchmark exists to measure
+
+  sunshield_backlit:
+    sun_azimuth_deg: 205.0
+    sun_elevation_deg: -40.0
+    dome_intensity_scale: 1.0
+    note: the sun behind the shield, leaving the optics in shadow against the star background; this is where a v1-style rig rendered near black
+
+  grazing_relief:
+    sun_azimuth_deg: 95.0
+    sun_elevation_deg: 8.0
+    dome_intensity_scale: 1.0
+    note: a low angle across the primary, which is the geometry that makes segment gaps and layer edges legible

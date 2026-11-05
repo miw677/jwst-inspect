@@ -1,0 +1,525 @@
+# G1-21 mission applicability and fidelity contract, frozen v1 of September 25, 2026. It supersedes the v0 draft beside it,
+# which stays unaltered; a later change is a new version, never an edit of this file. Every number cites the file and key it is read from, and src/dtlib/mission_contract.py
+# refuses a quantity whose value differs from its source, a quantity without units, frame and time context, and a
+# real-reference classification without a source. Classes: real_reference (a measured or published value), engineering_assumption
+# (a modelling choice standing in for an unknown), configuration (a chosen run setting such as an epoch, window or grid) and
+# randomized (a value drawn from a declared range per episode).
+schema: mission_contract_v1
+task_card: G1-21
+status: frozen
+frozen_on: '2026-09-25'
+supersedes: interface/v2/mission_contract_v0.yaml
+authority:
+  owner: Arthur Perotti
+  reviewer: Michal Maciejewski
+  supports: Seema Kavatkar, David W. Trott, Crystal Huang
+  specialist_astrodynamics_reviewer: unassigned; the gap is recorded in the group decision log and every astrodynamics row below carries its verification evidence instead of a named specialist review
+  sign_off:
+    - {role: owner, name: Arthur Perotti, status: requested 2026-09-25}
+    - {role: reviewer, name: Michal Maciejewski, status: requested 2026-09-25}
+    - {role: recipient, name: Crystal Huang, status: requested 2026-09-25}
+    - {role: recipient, name: David W. Trott, status: requested 2026-09-25}
+  sign_off_rule: the file is frozen on its date; a named owner or reviewer who asks for a change gets a new version, and each approval is recorded on the canonical request that merges this file
+governs:
+  - G2 scenario and split work through the scenario and access sections
+  - G3 dynamics, safety and learned-policy evaluation through the fidelity register and exclusions
+mission:
+  statement: close-proximity visual inspection of a deployed observatory near Sun-Earth L2 by a small free-flying inspector, in simulation only; no flight, hardware or capture claim
+  targets:
+    jwst:
+      target_layer: config/targets/jwst/target.yaml
+      release: /data/shared/assets/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda
+      coordinate_frames: /data/shared/assets/jwst_inspect_scene_v1_1/coordinate_frames.md
+      encounter: config/observatory/encounter_jwst.json
+    roman:
+      target_layer: config/targets/roman/target.yaml
+      release: /data/shared/assets/digital_twin/roman_inspect_scene_v0_2/roman_inspect_scene_v0_2.usda
+      coordinate_frames: /data/shared/assets/digital_twin/roman_inspect_scene_v0_2/coordinate_frames.md
+      note: v0_2 is the full-mode relocatable release whose layers reference the geometry the package ships (D-apmc5-035, D-apmc5-042); v0_1 stays published and is not a consumer target
+      encounter: config/observatory/encounter_roman.json
+  inspector:
+    package: /data/shared/assets/digital_twin/inspector_microsat_v2
+    specification: /data/shared/assets/digital_twin/inspector_microsat_v2/inspector_spec.yaml
+    measurement_specification: interface/v2/inspector_spec_v1.yaml
+  fault_registry: config/targets/jwst/fault_registry.yaml
+  mission_envelope: config/common/mission_envelope.yaml
+frames_and_time:
+  time_scale:
+    value: TDB for ephemeris states and replay epochs; UTC for the release epoch
+    source: research/studies/lighting_epochs/protocols/flight_epoch_replay_v1.md
+    note: Horizons vector timestamps and the flight-stage replay epochs are TDB; each release stage's sun is authored at its target layer's EPHEMERIS_EPOCH_UTC, which calibrated_environment_v1 reads and the adapter schema requires; each scenario names the epoch it lights at
+  ephemeris_frame:
+    value: Sun- or Earth-centred J2000 ecliptic, metres
+    source: research/studies/lighting_epochs/protocols/flight_physics_validation_v1.md
+  target_body_frame:
+    value: the release stage's declared frame, metres, Z up
+    source: /data/shared/assets/jwst_inspect_scene_v1_1/coordinate_frames.md
+  inspector_body_frame:
+    value: metres, Z up, +Y optical front, origin at the supplied model origin
+    source: /data/shared/assets/digital_twin/inspector_microsat_v2/inspector_spec.yaml
+  frame_contract: the G1-22 frame and time reference contract carries quaternion order, active or passive convention and the local render origin; this contract names the frames it depends on and G1-22 owns their transforms
+quantities:
+  - id: release_epoch_jwst
+    quantity: epoch the JWST release stage's sun is authored at
+    value: '2026-07-27 00:00:00'
+    units: calendar date
+    frame: not applicable
+    time_context: UTC
+    classification: configuration
+    source: config/targets/jwst/target.yaml#EPHEMERIS_EPOCH_UTC
+  - id: release_epoch_roman
+    quantity: epoch the Roman release stage's sun is authored at, shared with JWST so cross-target renders carry the same sun
+    value: '2026-07-27 00:00:00'
+    units: calendar date
+    frame: not applicable
+    time_context: UTC
+    classification: configuration
+    source: config/targets/roman/target.yaml#EPHEMERIS_EPOCH_UTC
+  - id: epoch_default
+    quantity: flight-stage replay display epoch, the epoch the published flight stages open at
+    value: '2026-09-10 00:00:00'
+    units: calendar date
+    frame: not applicable
+    time_context: TDB
+    classification: configuration
+    source: config/experiments/flight_epoch_replay.yaml#FLIGHT_EPOCH_TDB
+  - id: replay_start
+    quantity: replay window start
+    value: '2026-01-01 00:00:00'
+    units: calendar date
+    frame: not applicable
+    time_context: TDB
+    classification: configuration
+    source: config/experiments/flight_epoch_replay.yaml#REPLAY_START_TDB
+  - id: replay_stop
+    quantity: replay window stop
+    value: '2026-12-31 00:00:00'
+    units: calendar date
+    frame: not applicable
+    time_context: TDB
+    classification: configuration
+    source: config/experiments/flight_epoch_replay.yaml#REPLAY_STOP_TDB
+  - id: roman_scored_from
+    quantity: first Roman epoch the interpolation check scores
+    value: '2026-09-05 00:00:00'
+    units: calendar date
+    frame: not applicable
+    time_context: TDB
+    classification: configuration
+    source: config/experiments/flight_physics_validation.yaml#ROMAN_INTERPOLANT_FROM_TDB
+    note: chosen from the PV-04 interpolation measurement; the Roman 6 h grid holds the interpolant ceiling only from this date, so earlier epochs are reported, not scored (D-206)
+  - id: ephemeris_step
+    quantity: ephemeris grid step
+    value: 6 h
+    units: hours
+    frame: not applicable
+    time_context: TDB grid
+    classification: configuration
+    source: config/experiments/flight_epoch_replay.yaml#HORIZONS_STEP
+  - id: interpolant_tolerance
+    quantity: Hermite interpolant ceiling at mid-grid epochs
+    value: 100.0
+    units: m
+    frame: Sun-centred J2000 ecliptic
+    time_context: TDB mid-grid epochs
+    classification: engineering_assumption
+    source: config/experiments/flight_physics_validation.yaml#INTERPOLANT_TOLERANCE_M
+  - id: jwst_elongation_min
+    quantity: JWST solar elongation floor for constructed pointing
+    value: 85.0
+    units: deg
+    frame: Sun-centred J2000 ecliptic
+    time_context: per epoch
+    classification: real_reference
+    source: config/experiments/flight_epoch_replay.yaml#JWST_ELONGATION_MIN_DEG
+  - id: jwst_elongation_max
+    quantity: JWST solar elongation ceiling for constructed pointing
+    value: 135.0
+    units: deg
+    frame: Sun-centred J2000 ecliptic
+    time_context: per epoch
+    classification: real_reference
+    source: config/experiments/flight_epoch_replay.yaml#JWST_ELONGATION_MAX_DEG
+  - id: roman_elongation_min
+    quantity: Roman solar elongation floor for constructed pointing
+    value: 54.0
+    units: deg
+    frame: Sun-centred J2000 ecliptic
+    time_context: per epoch
+    classification: real_reference
+    source: config/experiments/flight_epoch_replay.yaml#ROMAN_ELONGATION_MIN_DEG
+  - id: roman_elongation_max
+    quantity: Roman solar elongation ceiling for constructed pointing
+    value: 126.0
+    units: deg
+    frame: Sun-centred J2000 ecliptic
+    time_context: per epoch
+    classification: real_reference
+    source: config/experiments/flight_epoch_replay.yaml#ROMAN_ELONGATION_MAX_DEG
+  - id: shield_sun_angle_max
+    quantity: ceiling on the angle between the sunward body axis and the Sun
+    value: 45.0
+    units: deg
+    frame: target body
+    time_context: per epoch
+    classification: engineering_assumption
+    source: config/experiments/flight_physics_validation.yaml#SHIELD_SUN_ANGLE_MAX_DEG
+  - id: initial_clearance
+    quantity: inspector surface clearance at encounter start
+    value: 60.0
+    units: m
+    frame: target body
+    time_context: encounter start
+    classification: engineering_assumption
+    source: config/observatory/encounter_jwst.json#parameters.initial_surface_clearance_m
+  - id: survey_clearance
+    quantity: survey surface clearance
+    value: 25.0
+    units: m
+    frame: target body
+    time_context: survey phase
+    classification: engineering_assumption
+    source: config/observatory/encounter_jwst.json#parameters.survey_surface_clearance_m
+  - id: minimum_clearance
+    quantity: minimum surface clearance
+    value: 5.0
+    units: m
+    frame: target body
+    time_context: whole encounter
+    classification: engineering_assumption
+    source: config/observatory/encounter_jwst.json#parameters.minimum_surface_clearance_m
+  - id: abort_extra_clearance
+    quantity: abort shell margin beyond the minimum clearance
+    value: 20.0
+    units: m
+    frame: target body
+    time_context: whole encounter
+    classification: engineering_assumption
+    source: config/observatory/encounter_jwst.json#parameters.abort_extra_clearance_m
+  - id: approach_speed
+    quantity: approach speed
+    value: 0.03
+    units: m/s
+    frame: target body, relative
+    time_context: approach phase
+    classification: engineering_assumption
+    source: config/observatory/encounter_jwst.json#parameters.approach_speed_m_s
+  - id: survey_speed
+    quantity: survey speed
+    value: 0.02
+    units: m/s
+    frame: target body, relative
+    time_context: survey phase
+    classification: engineering_assumption
+    source: config/observatory/encounter_jwst.json#parameters.survey_speed_m_s
+  - id: maximum_relative_speed
+    quantity: relative speed limit
+    value: 0.1
+    units: m/s
+    frame: target body, relative
+    time_context: whole encounter
+    classification: engineering_assumption
+    source: config/observatory/encounter_jwst.json#parameters.maximum_relative_speed_m_s
+  - id: position_uncertainty_margin
+    quantity: position uncertainty margin added to clearance checks
+    value: 1.0
+    units: m
+    frame: target body
+    time_context: whole encounter
+    classification: engineering_assumption
+    source: config/observatory/encounter_jwst.json#parameters.position_uncertainty_margin_m
+  - id: survey_passes
+    quantity: survey passes
+    value: 2
+    units: passes
+    frame: not applicable
+    time_context: survey phase
+    classification: engineering_assumption
+    source: config/observatory/encounter_jwst.json#parameters.survey_passes
+  - id: integration_step
+    quantity: proximity integration step
+    value: 0.01
+    units: s
+    frame: not applicable
+    time_context: encounter simulation clock
+    classification: engineering_assumption
+    source: config/observatory/encounter_jwst.json#parameters.integration_step_s
+  - id: control_period
+    quantity: controller period
+    value: 0.2
+    units: s
+    frame: not applicable
+    time_context: encounter simulation clock
+    classification: engineering_assumption
+    source: config/observatory/encounter_jwst.json#parameters.control_period_s
+  - id: camera_sun_exclusion
+    quantity: camera boresight exclusion angle from the Sun
+    value: 15.0
+    units: deg
+    frame: inspector body
+    time_context: whole encounter
+    classification: engineering_assumption
+    source: config/observatory/encounter_jwst.json#parameters.camera_sun_exclusion_deg
+  - id: battery_capacity
+    quantity: inspector battery capacity
+    value: 430.0
+    units: Wh
+    frame: not applicable
+    time_context: encounter start
+    classification: engineering_assumption
+    source: config/observatory/encounter_jwst.json#parameters.battery_capacity_wh
+    note: five 86 Wh battery packs from the vendor datasheet, sized to carry the floodlight load's measured deficit over the cold-side half of one recorded JWST survey pass above the abort floor; the sizing and its evidence are in the source's parameter note
+  - id: battery_abort_fraction
+    quantity: battery state that triggers abort
+    value: 0.1
+    units: fraction
+    frame: not applicable
+    time_context: whole encounter
+    classification: engineering_assumption
+    source: config/observatory/encounter_jwst.json#parameters.battery_abort_fraction
+  - id: mission_horizon
+    quantity: scored nominal mission horizon
+    value: 1800.0
+    units: s
+    frame: not applicable
+    time_context: episode clock from start state
+    classification: configuration
+    source: config/common/mission_envelope.yaml#MISSION_HORIZON_S
+    note: frozen before confirmatory experiments (project_alignment.md section 5.1); every phase, failed approach, abort and timeout inside it counts in the outcome; the recorded observatory survey passes run longer and are reported, not scored against this horizon
+  - id: mission_horizon_sensitivity_min
+    quantity: shortest horizon of the duration sensitivity study
+    value: 900.0
+    units: s
+    frame: not applicable
+    time_context: episode clock from start state
+    classification: configuration
+    source: config/common/mission_envelope.yaml#MISSION_HORIZON_SENSITIVITY_MIN_S
+  - id: mission_horizon_sensitivity_max
+    quantity: longest horizon of the duration sensitivity study
+    value: 3600.0
+    units: s
+    frame: not applicable
+    time_context: episode clock from start state
+    classification: configuration
+    source: config/common/mission_envelope.yaml#MISSION_HORIZON_SENSITIVITY_MAX_S
+  - id: survey_capture_rate
+    quantity: visual survey capture cadence
+    value: 0.2
+    units: Hz
+    frame: not applicable
+    time_context: survey phase, with timestamped additional close-up requests
+    classification: configuration
+    source: config/common/mission_envelope.yaml#SURVEY_CAPTURE_RATE_HZ
+  - id: maximum_angular_rate
+    quantity: inspector body angular rate limit
+    value: 0.02
+    units: rad/s
+    frame: inspector body
+    time_context: whole encounter
+    classification: engineering_assumption
+    source: config/observatory/encounter_jwst.json#parameters.maximum_angular_rate_rad_s
+  - id: maximum_command_angular_rate
+    quantity: commanded angular rate limit
+    value: 0.01
+    units: rad/s
+    frame: inspector body
+    time_context: whole encounter
+    classification: engineering_assumption
+    source: config/observatory/encounter_jwst.json#parameters.maximum_command_angular_rate_rad_s
+  - id: maximum_command_torque
+    quantity: commanded torque limit
+    value: 0.02
+    units: N m
+    frame: inspector body
+    time_context: whole encounter
+    classification: engineering_assumption
+    source: config/observatory/encounter_jwst.json#parameters.maximum_command_torque_nm
+  - id: cold_gas_command_delay
+    quantity: onboard command-to-thrust delay, the modelled onboard compute and actuation latency
+    value: 0.05
+    units: s
+    frame: not applicable
+    time_context: every command
+    classification: engineering_assumption
+    source: interface/v2/inspector_spec_v1.yaml#actuators.cold_gas_command_delay_s.value
+  - id: avionics_power
+    quantity: inspector avionics power draw
+    value: 20.0
+    units: W
+    frame: not applicable
+    time_context: whole encounter
+    classification: engineering_assumption
+    source: config/observatory/encounter_jwst.json#parameters.avionics_power_w
+  - id: valve_power_each
+    quantity: power drawn by each open cold-gas valve
+    value: 10.0
+    units: W
+    frame: not applicable
+    time_context: while a valve is open
+    classification: engineering_assumption
+    source: config/observatory/encounter_jwst.json#parameters.valve_power_each_w
+  - id: srp_reflectivity_proximity
+    quantity: inspector radiation-pressure coefficient during proximity operations
+    value: 1.3
+    units: dimensionless
+    frame: not applicable
+    time_context: whole encounter
+    classification: engineering_assumption
+    source: config/observatory/encounter_jwst.json#parameters.srp_reflectivity
+    note: the transfer legs use the published sheet's perfectly absorbing cannonball (coefficient 1.0); neither value is measured
+  - id: sun_gm
+    quantity: solar gravitational parameter
+    value: 1.32712440041279419e20
+    units: m^3/s^2
+    frame: Sun-centred inertial
+    time_context: constant
+    classification: real_reference
+    source: config/experiments/flight_epoch_replay.yaml#GM_SUN_M3_S2
+fidelity_register:
+  - process: target reference trajectory
+    model: JPL Horizons state vectors on a 6 h TDB grid with Hermite interpolation between grid points
+    inputs: EPHEMERIS_DIR of each target layer; Roman arc fetched per config/experiments/flight_epoch_replay.yaml
+    uncertainty: interpolant error ceiling interpolant_tolerance; the Roman arc before roman_scored_from exceeds it and is reported, not scored (D-206)
+    verification: docs/notebooks/flight_physics_validation_full_4e0877 (PV-04)
+    classification: real_reference
+    implication_if_omitted: rendered illumination and relative geometry would not correspond to a dated mission state
+  - process: target attitude
+    model: constructed geometric pointing, boresight at the configured science target inside the elongation window, sunward transverse axis, roll knob
+    inputs: TARGET_RA_DEG, TARGET_DEC_DEG, ROLL_DEG and the elongation windows in config/experiments/flight_epoch_replay.yaml
+    uncertainty: not recovered mission telemetry; any real attitude inside the window is equally admissible
+    verification: docs/notebooks/flight_physics_validation_full_4e0877 (PV-05 shield sun angle)
+    classification: engineering_assumption
+    implication_if_omitted: sunshield could face away from the Sun and the illumination regime would be unphysical
+  - process: inspector relative dynamics
+    model: double-precision relative centre-of-mass dynamics with differential point gravity from declared sources; the Clohessy-Wiltshire equations are a teaching comparison only, never the truth model
+    inputs: config/observatory/encounter_jwst.json and encounter_roman.json parameters
+    uncertainty: integration step convergence and the gravity closure warning threshold in the encounter configs
+    verification: docs/notebooks/microgravity_experiments_v1_full_72e94e and docs/notebooks/force_attitude_dynamics_v1_full_41ed19; mission-horizon error budget owned by G3-05
+    classification: engineering_assumption
+    implication_if_omitted: learned policies would train on dynamics that do not conserve relative motion near L2
+  - process: inspector actuation
+    model: independent nonnegative cold-gas valves with minimum impulse, command delay and plume exclusion, force and torque allocated from actual lever arms
+    inputs: /data/shared/assets/digital_twin/inspector_microsat_v2/inspector_spec.yaml actuators block
+    uncertainty: reference hardware envelope, not a qualified unit; plume cone is a conservative assumption without CFD
+    verification: /data/shared/assets/digital_twin/inspector_microsat_v2/physics/fixtures.json
+    classification: engineering_assumption
+    implication_if_omitted: commanded manoeuvres would not be achievable by the declared vehicle
+  - process: solar radiation pressure on the inspector
+    model: perfectly absorbing cannonball on the transfer legs, area derived from the asset bounds
+    inputs: inspector_spec.yaml radiation_pressure block
+    uncertainty: no measured optical property of the vehicle exists; the coefficient is an assumption
+    verification: docs/notebooks/flight_physics_validation_full_4e0877 (the radiation-pressure ratio band on the target trajectory) and docs/notebooks/force_attitude_dynamics_v1_full_41ed19 (faceted radiation-pressure force and torque on the target); the inspector's own coefficient has no separate audit and stays an assumption
+    classification: engineering_assumption
+    implication_if_omitted: small secular drift over multi-hour proximity operations would be missing
+  - process: illumination and background
+    model: epoch sun direction from the ephemeris, measured solar spectrum integrated to photometric intensity; star dome radiometrically uncalibrated
+    inputs: SOLAR_SPECTRUM_CSV and STARMAP_DIR of each target layer; lighting presets per target
+    uncertainty: calibrated diffuse-plate bar is proposed at 5 percent (plan section 3.2); dome contributes no assumed irradiance
+    verification: docs/notebooks/stardome_alignment_v1_full_8ef5c7 and docs/notebooks/jwst_full_959e27_r2 (calibrated_environment_v1, the G1-04 calibration notebook of the JWST run of record)
+    classification: real_reference
+    implication_if_omitted: image difficulty would come from an uncontrolled rendering choice rather than a known cause
+  - process: optical camera
+    model: pinhole projection of the declared lens and sensor, global shutter, fixed exposure per capture
+    inputs: inspector_spec.yaml camera block; interface/v2/inspector_spec_v1.yaml noise models, cadence and latency
+    uncertainty: distortion and MTF listed as unmodeled in the published sheet; the measurement specification adds datasheet shot and read noise and assumed latency
+    verification: G1-23 analytic camera fixtures due 2026-10-02
+    classification: engineering_assumption
+    implication_if_omitted: perception results would overstate what a real sensor resolves
+  - process: surface optical constants
+    model: MDL materials grounded on measured n and k tables per material class
+    inputs: the optical-constant tables config/targets/<target>/measured_materials.yaml names; measured optics v2 evaluated under G1-11S
+    uncertainty: gold-to-aluminium rendered ratio differs from the diffuse reflectance ratio by specular geometry; measured under G1-11S
+    verification: docs/notebooks/measured_optics_v2_full_d16dc6, the G1-11S run of record, and the glare tolerance it derives from a measured floor (D-apmc5-034)
+    classification: real_reference
+    implication_if_omitted: glare and saturation, the failure regime the benchmark exists to measure, would be arbitrary
+  - process: surface roughness and detail
+    model: per-class roughness and surface detail in the MDL variants, appearance choices with no measured roughness behind them
+    inputs: the roughness knobs config/targets/<target>/measured_materials.yaml names (GOLD_ROUGHNESS, KAPTON_ROUGHNESS, MLI_ROUGHNESS, TRUSS_ROUGHNESS and the rest), with their declared defaults
+    uncertainty: no measured roughness exists for the flight surfaces; the value sets the width of specular lobes and so the glare footprint on the sensor
+    verification: none against measurement, because no measured roughness exists for these surfaces; the G1-05 randomization ranges due 2026-09-25 bound the values per episode and become randomized entries of this contract
+    classification: engineering_assumption
+    implication_if_omitted: specular highlights would be mirror-sharp or arbitrarily blurred, changing glare difficulty without a stated cause
+  - process: thermal and power telemetry
+    model: lumped thermal model pending G1-26; encounter power model from panel area, cell efficiency and battery
+    inputs: config/observatory/encounter_jwst.json power parameters
+    uncertainty: thermal channel unvalidated until G1-26 reports on 2026-10-16
+    verification: pending G1-26
+    classification: engineering_assumption
+    implication_if_omitted: temporal fault families that depend on thermal signals cannot be claimed
+scenarios:
+  - id: nominal
+    description: JWST survey at the declared clearance and speed envelope under constructed attitude
+    epoch: release_epoch_jwst
+    inputs:
+      - config/observatory/encounter_jwst.json
+      - config/targets/jwst/target.yaml
+      - /data/shared/assets/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda
+      - /data/shared/assets/digital_twin/inspector_microsat_v2/inspector_spec.yaml
+  - id: degraded_sensor
+    description: the nominal survey with the camera noise model and range dropout of the measurement specification enabled
+    epoch: release_epoch_jwst
+    inputs:
+      - config/observatory/encounter_jwst.json
+      - interface/v2/inspector_spec_v1.yaml#sensors.camera.noise_model
+      - interface/v2/inspector_spec_v1.yaml#sensors.range.noise_model.dropout
+  - id: damaged_target
+    description: the nominal survey on a target carrying a declared fault variant with its truth record
+    epoch: release_epoch_jwst
+    inputs:
+      - config/observatory/encounter_jwst.json
+      - config/targets/jwst/fault_registry.yaml#families.visual.mli_missing
+      - src/programs/fault_inject.py
+      - /data/shared/assets/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda
+    note: python -m programs.fault_inject inject --registry config/targets/jwst/fault_registry.yaml --family mli_missing --severity <band> --seed <episode seed> --stage /data/shared/assets/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda --out-dir <episode directory> authors the damaged stage and its truth record from the G1-24 registry; the families the registry marks specified follow with the G1-12S pilot of 2026-10-02 and join as further damaged-target variants
+  - id: transfer
+    description: the same inspector and controller on the Roman target, untouched configuration
+    epoch: release_epoch_roman
+    inputs:
+      - config/observatory/encounter_roman.json
+      - config/targets/roman/target.yaml
+      - /data/shared/assets/digital_twin/roman_inspect_scene_v0_2/roman_inspect_scene_v0_2.usda
+    note: the relocatable Roman release; the validator walks its composition and finds nothing outside the published roots
+observation_access:
+  levels:
+    policy_observable: the deployed policy reads it
+    sensor_estimated: available through a modeled estimator with declared uncertainty
+    truth_only: evaluation and labels only; never in the policy observation interface
+    cooperative_link: only in an experiment that declares a modeled cooperative data link
+  fields:
+    camera_rgb: policy_observable
+    range: policy_observable
+    inertial_attitude_and_rate_estimate: sensor_estimated
+    relative_position_and_velocity: truth_only
+    relative_attitude_and_rate: truth_only
+    depth_buffer: truth_only
+    segmentation_and_instance_buffers: truth_only
+    commanded_thrust: policy_observable
+    achieved_thrust: truth_only
+    fault_truth_and_severity: truth_only
+    target_internal_telemetry: cooperative_link
+  source: /data/shared/assets/digital_twin/inspector_microsat_v2/inspector_spec.yaml observable_fields and truth_only_fields
+exclusions:
+  - excluded: propellant and fuel accounting on the inspector
+    reason: the owner ruled propellant out of scope on 2026-09-22 (D-360)
+    limits_claims: no delta-v or propellant budget claim, including the 1 m/s allocation section 5.1 proposes; resources are reported as battery state only
+  - excluded: recovered mission attitude
+    reason: attitude is constructed geometric pointing (fidelity register)
+    limits_claims: no claim about any real observation schedule
+  - excluded: Roman v0.1 as a transfer target
+    reason: its published stage references geometry outside the published roots (D-apmc5-035); v0_2 replaces it for every consumer
+    limits_claims: no transfer result rests on v0.1
+  - excluded: ground communication in the control loop
+    reason: the inspector acts onboard; ground link light time, acknowledgement, buffering and outages are not modelled (project_alignment.md section 5.1 separates them from onboard delay)
+    limits_claims: no result depends on a ground command; onboard delay is the modelled command delay only
+  - excluded: the proposed 10 Hz control and 1 Hz attitude cadences
+    reason: the frozen encounter controls at the control_period quantity (5 Hz), half the section 5.1 proposal and the rate the recorded encounters flew; the measurement specification updates attitude at 5 Hz, faster than the 1 Hz proposal
+    limits_claims: every result is reported at the frozen rates; no claim is made about control at 10 Hz
+  - excluded: the Roman transfer arc before roman_scored_from
+    reason: the 6 h ephemeris grid misses the interpolant ceiling there (D-206)
+    limits_claims: that arc is reported, not scored
+  - excluded: cooperative target telemetry by default
+    reason: an external inspector cannot read internal telemetry without a modeled link
+    limits_claims: a cooperative result is reported separately and named as such
+  - excluded: flight, hardware and capture
+    reason: mission brief section 7
+    limits_claims: every result is a simulation result

@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "sim_to_real_gap_analysis_full_0cdf07",
+ "description": "G1-04 sim-to-real gap, lighting search full run, job 23155",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/sim_to_real_gap_analysis__20261019T205834Z__mmaciejewski__0cdf07",
+ "created_utc": "2026-10-19T22:08:18Z",
+ "collected_by": "mmaciejewski",
+ "portable": {
+  "replacements": {
+   "sim-to-real-gap-analysis": {
+    "ipynb": 227,
+    "html": 224,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "sim_to_real_gap_analysis_full_0cdf07/sim-to-real-gap-analysis.ipynb",
+   "stage": "sim-to-real-gap-analysis",
+   "kind": "ipynb",
+   "sha256": "afdd1096ed24b60d7f0f0a80f402268846f16085a5d44f768b75ea0ca9ef4b50",
+   "bytes": 5070387,
+   "source_sha256": "bd702f1c903163accc92ffe2a376e8885f59b931687d64ed719c58a59f8cb68d",
+   "run_id": "20261019T205909Z_sim_to_real_gap_analysis_full",
+   "slurm_job_id": "23155",
+   "run_mode": "full"
+  },
+  {
+   "path": "sim_to_real_gap_analysis_full_0cdf07/sim-to-real-gap-analysis.html",
+   "stage": "sim-to-real-gap-analysis",
+   "kind": "html",
+   "sha256": "2c4c15c07930d7b6c0725d8506d9b3443d9c1c7d2d37d365909dd8ebb42fdb44",
+   "bytes": 5514298,
+   "source_sha256": "4f7020118890d03b7173aa2e2fe032e5c76d2cb91bb0c8a48d434e782722fc92",
+   "run_id": "20261019T205909Z_sim_to_real_gap_analysis_full",
+   "slurm_job_id": "23155",
+   "run_mode": "full"
+  },
+  {
+   "path": "sim_to_real_gap_analysis_full_0cdf07/sim-to-real-gap-analysis.pdf",
+   "stage": "sim-to-real-gap-analysis",
+   "kind": "pdf",
+   "sha256": "4c09ff7b1034a8a21e1ba1a6f4d3aede885967715ff076f0e8603e7a2de5ac10",
+   "bytes": 4263487,
+   "source_sha256": "c9befc711e0e1fec30fb29754ef145573535d98aefc552c2aeaaf053f912a3cc",
+   "run_id": "20261019T205909Z_sim_to_real_gap_analysis_full",
+   "slurm_job_id": "23155",
+   "run_mode": "full"
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+{
+  "schema": "observatory-film-layout-v1",
+  "purpose": "Application cut of the v7 sponsor film: the scene in the viewport with the HUD readouts, the Sensor Wall docked above the Director in the right column so all seven sensor types, the telemetry and the performance strip stream beside the controls, and a short Console strip that keeps warnings and errors visible.",
+  "viewport": "Viewport",
+  "console": {"window": "Console", "dock": "bottom", "fraction": 0.1, "minimum_level": "warn"},
+  "hidden_windows": ["Content", "Stage", "Layer", "Render Settings", "Property", "Robot Inspector", "Semantics Schema Editor", "Physics Debug"],
+  "director": {"dock": "right", "fraction": 0.44, "require_no_scroll": false},
+  "sensor_wall": {"dock": "top", "fraction": 0.62},
+  "hud": {"renderFPS": true, "deviceMemory": true, "processMemory": true, "renderResolution": true, "renderProgress": true, "cameraSpeed": true},
+  "settle_frames": 3
+}

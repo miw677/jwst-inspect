@@ -1,0 +1,99 @@
+# The required Roman scene hierarchy and safety regions, as data rather than literals inside a notebook cell.
+# Counts are this target's floors over NASA's RST_Model_V004 (roman_inspect_scene v4): the monolithic primary is exactly one
+# posable prim and every other component is present at least once. Zone definitions are shared with the JWST
+# target because the safety-region concept is target-agnostic; radii follow the measured envelope by ratio.
+components:
+  primary_mirror:
+    pattern: /PrimaryMirror
+    count: 1
+    compare: exactly
+    type: Xform
+    note: the monolithic silver-coated primary (2.4 m published; the V004 disk measures smaller at the adopted scale, a discrepancy card of roman_reference_model v1); exactly one posable prim
+  optical_barrel:
+    pattern: /OpticalBarrel
+    count: 1
+    compare: at_least
+    type: ''
+    note: the inner Kapton tube, the outer shells and the baffle rings between the primary and the aperture (V004 meshes)
+  solar_array_sunshield:
+    pattern: /SolarArraySunShield
+    count: 1
+    compare: at_least
+    type: ''
+    note: the six-panel solar array sun shield; two panels fixed to the barrel, four deployed (NASA Building Roman page); V004's cell mesh holds the six panels, found by gap segmentation and by the census regions
+  high_gain_antenna:
+    pattern: /HighGainAntenna
+    count: 1
+    compare: at_least
+    type: ''
+    note: the deployed 1.7 m dish, its feed and its boom (deployed 2026-08-31)
+  spacecraft_bus:
+    pattern: /Bus
+    count: 1
+    compare: at_least
+    type: ''
+    note: the spacecraft support systems and rear panels
+  instrument_module:
+    pattern: /Instruments
+    count: 1
+    compare: at_least
+    type: ''
+    note: the MLI shells behind the primary that hold the wide-field instrument and the coronagraph
+  support_truss:
+    pattern: /SupportTruss
+    count: 1
+    compare: at_least
+    type: ''
+    note: the welded cage behind the primary connecting barrel, instruments and bus
+  secondary_mirror:
+    pattern: /SecondaryMirror
+    count: 1
+    compare: at_least
+    type: ''
+    note: the secondary assembly on the boresight ahead of the primary (V004 mesh)
+  aperture_cover:
+    pattern: /ApertureCover
+    count: 1
+    compare: at_least
+    type: ''
+    note: the deployable aperture cover in its open state (V004 meshes; deployed 2026-09-01)
+  star_tracker:
+    pattern: /StarTracker
+    count: 1
+    compare: at_least
+    type: ''
+    note: small blocks near the mirror plane the census maps to the tracker heads (low confidence)
+  wide_field_instrument:
+    pattern: /Instruments/WideFieldInstrument
+    count: 1
+    compare: at_least
+    type: ''
+    note: the anti-sun boxes behind the primary the census maps to the wide-field instrument (low confidence)
+  coronagraph:
+    pattern: /Instruments/Coronagraph
+    count: 1
+    compare: at_least
+    type: ''
+    note: the yellow dielectric box and its neighbours the census maps to the coronagraph (low confidence)
+  secondary_support:
+    pattern: /SecondarySupport
+    count: 1
+    compare: at_least
+    type: ''
+    note: four small cylinders on a circle at the mirror plane the census maps to the secondary support (low confidence)
+zones:
+  approach_corridor:
+    path: /World/Zones/ApproachCorridor
+    note: the volume the inspector may transit; dimensions are knobs with provenance, authored in week 3
+  keep_out_shell:
+    path: /World/Zones/KeepOutShell
+    note: the inner boundary the inspector may never cross, sized from the observatory envelope
+  standoff_shell:
+    path: /World/Zones/StandoffShell
+    note: the nominal inspection distance the policy holds
+  mirror_survey_zone:
+    path: /World/Zones/MirrorSurvey
+    note: the region a mirror survey task must cover
+  sunshield_survey_zone:
+    path: /World/Zones/SunshieldSurvey
+    note: the region a sunshield survey task must cover

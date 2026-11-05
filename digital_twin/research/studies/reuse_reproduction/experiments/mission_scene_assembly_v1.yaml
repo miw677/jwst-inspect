@@ -1,0 +1,33 @@
+schema: digital-twin-experiment-v1
+id: mission_scene_assembly_v1
+study: reuse_reproduction
+protocol: mission_scene_assembly_v1
+week_navigation: week_12
+task_cards: [G1-09, G1-25, G1-29]
+inputs:
+  - role: configuration
+    path: config/releases/mission_scene_v2.yaml (version v2), config/releases/mission_scene_v3.yaml (version v3), passed as DT_MISSION_CONFIG
+  - role: published
+    path: the pinned target, inspector and anomaly-scene versions the configuration names under /data/shared/assets/digital_twin/
+outputs:
+  - outputs/<root name>/{<root name>.usda,SCENARIOS.csv,CHECKS.csv,CHECKS.json}
+  - outputs/normal_map_audit/{normal_map_audit.csv,normal_map_audit.json}
+knobs:
+  AUDIT_GRAYSCALE_SPREAD_MAX, AUDIT_BELOW_SURFACE_MAX: the normal-map thresholds the release gate also reads (0.02, 0.01)
+  DT_MISSION_CONFIG: the release configuration (default config/releases/mission_scene_v3.yaml)
+  DT_NORMAL_AUDIT_STAGES: the stages the normal-map audit reads (default the target roots the configuration names)
+status: executed
+runs_of_record:
+  - attempt: mission_scene_assembly_v1__20261009T022822Z__apmc5__1003e3
+    slurm_job: 12557
+    commit: 39380921
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_assembly_v1__20261009T022822Z__apmc5__1003e3/attempt
+    note: "eight target and scenario combinations, all MS-01 to MS-04 green; normal-map audit refuses JWST v1.1 39 of 39, passes JWST v2 37 of 37, Roman v3 holds none (docs/findings/mission_scene_v2_finding.md)"
+  - attempt: mission_scene_assembly_v1__20261011T233518Z__apmc5__e9b6ea
+    slurm_job: 13570
+    commit: fc1c8628
+    mode: full
+    configuration: config/releases/mission_scene_v3.yaml
+    sealed_record: /data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_assembly_v1__20261011T233518Z__apmc5__e9b6ea/attempt
+    note: "version v3 on roman_inspect_scene v4 and jwst_anomaly_scenes v2: eight target and scenario combinations, all MS-01 to MS-04 green, root sha256 10a7a8f8f993; normal-map audit passes JWST v2 37 of 37 and Roman v4 6 of 6 (docs/findings/mission_scene_v3_finding.md)"

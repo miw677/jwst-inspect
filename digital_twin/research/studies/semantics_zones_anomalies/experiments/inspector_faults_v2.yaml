@@ -1,0 +1,48 @@
+schema: digital-twin-experiment-v1
+id: inspector_faults_v2
+study: semantics_zones_anomalies
+protocol: inspector_faults_v2
+week_navigation: week_10
+inputs:
+  - role: fault_sources
+    path: the damage_sources_v1 attempt of config/damage/sources_temporal_v1.yaml named by DT_IF_SOURCES_ATTEMPT (Aqua CT-602 exclusion, CT-601 datasheet, Lagadec anomaly fractions, Starling leak and valves, CryoSat leak, NIST R-236fa and nitrogen, NASA PCoE cells)
+  - role: experiment_layer
+    path: config/experiments/inspector_faults_v2.yaml (targets, recorded encounters, inspector sheets)
+  - role: jwst_encounter
+    path: the sealed native_observatory_v1 JWST encounter the layer names, read in place
+  - role: roman_encounter
+    path: the Roman v3 encounter the layer names, copied into the attempt inputs and hashed
+  - role: encounter_physics
+    path: src/observatory/encounter.py with its inactive-by-default thrust-scale fault hook, replayed through src/dtlib/fault_episodes.py
+  - role: fault_physics
+    path: src/dtlib/inspector_faults.py
+outputs:
+  - outputs/tables/{facts_used,geometry_check,exclusion_conditions,outage_runs,straylight,anomaly_census,anomaly_timelines,starling_leak,inspector_leak,leak_drift,stuck_valves,pcoe_audit,pcoe_fits,pcoe_holdout,energy_margin,gaps,gates}.csv
+  - outputs/tables/boresight_sweep.parquet, encounter_<target>_receipts.csv, pcoe_{capacity,impedance}_raw.parquet
+  - outputs/figures/{outage_maps,dropout_timelines,anomaly_timelines,thrust_fault_trajectory,pcoe_fade_impedance,compute_usage}.png with sidecars
+  - outputs/registries/<target>/temporal_faults_v2.yaml
+  - checkpoints/encounter_<target>_s<stride>_<n>.npz with the receipt hashes
+  - outputs/compute.parquet and outputs/run_summary.json
+knobs:
+  DT_SEED, DT_ATTEMPT_ROOT, DT_IF_SOURCES_ATTEMPT: seed, attempt root and the lane catalog attempt
+  DT_IF_TARGETS, DT_IF_ENCOUNTER_<TARGET>, DT_IF_SEALED_ROOTS, DT_IF_INSPECTOR_SPEC, DT_IF_MEASUREMENT_SPEC, DT_IF_FAULT_REGISTRY: experiment layer overrides
+  DT_IF_READ_WORKERS: receipt readers, default the allotted CPUs
+  DT_IF_TEST_INTERVALS, DT_IF_TEST_HORIZON_S: receipts per encounter and replay horizon in test mode, default 120 and 60 s
+  DT_IF_BORESIGHTS, DT_IF_BORESIGHT_CHUNK, DT_IF_BORESIGHT_RULE: candidate boresights, default 2048 (test 256), GPU batch, default 32, and selection rule, default minimax
+  DT_IF_ANOMALY_SAMPLES: census size, default 4000000 (test 100000)
+  DT_IF_GATE_Z: standard errors a sampled fraction may sit from its reference, default 3
+  DT_IF_LEAK_FORCE_TOL: Starling force tolerance, default derived from the published 31 to 34 g/day range
+  DT_IF_REPLAY_WORKERS: spawned closed-loop replays in the faulted stage, default sized from the healthy stage measured device memory against the slice budget
+  DT_IF_PCOE_MIN_DISCHARGES, DT_IF_PCOE_REF_POINTS, DT_IF_PCOE_TREND_ALPHA, DT_IF_PCOE_HOLDOUT, DT_IF_PCOE_MIN_IMPEDANCE, DT_IF_FIT_EXPONENTS: PCoE cleaning and fit, defaults 20, 5, 0.01, 0.25, 10 and 0.05:3.0:0.01
+  DT_IF_POLL_S: compute sampler cadence, default 5
+status: executed
+runs_of_record:
+  - attempt: inspector_faults_v2__20261004T154129Z__apmc5__d56200
+    slurm_job: 10299
+    commit: f42c1194
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/inspector_faults_v2__20261004T154129Z__apmc5__d56200/attempt
+    proof_set: docs/notebooks/inspector_faults_v2_full_d56200
+    note: "inspector temporal faults v2, job 10299, registries proposed"
+source: notebooks/experiments/semantics_zones_anomalies/inspector_faults_v2.py
+entrypoint: sbatch/run_inspector_faults_v2.sbatch

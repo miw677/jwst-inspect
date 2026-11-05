@@ -1,0 +1,5 @@
+# L3 repeats drawn at the freeze (seed 20261031): FAST final006 and final011, PT final007 and final016.
+fast-final006-r --arm camera --start final006 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+fast-final011-r --arm camera --start final011 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff
+pt-final007-r --arm camera --start final007 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt
+pt-final016-r --arm camera --start final016 --floods 3e6 --nav-detector /root/v3/data/detector-dr-v2.ts --hold-aim center --skip-view-after-backoff --nav-renderer pt

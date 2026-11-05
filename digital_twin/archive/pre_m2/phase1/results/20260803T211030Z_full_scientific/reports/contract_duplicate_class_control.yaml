@@ -1,0 +1,198 @@
+schema_version: 1-draft
+generated_utc: '2026-08-03T21:10:41+00:00'
+generator: phase1_weeks1_2.ipynb run 20260803T211030Z_full_scientific
+source_specification:
+  knob: COMPONENT_SPEC plus SAFETY_CLASSES and EXTRA_COMPONENTS
+  citation: '6.5 m nominal aperture: NASA JWST observatory characteristics (webb.nasa.gov
+    quick facts); 6.6 m tip-to-tip segmented aperture: proposal literature review
+    after McElwain et al. 2023; sunshield: NASA quick facts'
+  zone_citation: keep-out margin over the measured target envelope; standoff and abort
+    bands after the NASA Seeker and Mini AERCam inspection standoff heritage (inspector_refs
+    corpus) pending the zone design review
+stage_requirements:
+  stage_opens: true
+  up_axis: Z
+  meters_per_unit: 1.0
+  default_prim_required: true
+  origin_within_default_prim_bounds: true
+  zero_unresolved_asset_references: true
+label_rules:
+  attribute: semantic:class
+  component_subtree_coverage_floor: 1.0
+zone_rules:
+- id: Z01
+  rule: keep_out_inside_standoff
+  inner_class_any:
+  - keep_out_zone
+  - keep_out
+  outer_class_any:
+  - standoff_shell
+  - standoff
+- id: Z02
+  rule: corridor_reaches_beyond_standoff
+  corridor_class_any:
+  - approach_corridor
+  outer_class_any:
+  - standoff_shell
+  - standoff
+report_checks:
+  material_binding_fraction:
+    floor: 0.0
+    note: reported until scene v1.1 binds the MDL v1 library; bound materials must
+      resolve
+  scale_vs_reference:
+    reference_dims_m:
+      primary_mirror_nominal: 6.5
+      primary_mirror_tip_to_tip: 6.6
+      sunshield_length: 21.197
+      sunshield_width: 14.162
+    tolerance_frac: 0.05
+    citation: '6.5 m nominal aperture: NASA JWST observatory characteristics (webb.nasa.gov
+      quick facts); 6.6 m tip-to-tip segmented aperture: proposal literature review
+      after McElwain et al. 2023; sunshield: NASA quick facts'
+    note: reported for raw conversions; gates at scene v1.1
+pipeline_checks:
+  path_traced_render_completes: render baseline sidecar with content metrics
+  manifest_complete: run_manifest.csv covers every staged artifact
+  reusability_load: stage loads from the staged path with no private working-directory
+    dependencies
+deferred_checks:
+- id: v1_v2_v3_axis_mapping
+  owner: Michal
+  scope: week 3 to 5 rebuild
+  expiry: M2 scene v1.1 (2026-09-04)
+- id: inspector_sensor_thruster_frames
+  owner: Michal
+  scope: inspector v2 (G1-08)
+  expiry: M3 scene v2 (2026-10-09)
+- id: lighting_configuration
+  owner: Michal
+  scope: physical lighting (G1-04, week 3 to 5)
+  expiry: M2 scene v1.1 (2026-09-04)
+release_requirements:
+  exact_assembly_counts:
+    primary_mirror_segment: 18
+    sunshield_layer: 5
+  material_binding_floor: 1.0
+  min_validation_renders: 2
+  manifest_required_columns: src,dst,src_sha256,dst_sha256,source_url,license
+  note: the dtkit release profile enforces these with no allowlist and a nonzero exit
+    on any gap; the smoke profile never reads them
+components:
+- class: primary_mirror_segment
+  min_instances: 18
+  match_patterns: &id001
+  - mirror\d+b?$
+  source: COMPONENT_SPEC knob (cited observatory composition)
+- class: sunshield_layer
+  min_instances: 5
+  match_patterns:
+  - poly_p2_l\d+(_bot)?$
+  source: COMPONENT_SPEC knob (cited observatory composition)
+- class: secondary_support_strut
+  min_instances: 3
+  match_patterns:
+  - strut
+  source: COMPONENT_SPEC knob (cited observatory composition)
+- class: spacecraft_bus
+  min_instances: 1
+  match_patterns:
+  - bus
+  source: COMPONENT_SPEC knob (cited observatory composition)
+- class: solar_array
+  min_instances: 1
+  match_patterns:
+  - fin5
+  source: COMPONENT_SPEC knob (cited observatory composition)
+- class: high_gain_antenna
+  min_instances: 1
+  match_patterns:
+  - hga
+  - antenna
+  source: COMPONENT_SPEC knob (cited observatory composition)
+- class: instrument_housing
+  min_instances: 1
+  match_patterns:
+  - isim
+  - iec
+  source: COMPONENT_SPEC knob (cited observatory composition)
+- class: truss
+  min_instances: 1
+  match_patterns:
+  - truss
+  - midstr
+  - tube
+  source: COMPONENT_SPEC knob (cited observatory composition)
+- class: aft_optics
+  min_instances: 1
+  match_patterns:
+  - aft
+  source: COMPONENT_SPEC knob (cited observatory composition)
+- class: secondary_mirror
+  min_instances: 1
+  match_patterns:
+  - secondary_mirror
+  - sec_mirror
+  source: COMPONENT_SPEC knob (cited observatory composition)
+- class: star_tracker
+  min_instances: 2
+  match_patterns:
+  - tracker
+  - startrack
+  source: COMPONENT_SPEC knob (cited observatory composition)
+- class: backplane
+  min_instances: 1
+  match_patterns:
+  - backplane
+  source: COMPONENT_SPEC knob (cited observatory composition)
+- class: inspector
+  min_instances: 1
+  match_patterns: []
+  source: EXTRA_COMPONENTS knob
+- class: keep_out_zone
+  min_instances: 1
+  match_patterns: []
+  source: SAFETY_CLASSES knob (authored zone design)
+- class: standoff_shell
+  min_instances: 1
+  match_patterns: []
+  source: SAFETY_CLASSES knob (authored zone design)
+- class: approach_corridor
+  min_instances: 1
+  match_patterns: []
+  source: SAFETY_CLASSES knob (authored zone design)
+- class: abort_boundary
+  min_instances: 1
+  match_patterns: []
+  source: SAFETY_CLASSES knob (authored zone design)
+- class: primary_mirror_segment
+  min_instances: 18
+  match_patterns: *id001
+  source: COMPONENT_SPEC knob (cited observatory composition)
+allowlist:
+- class: secondary_mirror
+  reason: delivered model A stage carries no prim-name evidence for this component
+  owner: Swapnil
+  repair_task: G1-02 hierarchy rebuild
+  expiry: M2 scene v1.1 (2026-09-04)
+- class: star_tracker
+  reason: delivered model A stage carries no prim-name evidence for this component
+  owner: Swapnil
+  repair_task: G1-02 hierarchy rebuild
+  expiry: M2 scene v1.1 (2026-09-04)
+- class: backplane
+  reason: delivered model A stage carries no prim-name evidence for this component
+  owner: Swapnil
+  repair_task: G1-02 hierarchy rebuild
+  expiry: M2 scene v1.1 (2026-09-04)
+- class: inspector
+  reason: target-only check scene; the inspector microsat is a separate authoring
+    task
+  owner: Arthur
+  repair_task: inspector asset authoring
+  expiry: M2 scene v1.1 (2026-09-04)
+allowlist_classes:
+- secondary_mirror
+- star_tracker
+- backplane
+- inspector

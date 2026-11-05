@@ -1,0 +1,39 @@
+schema: fault-pack-v2-stage-card-v1
+stage: tear
+task_card: G1-24
+owner: session_a
+checkpoint:
+  id: cp2
+  decisions:
+  - D-apmc5-334
+  - D-apmc5-390
+notebook: notebooks/experiments/semantics_zones_anomalies/pd_tear_v1.py
+entry_point: sbatch/run_pd_tear_v1.sbatch
+target_knob: DT_TARGET
+approval:
+  state: approved
+  decisions: [D-apmc5-390]
+  note: CP2 tear approved by the owner for scene production (D-apmc5-390)
+runs:
+  jwst:
+  - attempt: pd_tear_v1__20261004T010512Z__apmc5__5c4f4e
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/pd_tear_v1__20261004T010512Z__apmc5__5c4f4e/attempt
+    role: run_of_record
+    primary: true
+    proof_set: docs/notebooks/pd_tear_v1_full_5c4f4e
+    digests:
+      outputs/run_summary.json: 4781fa26ba4b4715da6f4c506a019e8501e98fb6facf0d63fbe295dc3b203bd8
+      outputs/tables/gates.csv: 1999cbfe3ad782a511e1e6d1dba500d3ce4c6bcdf71271f1585e676758102e40
+      outputs/figures/arrest.png: 7a0e02751b922c39d4cba1bbdf6e68f9251f02ff27cde4fa7183cf32d484df87
+      exports/pd_tear_v1/pd_tear_v1.ipynb: f48dd4bd53b9ffb582e9e23eab86b25b3f0db686a243afa9eccf07f2245c2ef2
+gates: outputs/tables/gates.csv
+summary: outputs/run_summary.json
+figure: outputs/figures/arrest.png
+gaps: null
+headline:
+- label: gates passed
+  file: outputs/run_summary.json
+  key: gates_passed
+- label: gates
+  file: outputs/run_summary.json
+  key: gates

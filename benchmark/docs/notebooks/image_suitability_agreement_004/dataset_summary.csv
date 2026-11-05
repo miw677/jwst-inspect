@@ -1,0 +1,3 @@
+pilot,frames,RT_images,PT_images,resolution,seed,lighting,fill_light,sealed_files,sealed_bytes,run_id,jobs,manifest_sha256
+pilot_1,1000,1000,1000,1920 x 1080,50,source_lighting,none,14021,9749261242,run_20260924T042017Z_f3b49a,"6646, 6695",caa9c7c62f7b454625a47b449f33ebd217eac12969fdbc7b6c68fa54f2158e14
+pilot_2,1000,1000,1000,1920 x 1080,50,source_lighting,none,14022,9750648062,run_20260924T062221Z_1ee744,"6653, 6696",0bc26736a787e32bbb2c46c5bba2b039c956f7ad8c3c39c1bbd30705455ad304

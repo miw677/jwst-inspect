@@ -1,0 +1,3816 @@
+{
+ "schema": "dt-weekly-status-figures-v1",
+ "report": "2026-09-30_r5_group1_weekly_status",
+ "built_utc": "2026-09-30T20:23:48Z",
+ "max_width_px": 1600,
+ "figures": [
+  {
+   "file": "f01_scene_before_after.png",
+   "caption": "JWST v1.1 against v2 and Roman v0.2 against v3, whole and front-on through one shared camera per telescope, lit by the scenes' own sun intensity from just behind the camera over the star map at display brightness.",
+   "role": "report",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    928
+   ],
+   "bytes": 1581314,
+   "sha256": "26e627d1acdcfd79864f709314d4677c55d87a308db6c0abb868f92f64e256ed",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun/v1_1/front__rgb.png",
+     "sha256": "5fd2bc18419b70886630808ef56f09a95461d6aebefcbfc3ac998c6e9e1c8b69",
+     "bytes": 1259643,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun/v2/front__rgb.png",
+     "sha256": "5d049c6810b60bfc66de56cbf9533b2b22bc7236b58a93d66a1e25dd0052a94a",
+     "bytes": 2172387,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun/v0_2/front__rgb.png",
+     "sha256": "b4631439a4a462b58755b3c01a4f9845a2c60699879aec178487ab6dc1400989",
+     "bytes": 2679636,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun/v3/front__rgb.png",
+     "sha256": "4fadb4ce6e0a2ed95513b185264b27b8bc4752f36b9d7971ea9437a7dbcaa960",
+     "bytes": 2647225,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "jwst": [
+     "v1_1",
+     "v2"
+    ],
+    "roman": [
+     "v0_2",
+     "v3"
+    ],
+    "view": "front",
+    "lighting": "camera_sun, 12 deg up and 8 deg right of the camera",
+    "records": [
+     "2b6392",
+     "87c871"
+    ],
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "f02_seven_lanes.png",
+   "caption": "One frame of the seven-lane film on JWST v2 cropped to the reference path tracer, RTX Real-Time 2.0, Hydra Storm and nvdiffrast; green titles rasterize.",
+   "role": "report",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    1082
+   ],
+   "bytes": 534353,
+   "sha256": "23c5e8948722d9b896abe67bd9e8732a5d6fa88583084eabd7d94625b9ff90c2",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/film/frames/frame_0360.png",
+     "sha256": "199330cefa6056838460feb7e608b35f9c03e0c5a457d7763a1d72cf1947838d",
+     "bytes": 1145376,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/film/frames/frame_0360.png",
+     "sha256": "199330cefa6056838460feb7e608b35f9c03e0c5a457d7763a1d72cf1947838d",
+     "bytes": 1145376,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/film/frames/frame_0360.png",
+     "sha256": "199330cefa6056838460feb7e608b35f9c03e0c5a457d7763a1d72cf1947838d",
+     "bytes": 1145376,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/film/frames/frame_0360.png",
+     "sha256": "199330cefa6056838460feb7e608b35f9c03e0c5a457d7763a1d72cf1947838d",
+     "bytes": 1145376,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "frame": 360,
+    "lanes": [
+     "pt_mdl",
+     "rt2",
+     "storm_preview_normals",
+     "nvdiffrast_preview_normals"
+    ],
+    "renderer_ms": {
+     "pt_mdl": 4082.4,
+     "rt2": 227.2,
+     "storm": 1.2,
+     "nvdiffrast": 96.8
+    },
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "o_lanes_frame_0360_all.png",
+   "caption": "One frame of the seven-lane film on JWST v2, all seven lanes and the legend.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    545
+   ],
+   "bytes": 353629,
+   "sha256": "4c4e2e7b6f5bdfbebff3acba35ddd17ccc21df22dc494683cafaa601fadf5683",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/film/frames/frame_0360.png",
+     "sha256": "199330cefa6056838460feb7e608b35f9c03e0c5a457d7763a1d72cf1947838d",
+     "bytes": 1145376,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "frame": 360,
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "f03_raster_pareto.png",
+   "caption": "Fidelity against cost for every lane on JWST v2 over 36 frames.",
+   "role": "report",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1540,
+    910
+   ],
+   "bytes": 83795,
+   "sha256": "bd1d1718dec85106070c7bf308aa9161aa4d3b1062003b0074f5d92264695596",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/raster_tradeoff_v1__20260929T171257Z__apmc5__6fff88/attempt/outputs/runs/20260929T211522Z_raster_tradeoff_v1_full/figures/pareto.png",
+     "sha256": "bfdcdad2dc6006eb107592f19f3b6a572e4e977c966c8857850ba0fae0c50b3d",
+     "bytes": 96918,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "nvdiffrast_levels": 4.14,
+    "record": "6fff88",
+    "cards": [
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "o_lane_scorecard.png",
+   "caption": "Every lane on JWST v2: worst fixture edge against the 0.5 px bar, distance to the reference, dark-region agreement and seconds per view; only the green lanes rasterize.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    400
+   ],
+   "bytes": 104819,
+   "sha256": "9265eb888dc3e46a6c8387b7946dbb91f5db8319af237eda9b713fcc13084624",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/scorecard.png",
+     "sha256": "93bf1fcfc6b9bd3bb31e9065405b9bbf9a23451898b658439d384814e4ad79e3",
+     "bytes": 91119,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "nvdiffrast_edge_px": 0.222,
+    "storm_edge_px": 0.111,
+    "rt2_edge_px": 0.93,
+    "record": "lane_explainer_v1 228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "f04_microsat_v6.png",
+   "caption": "VERITAS H inspector v6: the full-size pan-tilt floodlight, embedded axial thrusters, bus optics and deployable dish, path traced in the mission light.",
+   "role": "report",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    928
+   ],
+   "bytes": 675634,
+   "sha256": "51b85f49884f2e764451efd4b053ea905fe1c579b4e96669dab0a6bf40e95dcd",
+   "sources": [
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/front__rgb.png",
+     "sha256": "7a80f75f4abe3fe2734ea2919b85bf1199f9513e0776a3a47783ab051e48b7a9",
+     "bytes": 438777,
+     "access": "published"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/close_floodlight_left_top__rgb.png",
+     "sha256": "24c959f0af65e506f5d440dd745398f3306a0fc520c9b8c3a31eb8e00252103c",
+     "bytes": 464659,
+     "access": "published"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/close_thrusters_left_top__rgb.png",
+     "sha256": "12b06e73b437f5406ca4ed89c2a60288d701f6e3bf6b1ecb6dfc52f6d05a035d",
+     "bytes": 831307,
+     "access": "published"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/close_bus_optics__rgb.png",
+     "sha256": "f2218a3912b325a87c195dd01b2e47f8b6e11eb596a82db3dd737a475ce1f2d9",
+     "bytes": 972218,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "version": "inspector_microsat v2 (design v6)",
+    "wet_mass_kg": 144.13,
+    "floodlight_w": 91.47,
+    "cards": [
+     "G1-08"
+    ]
+   }
+  },
+  {
+   "file": "f05_observatory_v3.png",
+   "caption": "Solar System Observatory v3 in the native Isaac Sim window: VERITAS H ascent over Earth, the JWST inspection dwell, the Roman dwell and Sun-Earth L2 (director tour, 15 of 15 steps).",
+   "role": "report",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    975
+   ],
+   "bytes": 599504,
+   "sha256": "e7d17d6238c67e3c5b3445e7b7bd13116e3007a10019da4b58d3ee45b4460acd",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/06_veritas_ascent.png",
+     "sha256": "1dc17d396b560c1f2501098f02d83ecedcb5b9851c6e4f25eb41fdc14f98a2db",
+     "bytes": 587244,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/08_veritas_dwell_jwst.png",
+     "sha256": "e770fb660b51368f20808cdf4a60d36c1e2a5038449900cfb2e9bd617db6b0ed",
+     "bytes": 247149,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/10_veritas_dwell_roman.png",
+     "sha256": "226df76ddc646bccd8e0151fa42135127031535c93e1b27dada5566a832d90d8",
+     "bytes": 247438,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/13_focus_l2.png",
+     "sha256": "af1d5493bb75862dd739d6b9a8baaf30b29c20a93920a4714e0a4d2ba0321af1",
+     "bytes": 194070,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "steps_passed": 15,
+    "record": "native_observatory_v1 53797a",
+    "cards": [
+     "G1-29"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_v2_mirror_face_on.png",
+   "caption": "JWST v2 look-dev, cleanroom preset: mirror face-on.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    960,
+    540
+   ],
+   "bytes": 160358,
+   "sha256": "fbd1e31886a1d5bc6377f1f965c520e295bf0923efac5c5a61fbe328284687e8",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/mirror_face_on__rgb.png",
+     "sha256": "ecb0111a9ef280ee945d91dda9447c2ca370132792bbbc1b333e2d206304593c",
+     "bytes": 166191,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "scene": "jwst_inspect_scene v2",
+    "preset": "cleanroom",
+    "record": "26d016",
+    "cards": [
+     "G1-05",
+     "G1-18"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_v2_three_quarter_upper.png",
+   "caption": "JWST v2 look-dev, cleanroom preset: upper three-quarter.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    960,
+    540
+   ],
+   "bytes": 203678,
+   "sha256": "dd667127c21a7de17b9eb210a15bf7443fc68b84447f34aed8b6e53300abc1c9",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/three_quarter_upper__rgb.png",
+     "sha256": "0dd1abccb9e6b8f5dcf2d57a274d6688f54c9389f85d2f37e211784d8b14a3ed",
+     "bytes": 209938,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "scene": "jwst_inspect_scene v2",
+    "preset": "cleanroom",
+    "record": "26d016",
+    "cards": [
+     "G1-05",
+     "G1-18"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_v2_closeup_mirror_segments.png",
+   "caption": "JWST v2 look-dev, cleanroom preset: mirror segments.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    960,
+    540
+   ],
+   "bytes": 183987,
+   "sha256": "90274eece1954db38913b0ad90ead5f6f3f0a70e27466e96283f65938e0c7bf7",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_mirror_segments__rgb.png",
+     "sha256": "ac0666d9e57af80499290919afe6ab919302eefbb41139b13ebd148d12deac35",
+     "bytes": 192703,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "scene": "jwst_inspect_scene v2",
+    "preset": "cleanroom",
+    "record": "26d016",
+    "cards": [
+     "G1-05",
+     "G1-18"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_v2_closeup_solar_array.png",
+   "caption": "JWST v2 look-dev, cleanroom preset: solar array.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    960,
+    540
+   ],
+   "bytes": 469854,
+   "sha256": "25056e2d297716d7fea49182b2f5c978d77a75e130637a9c2d4c650aadea1a51",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_solar_array__rgb.png",
+     "sha256": "2ed6ee4ea1144176596e6162b7e4e99cae4fc5c599e0de16cc77ceca4ce166c7",
+     "bytes": 494114,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "scene": "jwst_inspect_scene v2",
+    "preset": "cleanroom",
+    "record": "26d016",
+    "cards": [
+     "G1-05",
+     "G1-18"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_v2_closeup_sunshield_sun_side.png",
+   "caption": "JWST v2 look-dev, cleanroom preset: sunshield sun side.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    960,
+    540
+   ],
+   "bytes": 406534,
+   "sha256": "aa0ec3a21f59e4a0beccc2bc7d7db056fbff76c2e81b6fb0ea6754a0d607759b",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_sunshield_sun_side__rgb.png",
+     "sha256": "7b0b10186317cc6ba24db409e1c09f77f18080d729528276e16e2e7dc1a8fe4d",
+     "bytes": 445354,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "scene": "jwst_inspect_scene v2",
+    "preset": "cleanroom",
+    "record": "26d016",
+    "cards": [
+     "G1-05",
+     "G1-18"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_v2_sunshield_backlit.png",
+   "caption": "JWST v2 look-dev, cleanroom preset: sunshield backlit.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    960,
+    540
+   ],
+   "bytes": 197982,
+   "sha256": "c9da175bb863fd180a30e76b88e968d70973989cc8c0602d3fb48bb761933d3a",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/sunshield_backlit__rgb.png",
+     "sha256": "92bc47062e285d4adf6345586f2c64e6e3beb8d7f5d384758d8459632bf1427b",
+     "bytes": 204930,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "scene": "jwst_inspect_scene v2",
+    "preset": "cleanroom",
+    "record": "26d016",
+    "cards": [
+     "G1-05",
+     "G1-18"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_v2_bus_detail.png",
+   "caption": "JWST v2 look-dev, cleanroom preset: bus.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    960,
+    540
+   ],
+   "bytes": 294003,
+   "sha256": "33625b255e3a4a547f86b4521aea267d83303d8ff22bd265055a504ab8b0659f",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/bus_detail__rgb.png",
+     "sha256": "ead538168ffbd623b6bda2dc186b1fa43149aed47dd1d3420f86cb50524ebeb6",
+     "bytes": 311503,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "scene": "jwst_inspect_scene v2",
+    "preset": "cleanroom",
+    "record": "26d016",
+    "cards": [
+     "G1-05",
+     "G1-18"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_v2_closeup_isim.png",
+   "caption": "JWST v2 look-dev, cleanroom preset: instrument module.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    960,
+    540
+   ],
+   "bytes": 234729,
+   "sha256": "a574a03d8529c4512cdce0e449982c35a94ba76a48223f50c7cd0d0e51e2eb60",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_isim__rgb.png",
+     "sha256": "b52a77f47050a4cd83e7ae8f7a9c8c09675047d0c9744711429202e3e25be50b",
+     "bytes": 253117,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "scene": "jwst_inspect_scene v2",
+    "preset": "cleanroom",
+    "record": "26d016",
+    "cards": [
+     "G1-05",
+     "G1-18"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_v2_cleanroom_sheet.png",
+   "caption": "JWST v2 look-dev contact sheet, cleanroom preset, 25 views.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    960
+   ],
+   "bytes": 1009281,
+   "sha256": "eaf5c6c1c1aa5959277a08469706a2eb57ab4b2d3cd8fc5c1e70e53df98c39e4",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/figures/contact_sheet_cleanroom.png",
+     "sha256": "00d95e6cebf35d75bf609809b91f7fccf3f293efd4dd1bd934f2aed21c88e4ac",
+     "bytes": 1746784,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "26d016",
+    "cards": [
+     "G1-05"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_v2_photo_beside_render.png",
+   "caption": "JWST v2: reference photograph crops beside the rendered material families in every preset.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    2080
+   ],
+   "bytes": 1807592,
+   "sha256": "c7e68913ae8a2346eee7fda895b5a2fc5842f2bfef0f04aa457f95c740b6605b",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T194018Z_lookdev_review_v1_full/figures/photo_beside_render.png",
+     "sha256": "50caf3e5ee293836184a9de7e35243a9e91b16d58d162d4c4cd825b56594e252",
+     "bytes": 2491893,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "26d016",
+    "cards": [
+     "G1-05",
+     "G1-18"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_v2_render_montage.png",
+   "caption": "JWST v2 validation renders, montage of the release views.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    3932
+   ],
+   "bytes": 1684398,
+   "sha256": "a1f886f8e9fd273a6542e0b1c3c60ec142cd5a1b1c6dbc139cad3aa951fae209",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260928T192814Z__apmc5__26d016/attempt/outputs/runs/20260928T195529Z_validation_renders_v1_full/figures/render_montage.png",
+     "sha256": "1331b21c6fdef6d1f94eb83a6bd848a505f4f8c4f9346727bc5bbb5430c18edc",
+     "bytes": 1585132,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "26d016",
+    "cards": [
+     "G1-14"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_before_after_mirror_specular.png",
+   "caption": "JWST v1.1 against v2, mirror specular preset, three views.",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    1392
+   ],
+   "bytes": 682473,
+   "sha256": "fa3d29ec96e40c2e4aaa920cefe39982cabb4714c6a865b4e1ef94d476e19317",
+   "sources": [
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/mirror_specular/mirror_face_on__rgb.png",
+     "sha256": "ecc8e13c5bf9cb3075a5f789b17af7bff2a0c6e447e43821b20ddd2c53cf0046",
+     "bytes": 626266,
+     "access": "published"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/mirror_face_on__rgb.png",
+     "sha256": "347ef046bda4d670609611ebee0a9c07071924b53f5c71e7f1685df3d34fb647",
+     "bytes": 565076,
+     "access": "published"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/mirror_specular/three_quarter_upper__rgb.png",
+     "sha256": "6eec7e9bcc62a981db19103f8116254fba3adfac63edb02d3daec74edec48757",
+     "bytes": 681733,
+     "access": "published"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/three_quarter_upper__rgb.png",
+     "sha256": "f6cb80399ae225f167363d301efd904e002f3b6a625bb95a9193cb59ee953110",
+     "bytes": 669422,
+     "access": "published"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/mirror_specular/bus_detail__rgb.png",
+     "sha256": "541518447fe0cd64bf10e63f0c6e181393d5303c797f6d2c351589b0017ef010",
+     "bytes": 62981,
+     "access": "published"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/bus_detail__rgb.png",
+     "sha256": "051924b7d78cab093e7b84753fc43040c51b174d3a53b29be327dbdaf191d95a",
+     "bytes": 61811,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "versions": [
+     "v1_1",
+     "v2"
+    ],
+    "preset": "mirror_specular",
+    "cards": [
+     "G1-05"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_before_after_grazing_relief.png",
+   "caption": "JWST v1.1 against v2, grazing relief preset, three views.",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    1392
+   ],
+   "bytes": 597206,
+   "sha256": "3fe3f02703c62f8372a7b291c3672a2beda57fa36202f9559f8ecac1f408d880",
+   "sources": [
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/grazing_relief/mirror_face_on__rgb.png",
+     "sha256": "48c5b144a9353da0da8adb889f908cc039e43492ac1fd93ec2230fc439cf7b04",
+     "bytes": 435258,
+     "access": "published"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/grazing_relief/mirror_face_on__rgb.png",
+     "sha256": "c60d63aba34b89dd3c238cabd74dcb56f92b442761fdb2f3de73e813895622dc",
+     "bytes": 305039,
+     "access": "published"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/grazing_relief/three_quarter_upper__rgb.png",
+     "sha256": "38ed65dcade606e53666c0eaae3d1be78722c702d1d0b206e1d1982faa05f261",
+     "bytes": 612793,
+     "access": "published"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/grazing_relief/three_quarter_upper__rgb.png",
+     "sha256": "4f337ca22a1a4174fa8e1456e8717d4955ab7d720f26cbcd11e917e0691f0e5b",
+     "bytes": 508402,
+     "access": "published"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/grazing_relief/bus_detail__rgb.png",
+     "sha256": "bf3cd3a15c0e4c6b7d25090fcb79420c90d174eed04e0dd4491ed3d8e81f8642",
+     "bytes": 173287,
+     "access": "published"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/grazing_relief/bus_detail__rgb.png",
+     "sha256": "01a6eab805f51dd07ce5ff1fc5eead7988711ce8ff622681c4507ca24be110f9",
+     "bytes": 248204,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "versions": [
+     "v1_1",
+     "v2"
+    ],
+    "preset": "grazing_relief",
+    "cards": [
+     "G1-05"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_before_after_sunshield_backlit.png",
+   "caption": "JWST v1.1 against v2, sunshield backlit preset, three views.",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    1392
+   ],
+   "bytes": 579213,
+   "sha256": "f5f1252d4f00e5dbbfb3b63bb400daa32640077486d05b5943e181c505d34fc8",
+   "sources": [
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/sunshield_backlit/mirror_face_on__rgb.png",
+     "sha256": "6a5684f64965a1968158eb4a91bf20fea7db07a6f901e52dc9b4698800051758",
+     "bytes": 50081,
+     "access": "published"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/sunshield_backlit/mirror_face_on__rgb.png",
+     "sha256": "5132b3e14ea5d14a5f51260044f071748bf10013ba4248370eebf964963753ad",
+     "bytes": 60615,
+     "access": "published"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/sunshield_backlit/three_quarter_upper__rgb.png",
+     "sha256": "03fc51db76ed1b4e011d03fb3c736dd5e2de41326ab6971f6092c9f89c024c82",
+     "bytes": 55520,
+     "access": "published"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/sunshield_backlit/three_quarter_upper__rgb.png",
+     "sha256": "4a4e65e37efee16bedb28726c2a450bf80135a86778621fa3a0d5c599c425c34",
+     "bytes": 92458,
+     "access": "published"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/validation_renders/sunshield_backlit/bus_detail__rgb.png",
+     "sha256": "bbcacc6f98695c65de53d9e82b58b278ec2c0f18a827c8c97768f4b8597fcbe4",
+     "bytes": 987937,
+     "access": "published"
+    },
+    {
+     "path": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/sunshield_backlit/bus_detail__rgb.png",
+     "sha256": "25c78e0225e7b00a5e5208a016ced32fbcf3bac2fffcf34dd5efb1bd3ef832a2",
+     "bytes": 1044623,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "versions": [
+     "v1_1",
+     "v2"
+    ],
+    "preset": "sunshield_backlit",
+    "cards": [
+     "G1-05"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_whole_aperture_three_quarter_sun.png",
+   "caption": "Roman v0.2, v2 and v3 seen whole from one shared camera (aperture three quarter sun), clean-room light and one exposure.",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    313
+   ],
+   "bytes": 168391,
+   "sha256": "aff6d26b520eabd77bc5b8a7197829d5728753e9979786e13a5e0f0b5403b11d",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v0_2/aperture_three_quarter_sun__rgb.png",
+     "sha256": "dcb975ddf9fa066c1f570b5ba90e6d81e8bccacee9cf728a11ef459f7b454ef2",
+     "bytes": 306297,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v2/aperture_three_quarter_sun__rgb.png",
+     "sha256": "9d631bcc2acfd68a2fd98b4feda8d9435fff2d1b479fcb2b011b140ee87a6e12",
+     "bytes": 393850,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/aperture_three_quarter_sun__rgb.png",
+     "sha256": "e58a9518096c08fcdb90bfcc6131f29b361ba5931d30807df08d3aaf97d7ef57",
+     "bytes": 393725,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "versions": [
+     "v0_2",
+     "v2",
+     "v3"
+    ],
+    "view": "aperture_three_quarter_sun",
+    "record": "d2f610",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_whole_pair_aperture_three_quarter_sun.png",
+   "caption": "Roman v0.2 against v3 seen whole from one shared camera (aperture three quarter sun).",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    470
+   ],
+   "bytes": 250781,
+   "sha256": "bdd09734d9800bd426689b5153abb5d1c1300ad7b3a557d268cce95acb7083de",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v0_2/aperture_three_quarter_sun__rgb.png",
+     "sha256": "dcb975ddf9fa066c1f570b5ba90e6d81e8bccacee9cf728a11ef459f7b454ef2",
+     "bytes": 306297,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/aperture_three_quarter_sun__rgb.png",
+     "sha256": "e58a9518096c08fcdb90bfcc6131f29b361ba5931d30807df08d3aaf97d7ef57",
+     "bytes": 393725,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "versions": [
+     "v0_2",
+     "v3"
+    ],
+    "view": "aperture_three_quarter_sun",
+    "record": "d2f610",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_whole_v3_aperture_three_quarter_sun.png",
+   "caption": "Roman v3 seen whole (aperture three quarter sun), clean-room light.",
+   "role": "option",
+   "kind": "copy",
+   "crop": [
+    0.15,
+    0.15,
+    0.85,
+    0.85
+   ],
+   "px": [
+    1344,
+    756
+   ],
+   "bytes": 378173,
+   "sha256": "39596922c1ebb527cf9b4038e123871a132dbe85478a786fe5a6a5071c49d39f",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/aperture_three_quarter_sun__rgb.png",
+     "sha256": "e58a9518096c08fcdb90bfcc6131f29b361ba5931d30807df08d3aaf97d7ef57",
+     "bytes": 393725,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "version": "v3",
+    "view": "aperture_three_quarter_sun",
+    "record": "d2f610",
+    "cards": [
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_whole_aperture_three_quarter_antisun.png",
+   "caption": "Roman v0.2, v2 and v3 seen whole from one shared camera (aperture three quarter antisun), clean-room light and one exposure.",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    313
+   ],
+   "bytes": 170856,
+   "sha256": "a077e5bf9ffd534ddc7f2bb13209016a033996be95cdd55aa4b87623f48f8026",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v0_2/aperture_three_quarter_antisun__rgb.png",
+     "sha256": "4760cc9843f1b760bc2585564117e4bdbfc995e900ecc343a98c76b03c4a5c71",
+     "bytes": 249320,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v2/aperture_three_quarter_antisun__rgb.png",
+     "sha256": "e5072687f50c0253b1577d4c2d00dbb0a5ed68fb1b12a546b821cbd88b4e6192",
+     "bytes": 256137,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/aperture_three_quarter_antisun__rgb.png",
+     "sha256": "d38505f4a4fc9b07461d361d65bfbaa9619b20126791beb225761a5c34064a82",
+     "bytes": 257494,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "versions": [
+     "v0_2",
+     "v2",
+     "v3"
+    ],
+    "view": "aperture_three_quarter_antisun",
+    "record": "d2f610",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_whole_pair_aperture_three_quarter_antisun.png",
+   "caption": "Roman v0.2 against v3 seen whole from one shared camera (aperture three quarter antisun).",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    470
+   ],
+   "bytes": 224094,
+   "sha256": "45a93197abda8b56d0223e95899cdda2e80a23c3d6878205b48149a773635de5",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v0_2/aperture_three_quarter_antisun__rgb.png",
+     "sha256": "4760cc9843f1b760bc2585564117e4bdbfc995e900ecc343a98c76b03c4a5c71",
+     "bytes": 249320,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/aperture_three_quarter_antisun__rgb.png",
+     "sha256": "d38505f4a4fc9b07461d361d65bfbaa9619b20126791beb225761a5c34064a82",
+     "bytes": 257494,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "versions": [
+     "v0_2",
+     "v3"
+    ],
+    "view": "aperture_three_quarter_antisun",
+    "record": "d2f610",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_whole_v3_aperture_three_quarter_antisun.png",
+   "caption": "Roman v3 seen whole (aperture three quarter antisun), clean-room light.",
+   "role": "option",
+   "kind": "copy",
+   "crop": [
+    0.15,
+    0.15,
+    0.85,
+    0.85
+   ],
+   "px": [
+    1344,
+    756
+   ],
+   "bytes": 240530,
+   "sha256": "68ea2d5a1728ea955ee00915fe72d06bff99095b76670586163dce4ec9de17d4",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/aperture_three_quarter_antisun__rgb.png",
+     "sha256": "d38505f4a4fc9b07461d361d65bfbaa9619b20126791beb225761a5c34064a82",
+     "bytes": 257494,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "version": "v3",
+    "view": "aperture_three_quarter_antisun",
+    "record": "d2f610",
+    "cards": [
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_whole_rear_three_quarter_antisun.png",
+   "caption": "Roman v0.2, v2 and v3 seen whole from one shared camera (rear three quarter antisun), clean-room light and one exposure.",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    313
+   ],
+   "bytes": 169512,
+   "sha256": "84d9f5bd4687b18204e1d73ea7ebfc61b07222d69b196723b7855a722eb28d76",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v0_2/rear_three_quarter_antisun__rgb.png",
+     "sha256": "7cb1cbf1cf30e7d25bc5d95e7ceb4aee8535f943906804d3caae887ebfaa0c8e",
+     "bytes": 241596,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v2/rear_three_quarter_antisun__rgb.png",
+     "sha256": "3147abafb27a60fb2b4a2bb6b58eb02d9c9966c669cd4410bb8aea835671da1e",
+     "bytes": 244151,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/rear_three_quarter_antisun__rgb.png",
+     "sha256": "250745d7d4afcc9b62a5c37332cf8395b62cbd683bf253593c5d2db16eeee8cc",
+     "bytes": 241246,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "versions": [
+     "v0_2",
+     "v2",
+     "v3"
+    ],
+    "view": "rear_three_quarter_antisun",
+    "record": "d2f610",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_whole_pair_rear_three_quarter_antisun.png",
+   "caption": "Roman v0.2 against v3 seen whole from one shared camera (rear three quarter antisun).",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    470
+   ],
+   "bytes": 215156,
+   "sha256": "7ac5ee8b98d103761614abe9c2331024bf7769ece96aaed68ee3be367bf206a1",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v0_2/rear_three_quarter_antisun__rgb.png",
+     "sha256": "7cb1cbf1cf30e7d25bc5d95e7ceb4aee8535f943906804d3caae887ebfaa0c8e",
+     "bytes": 241596,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/rear_three_quarter_antisun__rgb.png",
+     "sha256": "250745d7d4afcc9b62a5c37332cf8395b62cbd683bf253593c5d2db16eeee8cc",
+     "bytes": 241246,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "versions": [
+     "v0_2",
+     "v3"
+    ],
+    "view": "rear_three_quarter_antisun",
+    "record": "d2f610",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_whole_v3_rear_three_quarter_antisun.png",
+   "caption": "Roman v3 seen whole (rear three quarter antisun), clean-room light.",
+   "role": "option",
+   "kind": "copy",
+   "crop": [
+    0.15,
+    0.15,
+    0.85,
+    0.85
+   ],
+   "px": [
+    1344,
+    756
+   ],
+   "bytes": 225470,
+   "sha256": "6cf76e550f978a6a206e2dde4da7f5c4a52e3664c3ba545f08e3001cbbc6da1d",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/rear_three_quarter_antisun__rgb.png",
+     "sha256": "250745d7d4afcc9b62a5c37332cf8395b62cbd683bf253593c5d2db16eeee8cc",
+     "bytes": 241246,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "version": "v3",
+    "view": "rear_three_quarter_antisun",
+    "record": "d2f610",
+    "cards": [
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_whole_broadside_antisun.png",
+   "caption": "Roman v0.2, v2 and v3 seen whole from one shared camera (broadside antisun), clean-room light and one exposure.",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    309
+   ],
+   "bytes": 173052,
+   "sha256": "e9435065050bf8b88277524428617225fab702309da956d2af21299f8ba72d9f",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v0_2/broadside_antisun__rgb.png",
+     "sha256": "a26b494b7c3064f802f29106e84556b2042a4da6753bee21f2cd67adbd5bf4cb",
+     "bytes": 381254,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v2/broadside_antisun__rgb.png",
+     "sha256": "f7a50019768df52205ad3dcf7de4513f0e66c69d6a692c24c8ca9862a6e8c18d",
+     "bytes": 599139,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/broadside_antisun__rgb.png",
+     "sha256": "69bb883983670f45016d5fead7f1c881214b424f2ca42920ddb912758ae93f51",
+     "bytes": 599572,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "versions": [
+     "v0_2",
+     "v2",
+     "v3"
+    ],
+    "view": "broadside_antisun",
+    "record": "d2f610",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_whole_pair_broadside_antisun.png",
+   "caption": "Roman v0.2 against v3 seen whole from one shared camera (broadside antisun).",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    464
+   ],
+   "bytes": 228799,
+   "sha256": "6054d87aafc8fa5c49b8bec4b9703bff06f13c7888f55ba135d7014430f97909",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v0_2/broadside_antisun__rgb.png",
+     "sha256": "a26b494b7c3064f802f29106e84556b2042a4da6753bee21f2cd67adbd5bf4cb",
+     "bytes": 381254,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/broadside_antisun__rgb.png",
+     "sha256": "69bb883983670f45016d5fead7f1c881214b424f2ca42920ddb912758ae93f51",
+     "bytes": 599572,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "versions": [
+     "v0_2",
+     "v3"
+    ],
+    "view": "broadside_antisun",
+    "record": "d2f610",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_whole_v3_broadside_antisun.png",
+   "caption": "Roman v3 seen whole (broadside antisun), clean-room light.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 445073,
+   "sha256": "2b31a768cb86aec21344c9e607d5b6c93fcdbdd64063396b15e522a63e964af2",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/broadside_antisun__rgb.png",
+     "sha256": "69bb883983670f45016d5fead7f1c881214b424f2ca42920ddb912758ae93f51",
+     "bytes": 599572,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "version": "v3",
+    "view": "broadside_antisun",
+    "record": "d2f610",
+    "cards": [
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_whole_broadside_sun.png",
+   "caption": "Roman v0.2, v2 and v3 seen whole from one shared camera (broadside sun), clean-room light and one exposure.",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    309
+   ],
+   "bytes": 160328,
+   "sha256": "38bef74c3fcb672dd868eae31a5ee6b32efece43f0ee77da9048b905228845de",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v0_2/broadside_sun__rgb.png",
+     "sha256": "afcbccccc73e158a7a1a127e6b5da2a4bbd60667c8be15a349e4e6da4428c8bc",
+     "bytes": 205704,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v2/broadside_sun__rgb.png",
+     "sha256": "3e253c50e2e47f986de13d63d92515ac6d7d045fb0a745163e4a880d52d44d98",
+     "bytes": 935798,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/broadside_sun__rgb.png",
+     "sha256": "ec85c76c9a40a1e687fa83c056d608a6b7280b9f5c6f74b849b21b6c142277ce",
+     "bytes": 951157,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "versions": [
+     "v0_2",
+     "v2",
+     "v3"
+    ],
+    "view": "broadside_sun",
+    "record": "d2f610",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_whole_pair_broadside_sun.png",
+   "caption": "Roman v0.2 against v3 seen whole from one shared camera (broadside sun).",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    464
+   ],
+   "bytes": 228612,
+   "sha256": "e93820b20842b44b3f8b03108f8724e34532fc2610aeee3512cd3ffd4c9a1c2d",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v0_2/broadside_sun__rgb.png",
+     "sha256": "afcbccccc73e158a7a1a127e6b5da2a4bbd60667c8be15a349e4e6da4428c8bc",
+     "bytes": 205704,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/broadside_sun__rgb.png",
+     "sha256": "ec85c76c9a40a1e687fa83c056d608a6b7280b9f5c6f74b849b21b6c142277ce",
+     "bytes": 951157,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "versions": [
+     "v0_2",
+     "v3"
+    ],
+    "view": "broadside_sun",
+    "record": "d2f610",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_whole_v3_broadside_sun.png",
+   "caption": "Roman v3 seen whole (broadside sun), clean-room light.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 686519,
+   "sha256": "16381bc7a6ad9cbff3632db48461c7917b2af2b980ae3908064fef0325e399d8",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/broadside_sun__rgb.png",
+     "sha256": "ec85c76c9a40a1e687fa83c056d608a6b7280b9f5c6f74b849b21b6c142277ce",
+     "bytes": 951157,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "version": "v3",
+    "view": "broadside_sun",
+    "record": "d2f610",
+    "cards": [
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_whole_top_antisun.png",
+   "caption": "Roman v0.2, v2 and v3 seen whole from one shared camera (top antisun), clean-room light and one exposure.",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    309
+   ],
+   "bytes": 185360,
+   "sha256": "09d8e1bd795732c512c958c638db6d6a8c5dd1398292924231f9d5175ff9ccc9",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v0_2/top_antisun__rgb.png",
+     "sha256": "5d7feb791626bc369e4db4913d9a2f85bd2bd363331d18cd0aac0ec09a130d51",
+     "bytes": 436640,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v2/top_antisun__rgb.png",
+     "sha256": "7ab747da83745b2d89cb79d450e01265244e8b4c6e16a83215a954c0b147bbc9",
+     "bytes": 588571,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/top_antisun__rgb.png",
+     "sha256": "fa01ba9b4f7e4cd9c014dfa43fdb601f98d383671bfaeb3091574de68dc72646",
+     "bytes": 581569,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "versions": [
+     "v0_2",
+     "v2",
+     "v3"
+    ],
+    "view": "top_antisun",
+    "record": "d2f610",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_whole_pair_top_antisun.png",
+   "caption": "Roman v0.2 against v3 seen whole from one shared camera (top antisun).",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    464
+   ],
+   "bytes": 245535,
+   "sha256": "c01b48a2ae3edd1db717a2f9798478b85a037524fb1705fc9b8ce05a4b02c327",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v0_2/top_antisun__rgb.png",
+     "sha256": "5d7feb791626bc369e4db4913d9a2f85bd2bd363331d18cd0aac0ec09a130d51",
+     "bytes": 436640,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/top_antisun__rgb.png",
+     "sha256": "fa01ba9b4f7e4cd9c014dfa43fdb601f98d383671bfaeb3091574de68dc72646",
+     "bytes": 581569,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "versions": [
+     "v0_2",
+     "v3"
+    ],
+    "view": "top_antisun",
+    "record": "d2f610",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_whole_v3_top_antisun.png",
+   "caption": "Roman v3 seen whole (top antisun), clean-room light.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 443705,
+   "sha256": "4c932b3520cccef11433227bd3cfb41a0582da6646ba32225e2e2eecec82bfef",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/top_antisun__rgb.png",
+     "sha256": "fa01ba9b4f7e4cd9c014dfa43fdb601f98d383671bfaeb3091574de68dc72646",
+     "bytes": 581569,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "version": "v3",
+    "view": "top_antisun",
+    "record": "d2f610",
+    "cards": [
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v2_v3_sunshield_slots.png",
+   "caption": "Roman v2 against v3 from the sun side: v2's 20 mm slots between the sun-shield panels show as light lines; v3 closes them.",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    928
+   ],
+   "bytes": 1150957,
+   "sha256": "e8f4847522c216709cb6ea11ef308359e15a9f5daa7efaac2f7f1453a475f7c3",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v2/broadside_sun__rgb.png",
+     "sha256": "3e253c50e2e47f986de13d63d92515ac6d7d045fb0a745163e4a880d52d44d98",
+     "bytes": 935798,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/broadside_sun__rgb.png",
+     "sha256": "ec85c76c9a40a1e687fa83c056d608a6b7280b9f5c6f74b849b21b6c142277ce",
+     "bytes": 951157,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v2/broadside_sun__rgb.png",
+     "sha256": "3e253c50e2e47f986de13d63d92515ac6d7d045fb0a745163e4a880d52d44d98",
+     "bytes": 935798,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T184148Z__apmc5__d2f610/attempt/outputs/renders/v3/broadside_sun__rgb.png",
+     "sha256": "ec85c76c9a40a1e687fa83c056d608a6b7280b9f5c6f74b849b21b6c142277ce",
+     "bytes": 951157,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "versions": [
+     "v2",
+     "v3"
+    ],
+    "view": "broadside_sun",
+    "record": "d2f610",
+    "decision": "D-apmc5-201",
+    "cards": [
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v3_three_quarter_upper.png",
+   "caption": "Roman v3 look-dev, cleanroom preset: upper three-quarter.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    960,
+    540
+   ],
+   "bytes": 548765,
+   "sha256": "11c5a16b82148a74849d56a75cfdc63ff64b21f2f5fe62cf957e912b742cfe81",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/three_quarter_upper__rgb.png",
+     "sha256": "578b9da2c3278c4392fbc6722716ef3574e74db3c88094ee423c67b9f1cc96ea",
+     "bytes": 579290,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "scene": "roman_inspect_scene v3",
+    "preset": "cleanroom",
+    "record": "03ca0f",
+    "cards": [
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v3_three_quarter_lower.png",
+   "caption": "Roman v3 look-dev, cleanroom preset: lower three-quarter.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    960,
+    540
+   ],
+   "bytes": 304401,
+   "sha256": "44638f995ba575116fdb8f6566e13199ad4668a641698bfac9df9eb1e0d8456a",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/three_quarter_lower__rgb.png",
+     "sha256": "b80a925afde65549d745b0e3d314f4e7a459789e1004c49b0a58e9d914895b38",
+     "bytes": 315150,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "scene": "roman_inspect_scene v3",
+    "preset": "cleanroom",
+    "record": "03ca0f",
+    "cards": [
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v3_closeup_solar_array.png",
+   "caption": "Roman v3 look-dev, cleanroom preset: solar array.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    960,
+    540
+   ],
+   "bytes": 515677,
+   "sha256": "672f3e3ec592fb1b2102f24938aeb26bdd39c5cc526d4574306dd4d4913483d8",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_solar_array__rgb.png",
+     "sha256": "442b0549144854b1c74319c35a1e8e11551159ab513098fb8f67c58d38325b84",
+     "bytes": 537836,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "scene": "roman_inspect_scene v3",
+    "preset": "cleanroom",
+    "record": "03ca0f",
+    "cards": [
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v3_closeup_antenna.png",
+   "caption": "Roman v3 look-dev, cleanroom preset: antenna.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    960,
+    540
+   ],
+   "bytes": 508497,
+   "sha256": "5d054b505e1df3b9380a5cb959f2e5f887e161918ead94917e7cdc34ba5b25d3",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_antenna__rgb.png",
+     "sha256": "e7c4489aa63fbb829e648dde85d2e9937c78ee50221aab37af6916614d987ff3",
+     "bytes": 530586,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "scene": "roman_inspect_scene v3",
+    "preset": "cleanroom",
+    "record": "03ca0f",
+    "cards": [
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v3_closeup_bus.png",
+   "caption": "Roman v3 look-dev, cleanroom preset: bus.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    960,
+    540
+   ],
+   "bytes": 536632,
+   "sha256": "231ffcabd5f72fcb58cc4ef31c8a8ce65dad14b0c7ee1df803dc6d5aafa51cf2",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_bus__rgb.png",
+     "sha256": "b4f937ebd4890a5d088df5638035383582d3c7e2f9987a5d3722ed73b74c9c68",
+     "bytes": 556995,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "scene": "roman_inspect_scene v3",
+    "preset": "cleanroom",
+    "record": "03ca0f",
+    "cards": [
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v3_closeup_barrel_interior.png",
+   "caption": "Roman v3 look-dev, cleanroom preset: barrel interior.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    960,
+    540
+   ],
+   "bytes": 221134,
+   "sha256": "e62586834f1685c0ea4a4d9ce3960dc1692fe6559f31036cbad1ca822e4a4528",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_barrel_interior__rgb.png",
+     "sha256": "c147c783444dec645a75bc117ec34c5994d428672ce1efa0852ad543190b3ee4",
+     "bytes": 236099,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "scene": "roman_inspect_scene v3",
+    "preset": "cleanroom",
+    "record": "03ca0f",
+    "cards": [
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v3_closeup_truss.png",
+   "caption": "Roman v3 look-dev, cleanroom preset: truss.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    960,
+    540
+   ],
+   "bytes": 323446,
+   "sha256": "2bedacbb0851160a792843c0dd768dd05d36f678f41b6063fdc90e041d079fe9",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/closeup_truss__rgb.png",
+     "sha256": "f0cf89b50ac489020b62bfe719ac5392c383654ddbd2a78a6968ebc602b5786a",
+     "bytes": 337595,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "scene": "roman_inspect_scene v3",
+    "preset": "cleanroom",
+    "record": "03ca0f",
+    "cards": [
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v3_approach.png",
+   "caption": "Roman v3 look-dev, cleanroom preset: approach.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    960,
+    540
+   ],
+   "bytes": 104425,
+   "sha256": "293c1dbdf7089ccb521f9fd49f0a4e238bd73ffcd18b165105fd2c7983220f53",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/renders/lookdev/cleanroom/approach__rgb.png",
+     "sha256": "5619176b95dd5b2c032c7beb9c6984948c65b36df3c33d49e6a3451f91271166",
+     "bytes": 107928,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "scene": "roman_inspect_scene v3",
+    "preset": "cleanroom",
+    "record": "03ca0f",
+    "cards": [
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v3_cleanroom_sheet.png",
+   "caption": "Roman v3 look-dev contact sheet, cleanroom preset, 21 views.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    960
+   ],
+   "bytes": 1070088,
+   "sha256": "b63a6cce88a68c418c7cd984acbaec851cf27870a7493eb19aca9df4a132c301",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/figures/contact_sheet_cleanroom.png",
+     "sha256": "3b39842dadce58f583284f1dfad2717e9bf3aadff877d92c3a1205f49f58f8da",
+     "bytes": 1894547,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "03ca0f",
+    "cards": [
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v3_photo_beside_render.png",
+   "caption": "Roman v3: reference photograph crops beside the rendered solar-cell, MLI, composite and Kapton families in every preset.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    1156
+   ],
+   "bytes": 1425687,
+   "sha256": "1f0ba046b10da46613dfa51596ae235dc0a09eabdf07401f60ebc03d30eaefc6",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T054539Z_lookdev_review_v1_full/figures/photo_beside_render.png",
+     "sha256": "3a858847a222fe8b56a7b9bfe1b79b24417b29455e99f8401621e6c481a99bb9",
+     "bytes": 1989653,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "03ca0f",
+    "cards": [
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v3_render_montage.png",
+   "caption": "Roman v3 validation renders, montage of the release views.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    3932
+   ],
+   "bytes": 1807758,
+   "sha256": "2c804970e3f7065112997397f94adda6ffc16a6961c8a7d0313e2b67ee073146",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/target_build_v1__20260929T053342Z__apmc5__03ca0f/attempt/outputs/runs/20260929T130622Z_validation_renders_v1_full/figures/render_montage.png",
+     "sha256": "7dfe82cf724c2e5b468cc766e06b646c3d2bf483064b29d7d1bc18a7ac764078",
+     "bytes": 1688420,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "03ca0f",
+    "cards": [
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_microsat_v6_oblique_front_left.png",
+   "caption": "VERITAS H v6, mission light: oblique front left.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 223141,
+   "sha256": "149429f66445af4e0f20de738e509af4440a6184e74605e0d9eede1a86135a2f",
+   "sources": [
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/oblique_front_left__rgb.png",
+     "sha256": "6af69f3b8a20d5346b2aeee9cc27b7f082b79071fd5bbfe830e23007d33d9e3e",
+     "bytes": 293113,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "version": "v6",
+    "cards": [
+     "G1-08"
+    ]
+   }
+  },
+  {
+   "file": "o_microsat_v6_close_floodlight_right_top_side.png",
+   "caption": "VERITAS H v6, mission light: floodlight side.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 601049,
+   "sha256": "9643a22a2f90dbac0780cdc9124ee2be6d6a4482092660d5ac463c107e0a3647",
+   "sources": [
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/close_floodlight_right_top_side__rgb.png",
+     "sha256": "b548bcc508accddcbede849f205cf7da889c53959f577e896f4657a30aebe027",
+     "bytes": 785737,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "version": "v6",
+    "cards": [
+     "G1-08"
+    ]
+   }
+  },
+  {
+   "file": "o_microsat_v6_close_dish_mast.png",
+   "caption": "VERITAS H v6, mission light: dish mast.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 900654,
+   "sha256": "ac3c98ca69f5f7423ebe5ef67cf9a56397532cd7e5baaae0bc6fed323937e937",
+   "sources": [
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/close_dish_mast__rgb.png",
+     "sha256": "9e12b992de9dd6a4b38d4971ce5f0ad5587a474db33298f66dc117bff867b1dc",
+     "bytes": 1215723,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "version": "v6",
+    "cards": [
+     "G1-08"
+    ]
+   }
+  },
+  {
+   "file": "o_microsat_v6_close_array_right.png",
+   "caption": "VERITAS H v6, mission light: solar array.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 558566,
+   "sha256": "c273bd29856043ac141a0e8c510cf2ad5c16ee26276bc2aa161e9b6fc8287611",
+   "sources": [
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/close_array_right__rgb.png",
+     "sha256": "71d1fb60f59378842842ea5bc65fc7c3c9eb131971f40afc0e40b61ca49c1985",
+     "bytes": 736469,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "version": "v6",
+    "cards": [
+     "G1-08"
+    ]
+   }
+  },
+  {
+   "file": "o_microsat_v6_top.png",
+   "caption": "VERITAS H v6, mission light: top.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 277232,
+   "sha256": "bd200fd895910d9b4f4d63b3cb1db8f400ca038721283a00a772c45cb2b82958",
+   "sources": [
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/candidate/mission/top__rgb.png",
+     "sha256": "9f03910406d6c957822a7c7177690ab4c60e82469c2b4df011d54b88a80b55e2",
+     "bytes": 362562,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "version": "v6",
+    "cards": [
+     "G1-08"
+    ]
+   }
+  },
+  {
+   "file": "o_microsat_judgement_front.png",
+   "caption": "VERITAS H judgement sheet, front: the source baseline, v6 in mission and alternate light, and the reference image.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    316
+   ],
+   "bytes": 127774,
+   "sha256": "0a3cb4dd16751b0040f7e8ec988baf32f91ba93beefb05c1436f57b3e453434f",
+   "sources": [
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/judgement/sheet_front.png",
+     "sha256": "66a288103d95efce275921f0f8702bc7e4f445ed002500b4a741d00ea5b7b291",
+     "bytes": 304157,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "judge": "35 of 35",
+    "cards": [
+     "G1-08"
+    ]
+   }
+  },
+  {
+   "file": "o_microsat_judgement_oblique_front_left.png",
+   "caption": "VERITAS H judgement sheet, oblique front left: the source baseline, v6 in mission and alternate light, and the reference image.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    312
+   ],
+   "bytes": 220637,
+   "sha256": "0a4a699f981bfab1c9cfa520eb4d9f1134fcae3f61051bd6d7a43e4a7eba927a",
+   "sources": [
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/judgement/sheet_oblique_front_left.png",
+     "sha256": "6a71784a1628232a8ee9ec4e39edfceb7de7a67130b377842403a3bbf8c5e1c3",
+     "bytes": 992628,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "judge": "35 of 35",
+    "cards": [
+     "G1-08"
+    ]
+   }
+  },
+  {
+   "file": "o_microsat_judgement_close_floodlight_left_top.png",
+   "caption": "VERITAS H judgement sheet, close floodlight left top: the source baseline, v6 in mission and alternate light, and the reference image.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    316
+   ],
+   "bytes": 107321,
+   "sha256": "b8b2d9f2979df939f9f60fc70b08ed3e9233e958b3a02b34b78a675bc72a5ac7",
+   "sources": [
+    {
+     "path": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/validation_renders/judgement/sheet_close_floodlight_left_top.png",
+     "sha256": "443272ef245eec4539100bd8c30d9329333a7dfca133bd41d577298f2fdc2709",
+     "bytes": 250156,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "judge": "35 of 35",
+    "cards": [
+     "G1-08"
+    ]
+   }
+  },
+  {
+   "file": "o_observatory_v3_01_demo_day.png",
+   "caption": "Solar System Observatory v3, native Isaac Sim viewport: demo day.",
+   "role": "option",
+   "kind": "copy",
+   "crop": [
+    0.037,
+    0.13,
+    0.69,
+    0.64
+   ],
+   "px": [
+    1600,
+    642
+   ],
+   "bytes": 707744,
+   "sha256": "9f1e06f8b19d356ff304385807d00521f0b3abaa6a64b2cc01d2ee96143b1ba9",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/01_demo_day.png",
+     "sha256": "366cf58501eb018840eb2570e574fa00cffd60d66281f357244ad470e0e00659",
+     "bytes": 928176,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "53797a",
+    "cards": [
+     "G1-29"
+    ]
+   }
+  },
+  {
+   "file": "o_observatory_v3_02_inspect_jwst.png",
+   "caption": "Solar System Observatory v3, native Isaac Sim viewport: inspect JWST.",
+   "role": "option",
+   "kind": "copy",
+   "crop": [
+    0.037,
+    0.13,
+    0.69,
+    0.64
+   ],
+   "px": [
+    901,
+    515
+   ],
+   "bytes": 47485,
+   "sha256": "c4a8d9be3407e4f1f54459be2defa4b07f2f8b1d85546ca65dd6d0a1562d5d00",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/02_inspect_jwst.png",
+     "sha256": "825e19a49663d3b8642ee49136bb08ba7b016b7fc9d7bb8a90737c8553ba3de6",
+     "bytes": 225473,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "53797a",
+    "cards": [
+     "G1-29"
+    ]
+   }
+  },
+  {
+   "file": "o_observatory_v3_03_inspect_roman.png",
+   "caption": "Solar System Observatory v3, native Isaac Sim viewport: inspect Roman.",
+   "role": "option",
+   "kind": "copy",
+   "crop": [
+    0.037,
+    0.13,
+    0.69,
+    0.64
+   ],
+   "px": [
+    901,
+    515
+   ],
+   "bytes": 50339,
+   "sha256": "080665f0bc10cc2630ce3c7d4ae44aa7313b1f16f510d252dc6489f250a0f6b4",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/03_inspect_roman.png",
+     "sha256": "2626953f2179f683d1d57df87ad52238a6da02df07932be91150ad053a05daea",
+     "bytes": 226518,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "53797a",
+    "cards": [
+     "G1-29"
+    ]
+   }
+  },
+  {
+   "file": "o_observatory_v3_07_veritas_leg_a.png",
+   "caption": "Solar System Observatory v3, native Isaac Sim viewport: VERITAS leg A.",
+   "role": "option",
+   "kind": "copy",
+   "crop": [
+    0.037,
+    0.13,
+    0.69,
+    0.64
+   ],
+   "px": [
+    901,
+    515
+   ],
+   "bytes": 76504,
+   "sha256": "3a3c9b40654e0a7b2d319bf42873837ea8d6bff8e9fa14d978988a40241c4ed5",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/07_veritas_leg_a.png",
+     "sha256": "b285970cf6c3598d4aacd2eca0b6da58cb7247a30c850748c7f658fc222d31db",
+     "bytes": 242826,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "53797a",
+    "cards": [
+     "G1-29"
+    ]
+   }
+  },
+  {
+   "file": "o_observatory_v3_12_veritas_captured_coast.png",
+   "caption": "Solar System Observatory v3, native Isaac Sim viewport: captured coast.",
+   "role": "option",
+   "kind": "copy",
+   "crop": [
+    0.037,
+    0.13,
+    0.69,
+    0.64
+   ],
+   "px": [
+    901,
+    515
+   ],
+   "bytes": 81190,
+   "sha256": "97d1facf724323fe987ab517b49bc7f6a60a074c93a0b7e745b2a72718b8c985",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/12_veritas_captured_coast.png",
+     "sha256": "f1ac410e36222cc5b5d888aac9d1098fedaef2a329ecd7fce071845aff48487b",
+     "bytes": 243907,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "53797a",
+    "cards": [
+     "G1-29"
+    ]
+   }
+  },
+  {
+   "file": "o_observatory_v3_14_focus_earth_telescopes.png",
+   "caption": "Solar System Observatory v3, native Isaac Sim viewport: Earth telescopes.",
+   "role": "option",
+   "kind": "copy",
+   "crop": [
+    0.037,
+    0.13,
+    0.69,
+    0.64
+   ],
+   "px": [
+    901,
+    515
+   ],
+   "bytes": 33989,
+   "sha256": "3c9dcd62cc623436e3b25104c58eb7fb2cb4174e678ba5919df948190a7b4f65",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/14_focus_earth_telescopes.png",
+     "sha256": "a847cab16389d0eb73f283a31e04ada1abf95c45202910ab7480f07335d4d19b",
+     "bytes": 197302,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "53797a",
+    "cards": [
+     "G1-29"
+    ]
+   }
+  },
+  {
+   "file": "o_observatory_v3_00_reset.png",
+   "caption": "Solar System Observatory v3, native Isaac Sim viewport: reset.",
+   "role": "option",
+   "kind": "copy",
+   "crop": [
+    0.037,
+    0.13,
+    0.69,
+    0.64
+   ],
+   "px": [
+    1600,
+    642
+   ],
+   "bytes": 255271,
+   "sha256": "fe7bf385cfdb0308a5c210ade8624db48169f0268937ee78f1233f206a253ac5",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/00_reset.png",
+     "sha256": "9662e58e7bf4f5236480f9452b084a62faa0a56ff77050083c76e41acc695abb",
+     "bytes": 448922,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "53797a",
+    "cards": [
+     "G1-29"
+    ]
+   }
+  },
+  {
+   "file": "o_observatory_v3_full_window.png",
+   "caption": "Solar System Observatory v3, the full application window during the VERITAS ascent, with the mission panel and console.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1380,
+    1010
+   ],
+   "bytes": 582469,
+   "sha256": "e7f5af7733224f99a20555bdf6affb0766c0d2a438763c8b44b9d91557a7b4a0",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T132701Z__apmc5__53797a/attempt/outputs/validation/director_controls/f05306eb6861496ea0072ced1bbf0a33/20260930T133722Z/06_veritas_ascent.png",
+     "sha256": "1dc17d396b560c1f2501098f02d83ecedcb5b9851c6e4f25eb41fdc14f98a2db",
+     "bytes": 587244,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "53797a",
+    "cards": [
+     "G1-29"
+    ]
+   }
+  },
+  {
+   "file": "o_observatory_v3_survey_coverage.png",
+   "caption": "Observatory v3 JWST survey coverage by component.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1489,
+    882
+   ],
+   "bytes": 72287,
+   "sha256": "ecccad5a83671fcc90ef7eb119cc7d6a3acf302e0c25ebf1c7e88fade6542132",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T034542Z__apmc5__6afd75/attempt/outputs/runs/20260930T034746Z_native_observatory_v1_full/figures/survey_JWST_coverage.png",
+     "sha256": "796eb59d439e6c2c0d02fbf6741b381f2126f45b3fddd7985fae026f69b98025",
+     "bytes": 81913,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "frames": 898,
+    "components": 15,
+    "record": "6afd75",
+    "cards": [
+     "G1-29"
+    ]
+   }
+  },
+  {
+   "file": "o_observatory_v3_presentation_console.png",
+   "caption": "Observatory v3 presentation console requirements.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1272,
+    530
+   ],
+   "bytes": 46522,
+   "sha256": "ef42e365927bc578d594a7f8588cbf3252124e10d603159a55d01eac1ce7cfb6",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/reuse_reproduction/native_observatory_v1__20260930T034542Z__apmc5__6afd75/attempt/outputs/runs/20260930T034746Z_native_observatory_v1_full/figures/presentation_console.png",
+     "sha256": "5b98f502a3eb8265ec87f8398e6264703da1ffc78862752b28b686c754e4986a",
+     "bytes": 52350,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "6afd75",
+    "cards": [
+     "G1-29"
+    ]
+   }
+  },
+  {
+   "file": "o_lanes_frame_0120.png",
+   "caption": "Seven-lane film on JWST v2, frame 120.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    545
+   ],
+   "bytes": 410328,
+   "sha256": "b9b7cc09dccd189b17da2cc7d1cc58d450f0f2097cb100cf3baa54b0c4d0b8bd",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/film/frames/frame_0120.png",
+     "sha256": "09b6e2ed5cdf2fd5778ba677325af9734d631a837a0e06101a20af46ef45ef2c",
+     "bytes": 1397822,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "frame": 120,
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "o_lanes_frame_0600.png",
+   "caption": "Seven-lane film on JWST v2, frame 600.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    545
+   ],
+   "bytes": 308161,
+   "sha256": "e3fa838e73d86437cda524ef55c72cda3c2548f05b8ec12c83d162ba8d238bd6",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/film/frames/frame_0600.png",
+     "sha256": "b15dddf7f5cb82e01ec4c0775a670839c73e975826d8fe103368dccc07441629",
+     "bytes": 909925,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "frame": 600,
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "o_lanes_side_by_side_mirror_specular.png",
+   "caption": "Every lane's display frame, difference and crops on JWST v2, mirror specular preset.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    734
+   ],
+   "bytes": 467814,
+   "sha256": "5b5de9ef72485fcf3a771e5869e989d910f6c6a49943326223d7bb7e32fc39a1",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/side_by_side__mirror_specular__mirror_oblique.png",
+     "sha256": "75c25f4d5c6e4b914c0343289c0d7adbe4e8621de7d0a87a4f99d37f580b6d29",
+     "bytes": 935411,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "o_lanes_side_by_side_sunshield_backlit.png",
+   "caption": "Every lane's display frame, difference and crops on JWST v2, sunshield backlit preset.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    513
+   ],
+   "bytes": 67875,
+   "sha256": "6499d93a13556bf05c709d3fdc461ff022a5c9ad7d180bd394dd49b572157311",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/side_by_side__sunshield_backlit__mirror_oblique.png",
+     "sha256": "50d477e655be6214b25084ce578f0594b0a0d6e0aed2817b9777ba1b584ab832",
+     "bytes": 107124,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "o_lanes_side_by_side_grazing_relief.png",
+   "caption": "Every lane's display frame, difference and crops on JWST v2, grazing relief preset.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    513
+   ],
+   "bytes": 239570,
+   "sha256": "ce04818276f49a19eb59bcf3359b3f1b65cfcddd1a8b6e265b0c07887568115c",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/side_by_side__grazing_relief__mirror_oblique.png",
+     "sha256": "a46d52a5f65944df09e0e7bfc70a7e2240fab4edeec53c450bbeff8b03389d5b",
+     "bytes": 427856,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "o_lanes_buildup_steps.png",
+   "caption": "nvdiffrast building JWST v2 triangle by triangle: colour and triangle id at six steps up to 492,930 triangles.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    341
+   ],
+   "bytes": 316075,
+   "sha256": "674c74b8efbc0d311a46884c2e01067ed4223bc3fff3b82290b973214248d473",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/buildup_steps.png",
+     "sha256": "de4dd0c70f2949493f51350011c12596458abce19f77a9130b1350b3aac88074",
+     "bytes": 578660,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "o_lanes_raster_stages.png",
+   "caption": "nvdiffrast raster stages on JWST v2.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    768
+   ],
+   "bytes": 535925,
+   "sha256": "8274ebf33fb08d66a5cef516c9cc766315bf2619afd4f548c1c8cda61c6f795b",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/raster_stages.png",
+     "sha256": "c764773a3ff46fc6df209d46e91b2790e9f1c8f00874e0e8a26c0b427cad64a8",
+     "bytes": 1019927,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "o_lanes_fixture_edges.png",
+   "caption": "Fixture edges per lane against the 0.5 px bar.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    331
+   ],
+   "bytes": 75086,
+   "sha256": "a351de05a5344134ef566af754bc6b7bd9e04f70676925c98b636d707b009601",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/fixture_edges.png",
+     "sha256": "7f328d753a8de87613e6a483e20efd319190f22766357bb10c9d9ee1c56bbc6a",
+     "bytes": 64411,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "o_lanes_trace_signatures.png",
+   "caption": "GPU trace signatures: draw calls and CUDA raster kernels against ray generation.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    336
+   ],
+   "bytes": 59942,
+   "sha256": "c99c120f19ab59cf9020bbea762c4f7ddb743a027a15aae04440658468d450bc",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/trace_signatures.png",
+     "sha256": "bf8ac9e3b61427e7b29b5da94b9193f335e8d5d444d9b65dcedb7fb7a8a7b463",
+     "bytes": 67436,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "o_lanes_pixel_window.png",
+   "caption": "One pixel window across the seven lanes.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    844
+   ],
+   "bytes": 518705,
+   "sha256": "cc972102d3a3639bcf5a1dae696d88c87cec84fb1fd73312ea0e05a910c7d34a",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/pixel_window.png",
+     "sha256": "52c0ed16b7805730187943bf1027b24ea21f48a04dc3e54ceb4bb53c62dd1423",
+     "bytes": 549968,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "o_lanes_ladders.png",
+   "caption": "Reconstruction and exposure ladders per lane.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    928
+   ],
+   "bytes": 748971,
+   "sha256": "fb8e1074b1be489f8ce0780ee0aa6a6ff32e8c4ec952417f861bf03a2cccb211",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/ladders.png",
+     "sha256": "066bde7a32a891d82902af601a9e05d7f96e1919a67468a9f1b44f574b533ec8",
+     "bytes": 1099022,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "o_lanes_storm_buffers.png",
+   "caption": "Hydra Storm buffers on JWST v2.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    544
+   ],
+   "bytes": 447626,
+   "sha256": "599afe3bb5f5a3ff7e7d64ccad1ca498726e98ff3e1cea0cf0c62e4f944cd9fe",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/attempt/outputs/runs/20260929T085618Z_lane_explainer_v1_full/figures/storm_buffers.png",
+     "sha256": "60ccc983c9da516f4aca0de9627042ca0f9ca92ca14cab953dadf35e0f555484",
+     "bytes": 731881,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "228b5a",
+    "cards": [
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "o_raster_pareto_roman_v3.png",
+   "caption": "Fidelity against cost for every lane on Roman v3.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1540,
+    910
+   ],
+   "bytes": 85917,
+   "sha256": "b18757291df764793722efcdd7e8f4d4315282f9594aaed982883dccc07f3633",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/raster_tradeoff_v1__20260929T180848Z__apmc5__a91e2f/attempt/outputs/runs/20260929T220243Z_raster_tradeoff_v1_full/figures/pareto.png",
+     "sha256": "2531a0e122d80109e557c23da777b56a3622d939fb403c55b664eae7458c25c9",
+     "bytes": 99364,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "nvdiffrast_levels": 4.27,
+    "record": "a91e2f",
+    "cards": [
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "o_raster_regions_jwst_v2.png",
+   "caption": "Distance to the reference by region class on JWST v2.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    571
+   ],
+   "bytes": 77396,
+   "sha256": "3f9d7e50e87efc7c80745293315604241be99235d2a87db591d4607e00f66b0b",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/raster_tradeoff_v1__20260929T171257Z__apmc5__6fff88/attempt/outputs/runs/20260929T211522Z_raster_tradeoff_v1_full/figures/region_distances.png",
+     "sha256": "18655e9e4e9b885c8ee3784c594ac1e9c07d20d50e1d3e5c17fd57f6b4d94779",
+     "bytes": 77021,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "6fff88",
+    "cards": [
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "o_raster_regions_roman_v3.png",
+   "caption": "Distance to the reference by region class on Roman v3.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    571
+   ],
+   "bytes": 75162,
+   "sha256": "19b46c48edc0398057a8877801c62a5b309e5a2e45d30c670e4326934120dc25",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/raster_tradeoff_v1__20260929T180848Z__apmc5__a91e2f/attempt/outputs/runs/20260929T220243Z_raster_tradeoff_v1_full/figures/region_distances.png",
+     "sha256": "798f74d74fb2eea145ebf3db804045ef50e90e89d51249e491ea575668edf268",
+     "bytes": 74501,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "a91e2f",
+    "cards": [
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "o_raster_verdict_gpu_share.png",
+   "caption": "Raster verdict: labelled GPU time by pass class for all 28 lanes; every RTX mode resolves visibility by ray generation.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    1669
+   ],
+   "bytes": 185482,
+   "sha256": "c782c9280e8b612281800c63bfb02cc0a6ec69591668b9d5cc3be9e71b692402",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/raster_verdict_v1__20260928T205909Z__apmc5__5db077/attempt/outputs/runs/20260928T225055Z_raster_verdict_v1_full/figures/gpu_share_by_class.png",
+     "sha256": "6b32bd62191094796d101e372a99f65b1b27f1b5f3780adeff1e37c1ec001763",
+     "bytes": 143794,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "rtx_lanes_tracing": "26 of 26",
+    "record": "5db077",
+    "cards": [
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "o_raster_verdict_lane_grid.png",
+   "caption": "Raster verdict lane grid on JWST v1.1.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    1680
+   ],
+   "bytes": 710069,
+   "sha256": "2a79dd4b976c635c1db32306f1bfdb590ccdcef48969820e3d6f18382ac928e1",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/raster_verdict_v1__20260928T205909Z__apmc5__5db077/attempt/outputs/runs/20260928T225055Z_raster_verdict_v1_full/figures/lane_grid.png",
+     "sha256": "1f5e7493f7b50359925a2de2469151f752409dd48215e7615e878793a8b04154",
+     "bytes": 1635871,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "5db077",
+    "cards": [
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "o_raster_fixture_errors_jwst_v2.png",
+   "caption": "Geometry fixture errors per lane on JWST v2.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    444
+   ],
+   "bytes": 110445,
+   "sha256": "86d3a46a3be3c0753fa9e459a0fcc94341aa9c88a69ccf7bda05496de34342a7",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_fixtures_v1__20260929T032911Z__apmc5__e42b5e/attempt/outputs/runs/20260929T033517Z_lane_fixtures_v1_full/figures/fixture_errors.png",
+     "sha256": "a8ce0beba2e4410e368b0557db685d610485ae1abff35005e6094577d441a3df",
+     "bytes": 119837,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "e42b5e",
+    "cards": [
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "o_rtx_lane_film_poster.png",
+   "caption": "RTX lane film on JWST v2 (path tracer, Real-Time 2.0, Legacy), poster frame.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    362
+   ],
+   "bytes": 400693,
+   "sha256": "d119fe25423f672e8b9b47d4bcf0cb3c95b74d8cce4d7d01193684c407becd7c",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/render_fidelity_regression/lane_film_v1__20260930T150744Z__apmc5__96ed03/attempt/outputs/runs/20260930T150750Z_lane_film_v1_full/film/lane_film_poster.png",
+     "sha256": "20197fa17ae46912361590368a8d57faef31c9cca2b78621d3936c93c4021e82",
+     "bytes": 1612937,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "record": "96ed03",
+    "cards": [
+     "G1-27"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_front_camera_sun.png",
+   "caption": "JWST v1.1, v2, front, star background, lit by the sun 12 deg up and 8 deg right of the camera.",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    464
+   ],
+   "bytes": 705000,
+   "sha256": "ee3b0dc2922a4c8ea06f076dd866e87e6bcbfd4aa64f7982a02fa37f9957977f",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun/v1_1/front__rgb.png",
+     "sha256": "5fd2bc18419b70886630808ef56f09a95461d6aebefcbfc3ac998c6e9e1c8b69",
+     "bytes": 1259643,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun/v2/front__rgb.png",
+     "sha256": "5d049c6810b60bfc66de56cbf9533b2b22bc7236b58a93d66a1e25dd0052a94a",
+     "bytes": 2172387,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun",
+    "view": "front",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_v1_1_front_camera_sun.png",
+   "caption": "JWST v1.1, front, star background, camera sun.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 895016,
+   "sha256": "a55b423fe3fe02883086b6fe1b5cf8d95904fb0fca5b4a8690f3c72e4c90a293",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun/v1_1/front__rgb.png",
+     "sha256": "5fd2bc18419b70886630808ef56f09a95461d6aebefcbfc3ac998c6e9e1c8b69",
+     "bytes": 1259643,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun",
+    "view": "front",
+    "version": "v1_1",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_v2_front_camera_sun.png",
+   "caption": "JWST v2, front, star background, camera sun.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 1524386,
+   "sha256": "2dde28d4d2df8c86c9ddce30740da24ef89072544e8ed5f3de05a76fcc120be5",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun/v2/front__rgb.png",
+     "sha256": "5d049c6810b60bfc66de56cbf9533b2b22bc7236b58a93d66a1e25dd0052a94a",
+     "bytes": 2172387,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun",
+    "view": "front",
+    "version": "v2",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_front_three_quarter_camera_sun.png",
+   "caption": "JWST v1.1, v2, front three quarter, star background, lit by the sun 12 deg up and 8 deg right of the camera.",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    464
+   ],
+   "bytes": 758399,
+   "sha256": "391cedcc2ce125235807d1afc2de0bf547d36053cbd4e9780f21bbe45d625bf4",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun/v1_1/front_three_quarter__rgb.png",
+     "sha256": "7a9c14bc58ec5a353738f71bf263dc3b1d90d5eb350fcacb0ebe573c8aae089a",
+     "bytes": 1690699,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun/v2/front_three_quarter__rgb.png",
+     "sha256": "3383e684d025dcb0e07d19f5b243eda35854cb57c9042caf2c9c9b170a4139a6",
+     "bytes": 2167943,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun",
+    "view": "front_three_quarter",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_v1_1_front_three_quarter_camera_sun.png",
+   "caption": "JWST v1.1, front three quarter, star background, camera sun.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 1174690,
+   "sha256": "dbe265d7bd05b2ba075f48cdb219d98b006b492c21e82ad3261ed10ce7897bd0",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun/v1_1/front_three_quarter__rgb.png",
+     "sha256": "7a9c14bc58ec5a353738f71bf263dc3b1d90d5eb350fcacb0ebe573c8aae089a",
+     "bytes": 1690699,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun",
+    "view": "front_three_quarter",
+    "version": "v1_1",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_v2_front_three_quarter_camera_sun.png",
+   "caption": "JWST v2, front three quarter, star background, camera sun.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 1513867,
+   "sha256": "90f47dd9dd8c9c8437b7acc65e91c46186c80ebc027029ee64bb2a58c3f69e85",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun/v2/front_three_quarter__rgb.png",
+     "sha256": "3383e684d025dcb0e07d19f5b243eda35854cb57c9042caf2c9c9b170a4139a6",
+     "bytes": 2167943,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun",
+    "view": "front_three_quarter",
+    "version": "v2",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_front_camera_sun_behind.png",
+   "caption": "JWST v1.1, v2, front, star background, lit by the sun directly behind the camera.",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    464
+   ],
+   "bytes": 706557,
+   "sha256": "87ac1932318c9693b7703ad504bfc4ad0aa52d801f93b3417789224c765156f5",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun_behind/v1_1/front__rgb.png",
+     "sha256": "dc3b157a4f85ed48163826dff63336d456ea8e5e888c9e400c88b125e5862a83",
+     "bytes": 1248309,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun_behind/v2/front__rgb.png",
+     "sha256": "349cff73c1d34be76793fdc4a8ae9572b8a951273c62e19d8bf6fddb4d32b1b7",
+     "bytes": 2189018,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun_behind",
+    "view": "front",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_v1_1_front_camera_sun_behind.png",
+   "caption": "JWST v1.1, front, star background, camera sun behind.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 888668,
+   "sha256": "4e2788d8bcac5b65ca52241eb0e897cf162286d45f778057ff89d3e0b5ad9ebc",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun_behind/v1_1/front__rgb.png",
+     "sha256": "dc3b157a4f85ed48163826dff63336d456ea8e5e888c9e400c88b125e5862a83",
+     "bytes": 1248309,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun_behind",
+    "view": "front",
+    "version": "v1_1",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_v2_front_camera_sun_behind.png",
+   "caption": "JWST v2, front, star background, camera sun behind.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 1533137,
+   "sha256": "10589b3b19de48d7f4bcb78787f86eb14a9541fe27efd9c16ec25a84beb6ac29",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun_behind/v2/front__rgb.png",
+     "sha256": "349cff73c1d34be76793fdc4a8ae9572b8a951273c62e19d8bf6fddb4d32b1b7",
+     "bytes": 2189018,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun_behind",
+    "view": "front",
+    "version": "v2",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_front_three_quarter_camera_sun_behind.png",
+   "caption": "JWST v1.1, v2, front three quarter, star background, lit by the sun directly behind the camera.",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    464
+   ],
+   "bytes": 752286,
+   "sha256": "54d7fc4d4a778a23530782ea5fb0fecf21069ce3f50eeeeff514585262daebba",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun_behind/v1_1/front_three_quarter__rgb.png",
+     "sha256": "94206b619597403137622828144f4d8e485a8a50bfd24a5a4b64c105d0d603d0",
+     "bytes": 1679443,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun_behind/v2/front_three_quarter__rgb.png",
+     "sha256": "016c9bd3806cc558294c4ced9e8fb2e3143428f6847bd03012aac063a70a89ff",
+     "bytes": 2153911,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun_behind",
+    "view": "front_three_quarter",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_v1_1_front_three_quarter_camera_sun_behind.png",
+   "caption": "JWST v1.1, front three quarter, star background, camera sun behind.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 1164307,
+   "sha256": "a6d1f4110dde021716b1e25637c72a3e8b39ee01d99af674bd9c4f0615a1243e",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun_behind/v1_1/front_three_quarter__rgb.png",
+     "sha256": "94206b619597403137622828144f4d8e485a8a50bfd24a5a4b64c105d0d603d0",
+     "bytes": 1679443,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun_behind",
+    "view": "front_three_quarter",
+    "version": "v1_1",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_jwst_v2_front_three_quarter_camera_sun_behind.png",
+   "caption": "JWST v2, front three quarter, star background, camera sun behind.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 1498200,
+   "sha256": "0d20093b5f8444c6697a477eb5fac8e4b23e17a28322b1a9d918a83022cb8042",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__2b6392/attempt/outputs/renders/camera_sun_behind/v2/front_three_quarter__rgb.png",
+     "sha256": "016c9bd3806cc558294c4ced9e8fb2e3143428f6847bd03012aac063a70a89ff",
+     "bytes": 2153911,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun_behind",
+    "view": "front_three_quarter",
+    "version": "v2",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_front_camera_sun.png",
+   "caption": "Roman v0.2, v2, v3, front, star background, lit by the sun 12 deg up and 8 deg right of the camera.",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    312
+   ],
+   "bytes": 710498,
+   "sha256": "e7d81332dee78062231713b2b2a742c86aee6db71d7d3714c08305c45ed5f6f0",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun/v0_2/front__rgb.png",
+     "sha256": "b4631439a4a462b58755b3c01a4f9845a2c60699879aec178487ab6dc1400989",
+     "bytes": 2679636,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun/v2/front__rgb.png",
+     "sha256": "ff3f05f262d6402be574d364dc7fda74a1b2939a960c2a6068cd02c3cfdae06a",
+     "bytes": 2647315,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun/v3/front__rgb.png",
+     "sha256": "4fadb4ce6e0a2ed95513b185264b27b8bc4752f36b9d7971ea9437a7dbcaa960",
+     "bytes": 2647225,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun",
+    "view": "front",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v0_2_front_camera_sun.png",
+   "caption": "Roman v0.2, front, star background, camera sun.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 1927460,
+   "sha256": "52c938d9875e9811f32dc3fc145b6db4e74081bf3b456fbad4f03b60a677b263",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun/v0_2/front__rgb.png",
+     "sha256": "b4631439a4a462b58755b3c01a4f9845a2c60699879aec178487ab6dc1400989",
+     "bytes": 2679636,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun",
+    "view": "front",
+    "version": "v0_2",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v2_front_camera_sun.png",
+   "caption": "Roman v2, front, star background, camera sun.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 1894955,
+   "sha256": "abd88308aa9a4c221cf6b5da6ebcf6bbc5d95baa3bef47df788fbb3295869aae",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun/v2/front__rgb.png",
+     "sha256": "ff3f05f262d6402be574d364dc7fda74a1b2939a960c2a6068cd02c3cfdae06a",
+     "bytes": 2647315,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun",
+    "view": "front",
+    "version": "v2",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v3_front_camera_sun.png",
+   "caption": "Roman v3, front, star background, camera sun.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 1895239,
+   "sha256": "88c57a1f1364b434e53273e0268cbd0828d29975ae20c662571c6a149ed3fb47",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun/v3/front__rgb.png",
+     "sha256": "4fadb4ce6e0a2ed95513b185264b27b8bc4752f36b9d7971ea9437a7dbcaa960",
+     "bytes": 2647225,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun",
+    "view": "front",
+    "version": "v3",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_front_three_quarter_camera_sun.png",
+   "caption": "Roman v0.2, v2, v3, front three quarter, star background, lit by the sun 12 deg up and 8 deg right of the camera.",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    312
+   ],
+   "bytes": 389597,
+   "sha256": "15a03ecee4dde5a4de4c6f74d700580782310a7750547b99e92f98128b72553a",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun/v0_2/front_three_quarter__rgb.png",
+     "sha256": "86098c48cd423846fb3cd9379eb33cb8d521ee0973bca352401166ecb3184a7d",
+     "bytes": 982030,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun/v2/front_three_quarter__rgb.png",
+     "sha256": "34934ec902905db30aa618c2194899e9788df3b626060fb331e98086c545f1a2",
+     "bytes": 1523484,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun/v3/front_three_quarter__rgb.png",
+     "sha256": "4a25d48d5260dcb8947db819907ab965ac157d86ace77fcd6e76869512dfce8c",
+     "bytes": 1524293,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun",
+    "view": "front_three_quarter",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v0_2_front_three_quarter_camera_sun.png",
+   "caption": "Roman v0.2, front three quarter, star background, camera sun.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 690345,
+   "sha256": "893c769b995369cb2a2170a10bbbb93863f72adc3b71baf0ed18d8dbc5468807",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun/v0_2/front_three_quarter__rgb.png",
+     "sha256": "86098c48cd423846fb3cd9379eb33cb8d521ee0973bca352401166ecb3184a7d",
+     "bytes": 982030,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun",
+    "view": "front_three_quarter",
+    "version": "v0_2",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v2_front_three_quarter_camera_sun.png",
+   "caption": "Roman v2, front three quarter, star background, camera sun.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 1055038,
+   "sha256": "6c14fe09b5d078c191b670856ea3d325249c853cca4617c3eb011aedd4fd5a07",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun/v2/front_three_quarter__rgb.png",
+     "sha256": "34934ec902905db30aa618c2194899e9788df3b626060fb331e98086c545f1a2",
+     "bytes": 1523484,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun",
+    "view": "front_three_quarter",
+    "version": "v2",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v3_front_three_quarter_camera_sun.png",
+   "caption": "Roman v3, front three quarter, star background, camera sun.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 1055097,
+   "sha256": "0389284b274d0e1ed4fab6e36a1083378d806894183ded679b937aff804b180a",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun/v3/front_three_quarter__rgb.png",
+     "sha256": "4a25d48d5260dcb8947db819907ab965ac157d86ace77fcd6e76869512dfce8c",
+     "bytes": 1524293,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun",
+    "view": "front_three_quarter",
+    "version": "v3",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_front_camera_sun_behind.png",
+   "caption": "Roman v0.2, v2, v3, front, star background, lit by the sun directly behind the camera.",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    312
+   ],
+   "bytes": 577240,
+   "sha256": "c6656b592d16bb0ace84e686232aced6404c418a239890f1f112eda11933d862",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun_behind/v0_2/front__rgb.png",
+     "sha256": "e876f8107e2dc619d50d3e4bca51e0ecb3fa8b0e145bd6f63bdf6d9e317a8122",
+     "bytes": 1678318,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun_behind/v2/front__rgb.png",
+     "sha256": "b621688330fac944249cf546b528b57ef44e3f7fce33cbf562907e96c119f36c",
+     "bytes": 2175211,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun_behind/v3/front__rgb.png",
+     "sha256": "7c0bc200a69f2534e84a59402d933709992c4780b808d1e16a9b94bc7a8c11ad",
+     "bytes": 2174550,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun_behind",
+    "view": "front",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v0_2_front_camera_sun_behind.png",
+   "caption": "Roman v0.2, front, star background, camera sun behind.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 1190079,
+   "sha256": "b030ad161055df94d8b41e35aa7511bf7bb7853730bcac469461d4259f76bddb",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun_behind/v0_2/front__rgb.png",
+     "sha256": "e876f8107e2dc619d50d3e4bca51e0ecb3fa8b0e145bd6f63bdf6d9e317a8122",
+     "bytes": 1678318,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun_behind",
+    "view": "front",
+    "version": "v0_2",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v2_front_camera_sun_behind.png",
+   "caption": "Roman v2, front, star background, camera sun behind.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 1538105,
+   "sha256": "24166751221ddf168e54a22be459b73575ab4ebb83e06d20ed6484d7e4dac4c0",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun_behind/v2/front__rgb.png",
+     "sha256": "b621688330fac944249cf546b528b57ef44e3f7fce33cbf562907e96c119f36c",
+     "bytes": 2175211,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun_behind",
+    "view": "front",
+    "version": "v2",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v3_front_camera_sun_behind.png",
+   "caption": "Roman v3, front, star background, camera sun behind.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 1537958,
+   "sha256": "014aaec25cd520833eabbabe04860e557780aa9b7fce5c593af0317ba9a22033",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun_behind/v3/front__rgb.png",
+     "sha256": "7c0bc200a69f2534e84a59402d933709992c4780b808d1e16a9b94bc7a8c11ad",
+     "bytes": 2174550,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun_behind",
+    "view": "front",
+    "version": "v3",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_front_three_quarter_camera_sun_behind.png",
+   "caption": "Roman v0.2, v2, v3, front three quarter, star background, lit by the sun directly behind the camera.",
+   "role": "option",
+   "kind": "grid",
+   "crop": null,
+   "px": [
+    1600,
+    312
+   ],
+   "bytes": 456726,
+   "sha256": "45fa89cc09aa0e5dcaaf6305de450e1439b2955181e53bb841270a890bca2509",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun_behind/v0_2/front_three_quarter__rgb.png",
+     "sha256": "016c9d9dcca3406d5d36a6acc9db00858755325543e8c5beced3196e6582a8a7",
+     "bytes": 992128,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun_behind/v2/front_three_quarter__rgb.png",
+     "sha256": "2dc16d1872a8768e55259d7cb6564955336d6f60f1bca2d914490c1155105946",
+     "bytes": 1976942,
+     "access": "published"
+    },
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun_behind/v3/front_three_quarter__rgb.png",
+     "sha256": "8c5806dd10b35ac74f4d822643cbddf3c71cc835cc716353ee539ec5626c8c62",
+     "bytes": 1977937,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun_behind",
+    "view": "front_three_quarter",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v0_2_front_three_quarter_camera_sun_behind.png",
+   "caption": "Roman v0.2, front three quarter, star background, camera sun behind.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 696640,
+   "sha256": "10eed0bacd243e950484953cc8c56ce6394d89711fe941e1d8d21e0720a85a5a",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun_behind/v0_2/front_three_quarter__rgb.png",
+     "sha256": "016c9d9dcca3406d5d36a6acc9db00858755325543e8c5beced3196e6582a8a7",
+     "bytes": 992128,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun_behind",
+    "view": "front_three_quarter",
+    "version": "v0_2",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v2_front_three_quarter_camera_sun_behind.png",
+   "caption": "Roman v2, front three quarter, star background, camera sun behind.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 1375983,
+   "sha256": "35586466e71840f0044b1fb34a2271bfe9d92ab64ef97477c263e902eccb1ee1",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun_behind/v2/front_three_quarter__rgb.png",
+     "sha256": "2dc16d1872a8768e55259d7cb6564955336d6f60f1bca2d914490c1155105946",
+     "bytes": 1976942,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun_behind",
+    "view": "front_three_quarter",
+    "version": "v2",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  },
+  {
+   "file": "o_roman_v3_front_three_quarter_camera_sun_behind.png",
+   "caption": "Roman v3, front three quarter, star background, camera sun behind.",
+   "role": "option",
+   "kind": "copy",
+   "crop": null,
+   "px": [
+    1600,
+    900
+   ],
+   "bytes": 1376069,
+   "sha256": "baf35b59c7fddffdfc48e4af2b38eb7a570e78ca088260ddc9764ea4b56b3347",
+   "sources": [
+    {
+     "path": "/data/groups/digital_twin/records/runs/scene_reconstruction/version_comparison_v1__20260930T193119Z__apmc5__87c871/attempt/outputs/renders/camera_sun_behind/v3/front_three_quarter__rgb.png",
+     "sha256": "8c5806dd10b35ac74f4d822643cbddf3c71cc835cc716353ee539ec5626c8c62",
+     "bytes": 1977937,
+     "access": "published"
+    }
+   ],
+   "shows": {
+    "lighting": "camera_sun_behind",
+    "view": "front_three_quarter",
+    "version": "v3",
+    "cards": [
+     "G1-05",
+     "G1-25"
+    ]
+   }
+  }
+ ]
+}

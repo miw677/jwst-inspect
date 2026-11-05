@@ -1,0 +1,35 @@
+mdl 1.7;
+import ::df::*;
+import ::math::*;
+import ::state::*;
+import ::tex::*;
+
+export material SolarPhotosphere(
+    uniform float disk_center_luminance = 1.0,
+    uniform float limb_coefficient = 0.0,
+    uniform color solar_color = color(1.0),
+    uniform texture_2d continuum_contrast_map = texture_2d(),
+    uniform bool use_continuum_contrast = false,
+    uniform float contrast_normalization = 1.0
+) = let {
+    float3 coordinates = state::texture_coordinate(0);
+    float contrast = (use_continuum_contrast && tex::texture_isvalid(continuum_contrast_map)
+        ? tex::lookup_float(continuum_contrast_map, float2(coordinates.x + 0.5, coordinates.y), tex::wrap_repeat, tex::wrap_clamp)
+        : 1.0) / contrast_normalization;
+} in material(
+    thin_walled: false,
+    geometry: material_geometry(cutout_opacity: 1.0),
+    surface: material_surface(
+        scattering: bsdf(),
+        emission: material_emission(
+            emission: df::directional_factor(
+                normal_tint: color(1.0),
+                grazing_tint: color(1.0 - limb_coefficient),
+                exponent: 1.0,
+                base: df::diffuse_edf()
+            ),
+            intensity: solar_color * disk_center_luminance * math::PI * contrast,
+            mode: intensity_radiant_exitance
+        )
+    )
+);

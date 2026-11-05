@@ -1,63 +1,1835 @@
 #!/usr/bin/env bash
-# jwst-gui - one place to launch a visual NVIDIA app and see it on your screen.
-# It schedules the app on a GPU through Slurm and prints exactly how to connect
-# the viewer. Modes:
+# jwst-gui - launch a visual NVIDIA app through Slurm.
+# Shared commands default to WebRTC for remote members. The apmc5 desktop entries
+# request a native X11 window on the workstation console and never stream; a
+# native window can only come from a GPU the running X server owns (D-220).
 #
-#   1. isaac     - full Isaac Sim app, viewed in the WebRTC Streaming Client
-#   2. composer  - USD Composer (scene authoring), same client
-#   3. pilot     - fly the inspector microsat around JWST (same client)
-#   4. physx     - hands-off PhysX orbital-mechanics demo around JWST (same client)
-#   5. lab       - Isaac Lab RL training demo, live throughput in this terminal
-#   6. render    - no client app: render a USD stage to a PNG you open in
-#                  JupyterHub (works with only a browser)
-#   7. viewer    - open the WebRTC Streaming Client on this machine's desktop
+# Fail-fast: every launch runs preflight checks first and stops immediately
+# with ERROR + FIX lines when something is missing. App logs go to a file;
+# the terminal shows only milestones, connect info, and real errors.
 #
 # Usage:
+#   jwst-gui doctor                      check everything this box needs
+#   jwst-gui gpus                        cards, free slices, and live VRAM
 #   jwst-gui isaac | composer | pilot [shower] | physx | lab | viewer
-#   jwst-gui render /data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc
-set -euo pipefail
+#   jwst-gui render /data/shared/assets/nasa-jwst-model-a.usdc
+#   jwst-gui cosmos ...                  see: jwst-cosmos (wrapper)
+#   jwst-gui brev [subcommand ...]       cloud burst lane (Brev)
+# Native desktop launches prompt for GPU and slice share unless both are set.
+set -uo pipefail
 
 MODE="${1:-help}"
-CLIENT="/data/shared/project/assets/tools/isaacsim-webrtc-streaming-client-1.1.5-linux-x64.AppImage"
+CLIENT_PKG_DIR="/data/shared/tools"
+ISAAC_IMG="${KIT_STREAM_IMAGE:-/data/shared/containers/isaac-sim-6.1.0.sqsh}"
+# Kit shader and extension cache root, one subtree per Kit generation and user; the same knob jwst-stream reads
+KIT_CACHE_ROOT="${OV_CACHE_DIR:-/data/shared/ov-cache/kit-6.0}"
+COMPOSER_IMG="${COMPOSER_IMAGE:-/data/shared/containers/usd-composer.sqsh}"
+ASSET_ROOT="${ISAAC_ASSET_ROOT:-/data/shared/raw/isaac_assets/6.0.1/Assets/Isaac/6.0}"
+LAB_DIR="${ISAACLAB_DIR:-/data/shared/env/IsaacLab}"
+# Slices of the shared team GPU each visual session asks for. Read from the live
+# knobs rather than hardcoded: the card was re-cut from 16 slices to 32 on
+# 2026-08-10, so the old literal 4 silently went from ~23 GB to ~11 GB, and on
+# the interactive tier it was clamped to 2 (~5.7 GB), which is not enough to
+# open Isaac Sim. Omniverse is the clearest case of a measured need above the
+# 1/8-per-person ceiling: ask apmc5 for a bigslice window and pass
+# JWST_GUI_SHARDS to use it. pf_vram_note below says so when it matters.
+for _f in /etc/jwst/gpu-shard.env /data/shared/gpu-shard.env; do
+  [ -r "${_f}" ] && . "${_f}" && break
+done
+[ -r /etc/slurm/jwst_gpu_policy.conf ] && . /etc/slurm/jwst_gpu_policy.conf
+SHARD_MIB="${GPU_SHARD_BUDGET_MIB:-2930}"
+STREAM_PARTITION="${STREAM_PARTITION:-interactive}"
+if [ "${STREAM_PARTITION}" = "interactive" ]; then
+  _shard_ceiling="${GPU_SHARD_MAX_INTERACTIVE:-2}"
+else
+  _shard_ceiling="${GPU_SHARD_MAX_PER_JOB:-4}"
+fi
+# The team card is one card published as GPU_SHARD_COUNT slices (shard mode). Between 2026-09-12 and
+# 2026-09-17 it ran partitioned (MIG mode, one instance per team); that layout retired with the MIG
+# exit and the flag file is gone, but the branch below still honours the flag so the counters read
+# whichever pool is really in force instead of a slice type that no longer exists.
+MIG_MODE=0
+TEAM_GRES="shard"
+TEAM_POOL="${GPU_SHARD_USER_TYPE:-user}"
+if [ -r "${JWST_MIG_ENV:-/etc/jwst/mig-active.env}" ]; then
+  . "${JWST_MIG_ENV:-/etc/jwst/mig-active.env}"
+  if [ "${MIG_ACTIVE:-false}" = "true" ]; then
+    MIG_MODE=1
+    TEAM_GRES="${MIG_GRES_NAME:-mig}"
+    SHARD_MIB="${GPU_MIG_SEAT_BUDGET_MIB:-${SHARD_MIB}}"
+    _shard_ceiling="${MIG_MEMBER_MAX_SLICES:-6}"
+    _acct="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print((d.get("default_accounts") or {}).get(sys.argv[2], ""))' \
+      /data/shared/docs/slurm-policy.json "${USER}" 2>/dev/null)"
+    [ -n "${_acct}" ] || _acct="$(sacctmgr -nP show assoc user="${USER}" format=account 2>/dev/null | head -1)"
+    for _pair in $(echo "${MIG_TEAM_MAP:-}" | tr ',' ' '); do
+      [ "${_pair%%:*}" = "${_acct}" ] && TEAM_POOL="${_pair#*:}"
+    done
+  fi
+fi
+GPU_SHARDS="${JWST_GUI_SHARDS:-${_shard_ceiling}}"
+GUI_TRANSPORT_REQUEST="${JWST_GUI_TRANSPORT:-webrtc}"
+LOCAL_DISPLAY_TARGET="${JWST_LOCAL_DISPLAY:-:0}"
+LOCAL_PARTITION="${JWST_LOCAL_GUI_PARTITION:-interactive}"
+LOCAL_GPU_SHARDS_EXPLICIT=0
+LOCAL_GPU_TYPE_EXPLICIT=0
+LOCAL_GPU_PCT_EXPLICIT=0
+[ -n "${JWST_LOCAL_GUI_SHARDS+x}" ] && LOCAL_GPU_SHARDS_EXPLICIT=1
+[ -n "${JWST_LOCAL_GUI_GRES_TYPE+x}" ] && LOCAL_GPU_TYPE_EXPLICIT=1
+[ -n "${JWST_LOCAL_GUI_PCT+x}" ] && LOCAL_GPU_PCT_EXPLICIT=1
+LOCAL_GPU_SHARDS="${JWST_LOCAL_GUI_SHARDS:-8}"
+LOCAL_GPU_PCT="${JWST_LOCAL_GUI_PCT:-}"
+LOCAL_GPU_CPUS="${JWST_LOCAL_GUI_CPUS:-8}"
+LOCAL_GPU_MEM="${JWST_LOCAL_GUI_MEM:-64G}"
+# VRAM below which Omniverse and Isaac Sim will not open a usable stage
+GUI_VRAM_MIN_MIB="${JWST_GUI_VRAM_MIN_MIB:-11000}"
+GUI_PICK_GPU="${JWST_GUI_PICK_GPU:-auto}"
+GUI_PICK_UI="${JWST_GUI_PICK_UI:-auto}"
+GUI_PICK_PCTS="${JWST_GUI_PICK_PCTS:-12 25 50 75 100}"
+# ---- direct native sessions (2026-09-16 D-211; window-only since 2026-09-17 D-220) ---------------
+# A direct session is one Kit process in a native X11 window on the workstation console, with the
+# MCP and demo director extensions loaded. It never streams. Vulkan presents a window only from a
+# GPU the running X server owns: vulkaninfo reports present support on the display card alone, and
+# false for the L4, the A2 and every MIG instance even with every device visible to the process
+# (measured 2026-09-17, agent log console-direct-isaac-launcher). So a direct session runs on a
+# presentable card or refuses with the blocker named; a MIG target is refused outright.
+# JWST_GUI_DEVICE: auto (presentable cards in JWST_GUI_DIRECT_CARDS order), display, or a card type.
+# JWST_GUI_MIG is the pre-D-220 name of the same knob and is still read.
+DIRECT_DEVICE="${JWST_GUI_DEVICE:-${JWST_GUI_MIG:-auto}}"
+DIRECT_MIG_POOLS="${JWST_GUI_MIG_POOLS:-dt,bench,auto}"
+# 1 = queue in Slurm behind whoever holds the card instead of refusing; 0 = refuse and name the holder
+DIRECT_WAIT="${JWST_GUI_WAIT:-0}"
+# 1 = resolve the device, print the srun command the session would run, and exit without launching
+DIRECT_DRY_RUN="${JWST_GUI_DRY_RUN:-0}"
+# outside cap on the vulkaninfo presentability probe, a synchronous command measured at 4 s here
+DIRECT_PRESENT_PROBE_S="${JWST_GUI_PRESENT_PROBE_S:-60}"
+DIRECT_PARTITION="${JWST_DIRECT_GUI_PARTITION:-admin}"
+DIRECT_CPUS="${JWST_DIRECT_GUI_CPUS:-12}"
+DIRECT_MEM="${JWST_DIRECT_GUI_MEM:-96G}"
+DIRECT_JOB_TIME="${JWST_DIRECT_GUI_TIME:-3-00:00:00}"
+# How the admin's native session gets the card. none (default, owner decision 2026-09-17): the container runs
+# through enroot on the console with the whole card, every CPU core, and no slice budget, outside the scheduler;
+# a shard grant only fences VRAM and pins the job to a CPU count, and the demo needs the card, not a share of it.
+# slurm: the former path, an srun job on JWST_DIRECT_GUI_PARTITION with JWST_GUI_CARD_SLICES slices.
+DIRECT_SCHEDULER="${JWST_GUI_DIRECT_SCHEDULER:-none}"
+DIRECT_ENROOT_DATA="${JWST_ENROOT_DATA_PATH:-/data/shared/containers/enroot-data}"
+DIRECT_APP="${JWST_DIRECT_GUI_APP:-/isaac-sim/isaac-sim.sh}"
+DIRECT_READY_REGEX="${JWST_DIRECT_READY_REGEX:-Isaac Sim Full App is loaded}"
+DIRECT_STATE_FILE="${JWST_GUI_DIRECT_STATE:-${HOME}/.local/state/jwst-gui/direct.json}"
+DIRECT_MCP_PORT_RANGE="${JWST_GUI_MCP_PORTS:-8790 8799}"
+# seconds the launcher waits after the director has classified the stage before the first camera
+# cut or width re-sync; the director's own DT_DEMO_RESYNC_WARMUP_S guards the RTX load segfault
+# (job 5035, 2026-09-16) and this adds the launcher-side margin on top of it
+DIRECT_PRESET_DELAY_S="${JWST_GUI_PRESET_DELAY_S:-${DT_DEMO_RESYNC_WARMUP_S:-4}}"
+DIRECT_STALL_S="${JWST_GUI_DIRECT_STALL_S:-1800}"
+DIRECT_READINESS_S="${JWST_GUI_DIRECT_READINESS_S:-600}"
+MIG_MEM_HELPER="${JWST_MIG_MEM_HELPER:-/data/shared/bin/jwst-mig-mem}"
+# extension trees the direct session loads; the director root points at the personal clone while a
+# change is being developed and at the published group root otherwise
+for _f in /etc/jwst/ov-pool.env; do [ -r "${_f}" ] && . "${_f}" && break; done
+MCP_VENDOR_DIR="${OV_MCP_VENDOR_DIR:-/data/shared/ov-pool/vendor/isaacsim-mcp-server}"
+# the ext-folder Kit scans holds only the extension (a symlink into the vendor clone); pointing Kit at the
+# clone root made it log a missing extension.toml for every repo directory (docs, tests, .git)
+MCP_VENDOR_EXTS="${OV_MCP_VENDOR_EXTS:-/data/shared/ov-pool/vendor-exts}"
+MCP_EXTS_DIR="${OV_POOL_EXTS_DIR:-/data/shared/ov-pool/exts}"
+# Omniverse Hub is a remote-asset cache daemon; with a local asset root it only fails to launch and logs
+# reconnect warnings every few seconds, so the session runs the client without it (disabled, shared, local)
+OMNI_HUB_MODE="${JWST_OMNI_HUB_MODE:-disabled}"
+# no-scheduler sessions fence /dev to the pinned card so Vulkan and CUDA enumerate the same single device
+ENROOT_RESTRICT_DEV_MODE="${JWST_ENROOT_RESTRICT_DEV:-y}"
+MCP_VENV_DIR="${OV_MCP_VENV:-/data/shared/ov-pool/venvs/isaacsim-mcp}"
+DIRECTOR_EXT_ROOT="${JWST_DIRECTOR_EXT_ROOT:-/data/groups/digital_twin/src/exts}"
+# 1 = stream every Kit log line to the terminal as well as the log file (the desktop entries set it)
+LIVE_LOG="${JWST_GUI_LIVE_LOG:-0}"
+
+# Say plainly when the allocation this session can get is too small for the app,
+# because the alternative is Kit failing deep in a driver message nobody can read.
+pf_vram_note() {
+  local mib=$(( GPU_SHARDS * SHARD_MIB ))
+  local gb; gb=$(awk -v m="${mib}" 'BEGIN{printf "%.1f", int(m/1024*10)/10}')
+  echo "GPU: ${GPU_SHARDS} slice(s) of the shared card = ${gb} GB of VRAM on ${STREAM_PARTITION}"
+  if [ "${mib}" -lt "${GUI_VRAM_MIN_MIB}" ]; then
+    cat >&2 <<EOF
+
+NOTE: ${gb} GB is below the ~$(awk -v m="${GUI_VRAM_MIN_MIB}" 'BEGIN{printf "%.0f", m/1024}') GB Omniverse needs for a usable stage.
+      The per-person ceiling is 1/8 of the card, and a visual session is the
+      normal exception to it. Ask apmc5 for a bigslice window, then:
+          JWST_GUI_SHARDS=8 jwst-gui ${MODE:-isaac}    # with --qos=bigslice granted
+      Without that this session may fail to open or run at unusable frame rates.
+
+EOF
+  fi
+}
+SHARD_USER_TYPE="${GPU_SHARD_USER_TYPE:-user}"
+SLOT_BASE_TCP="${JWST_STREAM_TCP_BASE:-49100}"
+SLOT_BASE_UDP="${JWST_STREAM_UDP_BASE:-47998}"
+SLOT_MAX="${JWST_STREAM_SLOTS:-10}"
+# slots held by the per-team warm seats; ad-hoc sessions never land on them
+RESERVED_SLOTS="${JWST_STREAM_RESERVED_SLOTS:-6,7,8,9}"
+# warm seat pool broker (jwst-ov-pool); empty socket path disables the pool path
+OV_POOL_SOCK="${OV_POOL_SOCKET:-/run/jwst-ov-pool/broker.sock}"
+LOG_DIR="${JWST_LOG_DIR:-/data/scratch/${USER}/logs}"
+# kit lines that look like errors but are known-cosmetic on this stack
+ERR_ALLOW='NGX|GLFW initialization failed|carb.windowing-glfw|OPTIX_ERROR_INTERNAL_ERROR|hub_workstation_cache|omniverse.toml|isaacsim.ros2|ROS2 Bridge|OmniHub|denoiser weights|exclusive lock to data store|local file data store|UJITSO|DomeLight texture|DeprecationWarning|Failed to create NGX|NVST_R_BUSY'
+ERR_ALLOW_LOCAL='NGX|OPTIX_ERROR_INTERNAL_ERROR|hub_workstation_cache|omniverse.toml|isaacsim.ros2|ROS2 Bridge|OmniHub|denoiser weights|exclusive lock to data store|local file data store|UJITSO|DomeLight texture|DeprecationWarning|Failed to create NGX'
+
+die() {
+  echo "" >&2
+  echo "ERROR: $1" >&2
+  [ -n "${2:-}" ] && echo "FIX:   $2" >&2
+  exit 1
+}
+
+physical_display_available() {
+  local current="${DISPLAY:-}" target="${LOCAL_DISPLAY_TARGET}" number
+  [ "${current%%.*}" = "${target%%.*}" ] || return 1
+  number="${current#:}"; number="${number%%.*}"
+  case "${number}" in ''|*[!0-9]*) return 1 ;; esac
+  [ -S "/tmp/.X11-unix/X${number}" ]
+}
+
+case "${GUI_TRANSPORT_REQUEST}" in
+  auto)
+    if physical_display_available; then GUI_TRANSPORT="local"; else GUI_TRANSPORT="webrtc"; fi
+    ;;
+  local|webrtc) GUI_TRANSPORT="${GUI_TRANSPORT_REQUEST}" ;;
+  *) die "invalid JWST_GUI_TRANSPORT=${GUI_TRANSPORT_REQUEST}" "use auto, local, or webrtc" ;;
+esac
+
+LOCAL_GPU_TYPE_DEFAULT="${SHARD_USER_TYPE:-${GPU_SHARD_USER_TYPE:-user}}"
+case ",${JWST_LOCAL_GUI_ADMIN_UIDS:-${ADMIN_UIDS:-0,1000}}," in
+  *,"$(id -u)",*) LOCAL_GPU_TYPE_DEFAULT="${GPU_SHARD_ADMIN_TYPE:-admin}" ;;
+esac
+LOCAL_GPU_TYPE="${JWST_LOCAL_GUI_GRES_TYPE:-${LOCAL_GPU_TYPE_DEFAULT}}"
+LOCAL_XAUTH_CONTAINER="${JWST_LOCAL_XAUTH_CONTAINER:-/tmp/jwst-xauthority}"
+LOCAL_DISPLAY_VALUE=""
+LOCAL_XAUTH_HOST=""
+LOCAL_X11_MOUNTS=""
+
+# Workstation tailnet IPv4 read from the interface, not the tailscaled LocalAPI
+# socket (admin-only): students get the self IP without tailnet enumeration.
+TS_IFACE="${JWST_TS_IFACE:-tailscale0}"
+ts_self_ip4() { ip -4 -o addr show "${TS_IFACE}" 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1; }
+
+# ---- preflight checks (each dies with an actionable message) ---------------
+pf_slurm() {
+  scontrol ping >/dev/null 2>&1 \
+    || die "the Slurm controller is not responding - no GPU jobs can start" \
+           "this is a workstation fault, not yours; tell the admin (apmc5) to check: systemctl status slurmctld"
+}
+pf_scratch() {
+  mkdir -p "${LOG_DIR}" 2>/dev/null && touch "${LOG_DIR}/.w" 2>/dev/null && rm -f "${LOG_DIR}/.w" \
+    || die "cannot write to your scratch space ${LOG_DIR}" \
+           "check quota with: df -h /data; if it persists, tell the admin (apmc5)"
+}
+pf_isaac_image() {
+  [ -r "${ISAAC_IMG}" ] \
+    || die "Isaac Sim container image missing or unreadable: ${ISAAC_IMG}" \
+           "tell the admin (apmc5); the image should be at /data/shared/containers/"
+}
+pf_composer_image() {
+  [ -r "${COMPOSER_IMG}" ] \
+    || die "USD Composer container image missing or unreadable: ${COMPOSER_IMG}" \
+           "tell the admin (apmc5); the image should be at /data/shared/containers/"
+}
+pf_assets() {
+  [ -d "${ASSET_ROOT}/Isaac" ] \
+    || die "local Isaac asset library missing at ${ASSET_ROOT}" \
+           "tell the admin (apmc5); stages and examples cannot load without it"
+}
+pf_tailscale() {
+  [ -n "$(ts_self_ip4)" ] \
+    || die "Tailscale is not running on the workstation - remote viewers cannot connect" \
+           "this is a workstation fault; tell the admin (apmc5)"
+}
+pf_lab_env() {
+  [ -x "${LAB_DIR}/env_isaaclab/bin/python" ] \
+    || die "Isaac Lab environment missing at ${LAB_DIR}/env_isaaclab" \
+           "tell the admin (apmc5); expected the Isaac Lab 3.0 venv there"
+}
+
+pf_local_display() {
+  local number candidate
+  # idempotent: the seat path resolves the display for the device table and again for the launch
+  [ -n "${LOCAL_DISPLAY_VALUE}" ] && [ -n "${LOCAL_X11_MOUNTS}" ] && return 0
+  LOCAL_DISPLAY_VALUE="${DISPLAY:-}"
+  number="${LOCAL_DISPLAY_VALUE#:}"; number="${number%%.*}"
+  case "${number}" in
+    ''|*[!0-9]*) die "no local X11 display is available (DISPLAY=${LOCAL_DISPLAY_VALUE:-unset})" \
+      "launch from the physical workstation desktop or use JWST_GUI_TRANSPORT=webrtc" ;;
+  esac
+  [ -S "/tmp/.X11-unix/X${number}" ] \
+    || die "the X11 socket for DISPLAY=${LOCAL_DISPLAY_VALUE} is missing" \
+           "launch from an active workstation desktop session"
+  for candidate in "${XAUTHORITY:-}" "/run/user/$(id -u)/gdm/Xauthority" "${HOME}/.Xauthority"; do
+    if [ -n "${candidate}" ] && [ -r "${candidate}" ]; then
+      LOCAL_XAUTH_HOST="${candidate}"
+      break
+    fi
+  done
+  [ -n "${LOCAL_XAUTH_HOST}" ] \
+    || die "no readable X11 authority file was found for DISPLAY=${LOCAL_DISPLAY_VALUE}" \
+           "launch from the workstation desktop so XAUTHORITY is inherited"
+  DISPLAY="${LOCAL_DISPLAY_VALUE}" XAUTHORITY="${LOCAL_XAUTH_HOST}" xset q >/dev/null 2>&1 \
+    || die "X11 rejected this session on DISPLAY=${LOCAL_DISPLAY_VALUE}" \
+           "run the launcher from a terminal opened on the workstation desktop"
+  LOCAL_X11_MOUNTS="/tmp/.X11-unix:/tmp/.X11-unix,${LOCAL_XAUTH_HOST}:${LOCAL_XAUTH_CONTAINER}"
+  echo "Display: ${LOCAL_DISPLAY_VALUE}; the application will open as a native window."
+}
+
+# slices of the team pool, read from the node's own TRES counters. The typed counter is the only
+# one that answers "how full is this pool": the untyped gres/shard or gres/mig total spans every
+# card or instance and would overstate what a session can get.
+typed_shard_tres() {
+  local type="$1" key="$2" gres
+  gres="gres/shard:${type}"
+  # a MIG pool is a typed gres of its own (gres/mig:<pool>), not a shard type
+  case "${type}" in mig:*) gres="gres/${type}" ;; esac
+  scontrol -o show node 2>/dev/null | grep -o "${key}=[^ ]*" \
+    | grep -o "${gres}=[0-9]*" | cut -d= -f2 | head -1
+}
+# MIG pools a native session may run on: admins the team pools minus mig:spare (D-212), members their own pool
+local_mig_allowed_pools() {
+  [ "${MIG_MODE}" = "1" ] || return 0
+  if local_gpu_is_admin_uid; then printf '%s\n' "${DIRECT_MIG_POOLS}" | tr ',' '\n'; else printf '%s\n' "${TEAM_POOL}"; fi
+}
+# the instance UUID of a pool, from /etc/jwst/gpu-shard.env (GPU_MIG_<POOL>_UUID)
+mig_pool_uuid() {
+  local var; var="GPU_MIG_$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')_UUID"
+  printf '%s' "${!var:-}"
+}
+shard_tres() {
+  if [ "${MIG_MODE}" = "1" ]; then
+    scontrol -o show node 2>/dev/null | grep -o "$1=[^ ]*" \
+      | grep -o "gres/${TEAM_GRES}:${TEAM_POOL}=[0-9]*" | cut -d= -f2 | head -1
+  else
+    typed_shard_tres "${SHARD_USER_TYPE}" "$1"
+  fi
+}
+pf_gpu_note() {
+  local total alloc free
+  # every launcher already calls this before allocating, so the VRAM warning
+  # rides along rather than needing a call added to each path
+  pf_vram_note
+  total="$(shard_tres CfgTRES)"; total="${total:-0}"
+  alloc="$(shard_tres AllocTRES)"; alloc="${alloc:-0}"
+  free=$(( total - alloc ))
+  if [ "${free}" -lt "${GPU_SHARDS}" ]; then
+    echo "NOTE: ${free} of ${total} GPU slices are free and this session asks for ${GPU_SHARDS}, so it will WAIT behind:"
+    squeue -t R -h -o '  %u  %j  %b  running %M'
+    echo "It starts automatically once enough slices free. Ctrl-C to give up waiting."
+    echo "To start sooner, ask for fewer slices:  JWST_GUI_SHARDS=2 jwst-gui ${MODE}"
+  fi
+}
+
+pf_local_gpu_note() {
+  local total alloc free mib gb
+  case "${LOCAL_GPU_SHARDS}" in ''|*[!0-9]*|0) die "invalid JWST_LOCAL_GUI_SHARDS=${LOCAL_GPU_SHARDS}" "set a positive slice count" ;; esac
+  case "${LOCAL_GPU_TYPE}" in ''|*[!a-zA-Z0-9_:-]*) die "invalid JWST_LOCAL_GUI_GRES_TYPE=${LOCAL_GPU_TYPE}" "use a Slurm GRES type such as admin, l4, or mig:dt" ;; esac
+  mib=$(( LOCAL_GPU_SHARDS * SHARD_MIB ))
+  gb=$(awk -v m="${mib}" 'BEGIN{printf "%.1f", int(m/1024*10)/10}')
+  total="$(typed_shard_tres "${LOCAL_GPU_TYPE}" CfgTRES)"; total="${total:-0}"
+  alloc="$(typed_shard_tres "${LOCAL_GPU_TYPE}" AllocTRES)"; alloc="${alloc:-0}"
+  free=$(( total - alloc ))
+  echo "GPU: ${LOCAL_GPU_SHARDS} ${LOCAL_GPU_TYPE} slice(s) = ${gb} GB of VRAM on ${LOCAL_PARTITION}"
+  if [ "${free}" -lt "${LOCAL_GPU_SHARDS}" ]; then
+    echo "NOTE: ${free} of ${total} ${LOCAL_GPU_TYPE} slices are free, so this native GUI will wait in Slurm."
+  fi
+}
+
+pct_to_shards() {
+  local pct="$1" total="$2"
+  case "${pct}" in ''|*[!0-9]*) return 1 ;; esac
+  case "${total}" in ''|*[!0-9]*|0) return 1 ;; esac
+  if [ "${pct}" -lt 1 ] || [ "${pct}" -gt 100 ]; then return 1; fi
+  awk -v p="${pct}" -v t="${total}" 'BEGIN{ n=int(p*t/100 + 0.5); if (n<1) n=1; if (n>t) n=t; print n }'
+}
+
+mib_to_gb() {
+  awk -v m="${1:-0}" 'BEGIN{ printf "%.1f", int(m/1024*10)/10 }'
+}
+
+gpu_type_shard_count() {
+  case "$1" in
+    mig:*) echo "${GPU_MIG_SEAT_COUNT:-8}" ;;
+    "${GPU_SHARD_A2_TYPE:-a2}") echo "${GPU_SHARD_A2_COUNT:-4}" ;;
+    "${GPU_SHARD_L4_TYPE:-l4}") echo "${GPU_SHARD_L4_COUNT:-7}" ;;
+    *) echo "${GPU_SHARD_COUNT:-32}" ;;
+  esac
+}
+
+gpu_type_vram_cfg_mib() {
+  case "$1" in
+    mig:*) echo "${GPU_MIG_INSTANCE_TOTAL_MIB:-0}" ;;
+    "${GPU_SHARD_A2_TYPE:-a2}") echo "${GPU_SHARD_A2_VRAM_TOTAL_MIB:-0}" ;;
+    "${GPU_SHARD_L4_TYPE:-l4}") echo "${GPU_SHARD_L4_VRAM_TOTAL_MIB:-0}" ;;
+    *) echo "${GPU_SHARD_VRAM_TOTAL_MIB:-0}" ;;
+  esac
+}
+
+gpu_type_device() {
+  case "$1" in
+    "${GPU_SHARD_USER_TYPE:-user}") printf '%s' "${GPU_SHARD_DEVICE:-}" ;;
+    "${GPU_SHARD_ADMIN_TYPE:-admin}") printf '%s' "${GPU_SHARD_ADMIN_DEVICE:-}" ;;
+    "${GPU_SHARD_A2_TYPE:-a2}") printf '%s' "${GPU_SHARD_A2_DEVICE:-}" ;;
+    "${GPU_SHARD_L4_TYPE:-l4}") printf '%s' "${GPU_SHARD_L4_DEVICE:-}" ;;
+  esac
+}
+
+local_gpu_is_admin_uid() {
+  case ",${JWST_LOCAL_GUI_ADMIN_UIDS:-${ADMIN_UIDS:-0,1000}}," in
+    *,"$(id -u)",*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+local_gpu_allowed_types() {
+  if [ "${MIG_MODE}" = "1" ]; then
+    # the team card is cut into MIG instances; shard:user no longer exists as a gres
+    local pool; while IFS= read -r pool; do [ -n "${pool}" ] && printf 'mig:%s\n' "${pool}"; done < <(local_mig_allowed_pools)
+  else
+    printf '%s\n' "${GPU_SHARD_USER_TYPE:-user}"
+  fi
+  local_gpu_is_admin_uid || return 0
+  printf '%s\n' "${GPU_SHARD_ADMIN_TYPE:-admin}" "${GPU_SHARD_L4_TYPE:-l4}" "${GPU_SHARD_A2_TYPE:-a2}"
+}
+
+local_gpu_proc_for_minor() {
+  local minor="$1" f line
+  for f in /proc/driver/nvidia/gpus/*/information; do
+    [ -r "${f}" ] || continue
+    line="$(awk -v want="${minor}" '
+      /^Model:/ { sub(/^Model:[ \t]*/, ""); model=$0 }
+      /^GPU UUID:/ { uuid=$3 }
+      /^Device Minor:/ { minor=$3 }
+      END { if (minor==want && uuid!="") printf "%s\t%s\n", uuid, model }
+    ' "${f}")"
+    [ -n "${line}" ] && { printf '%s\n' "${line}"; return 0; }
+  done
+  return 1
+}
+
+parse_share_input() {
+  local raw="$1" total="$2" v
+  v="$(printf '%s' "${raw}" | tr -d '[:space:]')"
+  case "${v}" in
+    *%) v="${v%\%}"; pct_to_shards "${v}" "${total}" ;;
+    *)
+      case "${v}" in ''|*[!0-9]*|0) return 1 ;; esac
+      [ "${v}" -gt "${total}" ] && v="${total}"
+      printf '%s\n' "${v}"
+      ;;
+  esac
+}
+
+apply_local_gpu_share_from_pct() {
+  [ "${LOCAL_GPU_PCT_EXPLICIT}" = "1" ] || return 0
+  [ "${LOCAL_GPU_SHARDS_EXPLICIT}" = "1" ] && return 0
+  local total n
+  total="$(gpu_type_shard_count "${LOCAL_GPU_TYPE}")"
+  n="$(pct_to_shards "${LOCAL_GPU_PCT}" "${total}")" \
+    || die "invalid JWST_LOCAL_GUI_PCT=${LOCAL_GPU_PCT}" "set an integer 1-100"
+  LOCAL_GPU_SHARDS="${n}"
+}
+
+# Prompt for card and slice share on native launches unless both are already set.
+pick_local_gpu_should_run() {
+  [ "${GUI_TRANSPORT}" = "local" ] || return 1
+  [ "${GUI_PICK_GPU}" = "0" ] && return 1
+  if [ "${LOCAL_GPU_TYPE_EXPLICIT}" = "1" ] && { [ "${LOCAL_GPU_SHARDS_EXPLICIT}" = "1" ] || [ "${LOCAL_GPU_PCT_EXPLICIT}" = "1" ]; }; then
+    [ "${GUI_PICK_GPU}" = "1" ] || return 1
+  fi
+  [ "${GUI_PICK_GPU}" = "1" ] && return 0
+  if [ -n "${DISPLAY:-}" ] && command -v zenity >/dev/null 2>&1 && [ "${GUI_PICK_UI}" != "tty" ]; then
+    return 0
+  fi
+  [ -t 0 ] && [ -t 1 ]
+}
+
+local_gpu_load_inventory() {
+  local type device minor info uuid model csv name tot_mib used_mib util alloc cfg free note
+  _gpu_n=0
+  _gpu_types=(); _gpu_names=(); _gpu_total=(); _gpu_free=()
+  _gpu_vram=(); _gpu_used=(); _gpu_util=(); _gpu_notes=(); _gpu_present=()
+  local present
+  while IFS= read -r type; do
+    [ -n "${type}" ] || continue
+    uuid=""; present="n/a"
+    cfg="$(typed_shard_tres "${type}" CfgTRES)"
+    cfg="${cfg:-$(gpu_type_shard_count "${type}")}"
+    alloc="$(typed_shard_tres "${type}" AllocTRES)"; alloc="${alloc:-0}"
+    free=$(( cfg - alloc ))
+    [ "${free}" -lt 0 ] && free=0
+    name="${type}"
+    tot_mib="$(gpu_type_vram_cfg_mib "${type}")"
+    used_mib=""
+    util=""
+    device="$(gpu_type_device "${type}")"
+    minor="${device##*/nvidia}"
+    case "${minor}" in ''|*[!0-9]*) minor="" ;; esac
+    if case "${type}" in mig:*) true ;; *) false ;; esac; then
+      # a MIG instance: live memory through NVML, since nvidia-smi --query-gpu refuses a MIG UUID
+      uuid="$(mig_pool_uuid "${type#mig:}")"
+      name="MIG instance ${type#mig:} (1/4 of the team card)"
+      if [ -n "${uuid}" ] && [ -x "${MIG_MEM_HELPER}" ]; then
+        csv="$("${MIG_MEM_HELPER}" "${uuid}" 2>/dev/null | head -1)"
+        case "${csv}" in
+          *error*|'') ;;
+          *) read -r _ used_mib _ tot_mib <<EOF
+${csv}
+EOF
+          ;;
+        esac
+      fi
+    elif [ -n "${minor}" ] && info="$(local_gpu_proc_for_minor "${minor}")"; then
+      uuid="${info%%$'\t'*}"
+      model="${info#*$'\t'}"
+      [ -n "${model}" ] && name="${model}"
+      csv="$(nvidia-smi -i "${uuid}" --query-gpu=name,memory.total,memory.used,utilization.gpu --format=csv,noheader,nounits 2>/dev/null || true)"
+      if [ -n "${csv}" ]; then
+        IFS=',' read -r name tot_mib used_mib util <<EOF
+${csv}
+EOF
+        name="$(printf '%s' "${name}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+        tot_mib="$(printf '%s' "${tot_mib}" | tr -d ' ')"
+        used_mib="$(printf '%s' "${used_mib}" | tr -d ' ')"
+        util="$(printf '%s' "${util}" | tr -d ' ')"
+      fi
+    fi
+    note="ready"
+    # a native window can only come from a device the X server presents from (D-220); measured, not assumed
+    if [ "${GUI_TRANSPORT}" = "local" ] && [ -n "${uuid}" ]; then present="$(present_flag "${uuid}")"; fi
+    if [ "${GUI_TRANSPORT}" = "local" ] && [ "${present}" != "yes" ] && [ "${present}" != "n/a" ]; then
+      note="cannot present a native window (X server does not own it; present=${present})"
+    elif [ "${free}" -le 0 ]; then
+      note="full, will wait"
+    elif [ "${type}" = "${GPU_SHARD_A2_TYPE:-a2}" ] || [ "${type}" = "${GPU_SHARD_L4_TYPE:-l4}" ]; then
+      note="resident services"
+    fi
+    _gpu_present+=("${present}")
+    _gpu_types+=("${type}")
+    _gpu_names+=("${name}")
+    _gpu_total+=("${cfg}")
+    _gpu_free+=("${free}")
+    _gpu_vram+=("${tot_mib:-0}")
+    _gpu_used+=("${used_mib}")
+    _gpu_util+=("${util}")
+    _gpu_notes+=("${note}")
+    _gpu_n=$((_gpu_n + 1))
+  done < <(local_gpu_allowed_types)
+}
+
+local_gpu_recommend_type() {
+  # the recommendation is the candidate with the most free VRAM when NVML answered, else the most
+  # free slices; MIG pools, the shared card, and the admin card compete, the small service cards do not
+  local i best="" best_score=-1 score
+  for i in "${!_gpu_types[@]}"; do
+    case "${_gpu_types[$i]}" in
+      mig:*|"${GPU_SHARD_USER_TYPE:-user}"|"${GPU_SHARD_ADMIN_TYPE:-admin}") ;;
+      *) continue ;;
+    esac
+    [ "${_gpu_free[$i]}" -le 0 ] && continue
+    # never recommend a device that cannot present for a native window
+    [ "${GUI_TRANSPORT}" = "local" ] && [ "${_gpu_present[$i]:-n/a}" != "yes" ] && [ "${_gpu_present[$i]:-n/a}" != "n/a" ] && continue
+    if [ -n "${_gpu_used[$i]}" ] && [ "${_gpu_vram[$i]:-0}" -gt 0 ]; then
+      score=$(( _gpu_vram[$i] - _gpu_used[$i] ))
+    else
+      score=$(( _gpu_free[$i] * SHARD_MIB ))
+    fi
+    if [ "${score}" -gt "${best_score}" ]; then
+      best="${_gpu_types[$i]}"
+      best_score="${score}"
+    fi
+  done
+  if [ -z "${best}" ] && [ "${GUI_TRANSPORT}" = "local" ]; then
+    # nothing presentable has room: still name a presentable card (it waits in Slurm) rather than one that cannot open a window
+    for i in "${!_gpu_types[@]}"; do
+      [ "${_gpu_present[$i]:-n/a}" = "yes" ] && { best="${_gpu_types[$i]}"; break; }
+    done
+  fi
+  [ -n "${best}" ] || best="${_gpu_types[0]:-${GPU_SHARD_ADMIN_TYPE:-admin}}"
+  printf '%s\n' "${best}"
+}
+
+local_gpu_index_of_type() {
+  local i
+  for i in "${!_gpu_types[@]}"; do
+    [ "${_gpu_types[$i]}" = "$1" ] && { echo "${i}"; return 0; }
+  done
+  return 1
+}
+
+local_gpu_print_inventory() {
+  local i used_s vram_s util_s
+  echo "GPU inventory for ${USER} (slice budget $(mib_to_gb "${SHARD_MIB}") GB each):"
+  for i in "${!_gpu_types[@]}"; do
+    vram_s="$(mib_to_gb "${_gpu_vram[$i]}")"
+    if [ -n "${_gpu_used[$i]}" ]; then
+      used_s="$(mib_to_gb "${_gpu_used[$i]}")/${vram_s} GB used"
+    else
+      used_s="${vram_s} GB total"
+    fi
+    util_s=""
+    [ -n "${_gpu_util[$i]}" ] && util_s=" util=${_gpu_util[$i]}%"
+    echo "GPU type=${_gpu_types[$i]} name=${_gpu_names[$i]} slices_free=${_gpu_free[$i]}/${_gpu_total[$i]} vram=${used_s}${util_s} presents_window=${_gpu_present[$i]:-n/a} note=${_gpu_notes[$i]}"
+  done
+}
+
+# assert_local_presentable TYPE : a native launch on a device the X server cannot present from is refused here,
+# before Slurm, instead of failing 30 s later inside Kit ("Failed to find a graphics and/or presenting queue")
+assert_local_presentable() {
+  local type="$1" idx present
+  [ "${GUI_TRANSPORT}" = "local" ] || return 0
+  idx="$(local_gpu_index_of_type "${type}")" || return 0
+  present="${_gpu_present[$idx]:-n/a}"
+  case "${present}" in
+    yes|n/a) return 0 ;;
+    unknown) die "cannot tell whether ${type} can present a window: ${_PRESENT_PROBE_ERR}" "fix the vulkaninfo probe on DISPLAY=${DISPLAY:-unset}, or use JWST_GUI_TRANSPORT=webrtc from a laptop" ;;
+    *) die "${type} (${_gpu_names[$idx]}) cannot present a native window on ${DISPLAY:-:0}: the X server does not own that device (vulkaninfo present support = ${present}, D-220)" \
+           "pick a card marked presents_window=yes (jwst-gui gpus); nothing streams from the console launchers" ;;
+  esac
+}
+
+pick_local_gpu_cancelled() {
+  echo "Launch cancelled: no GPU was chosen."
+  exit 0
+}
+
+pick_local_gpu_confirm_wait() {
+  local idx="$1" name="${_gpu_names[$1]}" free="${_gpu_free[$1]}" total="${_gpu_total[$1]}"
+  local need_mib free_mib text
+  need_mib=$(( LOCAL_GPU_SHARDS * SHARD_MIB ))
+  text=""
+  if [ "${free}" -lt "${LOCAL_GPU_SHARDS}" ]; then
+    text="Only ${free} of ${total} slices are free on ${name}. This session asks for ${LOCAL_GPU_SHARDS} and will wait in Slurm."
+  fi
+  if [ -n "${_gpu_used[$idx]}" ] && [ -n "${_gpu_vram[$idx]}" ]; then
+    free_mib=$(( ${_gpu_vram[$idx]} - ${_gpu_used[$idx]} ))
+    if [ "${free_mib}" -lt "${need_mib}" ]; then
+      if [ -n "${text}" ]; then text="${text} "; fi
+      text="${text}Live free VRAM is $(mib_to_gb "${free_mib}") GB and this share budgets $(mib_to_gb "${need_mib}") GB."
+    fi
+  fi
+  [ -n "${text}" ] || return 0
+  if [ -n "${DISPLAY:-}" ] && command -v zenity >/dev/null 2>&1 && [ "${GUI_PICK_UI}" != "tty" ]; then
+    zenity --question --modal --width=520 --title="GPU share will wait or oversubscribe" \
+      --text="${text} Launch anyway?" >/dev/null || return 1
+  else
+    printf '%s Launch anyway? [y/N] ' "${text}"
+    local ans=""
+    read -r ans || return 1
+    case "${ans}" in y|Y|yes|YES) return 0 ;; *) return 1 ;; esac
+  fi
+}
+
+pick_local_gpu_zenity() {
+  local i rec sel args=() slice_gb idx key n raw
+  rec="$(local_gpu_recommend_type)"
+  slice_gb="$(mib_to_gb "${SHARD_MIB}")"
+  args=(--list --radiolist --modal --width=820 --height=360 --print-column=2
+    --title="Choose GPU" --ok-label=Next --cancel-label=Cancel
+    --text="Choose the GPU for this native session. Each slice is a ${slice_gb} GB VRAM budget."
+    --column=Pick --column=Type --column=Card --column=Memory --column=Slices --column=Note)
+  for i in "${!_gpu_types[@]}"; do
+    if [ "${LOCAL_GPU_TYPE_EXPLICIT}" = "1" ] && [ "${_gpu_types[$i]}" = "${LOCAL_GPU_TYPE}" ]; then
+      args+=(TRUE)
+    elif [ "${LOCAL_GPU_TYPE_EXPLICIT}" != "1" ] && [ "${_gpu_types[$i]}" = "${rec}" ]; then
+      args+=(TRUE)
+    else
+      args+=(FALSE)
+    fi
+    args+=("${_gpu_types[$i]}" "${_gpu_names[$i]}")
+    if [ -n "${_gpu_used[$i]}" ]; then
+      args+=("$(mib_to_gb "${_gpu_used[$i]}") / $(mib_to_gb "${_gpu_vram[$i]}") GB used")
+    else
+      args+=("$(mib_to_gb "${_gpu_vram[$i]}") GB")
+    fi
+    args+=("${_gpu_free[$i]} / ${_gpu_total[$i]} free")
+    if [ "${_gpu_types[$i]}" = "${rec}" ] && [ "${_gpu_notes[$i]}" = "ready" ]; then
+      args+=("recommended")
+    else
+      args+=("${_gpu_notes[$i]}")
+    fi
+  done
+  sel="$(zenity "${args[@]}")" || return 1
+  [ -n "${sel}" ] || return 1
+  LOCAL_GPU_TYPE="${sel}"
+  idx="$(local_gpu_index_of_type "${LOCAL_GPU_TYPE}")" || return 1
+  assert_local_presentable "${LOCAL_GPU_TYPE}"
+  if [ "${LOCAL_GPU_SHARDS_EXPLICIT}" = "1" ] || [ "${LOCAL_GPU_PCT_EXPLICIT}" = "1" ]; then
+    apply_local_gpu_share_from_pct
+  else
+    args=(--list --radiolist --modal --width=640 --height=360 --print-column=2
+      --title="GPU share" --ok-label=Launch --cancel-label=Cancel
+      --text="How much of ${_gpu_names[$idx]} should this session hold? ${_gpu_free[$idx]} of ${_gpu_total[$idx]} slices are free."
+      --column=Pick --column=Key --column=Share --column=Slices --column=VRAM)
+    local pct seen=" " default_n
+    default_n="$(pct_to_shards 25 "${_gpu_total[$idx]}" 2>/dev/null || echo "${LOCAL_GPU_SHARDS}")"
+    [ "${LOCAL_GPU_SHARDS_EXPLICIT}" = "1" ] && default_n="${LOCAL_GPU_SHARDS}"
+    for pct in ${GUI_PICK_PCTS}; do
+      n="$(pct_to_shards "${pct}" "${_gpu_total[$idx]}")" || continue
+      case "${seen}" in *" ${n} "*) continue ;; esac
+      seen="${seen}${n} "
+      if [ "${n}" = "${default_n}" ]; then args+=(TRUE); else args+=(FALSE); fi
+      args+=("${pct}" "${pct}%" "${n}" "$(mib_to_gb $(( n * SHARD_MIB ))) GB")
+    done
+    args+=(FALSE custom "Custom..." "-" "type slices or percent")
+    key="$(zenity "${args[@]}")" || return 1
+    [ -n "${key}" ] || return 1
+    if [ "${key}" = "custom" ]; then
+      raw="$(zenity --entry --modal --width=480 --title="Custom GPU share" \
+        --text="Enter a slice count (1-${_gpu_total[$idx]}) or a percent (for example 25%).")" || return 1
+      n="$(parse_share_input "${raw}" "${_gpu_total[$idx]}")" \
+        || die "invalid share '${raw}'" "use a slice count or a percent such as 25%"
+    else
+      n="$(pct_to_shards "${key}" "${_gpu_total[$idx]}")" || return 1
+    fi
+    LOCAL_GPU_SHARDS="${n}"
+  fi
+  pick_local_gpu_confirm_wait "${idx}"
+}
+
+pick_local_gpu_tty() {
+  local i rec idx n raw
+  rec="$(local_gpu_recommend_type)"
+  echo "Choose the GPU for this native session (each slice is $(mib_to_gb "${SHARD_MIB}") GB):"
+  for i in "${!_gpu_types[@]}"; do
+    printf '  %s) type=%s  %s  slices_free=%s/%s  note=%s\n' \
+      "$((i + 1))" "${_gpu_types[$i]}" "${_gpu_names[$i]}" "${_gpu_free[$i]}" "${_gpu_total[$i]}" "${_gpu_notes[$i]}"
+  done
+  if [ "${LOCAL_GPU_TYPE_EXPLICIT}" = "1" ]; then
+    echo "Using JWST_LOCAL_GUI_GRES_TYPE=${LOCAL_GPU_TYPE}"
+  else
+    printf 'GPU number [%s]: ' "$(( $(local_gpu_index_of_type "${rec}") + 1 ))"
+    raw=""
+    read -r raw || return 1
+    [ -z "${raw}" ] && raw="$(( $(local_gpu_index_of_type "${rec}") + 1 ))"
+    case "${raw}" in ''|*[!0-9]*) return 1 ;; esac
+    i=$(( raw - 1 ))
+    [ "${i}" -ge 0 ] && [ "${i}" -lt "${_gpu_n}" ] || return 1
+    LOCAL_GPU_TYPE="${_gpu_types[$i]}"
+  fi
+  idx="$(local_gpu_index_of_type "${LOCAL_GPU_TYPE}")" || return 1
+  assert_local_presentable "${LOCAL_GPU_TYPE}"
+  if [ "${LOCAL_GPU_SHARDS_EXPLICIT}" = "1" ] || [ "${LOCAL_GPU_PCT_EXPLICIT}" = "1" ]; then
+    apply_local_gpu_share_from_pct
+  else
+    echo "Share of ${_gpu_names[$idx]} (${_gpu_free[$idx]}/${_gpu_total[$idx]} slices free). Presets: ${GUI_PICK_PCTS} percent, or type a slice count."
+    printf 'Share [25%%]: '
+    raw=""
+    read -r raw || return 1
+    [ -z "${raw}" ] && raw="25%"
+    n="$(parse_share_input "${raw}" "${_gpu_total[$idx]}")" \
+      || die "invalid share '${raw}'" "use a slice count or a percent such as 25%"
+    LOCAL_GPU_SHARDS="${n}"
+  fi
+  pick_local_gpu_confirm_wait "${idx}"
+}
+
+pick_local_gpu() {
+  apply_local_gpu_share_from_pct
+  pick_local_gpu_should_run || return 0
+  local_gpu_load_inventory
+  [ "${_gpu_n}" -gt 0 ] || die "no GPU types are visible to this account" "run: jwst-gui gpus"
+  local_gpu_print_inventory
+  echo "Choose the GPU and how much of it this session should hold before Slurm submits."
+  if [ -n "${DISPLAY:-}" ] && command -v zenity >/dev/null 2>&1 && [ "${GUI_PICK_UI}" != "tty" ]; then
+    pick_local_gpu_zenity || pick_local_gpu_cancelled
+  else
+    [ -t 0 ] && [ -t 1 ] || die "cannot prompt for a GPU without a display or terminal" \
+      "set JWST_LOCAL_GUI_GRES_TYPE and JWST_LOCAL_GUI_SHARDS (or JWST_LOCAL_GUI_PCT)"
+    pick_local_gpu_tty || pick_local_gpu_cancelled
+  fi
+  echo "Selected GPU type=${LOCAL_GPU_TYPE} slices=${LOCAL_GPU_SHARDS} vram=$(mib_to_gb $(( LOCAL_GPU_SHARDS * SHARD_MIB ))) GB"
+}
+
+apply_local_gpu_share_from_pct
+
+# Every session gets its own signaling/media ports. Slot search starts at a
+# per-user offset so reruns land on the same ports when free.
+# ---- warm seat pool (jwst-ov-pool broker) ----------------------------------
+pool_call() {
+  python3 - "${OV_POOL_SOCK}" "$1" <<'PYEOF'
+import json, socket, sys
+try:
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.connect(sys.argv[1])
+    s.sendall(sys.argv[2].encode())
+    s.shutdown(socket.SHUT_WR)
+    buf = b""
+    while True:
+        c = s.recv(65536)
+        if not c:
+            break
+        buf += c
+    print(buf.decode())
+except OSError as e:
+    print(json.dumps({"ok": False, "detail": f"broker unreachable: {e}"}))
+PYEOF
+}
+
+pool_client_ip() {
+  local ip="${SSH_CLIENT:-}"; ip="${ip%% *}"
+  [ -z "${ip}" ] && { ip="${SSH_CONNECTION:-}"; ip="${ip%% *}"; }
+  echo "${ip}"
+}
+
+# Try to hand the caller their team's warm seat. Returns 0 when a connect block
+# was printed (nothing to launch), 3 when queued behind the holder, 1 when the
+# pool cannot serve (fall through to a cold session).
+pool_try_checkout() {
+  [ "${JWST_GUI_POOL:-1}" = "1" ] || return 1
+  [ -S "${OV_POOL_SOCK}" ] || return 1
+  local ip resp ok
+  ip="$(pool_client_ip)"
+  resp="$(pool_call "{\"verb\":\"checkout\"${ip:+,\"client_ip\":\"${ip}\"}}")"
+  ok="$(printf '%s' "${resp}" | python3 -c 'import json,sys; r=json.load(sys.stdin); print("ok" if r.get("ok") else ("queued" if r.get("queued") else "no"))' 2>/dev/null)"
+  if [ "${ok}" = "ok" ]; then
+    python3 -c '
+import json, sys
+r = json.loads(sys.argv[1])
+sep = "-" * 66
+print(sep)
+print("WARM SEAT ({} team) - already loaded, connect now:".format(r["seat"]))
+print("  Server = {}   Signal port = {}   Stream port = {}".format(
+    r["public_ip"], r["signal_port"], r["media_port"]))
+print("Stage: {}".format(r["stage"]))
+print("Type the IP exactly - \"jwst-ws\" does not resolve inside the client on Windows.")
+if r.get("public_ip") == r.get("tailnet_ip"):
+    print("Remote path: check on YOUR laptop that tailscale is direct, not relayed:")
+    print("  tailscale status | grep jwst-ws   ->  \"direct\" is good; \"relay\" means slow frames")
+q = r.get("queue") or []
+if q:
+    print("Waiting behind you: {} (suggested session {} min)".format(
+        ", ".join(q), int(r["suggested_session_s"] / 60)))
+print("Agent/IDE control: point your mcp.json at /data/shared/bin/jwst-mcp-seat (see the README).")
+print("When done: jwst-gui release   (the seat resets and goes back to your team)")
+print(sep)' "${resp}"
+    return 0
+  fi
+  if [ "${ok}" = "queued" ]; then
+    python3 -c '
+import json, sys
+r = json.loads(sys.argv[1])
+print("SEAT BUSY: {}".format(r.get("detail")))
+print("Run again to re-check, or start a cold session instead: JWST_GUI_COLD=1 jwst-gui isaac")' "${resp}"
+    return 3
+  fi
+  return 1
+}
+
+export_stream_env() {
+  export JWST_STREAM_PUBLIC_IP="${JWST_STREAM_PUBLIC_IP:-$(ts_self_ip4)}"
+  if [ -z "${JWST_STREAM_SIGNAL_PORT:-}" ]; then
+    local start=$(( $(id -u) % SLOT_MAX )) i slot port
+    for i in $(seq 0 $((SLOT_MAX - 1))); do
+      slot=$(( (start + i) % SLOT_MAX ))
+      case ",${RESERVED_SLOTS}," in *,"${slot}",*) continue ;; esac
+      port=$(( SLOT_BASE_TCP + slot ))
+      if ! ss -tln "( sport = :${port} )" | grep -q ":${port}"; then
+        export JWST_STREAM_SIGNAL_PORT="${port}"
+        export JWST_STREAM_UDP_PORT=$(( SLOT_BASE_UDP + slot ))
+        return 0
+      fi
+    done
+    die "all ${SLOT_MAX} streaming port slots are busy (sessions: $(squeue -t R -h -o '%u:%j' | tr '\n' ' '))" \
+        "wait for a session to end (File > Exit frees it) or coordinate in the team chat"
+  fi
+  export JWST_STREAM_UDP_PORT="${JWST_STREAM_UDP_PORT:-$(( SLOT_BASE_UDP + JWST_STREAM_SIGNAL_PORT - SLOT_BASE_TCP ))}"
+}
 
 print_connect() {
   cat <<EOF
-
 ------------------------------------------------------------------
-The app is starting on a GPU. When you see the "loaded" line above:
-  1. On your laptop, open the Isaac Sim WebRTC Streaming Client.
-     - Download once from:
-       https://docs.isaacsim.omniverse.nvidia.com/5.1.0/installation/download.html
-     - A Linux copy is on the box at:
-       ${CLIENT}
-  2. Server = jwst-ws  (signaling TCP 49100, media UDP 47998; open on Tailscale)
-  3. Click Connect. Open a stage from File > Open, e.g. /data/shared/assets/
-No SSH client? Start this same command from a JupyterHub browser terminal
-  (http://jwst-ws:8000  ->  New  ->  Terminal). You still connect the viewer
-  the same way. If you cannot install the viewer at all, use:  jwst-gui render
-Exit the app (File > Exit) when done so the GPU frees for others.
+Connect the Isaac Sim WebRTC Streaming Client 2.0 from your laptop
+(downloads for every OS: ${CLIENT_PKG_DIR}/ or
+ https://docs.isaacsim.omniverse.nvidia.com/latest/installation/download.html):
+  Server = ${JWST_STREAM_PUBLIC_IP}   Signal port = ${JWST_STREAM_SIGNAL_PORT}   Stream port = ${JWST_STREAM_UDP_PORT}
+Type the IP exactly - "jwst-ws" does not resolve inside the client on
+Windows. Wait for the READY line below before clicking Connect.
+On this machine instead: jwst-gui viewer (Server 127.0.0.1, same ports).
+File > Exit in the app when done, so the GPU frees for others.
 ------------------------------------------------------------------
 EOF
 }
 
-case "$MODE" in
-  isaac)
+configure_visual_transport() {
+  APP_MOUNT_SUFFIX=""
+  APP_CONTAINER_ENV="JWST_GUI_TRANSPORT"
+  APP_COMMAND_ENV=(env "JWST_GUI_TRANSPORT=${GUI_TRANSPORT}")
+  if [ "${GUI_TRANSPORT}" = "local" ]; then
+    pf_local_display
+    pick_local_gpu
+    # an explicit JWST_LOCAL_GUI_GRES_TYPE skips the picker, so the presentability check runs here as well
+    [ "${_gpu_n:-0}" -gt 0 ] || local_gpu_load_inventory
+    assert_local_presentable "${LOCAL_GPU_TYPE}"
+    pf_local_gpu_note
+    APP_PARTITION="${LOCAL_PARTITION}"
+    LOCAL_PIN_UUID=""
+    LOCAL_PIN_CMD=""
+    case "${LOCAL_GPU_TYPE}" in
+      mig:*)
+        # a MIG pool grant is file-less: it reserves slices but constrains no device, so the session
+        # pins its instance itself (the same pattern the seat batch script uses)
+        APP_GRES="${LOCAL_GPU_TYPE}:${LOCAL_GPU_SHARDS}"
+        LOCAL_PIN_UUID="$(mig_pool_uuid "${LOCAL_GPU_TYPE#mig:}")"
+        [ -n "${LOCAL_PIN_UUID}" ] || die "no instance UUID for ${LOCAL_GPU_TYPE} in /etc/jwst/gpu-shard.env" "tell the admin (apmc5); GPU_MIG_<POOL>_UUID is missing"
+        export CUDA_VISIBLE_DEVICES="${LOCAL_PIN_UUID}" NVIDIA_VISIBLE_DEVICES="${LOCAL_PIN_UUID}"
+        APP_CONTAINER_ENV="${APP_CONTAINER_ENV},CUDA_VISIBLE_DEVICES,NVIDIA_VISIBLE_DEVICES"
+        LOCAL_PIN_CMD="export CUDA_VISIBLE_DEVICES='${LOCAL_PIN_UUID}';"
+        ;;
+      *) APP_GRES="shard:${LOCAL_GPU_TYPE}:${LOCAL_GPU_SHARDS}" ;;
+    esac
+    APP_MOUNT_SUFFIX=",${LOCAL_X11_MOUNTS}"
+    APP_CONTAINER_ENV="${APP_CONTAINER_ENV},DISPLAY,XAUTHORITY"
+    APP_COMMAND_ENV+=("DISPLAY=${LOCAL_DISPLAY_VALUE}" "XAUTHORITY=${LOCAL_XAUTH_CONTAINER}")
+    APP_READY_MSG="READY - the native application window is open on ${LOCAL_DISPLAY_VALUE}."
+  else
+    pf_tailscale
+    export_stream_env
     print_connect
-    exec jwst-stream isaac
+    pf_gpu_note
+    APP_PARTITION="${STREAM_PARTITION}"
+    APP_GRES="shard:${GPU_SHARDS}"
+    APP_CONTAINER_ENV="${APP_CONTAINER_ENV},JWST_STREAM_PUBLIC_IP,JWST_STREAM_UDP_PORT,JWST_STREAM_SIGNAL_PORT"
+    APP_READY_MSG="READY - connect the viewer now (ports above)."
+  fi
+}
+
+# run_quiet <name> <ready_regex> [ready_msg] -- <command...>
+# Full output -> log file. Terminal shows milestones, real errors, and a READY
+# banner when the app is up. Exits with the command's status; on failure prints
+# the last real error lines and the log path.
+run_quiet() {
+  local name="$1" ready="$2"; shift 2
+  local msg="READY - connect the viewer now (ports above)."
+  local allow="${ERR_ALLOW}"
+  [ "${GUI_TRANSPORT}" = "local" ] && allow="${ERR_ALLOW_LOCAL}"
+  [ "$1" != "--" ] && { msg="$1"; shift; }
+  [ "$1" = "--" ] && shift
+  local logf="${LOG_DIR}/${name}_$(date -u +%Y%m%dT%H%M%SZ).log"
+  if [ "${LIVE_LOG}" = "1" ]; then
+    # JWST_GUI_LIVE_LOG=1: every Kit line reaches the terminal as well as the file
+    echo "Log: ${logf}  (full application output, also streamed here live)"
+    "$@" 2>&1 | tee "${logf}" | stdbuf -oL awk -v ready="${ready}" -v msg="${msg}" '
+      { print }
+      $0 ~ ready && !shown { if (msg != "-") print msg; shown=1 }
+    '
+    local rc_live=${PIPESTATUS[0]}
+    if [ "${rc_live}" -ne 0 ] && [ "${rc_live}" -ne 130 ] && [ "${rc_live}" -ne 143 ]; then
+      echo "" >&2
+      echo "ERROR: ${name} exited with code ${rc_live}. Last real errors:" >&2
+      grep -aE '\[Error\]|ERROR|error:|Traceback|Killed|Out Of Memory' "${logf}" | grep -avE "${allow}" | tail -5 >&2
+    fi
+    return "${rc_live}"
+  fi
+  echo "Log: ${logf}  (full application output; terminal shows milestones only; JWST_GUI_LIVE_LOG=1 streams everything)"
+  "$@" 2>&1 | tee "${logf}" | stdbuf -oL awk -v ready="${ready}" -v msg="${msg}" -v allow="${allow}" '
+    $0 ~ ready && !shown { print; if (msg != "-") print msg; shown=1; next }
+    /srun:|Requesting|queued and waiting|has been allocated/ { print; next }
+    /fps step|drift|PILOT|SELFTEST|wrote |frame |thruster|debris|photo|report|impact|CONTACT|clearance|orbit safety|keep-out|collision|PHYSX DEMO|epoch|reward/ { print; next }
+    /\[Error\]|ERROR|Traceback/ { if ($0 !~ allow) print; next }
+  '
+  local rc=${PIPESTATUS[0]}
+  if [ "${rc}" -ne 0 ] && [ "${rc}" -ne 130 ] && [ "${rc}" -ne 143 ]; then
+    echo "" >&2
+    echo "ERROR: ${name} exited with code ${rc}. Last real errors:" >&2
+    grep -aE '\[Error\]|ERROR|error:|Traceback|Killed|Out Of Memory' "${logf}" | grep -avE "${allow}" | tail -5 >&2
+    echo "FIX:   read the full log: ${logf} - if it is not obvious, send that path to the admin (apmc5)" >&2
+  fi
+  return "${rc}"
+}
+
+# ---- direct native session: which GPU can present a window (D-220) ------------------------------
+# Whole cards a native window may target, in preference order: the team card (the X screen lives there since the
+# 2026-09-17 MIG exit) first, then the administrative card, then the service cards.
+DIRECT_CARD_TYPES="${JWST_GUI_DIRECT_CARDS:-${GPU_SHARD_USER_TYPE:-user},${GPU_SHARD_ADMIN_TYPE:-admin},${GPU_SHARD_L4_TYPE:-l4},${GPU_SHARD_A2_TYPE:-a2}}"
+DIRECT_CARD_SLICES="${JWST_GUI_CARD_SLICES:-4}"
+
+# present_uuid_set : the Vulkan device UUIDs (lowercase, no GPU-/MIG- prefix) from which the running X server can present
+# a window, measured with vulkaninfo on this display and cached for the run. This is the property Kit needs to open a
+# window (omni.rtx "Failed to find a graphics and/or presenting queue" otherwise); it is a measurement, not a table.
+_PRESENT_UUIDS=""; _PRESENT_PROBE_DONE=0; _PRESENT_PROBE_ERR=""
+present_uuid_set() {
+  [ "${_PRESENT_PROBE_DONE}" = "1" ] && return 0
+  _PRESENT_PROBE_DONE=1
+  local out disp="${LOCAL_DISPLAY_VALUE:-${DISPLAY:-:0}}" xauth="${LOCAL_XAUTH_HOST:-${XAUTHORITY:-}}"
+  command -v vulkaninfo >/dev/null 2>&1 || { _PRESENT_PROBE_ERR="vulkaninfo is not installed (package vulkan-tools)"; return 0; }
+  out="$(DISPLAY="${disp}" XAUTHORITY="${xauth}" timeout "${DIRECT_PRESENT_PROBE_S}" vulkaninfo 2>/dev/null)" \
+    || { _PRESENT_PROBE_ERR="vulkaninfo failed on DISPLAY=${disp} (cap ${DIRECT_PRESENT_PROBE_S}s)"; return 0; }
+  _PRESENT_UUIDS="$(printf '%s\n' "${out}" | python3 -c '
+import re, sys
+for block in re.split(r"(?m)^GPU\d+:\s*$", sys.stdin.read()):
+    m = re.search(r"deviceUUID\s*=\s*([0-9a-fA-F-]+)", block)
+    if m and re.search(r"present support\s*=\s*true", block):
+        print(m.group(1).lower())' | tr '\n' ' ')"
+}
+# present_flag UUID : yes|no|unknown for a GPU- or MIG- prefixed UUID
+present_flag() {
+  present_uuid_set
+  [ -n "${_PRESENT_PROBE_ERR}" ] && { echo unknown; return 0; }
+  local bare="${1#GPU-}"; bare="${bare#MIG-}"; bare="$(printf '%s' "${bare}" | tr 'A-F' 'a-f')"
+  case " ${_PRESENT_UUIDS} " in *" ${bare} "*) echo yes ;; *) echo no ;; esac
+}
+
+# direct_device_table : one tab-separated row per device the console could be asked to use:
+#   kind type uuid present free_mib total_mib free_slices total_slices holders name
+# kind is card (whole GPU, gres shard:<type>) or mig (instance, gres mig:<pool>). VRAM is live through NVML
+# (nvidia-smi for a card, jwst-mig-mem for an instance); slices are the node's typed gres minus RUNNING
+# allocations; holders are the running jobs on that gres. Cards come first, in DIRECT_CARD_TYPES order.
+direct_device_table() {
+  present_uuid_set
+  local pools="" pool
+  for pool in $(printf '%s' "${DIRECT_MIG_POOLS}" | tr ',' ' '); do pools="${pools}${pool}=$(mig_pool_uuid "${pool}"),"; done
+  JWST_PRESENT_UUIDS="${_PRESENT_UUIDS}" JWST_PRESENT_ERR="${_PRESENT_PROBE_ERR}" \
+  python3 - "${DIRECT_CARD_TYPES}" "${pools}" "${MIG_MEM_HELPER}" \
+    "${GPU_SHARD_ADMIN_TYPE:-admin}=${GPU_SHARD_ADMIN_DEVICE:-}" "${GPU_SHARD_L4_TYPE:-l4}=${GPU_SHARD_L4_DEVICE:-}" \
+    "${GPU_SHARD_A2_TYPE:-a2}=${GPU_SHARD_A2_DEVICE:-}" "${GPU_SHARD_USER_TYPE:-user}=${GPU_SHARD_DEVICE:-}" <<'PYEOF'
+import glob, json, os, re, subprocess, sys
+card_types = [t for t in sys.argv[1].split(",") if t]
+pools = [p.split("=", 1) for p in sys.argv[2].split(",") if p]
+helper = sys.argv[3]
+type_dev = dict(a.split("=", 1) for a in sys.argv[4:])
+present = set(os.environ.get("JWST_PRESENT_UUIDS", "").split())
+probe_err = os.environ.get("JWST_PRESENT_ERR", "")
+def flag(uuid):
+    if probe_err:
+        return "unknown"
+    return "yes" if uuid.split("-", 1)[1].lower() in present else "no"
+minor_uuid = {}
+for f in glob.glob("/proc/driver/nvidia/gpus/*/information"):
+    try:
+        text = open(f, encoding="utf-8", errors="replace").read()
+    except OSError:
+        continue
+    mu, mm = re.search(r"GPU UUID:\s*(\S+)", text), re.search(r"Device Minor:\s*(\d+)", text)
+    if mu and mm:
+        minor_uuid[mm.group(1)] = mu.group(1)
+cards = {}
+q = subprocess.run(["nvidia-smi", "--query-gpu=uuid,name,memory.total,memory.used", "--format=csv,noheader,nounits"],
+                   capture_output=True, text=True)
+for row in q.stdout.splitlines():
+    parts = [p.strip() for p in row.split(",")]
+    if len(parts) == 4 and parts[0].startswith("GPU-"):
+        cards[parts[0]] = {"name": parts[1], "total": int(parts[2]), "used": int(parts[3])}
+node = subprocess.run(["scontrol", "-o", "show", "node"], capture_output=True, text=True).stdout
+def tres(key, gres):
+    m = re.search(key + r"=(\S+)", node)
+    if not m:
+        return 0
+    m2 = re.search(re.escape(gres) + r"=(\d+)", m.group(1))
+    return int(m2.group(1)) if m2 else 0
+holders = {}
+for line in subprocess.run(["squeue", "-h", "-t", "R", "-o", "%u|%j|%b"], capture_output=True, text=True).stdout.splitlines():
+    user, job, gres = line.split("|", 2)
+    for item in gres.split(","):
+        m = re.match(r"gres/((?:shard|mig|gpu):[^:]+):(\d+)", item)
+        if m:
+            holders.setdefault(m.group(1), []).append(f"{user}:{job}({m.group(2)})")
+def emit(kind, typ, uuid, free_mib, total_mib, free_sl, total_sl, who, name):
+    print("\t".join(str(x) for x in (kind, typ, uuid, flag(uuid), free_mib, total_mib, free_sl, total_sl, who or "-", name)))
+for typ in card_types:
+    dev = type_dev.get(typ, "")
+    minor = dev.rsplit("nvidia", 1)[-1] if dev else ""
+    uuid = minor_uuid.get(minor)
+    if not uuid:
+        continue
+    c = cards.get(uuid, {})
+    total_sl, alloc = tres("CfgTRES", f"gres/shard:{typ}"), tres("AllocTRES", f"gres/shard:{typ}")
+    who = ";".join(holders.get(f"shard:{typ}", []) + holders.get(f"gpu:{typ}", []))
+    emit("card", typ, uuid, c.get("total", 0) - c.get("used", 0) if c else -1, c.get("total", -1), max(total_sl - alloc, 0), total_sl, who, c.get("name", typ))
+mem = {}
+try:
+    for gpu in json.loads(subprocess.run([helper, "--json"], capture_output=True, text=True, check=True).stdout):
+        for inst in gpu.get("mig", []):
+            mem[inst["uuid"]] = inst
+except (subprocess.CalledProcessError, ValueError, OSError, KeyError) as exc:
+    print(f"# MIG NVML inventory unavailable: {exc}", file=sys.stderr)
+for pool, uuid in pools:
+    if not uuid:
+        continue
+    inst = mem.get(uuid, {})
+    total_sl, alloc = tres("CfgTRES", f"gres/mig:{pool}"), tres("AllocTRES", f"gres/mig:{pool}")
+    who = ";".join(holders.get(f"mig:{pool}", []) + [f"{p['user']}:{p['pid']}({p['used_mib']}MiB)" for p in inst.get("procs", [])])
+    emit("mig", pool, uuid, inst.get("free_mib", -1), inst.get("total_mib", -1), max(total_sl - alloc, 0), total_sl, who, f"MIG instance {pool} (1/4 of the team card)")
+PYEOF
+}
+
+# direct_device_report : the table above for a person, with the measured present flag first
+direct_device_report() {
+  present_uuid_set
+  echo "  devices and whether the X server on ${LOCAL_DISPLAY_VALUE:-${DISPLAY:-:0}} can present a window from them (vulkaninfo, measured now):"
+  [ -n "${_PRESENT_PROBE_ERR}" ] && echo "    presentability unknown: ${_PRESENT_PROBE_ERR}"
+  direct_device_table | while IFS=$'\t' read -r kind type uuid present free_mib total_mib free_sl total_sl holders name; do
+    [ -n "${kind}" ] || continue
+    local gres="shard:${type}"; [ "${kind}" = "mig" ] && gres="mig:${type}"
+    if [ "${free_mib}" -ge 0 ] 2>/dev/null; then
+      printf '    %-12s present=%-7s free VRAM %6s / %-6s MiB   free slices %s/%s   holders: %s   %s\n' "${gres}" "${present}" "${free_mib}" "${total_mib}" "${free_sl}" "${total_sl}" "${holders}" "${name}"
+    else
+      printf '    %-12s present=%-7s VRAM unknown (NVML unavailable)   free slices %s/%s   holders: %s   %s\n' "${gres}" "${present}" "${free_sl}" "${total_sl}" "${holders}" "${name}"
+    fi
+  done
+}
+
+# direct_pick_device auto|display|<card type>|<mig pool> : choose the card for a native window.
+# auto: the first card in DIRECT_CARD_TYPES order that presents, has free slices, and clears the VRAM floor.
+# display|<type>: that card, checked, never substituted. A MIG pool is refused: the team card runs in MIG mode
+# with its display disabled and no instance can present (measured). JWST_GUI_WAIT=1 accepts a card whose
+# slices are all held and lets Slurm queue the session behind the holder. Sets DIRECT_TYPE, DIRECT_UUID, DIRECT_SLICES.
+direct_pick_device() {
+  local want="${1:-auto}" kind type uuid present free_mib total_mib free_sl total_sl holders name rejected="" rows mrow pool=""
+  local admin_type="${GPU_SHARD_ADMIN_TYPE:-admin}"
+  # auto and any are placement keywords; the autonomous team's pool of the same name is only reachable as mig:auto
+  case "${want}" in
+    any|auto|'') want="auto" ;;
+    display) want="${admin_type}" ;;
+    mig:*) pool="${want#mig:}" ;;
+    dt|bench|spare) pool="${want}" ;;
+  esac
+  DIRECT_TYPE=""; DIRECT_UUID=""; DIRECT_SLICES=""
+  rows="$(direct_device_table)"
+  if [ -n "${pool}" ]; then
+    mrow="$(printf '%s\n' "${rows}" | awk -F'\t' -v p="${pool}" '$1=="mig" && $2==p {print $4}')"
+    die "mig:${pool} cannot host a native window: the X server cannot present from a MIG instance (vulkaninfo present support = ${mrow:-no}; the team card runs in MIG mode with its display disabled, D-220)" \
+        "use the display card (JWST_GUI_DEVICE=display) or another card the X server owns; this launcher never streams"
+  fi
+  while IFS=$'\t' read -r kind type uuid present free_mib total_mib free_sl total_sl holders name; do
+    [ "${kind}" = "card" ] || continue
+    if [ "${want}" != "auto" ] && [ "${type}" != "${want}" ]; then continue; fi
+    if [ "${present}" != "yes" ]; then
+      rejected="${rejected}  shard:${type} (${name}): cannot present a window on ${LOCAL_DISPLAY_VALUE:-${DISPLAY:-:0}} (vulkaninfo present support = ${present}); the X server owns the display card only (AutoAddGPU false, /etc/X11/xorg.conf.d/10-jwst-display-ws-edition.conf)\n"; continue
+    fi
+    if [ "${free_sl}" -le 0 ] && [ "${DIRECT_WAIT}" != "1" ] && [ "${DIRECT_SCHEDULER}" = "slurm" ]; then
+      rejected="${rejected}  shard:${type} (${name}): 0 of ${total_sl} slices free, held by ${holders}\n"; continue
+    fi
+    if [ "${free_mib}" -ge 0 ] && [ "${free_mib}" -lt "${GUI_VRAM_MIN_MIB}" ] && [ "${DIRECT_WAIT}" != "1" ]; then
+      rejected="${rejected}  shard:${type} (${name}): ${free_mib} MiB free is below the JWST_GUI_VRAM_MIN_MIB=${GUI_VRAM_MIN_MIB} floor (holders ${holders})\n"; continue
+    fi
+    DIRECT_TYPE="${type}"; DIRECT_UUID="${uuid}"; DIRECT_SLICES="${DIRECT_CARD_SLICES}"
+    if [ "${DIRECT_SCHEDULER}" != "slurm" ]; then
+      echo "direct session target: shard:${type} (${name}, ${uuid}), free VRAM ${free_mib} MiB; scheduler off: the whole card, no slice budget (${holders} hold ${total_sl:-?}-${free_sl:-?} slices on it)"
+      return 0
+    fi
+    if [ "${free_sl}" -gt 0 ] && [ "${DIRECT_SLICES}" -gt "${free_sl}" ]; then
+      echo "NOTE: shard:${type} has ${free_sl} free slices; asking for ${free_sl} instead of ${DIRECT_CARD_SLICES} so the session starts now"
+      DIRECT_SLICES="${free_sl}"
+    fi
+    if [ "${free_sl}" -le 0 ]; then
+      echo "direct session target: shard:${type} (${name}, ${uuid}); all ${total_sl} slices are held by ${holders}; JWST_GUI_WAIT=1 so the session queues in Slurm and opens when ${DIRECT_SLICES} slice(s) free"
+    else
+      echo "direct session target: shard:${type} (${name}, ${uuid}), free VRAM ${free_mib} MiB, ${DIRECT_SLICES} slice(s) of ${free_sl} free; native window"
+    fi
+    return 0
+  done <<< "${rows}"
+  [ -n "${_PRESENT_PROBE_ERR}" ] && rejected="${rejected}  presentability could not be measured: ${_PRESENT_PROBE_ERR}\n"
+  printf '%b' "${rejected}" >&2
+  die "no GPU can open a native Isaac Sim window on ${LOCAL_DISPLAY_VALUE:-${DISPLAY:-:0}} right now" \
+      "free ${DIRECT_CARD_SLICES} slice(s) of shard:${admin_type} (the display card; its holders are named above), or JWST_GUI_WAIT=1 to queue behind them; this launcher never streams (a WebRTC session for a laptop is the explicit JWST_GUI_SEAT=cold path)"
+}
+
+# direct_demo_sequence PORT STAGE PRESET EXPOSURE EPOCH SCRIPT STATE_FILE POOL UUID LOG : wait for the
+# stage, reclassify through the director, respect the RTX warm-up, then camera, epoch, and show.
+direct_demo_sequence() {
+  python3 - "$@" "${DIRECT_READINESS_S}" "${DIRECT_PRESET_DELAY_S}" "${JWST_DEMO_GRID:-0}" "${JWST_DEMO_HOLD_EPOCH:-0}" <<'PYEOF'
+import json, os, socket, sys, time
+port, stage, preset, exposure, epoch, script, state_file, pool, uuid, log = sys.argv[1:11]
+readiness_s, delay_s, grid, hold = float(sys.argv[11]), float(sys.argv[12]), sys.argv[13] == "1", sys.argv[14] == "1"
+port = int(port)
+def call(cmd, params, timeout=120):
+    with socket.create_connection(("127.0.0.1", port), timeout=timeout) as s:
+        s.sendall(json.dumps({"type": cmd, "params": params}).encode()); s.settimeout(timeout); buf = b""
+        while True:
+            c = s.recv(65536)
+            if not c: break
+            buf += c
+            try: return json.loads(buf.decode())
+            except json.JSONDecodeError: continue
+    return {}
+def unwrap(r):
+    return r.get("result") if isinstance(r.get("result"), dict) else r
+def ok(r):
+    return r.get("status") == "success"
+deadline = time.time() + readiness_s
+state = {}
+while time.time() < deadline:
+    try:
+        state = unwrap(call("jwst.get_demo_state", {}))
+        rd = state.get("readiness") or {}
+        s_ok = rd.get("STAGE_READY") or {}
+        if not stage or (s_ok.get("ok") and str(state.get("stage", "")).endswith(stage.rsplit("/", 1)[-1])):
+            break
+    except OSError:
+        pass
+    time.sleep(3)
+else:
+    print(f"WARNING: STAGE_READY for {stage} did not arrive within {readiness_s:.0f} s; the director may still be on the default stage", flush=True)
+rd = state.get("readiness") or {}
+for k in ("STAGE_READY", "PHYSICS_READY"):
+    m = rd.get(k) or {}
+    if m: print(f"{k} ok={m.get('ok')} {m.get('mode') or m.get('action') or ''} prims={m.get('prims', '')}", flush=True)
+print(f"renderer: {state.get('renderer')}  stage: {state.get('stage')}", flush=True)
+# the director reclassifies only on its own stage-open event; ask it explicitly so kind is current
+try:
+    cfg = call("jwst.director.configure", {})
+except OSError as exc:
+    cfg = {"status": "error", "message": str(exc)}
+kind = (unwrap(cfg) or {}).get("kind") if ok(cfg) else None
+crafts = (unwrap(cfg) or {}).get("crafts") if ok(cfg) else []
+if not ok(cfg):
+    print(f"director not reachable: {cfg.get('message')}; camera and show skipped", flush=True)
+elif kind in (None, "none", "unknown"):
+    print(f"director sees kind={kind} for {state.get('stage')}: not a demo stage, camera and show skipped (open a truescale_*.usdc)", flush=True)
+else:
+    print(f"director configured kind={kind} crafts={crafts}; waiting {delay_s:.0f} s for the renderer to settle before the first cut", flush=True)
+    time.sleep(delay_s)
+    call("jwst.director.viewport", {"grid": grid, "gizmos": False})
+    if exposure:
+        r = call("jwst.director.exposure", {"preset": exposure}); print("exposure:", exposure, "ok" if ok(r) else r.get("message"), flush=True)
+    if preset:
+        r = call("jwst.director.set_preset", {"preset": preset, "duration_s": 0}); print("first camera:", (unwrap(r) or {}).get("preset") if ok(r) else r.get("message"), flush=True)
+    if epoch:
+        r = call("jwst.director.seek", {"epoch_tdb": epoch}); print("epoch:", (unwrap(r) or {}).get("epoch_tdb") if ok(r) else r.get("message"), flush=True)
+        if hold: call("jwst.director.transport", {"action": "hold"})
+    if script:
+        r = call("jwst.director.rehearse", {"script": script}); res = unwrap(r) or {}
+        print("show:", script, "scheduled" if ok(r) else r.get("message"), "-", len(res.get("plan") or res.get("steps") or []), "steps", flush=True)
+os.makedirs(os.path.dirname(state_file), exist_ok=True)
+tmp = state_file + ".tmp"
+with open(tmp, "w", encoding="utf-8") as fh:
+    json.dump({"mcp_port": port, "pool": pool, "uuid": uuid, "stage": state.get("stage"), "kind": kind, "log": log, "user": os.environ.get("USER"), "written": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, fh, indent=1)
+os.replace(tmp, state_file)
+print(f"direct session state: {state_file} (jwst-mcp-seat --direct reads the port from it)", flush=True)
+PYEOF
+}
+
+# direct_launch TYPE UUID SLICES : one Kit process in a native window on the card, with the MCP and director
+# extensions, the live log, readiness, the demo sequence, then hold the terminal while the process lives.
+# Window only (D-220): a device that turns out unable to present ends the session with the log path and the
+# measured reason; nothing streams from this path. JWST_GUI_DRY_RUN=1 prints the command and launches nothing.
+direct_launch() {
+  local type="$1" uuid="$2" slices="$3"
+  local port="" _p stamp dims win_w win_h cmd log pid last_size stalled waited ready jobid gres entry cenv exec_arg mounts state size
+  pf_isaac_image; pf_assets; pf_local_display
+  gres="shard:${type}:${slices}"
+  for _p in $(seq ${DIRECT_MCP_PORT_RANGE}); do ss -tln "( sport = :${_p} )" | grep -q ":${_p}" || { port="${_p}"; break; }; done
+  [ -n "${port}" ] || die "no free MCP port in ${DIRECT_MCP_PORT_RANGE}" "set JWST_GUI_MCP_PORTS"
+  [ -d "${MCP_VENDOR_DIR}/isaac.sim.mcp_extension" ] || die "MCP extension missing at ${MCP_VENDOR_DIR}" "tell the admin (apmc5); the seat pool vendors it"
+  [ -r "${MCP_VENDOR_EXTS}/isaac.sim.mcp_extension/config/extension.toml" ] || die "MCP ext-folder missing at ${MCP_VENDOR_EXTS}" "set OV_MCP_VENDOR_EXTS to a folder holding only isaac.sim.mcp_extension"
+  [ -d "${DIRECTOR_EXT_ROOT}/dt.demo.director" ] || die "demo director missing at ${DIRECTOR_EXT_ROOT}" "set JWST_DIRECTOR_EXT_ROOT to a tree holding dt.demo.director"
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  log="${SEAT_LOG_DIR}/direct_${type}_${stamp}.log"
+  mkdir -p "${KIT_CACHE_ROOT}/${USER}" 2>/dev/null || true
+  export ACCEPT_EULA="${ACCEPT_EULA:-Y}" PRIVACY_CONSENT="${PRIVACY_CONSENT:-Y}" OMNI_SERVER="${ASSET_ROOT}"
+  export ISAAC_MCP_HOST=127.0.0.1 ISAAC_MCP_PORT="${port}"
+  export OMNICLIENT_HUB_MODE="${OMNI_HUB_MODE}"
+  export OV_SEAT_LEDGER="${SEAT_LOG_DIR}/direct_${type}_${stamp}.ledger.jsonl"
+  cenv="ACCEPT_EULA,PRIVACY_CONSENT,OMNI_SERVER,ISAAC_MCP_HOST,ISAAC_MCP_PORT,OMNICLIENT_HUB_MODE,NVIDIA_VISIBLE_DEVICES,OV_SEAT_LEDGER,DISPLAY,XAUTHORITY"
+  # the container runtime exposes only the pinned card (NVIDIA_VISIBLE_DEVICES); under Slurm the whole host /dev
+  # is visible inside the job and CUDA_VISIBLE_DEVICES keeps CUDA on the same card the grant fenced, while the
+  # no-scheduler path restricts /dev instead so Vulkan and CUDA see one device and RTX logs no device mismatch
+  local pin_cmd=""
+  export NVIDIA_VISIBLE_DEVICES="${uuid}"
+  if [ "${DIRECT_SCHEDULER}" = "slurm" ]; then
+    export CUDA_VISIBLE_DEVICES="${uuid}"; cenv="${cenv},CUDA_VISIBLE_DEVICES"
+    # Slurm rewrites CUDA_VISIBLE_DEVICES at step launch, so the pin is re-exported inside the container command
+    pin_cmd="export CUDA_VISIBLE_DEVICES='${uuid}';"
+  else
+    unset CUDA_VISIBLE_DEVICES; pin_cmd="unset CUDA_VISIBLE_DEVICES;"
+  fi
+  mounts="/data:/data,${KIT_CACHE_ROOT}/${USER}:/isaac-sim/kit/cache,/usr/share/nvidia/nvoptix.bin:/usr/share/nvidia/nvoptix.bin,${LOCAL_X11_MOUNTS}"
+  exec_arg=""
+  if [ -n "${JWST_OPEN_STAGE:-}" ]; then
+    [ -r "${JWST_OPEN_STAGE}" ] || die "JWST_OPEN_STAGE not readable: ${JWST_OPEN_STAGE}" "point it at a readable USD file"
+    export JWST_OPEN_STAGE; cenv="${cenv},JWST_OPEN_STAGE"; exec_arg="--exec /data/shared/bin/_open_stage.py"
+  fi
+  local ext_args="--ext-folder ${MCP_VENDOR_EXTS} --enable isaac.sim.mcp_extension --ext-folder ${MCP_EXTS_DIR} --enable jwst.inspect.mcp_tools --ext-folder ${DIRECTOR_EXT_ROOT} --enable dt.demo.director"
+  dims="$(DISPLAY="${LOCAL_DISPLAY_VALUE}" XAUTHORITY="${LOCAL_XAUTH_HOST}" xdpyinfo 2>/dev/null | awk '/dimensions:/{print $2; exit}')"
+  win_w="${JWST_DIRECT_WINDOW_W:-${dims%x*}}"; win_h="${JWST_DIRECT_WINDOW_H:-${dims#*x}}"
+  case "${win_w}" in ''|*[!0-9]*) win_w=1920 ;; esac; case "${win_h}" in ''|*[!0-9]*) win_h=1080 ;; esac
+  # leave the desktop panel visible; the window is resizable afterwards
+  win_h=$(( win_h - ${JWST_DIRECT_WINDOW_MARGIN_PX:-80} ))
+  entry="${DIRECT_APP} ${ext_args} --/app/window/width=${win_w} --/app/window/height=${win_h}"
+  cmd="${pin_cmd} unset CONDA_PREFIX CONDA_DEFAULT_ENV PYTHONPATH LD_LIBRARY_PATH VIRTUAL_ENV; exec ${entry} ${JWST_DIRECT_KIT_ARGS:-} ${exec_arg}"
+  local cname="${JWST_DIRECT_CONTAINER_NAME:-ovdirect-${USER}-$(basename "${ISAAC_IMG}" .sqsh)}"
+  local -a srun_cmd
+  if [ "${DIRECT_SCHEDULER}" = "slurm" ]; then
+    srun_cmd=(srun -p "${DIRECT_PARTITION}" --job-name="ovdirect-${type}" --time="${DIRECT_JOB_TIME}" --ntasks=1
+      --gres="${gres}" --cpus-per-task="${DIRECT_CPUS}" --mem="${DIRECT_MEM}"
+      --container-image="${ISAAC_IMG}" --container-name="${cname}" --no-container-entrypoint --container-writable
+      --container-mounts="${mounts}" --container-env="${cenv}" bash -lc "${cmd}")
+    echo "direct session (native window): ${gres} ${uuid} partition=${DIRECT_PARTITION} cpus=${DIRECT_CPUS} mem=${DIRECT_MEM} mcp=${port} window=${win_w}x${win_h} display=${LOCAL_DISPLAY_VALUE}"
+  else
+    # no scheduler: the container runs through enroot on the console; the device pin above keeps it on this card,
+    # nothing caps CPUs or VRAM, and the rootfs (one per image) lives on the containers pool
+    command -v enroot >/dev/null 2>&1 || die "enroot not found" "install the container runtime or set JWST_GUI_DIRECT_SCHEDULER=slurm"
+    export ENROOT_DATA_PATH="${DIRECT_ENROOT_DATA}" ENROOT_RESTRICT_DEV="${ENROOT_RESTRICT_DEV_MODE}"
+    if ! enroot list 2>/dev/null | grep -qx "${cname}"; then
+      echo "creating container ${cname} from $(basename "${ISAAC_IMG}") under ${ENROOT_DATA_PATH} (a one-time extraction)"
+      enroot create --name "${cname}" "${ISAAC_IMG}" || die "enroot create failed for ${ISAAC_IMG}" "check ${ENROOT_DATA_PATH} free space and the image"
+    fi
+    # the image entrypoint is runheadless.sh; the rc override runs the window command instead
+    srun_cmd=(enroot start --rw --rc "${JWST_ENROOT_RC:-/data/shared/ov-pool/enroot-exec.rc}")
+    local _m _e
+    for _m in ${mounts//,/ }; do srun_cmd+=(--mount "${_m}"); done
+    for _e in ${cenv//,/ }; do srun_cmd+=(--env "${_e}"); done
+    srun_cmd+=("${cname}" bash -lc "${cmd}")
+    gres="whole card (no scheduler)"
+    echo "direct session (native window): shard:${type} card ${uuid}, no scheduler: every CPU core, no slice budget; container ${cname}; mcp=${port} window=${win_w}x${win_h} display=${LOCAL_DISPLAY_VALUE}"
+  fi
+  echo "director extension: ${DIRECTOR_EXT_ROOT}/dt.demo.director   stage: ${JWST_OPEN_STAGE:-none}"
+  echo "Kit log: ${log}   control ledger: ${OV_SEAT_LEDGER}"
+  if [ "${DIRECT_DRY_RUN}" = "1" ]; then
+    echo "DRY RUN (JWST_GUI_DRY_RUN=1): nothing launched; the session would run:"
+    printf '  env DISPLAY=%q XAUTHORITY=%q' "${LOCAL_DISPLAY_VALUE}" "${LOCAL_XAUTH_CONTAINER}"
+    printf ' %q' "${srun_cmd[@]}"; echo
+    return 0
+  fi
+  ( env "DISPLAY=${LOCAL_DISPLAY_VALUE}" "XAUTHORITY=${LOCAL_XAUTH_CONTAINER}" "${srun_cmd[@]}" ) > "${log}" 2>&1 &
+  pid=$!
+  local tail_pid=""
+  if [ "${LIVE_LOG}" = "1" ]; then
+    tail -n +1 -F "${log}" 2>/dev/null &
+    tail_pid=$!
+  fi
+  last_size=0; stalled=0; waited=0; ready=0
+  local present_fail=0
+  while kill -0 "${pid}" 2>/dev/null; do
+    sleep 5; waited=$((waited+5))
+    grep -qE "${DIRECT_READY_REGEX}" "${log}" && { ready=1; break; }
+    grep -qaE 'cannot present rendered content|createSwapchain failed' "${log}" && { present_fail=1; break; }
+    if [ "${LIVE_LOG}" != "1" ]; then
+      grep -aE 'srun: error|Batch job submission failed|Requested node configuration|Invalid' "${log}" | tail -1 | sed 's/^/  slurm: /' | head -1
+      tail -n 1 "${log}" | grep -aE 'srun:|queued|allocated|\[ext: (isaac.sim.mcp_extension|jwst.inspect.mcp_tools|dt.demo.director)|\[Error\]' | grep -avE "${ERR_ALLOW_LOCAL}" | cut -c1-160 || true
+    fi
+    # a queued job is alive without writing: the stall window counts only once Kit is running
+    state="RUNNING"
+    [ "${DIRECT_SCHEDULER}" = "slurm" ] && state="$(squeue -h -u "${USER}" -n "ovdirect-${type}" -o %T 2>/dev/null | head -1)"
+    if [ "${state}" = "PENDING" ]; then
+      stalled=0
+      [ $((waited % 60)) -eq 0 ] && echo "  queued in Slurm for ${waited}s behind $(squeue -h -t R -o '%u:%j(%b)' | grep "shard:${type}" | tr '\n' ' ') (reason: $(squeue -h -u "${USER}" -n "ovdirect-${type}" -o %r | head -1)); Ctrl-C gives up"
+      continue
+    fi
+    size=$(stat -c %s "${log}"); if [ "${size}" -gt "${last_size}" ]; then last_size=${size}; stalled=0; else stalled=$((stalled+5)); fi
+    [ "${stalled}" -ge "${DIRECT_STALL_S}" ] && { echo "no new Kit output for ${DIRECT_STALL_S}s (job state ${state:-gone}, log ${log})"; break; }
+    [ $((waited % 60)) -eq 0 ] && echo "  still loading after ${waited}s (a first run on this card compiles RTX shaders; the log grows meanwhile: ${log})"
+  done
+  if [ "${present_fail}" = "1" ]; then
+    kill "${pid}" 2>/dev/null; [ -n "${tail_pid}" ] && kill "${tail_pid}" 2>/dev/null
+    [ "${DIRECT_SCHEDULER}" = "slurm" ] && scancel -n "ovdirect-${type}" -u "${USER}" 2>/dev/null
+    grep -aE 'cannot present|presenting queue|createSwapchain' "${log}" | head -3 | cut -c1-200
+    die "Kit could not open a window from ${uuid} on ${LOCAL_DISPLAY_VALUE} (log ${log})" \
+        "only a GPU the X server owns can present; run jwst-gui seat with no JWST_GUI_SEAT to see the measured table; nothing streams from this launcher"
+  fi
+  if [ "${ready}" != "1" ]; then
+    kill -0 "${pid}" 2>/dev/null && kill "${pid}"
+    [ -n "${tail_pid}" ] && kill "${tail_pid}" 2>/dev/null
+    [ "${DIRECT_SCHEDULER}" = "slurm" ] && scancel -n "ovdirect-${type}" -u "${USER}" 2>/dev/null
+    grep -aE '\[Error\]|error|failed|Fatal' "${log}" | grep -avE "${ERR_ALLOW_LOCAL}" | tail -8
+    die "the direct session did not reach READY" "read ${log}; if Slurm refused the GRES, pick another card from the table above"
+  fi
+  jobid="none"
+  [ "${DIRECT_SCHEDULER}" = "slurm" ] && jobid="$(squeue -h -u "${USER}" -n "ovdirect-${type}" -o %i | head -1)"
+  echo "READY - native Isaac Sim window on ${LOCAL_DISPLAY_VALUE}, $([ "${DIRECT_SCHEDULER}" = "slurm" ] && echo "Slurm job ${jobid:-?} on" || echo "no scheduler, pid ${pid} on") ${gres}; MCP on 127.0.0.1:${port}"
+  direct_demo_sequence "${port}" "${JWST_OPEN_STAGE:-}" "${JWST_DEMO_PRESET:-}" "${JWST_DEMO_EXPOSURE:-}" "${JWST_DEMO_EPOCH:-}" "${JWST_DEMO_SCRIPT:-}" "${DIRECT_STATE_FILE}" "shard:${type}" "${uuid}" "${log}"
+  cat <<DIRECTEOF
+------------------------------------------------------------------
+DIRECT SESSION on ${gres} ($([ "${DIRECT_SCHEDULER}" = "slurm" ] && echo "job ${jobid:-?}" || echo "pid ${pid}, outside the scheduler")), native window on ${LOCAL_DISPLAY_VALUE}; no stream, no warm seat, no broker lease.
+Agent/IDE control: jwst-mcp-seat --direct   (mcp.json entry jwst-seat-direct; port ${port})
+Card VRAM now: $(nvidia-smi -i "${uuid}" --query-gpu=memory.used,memory.total --format=csv,noheader 2>/dev/null | awk -F', ' '{print $1 " used / " $2}')
+This window keeps the session alive: close it, press Ctrl-C, or File > Exit in Isaac Sim to end it.
+------------------------------------------------------------------
+DIRECTEOF
+  trap 'echo "ending the direct session"; kill "${pid}" 2>/dev/null; [ "${DIRECT_SCHEDULER}" = "slurm" ] && scancel -n "ovdirect-${type}" -u "${USER}" 2>/dev/null; [ -n "${tail_pid}" ] && kill "${tail_pid}" 2>/dev/null' INT TERM
+  wait "${pid}"; local rc=$?
+  [ -n "${tail_pid}" ] && kill "${tail_pid}" 2>/dev/null
+  echo "the direct session ended (exit ${rc}); card VRAM now: $(nvidia-smi -i "${uuid}" --query-gpu=memory.used --format=csv,noheader 2>/dev/null)"
+  return 0
+}
+
+# gres_table : every typed GPU gres on the node with its running holders, from sinfo and squeue
+gres_table() {
+  python3 - <<'PYEOF'
+import re, subprocess
+total = {}
+for tok in subprocess.run(["sinfo", "-h", "-o", "%G"], capture_output=True, text=True).stdout.split():
+    for item in tok.split(","):
+        parts = item.split(":")
+        if len(parts) == 3 and parts[0] in ("mig", "shard", "gpu"):
+            total[f"{parts[0]}:{parts[1]}"] = int(re.sub(r"\D", "", parts[2]) or 0)
+used = {}
+for line in subprocess.run(["squeue", "-h", "-o", "%b|%u|%j|%T"], capture_output=True, text=True).stdout.splitlines():
+    gres, user, job, state = line.split("|", 3)
+    if state != "RUNNING":
+        continue
+    for item in gres.split(","):
+        m = re.match(r"gres/(mig|shard|gpu):([^:]+):(\d+)", item)
+        if m:
+            key = f"{m.group(1)}:{m.group(2)}"
+            used.setdefault(key, []).append((int(m.group(3)), user, job))
+print("  GPU pools by typed gres (free = total minus RUNNING allocations):")
+for key in sorted(total):
+    busy = sum(n for n, _, _ in used.get(key, []))
+    who = ", ".join(f"{u}:{j}({n})" for n, u, j in used.get(key, [])) or "-"
+    print(f"    {key:<14} total={total[key]:<3} free={max(total[key]-busy,0):<3} running: {who}")
+PYEOF
+}
+
+case "$MODE" in
+  doctor)
+    fails=0
+    ck() { # ck <label> <fix> <cmd...>
+      local label="$1" fix="$2"; shift 2
+      if "$@" >/dev/null 2>&1; then echo "PASS  ${label}"; else echo "ERROR ${label}"; echo "  FIX: ${fix}"; fails=$((fails+1)); fi
+    }
+    echo "jwst-gui doctor - checking the ${GUI_TRANSPORT} GUI path on this box"
+    # Expected to fail in a login session and that is not a fault: GUI sessions
+    # get their GPU from the Slurm job jwst-gui submits, not from this shell.
+    # Reported as INFO so nobody reads a working setup as broken.
+    if nvidia-smi -L >/dev/null 2>&1; then
+      echo "INFO  direct GPU access from this shell: yes (admin or inside a job)"
+    elif [ -e /dev/nvidiactl ] && ! (: < /dev/nvidiactl) 2>/dev/null; then
+      echo "INFO  direct GPU access from this shell: no, by policy - correct and expected."
+      echo "      GPU work runs only in a scheduled job. jwst-gui submits one for you, so"
+      echo "      the launchers below work regardless. For a shell on a GPU:"
+      echo "        jwst-submit --vram 7G srun -p interactive --pty bash"
+      echo "      Details: jwst-gpucheck"
+    else
+      echo "ERROR the GPU is not answering and it is not a permissions problem"
+      echo "  FIX: workstation fault - tell the admin (apmc5)"
+      fails=$((fails+1))
+    fi
+    ck "Slurm controller responding"          "workstation fault - tell the admin (apmc5)" scontrol ping
+    ck "GPU partition visible"                "workstation fault - tell the admin (apmc5)" bash -c "sinfo -h -o %G | grep -q gpu"
+    if [ "${MIG_MODE}" = "1" ]; then
+      ck "team GPU published as MIG instances (${TEAM_GRES}:${TEAM_POOL})" "workstation fault - tell the admin (apmc5)" bash -c "sinfo -h -o %G | grep -q '${TEAM_GRES}:${TEAM_POOL}'"
+    else
+      ck "shared team GPU published as slices"  "workstation fault - tell the admin (apmc5)" bash -c "sinfo -h -o %G | grep -q shard"
+    fi
+    ck "Isaac Sim 6.0.1 container image"      "tell the admin (apmc5)" test -r "${ISAAC_IMG}"
+    ck "USD Composer container image"         "tell the admin (apmc5)" test -r "${COMPOSER_IMG}"
+    ck "local Isaac asset library"            "tell the admin (apmc5)" test -d "${ASSET_ROOT}/Isaac"
+    ck "NASA JWST model readable"             "tell the admin (apmc5)" test -r /data/shared/assets/nasa-jwst-model-a.usdc
+    ck "Isaac Lab 3.0 environment"            "tell the admin (apmc5)" test -x "${LAB_DIR}/env_isaaclab/bin/python"
+    ck "your scratch space writable"          "check quota: df -h /data; then tell the admin (apmc5)" bash -c "mkdir -p ${LOG_DIR} && touch ${LOG_DIR}/.w && rm -f ${LOG_DIR}/.w"
+    if [ "${GUI_TRANSPORT}" = "local" ]; then
+      if (pf_local_display) >/dev/null 2>&1; then
+        echo "PASS  native X11 display ${DISPLAY:-unset}"
+      else
+        echo "ERROR native X11 display ${DISPLAY:-unset}"
+        echo "  FIX: launch from a terminal on the physical workstation desktop"
+        fails=$((fails+1))
+      fi
+      total="$(typed_shard_tres "${LOCAL_GPU_TYPE}" CfgTRES)"; alloc="$(typed_shard_tres "${LOCAL_GPU_TYPE}" AllocTRES)"
+      echo "INFO  ${LOCAL_GPU_TYPE} GPU slices free right now: $(( ${total:-0} - ${alloc:-0} )) of ${total:-?} (this native app asks for ${LOCAL_GPU_SHARDS})"
+      echo "INFO  native launchers prompt for GPU type and slice share unless JWST_LOCAL_GUI_GRES_TYPE and JWST_LOCAL_GUI_SHARDS (or JWST_LOCAL_GUI_PCT) are already set"
+      echo "INFO  WebRTC is not used on the physical workstation desktop"
+    else
+      ck "Tailscale up (workstation side)"      "workstation fault - tell the admin (apmc5)" bash -c "ip -4 -o addr show ${TS_IFACE} 2>/dev/null | grep -q 'inet '"
+      if [ -S "${OV_POOL_SOCK}" ]; then
+        echo "PASS  warm seat pool broker reachable"
+        echo "INFO  $(pool_call '{"verb":"status"}' | python3 -c 'import json,sys; r=json.load(sys.stdin); print("seats: " + ", ".join("{}={}".format(s["seat"], s["phase"]) for s in r.get("seats",[])) if r.get("ok") else "pool status unavailable")')"
+      else
+        echo "INFO  warm seat pool not running; jwst-gui isaac starts cold sessions"
+      fi
+      echo "INFO  streamed frames slow? On YOUR laptop run: tailscale status | grep jwst-ws ('relay' = slow path; 'direct' = good). On the campus LAN connect to $(. /etc/jwst/ov-pool.env 2>/dev/null; echo ${OV_POOL_LAN_IP:-10.0.4.42}) instead."
+      ck "remote desktop (xrdp) services"       "workstation fault - tell the admin (apmc5)" bash -c "systemctl is-active --quiet xrdp && systemctl is-active --quiet xrdp-sesman"
+      ck "remote desktop port on the tailnet"   "workstation fault - tell the admin (apmc5)" bash -c '. /etc/default/jwst-desktop && ss -ltn "( sport = :${DESKTOP_PORT} )" | grep -q "${DESKTOP_BIND_ADDR}:${DESKTOP_PORT}"'
+      ck "viewer installers staged for download" "tell the admin (apmc5)" bash -c "ls ${CLIENT_PKG_DIR}/isaacsim-webrtc-streaming-client-2.0.0* >/dev/null"
+      total="$(shard_tres CfgTRES)"; alloc="$(shard_tres AllocTRES)"
+      if [ "${MIG_MODE}" = "1" ]; then
+        echo "INFO  GPU mode: MIG; team instance ${TEAM_POOL}, 1 slice = $(awk -v m="${SHARD_MIB}" 'BEGIN{printf "%.1f", m/1024}') GB"
+      fi
+      echo "INFO  GPU slices free right now: $(( ${total:-0} - ${alloc:-0} )) of ${total:-?} (a session needs ${GPU_SHARDS}; see jwst-submit --status)"
+      . /etc/default/jwst-desktop 2>/dev/null
+      desks=$(loginctl list-sessions --no-legend 2>/dev/null | awk '{print $1}' | while read -r s; do [ "$(loginctl show-session "$s" -p Service --value 2>/dev/null)" = "xrdp-sesman" ] && echo x; done | wc -l)
+      echo "INFO  remote desktops in use: ${desks} of ${DESKTOP_MAX_SESSIONS:-?} (RDP client to $(ts_self_ip4):${DESKTOP_PORT:-3389}; see kickoff plan step 21)"
+      echo "INFO  your next port slot: TCP $(( SLOT_BASE_TCP + $(id -u) % SLOT_MAX )) / UDP $(( SLOT_BASE_UDP + $(id -u) % SLOT_MAX )) (auto-advances if busy)"
+      echo "On your LAPTOP also confirm: Tailscale on + WebRTC client 2.0 installed"
+      echo "(walkthrough: /data/shared/docs/laptop_checklist.md)"
+    fi
+    [ "${fails}" -eq 0 ] && echo "RESULT: all checks passed" || { echo "RESULT: ${fails} check(s) FAILED - fix those before launching"; exit 1; }
+    ;;
+  gpus)
+    pf_slurm
+    # presentability is what a native window needs, so the inventory measures it whenever a display is at hand
+    [ -n "${DISPLAY:-}" ] && GUI_TRANSPORT=local
+    local_gpu_load_inventory
+    local_gpu_print_inventory
+    [ -n "${_PRESENT_PROBE_ERR}" ] && echo "presentability unknown: ${_PRESENT_PROBE_ERR}"
+    echo "Recommended type for a new native session: $(local_gpu_recommend_type)"
+    echo "Override without a prompt: JWST_LOCAL_GUI_GRES_TYPE=${GPU_SHARD_ADMIN_TYPE:-admin} JWST_LOCAL_GUI_PCT=25 JWST_GUI_PICK_GPU=0 jwst-gui isaac"
+    ;;
+  _gpu_pct_to_shards)
+    pct_to_shards "${2:-}" "${3:-}" || die "invalid percent or slice total" "usage: jwst-gui _gpu_pct_to_shards <percent> <slice_total>"
+    ;;
+  status)
+    # the shard world (2026-09-17): the card's live slice table and the caller's own sessions; the warm seat
+    # table below only prints while a pool broker runs
+    echo "device mode ${TEAM_GRES} (team card published as ${GPU_SHARD_COUNT:-32} slices of $(mib_to_gb "${SHARD_MIB}") GB); server $(ts_self_ip4 2>/dev/null || echo '?')"
+    gres_table 2>/dev/null || true
+    mine=$(squeue -h -u "${USER}" -o '%i %j %T %M %b' 2>/dev/null | grep -E 'ovstream|ovseat|ovdirect|vscode|jhub' || true)
+    [ -n "${mine}" ] && { echo "Your sessions (job, name, state, elapsed, gres):"; echo "${mine}" | sed 's/^/  /'; } || echo "You hold no GUI, editor, or notebook session right now."
+    [ -S "${OV_POOL_SOCKET:-/run/jwst-ov-pool/broker.sock}" ] || exit 0
+    python3 -c '
+import json, sys
+r = json.loads(sys.argv[1])
+if not r.get("ok"):
+    print("pool unavailable: {}".format(r.get("detail")))
+    sys.exit(1)
+print("Warm seat pool (device mode {}), server {}:".format(r["device_mode"], r["public_ip"]))
+for s in r["seats"]:
+    hold = "held by {} for {}s".format(s["holder"], s["held_s"]) if s["holder"] else "free"
+    q = " queue: " + ", ".join(s["queue"]) if s["queue"] else ""
+    job = s.get("job") or {}
+    print("  {:6s} {:9s} {}{}  (job {} {}, ports {}/{})".format(
+        s["seat"], str(s["phase"]), hold, q,
+        job.get("job_id", "-"), job.get("elapsed", ""),
+        s["signal_port"], s["media_port"]))' "$(pool_call '{"verb":"status"}')"
+    ;;
+  release)
+    pool_call '{"verb":"release"}' | python3 -m json.tool
+    ;;
+  seat)
+    # Demo launcher. On the workstation console (admin) it opens a native Isaac Sim window on a card the X server
+    # can present from and never streams (D-220). Members and laptops keep the WebRTC seat and cold paths.
+    #   jwst-gui seat                         admin on the console: the measured device table, then a direct native window
+    #   JWST_GUI_SEAT=direct jwst-gui seat    admin: native window on the first presentable card with room (JWST_GUI_DEVICE=auto)
+    #   JWST_GUI_SEAT=direct JWST_GUI_DEVICE=display jwst-gui seat       admin: native window on the display card, no substitute
+    #   JWST_GUI_SEAT=spare jwst-gui seat     a named warm seat (members: the team seat; admins: dt|bench|auto|spare), WebRTC
+    #   JWST_GUI_SEAT=cold JWST_GUI_GRES=mig:dt:4 jwst-gui seat        cold WebRTC session for a laptop on a typed GRES
+    #                                          (mig:<pool>:N, shard:<type>:N, gpu:<type>:1) with the MCP and director extensions
+    # Knobs: JWST_OPEN_STAGE (USD to open), JWST_DEMO_PRESET (first camera), JWST_DEMO_EXPOSURE, JWST_DEMO_EPOCH (seek after
+    # open), JWST_DEMO_SCRIPT (director show to run once connected, e.g. truescale_jwst), JWST_GUI_WAIT=1 (queue behind the
+    # card's holder instead of refusing), JWST_GUI_DRY_RUN=1, JWST_GUI_NO_CLIENT=1, JWST_GUI_HOLD=0 (do not wait for Enter at
+    # the end), JWST_GUI_LOG_DIR. Added 2026-09-16; window-only direct path 2026-09-17.
+    SEAT_LOG_DIR="${JWST_GUI_LOG_DIR:-${HOME}/.local/state/jwst-gui}"; mkdir -p "${SEAT_LOG_DIR}"
+    SEAT_LOG="${SEAT_LOG_DIR}/seat_$(date -u +%Y%m%dT%H%M%SZ).log"
+    exec > >(tee -a "${SEAT_LOG}") 2>&1
+    seat_hold() {
+      local rc=$?
+      echo ""
+      if [ "${rc}" -eq 0 ]; then echo "Done. Full log: ${SEAT_LOG}"; else echo "STOPPED with code ${rc}. Read the messages above; full log: ${SEAT_LOG}"; fi
+      if [ -t 0 ] && [ "${JWST_GUI_HOLD:-1}" != "0" ]; then read -r -p "Press Enter to close this window " _; fi
+    }
+    trap seat_hold EXIT
+    echo "jwst-gui seat  $(date -u +%FT%TZ)  user=$(id -un)  log=${SEAT_LOG}"
+    IS_ADMIN=0; { [ "$(id -un)" = "apmc5" ] || [ "$(id -u)" = "0" ]; } && IS_ADMIN=1
+    # a direct native session needs no broker; warm seats do (checked where they are used)
+    pf_pool_broker() { [ -S "${OV_POOL_SOCK}" ] || die "warm seat pool broker not running" "tell the admin (apmc5): systemctl status jwst-ov-pool"; }
+    seat_status_table() {
+      pool_call '{"verb":"status"}' | python3 -c '
+import json, sys
+r = json.load(sys.stdin)
+print("  warm seats:")
+for s in r.get("seats", []):
+    print("    {:<6} {:<9} holder={:<10} job={}".format(s["seat"], s["phase"], s.get("holder") or "-", (s.get("job") or {}).get("job_id") or "-"))'
+    }
+    connect_client() { # connect_client SERVER SIGNAL STREAM : start or reuse the client on this display and press Connect
+      local server="$1" signal="$2" stream="$3"
+      [ "${JWST_GUI_NO_CLIENT:-0}" = "1" ] && return 0
+      [ -n "${DISPLAY:-}" ] || { echo "no DISPLAY; connect a client by hand with the values above"; return 0; }
+      command -v isaacsim-webrtc-streaming-client >/dev/null 2>&1 || { echo "streaming client not installed here; connect from your laptop with the values above"; return 0; }
+      local win="" fresh=0
+      command -v xdotool >/dev/null 2>&1 && win="$(xdotool search --onlyvisible --name 'Isaac Sim WebRTC Streaming Client' 2>/dev/null | head -1)"
+      if [ -z "${win}" ]; then
+        echo "starting the streaming client on ${DISPLAY}"
+        nohup isaacsim-webrtc-streaming-client >/dev/null 2>&1 &
+        fresh=1
+        local i; for i in $(seq 1 30); do sleep 1; win="$(xdotool search --onlyvisible --name 'Isaac Sim WebRTC Streaming Client' 2>/dev/null | head -1)"; [ -n "${win}" ] && break; done
+      else
+        echo "streaming client already open on ${DISPLAY}; bringing it forward (if it shows the connect form, enter Server ${server}, ports ${signal}/${stream}; if it is streaming another seat, disconnect first)"
+      fi
+      [ -n "${win}" ] || { echo "client window did not appear; connect by hand: Server ${server}  Signal ${signal}  Stream ${stream}"; return 0; }
+      eval "$(xdotool getwindowgeometry --shell "${win}")"
+      xdotool windowactivate --sync "${win}" 2>/dev/null; sleep 1
+      # the form is filled only in a client this launcher just started: an existing window may already be streaming,
+      # and keystrokes into a live stream would reach Kit's viewport shortcuts
+      if [ "${fresh}" = "1" ] && [ "${JWST_GUI_AUTOCONNECT:-1}" = "1" ]; then
+        local fill; fill() { xdotool mousemove "$1" "$2" click 1; sleep 0.3; xdotool key ctrl+a; sleep 0.1; xdotool type --delay 30 "$3"; sleep 0.2; }
+        fill $(( X + WIDTH * 537 / 1000 )) $(( Y + HEIGHT * 438 / 1000 )) "${server}"
+        fill $(( X + WIDTH * 473 / 1000 )) $(( Y + HEIGHT * 500 / 1000 )) "${signal}"
+        fill $(( X + WIDTH * 603 / 1000 )) $(( Y + HEIGHT * 500 / 1000 )) "${stream}"
+        sleep 0.3; xdotool mousemove $(( X + WIDTH * 500 / 1000 )) $(( Y + HEIGHT * 607 / 1000 )) click 1
+        echo "client form filled (Server ${server}, ports ${signal}/${stream}) and Connect pressed"
+      fi
+    }
+    director_after_open() { # director_after_open MCP_PORT : optional epoch seek/hold and the continuous show (JWST_DEMO_EPOCH, JWST_DEMO_SCRIPT)
+      local port="$1"
+      [ -n "${JWST_DEMO_EPOCH:-}${JWST_DEMO_SCRIPT:-}" ] || return 0
+      python3 - "${port}" "${JWST_DEMO_EPOCH:-}" "${JWST_DEMO_SCRIPT:-}" "${JWST_DEMO_HOLD_EPOCH:-0}" <<'PYEOF2'
+import json, socket, sys
+port, epoch, script, hold = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4] == "1"
+def call(cmd, params):
+    with socket.create_connection(("127.0.0.1", port), timeout=120) as s:
+        s.sendall(json.dumps({"type": cmd, "params": params}).encode()); buf = b""
+        while True:
+            c = s.recv(65536)
+            if not c: break
+            buf += c
+            try: return json.loads(buf.decode())
+            except json.JSONDecodeError: continue
+if epoch:
+    r = call("jwst.director.seek", {"epoch_tdb": epoch}); print("epoch:", (r.get("result") or {}).get("epoch_tdb") or r.get("message"))
+    if hold: call("jwst.director.transport", {"action": "hold"})
+if script:
+    r = call("jwst.director.rehearse", {"script": script}); res = r.get("result") or {}
+    print("show:", script, "scheduled" if r.get("status") == "success" else r.get("message"), "-", len(res.get("plan") or res.get("steps") or []), "steps; the seat drives every camera flight, the HUD shows the numbers")
+PYEOF2
+    }
+    # ---- placement ------------------------------------------------------------------------------------------------
+    TARGET="${JWST_GUI_SEAT:-}"
+    if [ -z "${TARGET}" ]; then
+      if [ "${IS_ADMIN}" = "1" ]; then
+        # the console menu offers native windows only; WebRTC for a laptop is the explicit JWST_GUI_SEAT=cold|<seat> path
+        pf_local_display
+        echo ""; direct_device_report; echo ""; gres_table; echo ""
+        if [ -t 0 ]; then
+          echo "Where should this demo open its native window?"
+          echo "  0) the first card that presents and has room (${DIRECT_CARD_TYPES} in that order; JWST_GUI_DEVICE=auto)"
+          echo "  d) a named card: user|display|admin|l4|a2 (checked, never substituted)"
+          echo "  w) like 0, but queue in Slurm behind the card's holder instead of refusing (JWST_GUI_WAIT=1)"
+          echo "  q) quit"
+          read -r -p "choice [0]: " choice; choice="${choice:-0}"
+          case "${choice}" in
+            0) TARGET=direct; DIRECT_DEVICE="${DIRECT_DEVICE:-auto}" ;;
+            d|D) TARGET=direct; read -r -p "card (user|display|admin|l4|a2): " DIRECT_DEVICE ;;
+            w|W) TARGET=direct; DIRECT_DEVICE="${DIRECT_DEVICE:-auto}"; DIRECT_WAIT=1 ;;
+            q|Q) echo "nothing launched"; exit 0 ;;
+            *) die "unknown choice ${choice}" "pick an entry from the menu" ;;
+          esac
+          if [ "${DIRECT_SCHEDULER}" = "slurm" ]; then
+            # the share: a slice count or a percent of the card, shown in GB from the site slice budget
+            read -r -p "slices of the card for this session [${DIRECT_CARD_SLICES}] (a count, or a percent such as 25%): " share
+            if [ -n "${share}" ]; then
+              DIRECT_CARD_SLICES="$(parse_share_input "${share}" "${GPU_SHARD_COUNT:-32}")" \
+                || die "invalid share '${share}'" "use a slice count or a percent such as 25%"
+            fi
+            echo "share: ${DIRECT_CARD_SLICES} slice(s) = $(mib_to_gb $(( DIRECT_CARD_SLICES * SHARD_MIB ))) GB budget"
+          else
+            echo "scheduler off (JWST_GUI_DIRECT_SCHEDULER=none): the whole card, every CPU core, no slice budget; JWST_GUI_DIRECT_SCHEDULER=slurm asks for a share instead"
+          fi
+
+        else
+          TARGET=direct
+        fi
+      else
+        TARGET=""   # members: the broker resolves the team seat
+      fi
+    fi
+    # ---- direct native session ------------------------------------------------------------------------------------
+    if [ "${TARGET}" = "direct" ]; then
+      [ "${IS_ADMIN}" = "1" ] || die "direct native sessions are an admin path" "members use their team instance over WebRTC: jwst-gui isaac"
+      pf_local_display
+      direct_pick_device "${DIRECT_DEVICE:-auto}"
+      direct_launch "${DIRECT_TYPE}" "${DIRECT_UUID}" "${DIRECT_SLICES}"
+      exit 0
+    fi
+    # ---- cold session ---------------------------------------------------------------------------------------------
+    if [ "${TARGET}" = "cold" ]; then
+      [ "${IS_ADMIN}" = "1" ] || die "cold sessions are an admin path" "members use their team seat: jwst-gui seat"
+      GRES="${JWST_GUI_GRES:-}"; [ -n "${GRES}" ] || die "JWST_GUI_GRES is required for a cold session" "example: JWST_GUI_GRES=mig:dt:4"
+      case "${GRES}" in mig:*:*|shard:*:*|gpu:*:*) ;; *) die "GRES ${GRES} is not type:pool:count" "example: mig:dt:4, shard:l4:4, gpu:admin:1" ;; esac
+      GRES_TYPE="${GRES%%:*}"; GRES_REST="${GRES#*:}"; GRES_POOL="${GRES_REST%%:*}"; GRES_COUNT="${GRES_REST#*:}"
+      MCP_PORT="${JWST_MCP_PORT:-}"
+      if [ -z "${MCP_PORT}" ]; then for _p in $(seq 8790 8799); do ss -tln "( sport = :${_p} )" | grep -q ":${_p}" || { MCP_PORT="${_p}"; break; }; done; fi
+      [ -n "${MCP_PORT}" ] || die "no free MCP port in 8790-8799" "set JWST_MCP_PORT"
+      GPU_SHARDS="${GRES_COUNT}"; GUI_TRANSPORT=webrtc; configure_visual_transport
+      echo "cold session: GRES ${GRES} on partition ${STREAM_PARTITION}, MCP port ${MCP_PORT}, director loaded, stage ${JWST_OPEN_STAGE:-none}"
+      COLD_LOG="${SEAT_LOG_DIR}/cold_${GRES_TYPE}-${GRES_POOL}_$(date -u +%Y%m%dT%H%M%SZ).log"
+      ( export STREAM_GRES="${GRES}" JWST_GUI_SHARDS="${GRES_COUNT}" JWST_MCP_PORT="${MCP_PORT}" JWST_DIRECTOR=1
+        [ -n "${JWST_OPEN_STAGE:-}" ] && export JWST_OPEN_STAGE
+        exec jwst-stream isaac ) > "${COLD_LOG}" 2>&1 &
+      COLD_PID=$!
+      echo "Kit log: ${COLD_LOG}  (waiting for the streaming app to load; a cold start takes a few minutes)"
+      STALL_S="${JWST_GUI_COLD_STALL_S:-1800}"; last_size=0; stalled=0; ready=0; waited=0
+      while kill -0 "${COLD_PID}" 2>/dev/null; do
+        sleep 5; waited=$((waited+5))
+        grep -q 'Isaac Sim Full Streaming App is loaded' "${COLD_LOG}" && { ready=1; break; }
+        grep -aE 'srun: error|Batch job submission failed|Requested node configuration|Invalid' "${COLD_LOG}" | tail -1 | sed 's/^/  slurm: /' | head -1
+        size=$(stat -c %s "${COLD_LOG}"); if [ "${size}" -gt "${last_size}" ]; then last_size=${size}; stalled=0; else stalled=$((stalled+5)); fi
+        [ "${stalled}" -ge "${STALL_S}" ] && { echo "no new Kit output for ${STALL_S}s"; break; }
+        tail -n 1 "${COLD_LOG}" | grep -aE 'srun:|queued|allocated|\[ext: (isaac.sim.mcp_extension|jwst.inspect.mcp_tools|dt.demo.director)' | cut -c1-140 || true
+        # a GPU model this cache has never rendered on compiles the RTX shaders first; that is minutes, not a hang
+        [ $((waited % 60)) -eq 0 ] && echo "  still loading after ${waited}s (a first run on a new GPU model compiles shaders and can take 10-20 min; the log grows meanwhile: ${COLD_LOG})"
+      done
+      if [ "${ready}" != "1" ]; then
+        kill -0 "${COLD_PID}" 2>/dev/null && kill "${COLD_PID}"
+        grep -aE 'error|Error|failed' "${COLD_LOG}" | tail -6
+        die "the cold session did not reach READY" "read ${COLD_LOG}; if Slurm refused the GRES, pick a pool with free slices from the table above"
+      fi
+      echo "READY - the streaming app is up on ${GRES}."
+      # the stage opens a few seconds after app-ready (_open_stage.py); wait for its STAGE_READY milestone before the camera
+      python3 - "${MCP_PORT}" "${JWST_OPEN_STAGE:-}" "${JWST_DEMO_PRESET:-}" "${JWST_DEMO_EXPOSURE:-}" <<'PYEOF'
+import json, socket, sys, time
+port, stage, preset, exposure = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+def call(cmd, params):
+    with socket.create_connection(("127.0.0.1", port), timeout=120) as s:
+        s.sendall(json.dumps({"type": cmd, "params": params}).encode()); s.settimeout(120); buf = b""
+        while True:
+            c = s.recv(65536)
+            if not c: break
+            buf += c
+            try: return json.loads(buf.decode())
+            except json.JSONDecodeError: continue
+def unwrap(r):
+    return r.get("result") if isinstance(r.get("result"), dict) else r
+deadline = time.time() + 300
+while time.time() < deadline:
+    try:
+        st = unwrap(call("jwst.get_demo_state", {}))
+        rd = st.get("readiness") or {}
+        s_ok = (rd.get("STAGE_READY") or {})
+        if not stage or (s_ok.get("ok") and str(st.get("stage", "")).endswith(stage.rsplit("/", 1)[-1])):
+            break
+    except OSError:
+        pass
+    time.sleep(3)
+else:
+    print("WARNING: the stage did not report STAGE_READY within 300 s; the director may still be on the default stage")
+try:
+    st = unwrap(call("jwst.get_demo_state", {})); rd = st.get("readiness") or {}
+    for k in ("STAGE_READY", "PHYSICS_READY", "DEMO_READY"):
+        m = rd.get(k) or {}
+        if m: print("{} ok={} {}".format(k, m.get("ok"), m.get("mode") or m.get("kind") or ""))
+except OSError as e:
+    print("readiness read failed:", e)
+if preset:
+    call("jwst.director.viewport", {"grid": False, "gizmos": False})
+    if exposure: call("jwst.director.exposure", {"preset": exposure})
+    r = call("jwst.director.set_preset", {"preset": preset})
+    print("first camera:", (unwrap(r) or {}).get("preset") or r.get("message"))
+PYEOF
+      cat <<COLDEOF
+------------------------------------------------------------------
+COLD SESSION on ${GRES} - connect with the Isaac Sim WebRTC Streaming Client:
+  Server = ${JWST_STREAM_PUBLIC_IP}   Signal port = ${JWST_STREAM_SIGNAL_PORT}   Stream port = ${JWST_STREAM_UDP_PORT}
+Agent/IDE control: ISAAC_MCP_PORT=${MCP_PORT} (loopback; no broker lease for a cold session)
+This window keeps the session alive: close it or press Ctrl-C to end the session and free ${GRES}.
+------------------------------------------------------------------
+COLDEOF
+      connect_client "${JWST_STREAM_PUBLIC_IP}" "${JWST_STREAM_SIGNAL_PORT}" "${JWST_STREAM_UDP_PORT}"
+      director_after_open "${MCP_PORT}"
+      trap 'echo "ending the cold session"; kill "${COLD_PID}" 2>/dev/null' INT TERM
+      wait "${COLD_PID}"; echo "the cold session ended"; exit 0
+    fi
+    # ---- warm seat --------------------------------------------------------------------------------------------------
+    pf_pool_broker
+    SEAT_JSON="${TARGET:+,\"seat\":\"${TARGET}\"}"
+    ip="$(pool_client_ip)"
+    resp="$(pool_call "{\"verb\":\"checkout\"${SEAT_JSON}${ip:+,\"client_ip\":\"${ip}\"}}")"
+    ok="$(printf '%s' "${resp}" | python3 -c 'import json,sys; r=json.load(sys.stdin); print("ok" if r.get("ok") else ("queued" if r.get("queued") else "no"))' 2>/dev/null)"
+    if [ "${ok}" = "queued" ]; then
+      printf '%s' "${resp}" | python3 -c 'import json,sys; r=json.load(sys.stdin); print("SEAT BUSY: " + str(r.get("detail")))'
+      [ "${IS_ADMIN}" = "1" ] && echo "As admin you can run elsewhere: JWST_GUI_SEAT=cold JWST_GUI_GRES=mig:<pool>:N jwst-gui seat  (free slices are listed above)"
+      exit 3
+    fi
+    [ "${ok}" = "ok" ] || die "seat checkout refused: $(printf '%s' "${resp}" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("detail"))')" "ask the admin (apmc5) which seat you may use, or pick another target from the menu"
+    SEAT_NAME="$(printf '%s' "${resp}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["seat"])')"
+    echo "seat ${SEAT_NAME} checked out"
+    if [ -n "${JWST_OPEN_STAGE:-}" ]; then
+      [ -r "${JWST_OPEN_STAGE}" ] || die "JWST_OPEN_STAGE not readable: ${JWST_OPEN_STAGE}" "point it at a readable USD file"
+      open_req="{\"verb\":\"open_stage\",\"seat\":\"${SEAT_NAME}\",\"path\":\"${JWST_OPEN_STAGE}\"${JWST_DEMO_PRESET:+,\"preset\":\"${JWST_DEMO_PRESET}\"}${JWST_DEMO_EXPOSURE:+,\"exposure\":\"${JWST_DEMO_EXPOSURE}\"}}"
+      echo "opening ${JWST_OPEN_STAGE} on seat ${SEAT_NAME} (timeline stopped, verified, STAGE_READY/PHYSICS_READY/DEMO_READY published)..."
+      open_resp="$(pool_call "${open_req}")"
+      printf '%s' "${open_resp}" | python3 -c '
+import json, sys
+r = json.load(sys.stdin)
+if not r.get("ok"):
+    print("ERROR: " + str(r.get("detail"))); sys.exit(1)
+stage = (r.get("readiness") or {}).get("stage") or {}
+phys = (r.get("readiness") or {}).get("physics") or {}
+print("STAGE_READY ok={} prims={} range={}".format(stage.get("ok"), stage.get("prims"), stage.get("time_range")))
+print("PHYSICS_READY ok={} mode={} scenes={}".format(phys.get("ok"), phys.get("mode"), [s.get("path") for s in phys.get("composed_scenes", [])]))
+p = r.get("preset")
+if p: print("first camera: {} ({})".format(p.get("detail"), "ok" if p.get("ok") else "director not loaded in this seat"))' || die "the seat refused the stage" "read the message above; the seat keeps its previous stage"
+    fi
+    SERVER="$(printf '%s' "${resp}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["public_ip"])')"
+    SIGNAL="$(printf '%s' "${resp}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["signal_port"])')"
+    STREAM="$(printf '%s' "${resp}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["media_port"])')"
+    cat <<SEATEOF
+------------------------------------------------------------------
+WARM SEAT ${SEAT_NAME} - connect with the Isaac Sim WebRTC Streaming Client:
+  Server = ${SERVER}   Signal port = ${SIGNAL}   Stream port = ${STREAM}
+Agent/IDE control: mcp.json -> /data/shared/bin/jwst-mcp-seat --seat ${SEAT_NAME}
+When done: jwst-gui release
+------------------------------------------------------------------
+SEATEOF
+    connect_client "${SERVER}" "${SIGNAL}" "${STREAM}"
+    MCP_PORT_WARM="$(pool_call "{\"verb\":\"mcpinfo\",\"seat\":\"${SEAT_NAME}\"}" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("mcp_port") or "")' 2>/dev/null)"
+    [ -n "${MCP_PORT_WARM}" ] && director_after_open "${MCP_PORT_WARM}"
+    ;;
+  isaac)
+    pf_slurm; pf_scratch; pf_isaac_image; pf_assets
+    if [ "${JWST_GUI_TRANSPORT:-webrtc}" != "local" ] && [ "${JWST_GUI_COLD:-0}" != "1" ]; then
+      pool_try_checkout
+      pool_rc=$?
+      [ "${pool_rc}" = "0" ] && exit 0
+      [ "${pool_rc}" = "3" ] && exit 3
+      # rc 1: pool cannot serve right now; continue into a cold session
+    fi
+    # One Omniverse per partition: in MIG mode a cold second Kit on a member's
+    # instance would fight the warm seat for its 24 GB. Members use the seat;
+    # admins (uid 0 / apmc5) may still force a deliberate ad-hoc instance.
+    _uname="$(id -un)"
+    if [ -f /etc/jwst/mig-active.env ] && [ "${JWST_GUI_COLD:-0}" = "1" ] \
+       && [ "${_uname}" != "apmc5" ] && [ "$(id -u)" != "0" ]; then
+      die "your group already has one always-warm Omniverse instance (its own MIG partition)" \
+          "connect to it with: jwst-gui isaac   (a second cold instance per partition is not allowed; ask apmc5 if you truly need one)"
+    fi
+    configure_visual_transport
+    if [ "${GUI_TRANSPORT}" = "local" ]; then
+      export ACCEPT_EULA="${ACCEPT_EULA:-Y}" PRIVACY_CONSENT="${PRIVACY_CONSENT:-Y}" OMNI_SERVER="${ASSET_ROOT}"
+      ISAAC_ARGS=()
+      ISAAC_ENV="${APP_CONTAINER_ENV},ACCEPT_EULA,PRIVACY_CONSENT,OMNI_SERVER"
+      if [ -n "${JWST_OPEN_STAGE:-}" ]; then
+        [ -r "${JWST_OPEN_STAGE}" ] || die "JWST_OPEN_STAGE not readable: ${JWST_OPEN_STAGE}" "point it at a readable USD file"
+        ISAAC_ARGS+=(--exec /data/shared/bin/_open_stage.py)
+        ISAAC_ENV="${ISAAC_ENV},JWST_OPEN_STAGE"
+        export JWST_OPEN_STAGE
+      fi
+      run_quiet isaac_local "Isaac Sim Full App is loaded" "${APP_READY_MSG}" -- \
+        "${APP_COMMAND_ENV[@]}" srun -p "${APP_PARTITION}" --ntasks=1 --gres="${APP_GRES}" \
+        --cpus-per-task="${LOCAL_GPU_CPUS}" --mem="${LOCAL_GPU_MEM}" \
+        --container-image="${ISAAC_IMG}" --no-container-entrypoint --container-writable \
+        --container-mounts="/data:/data,${KIT_CACHE_ROOT}/${USER}:/isaac-sim/kit/cache,/usr/share/nvidia/nvoptix.bin:/usr/share/nvidia/nvoptix.bin${APP_MOUNT_SUFFIX}" \
+        --container-env="${ISAAC_ENV}" \
+        bash -lc "${LOCAL_PIN_CMD:-} "'unset CONDA_PREFIX CONDA_DEFAULT_ENV PYTHONPATH LD_LIBRARY_PATH VIRTUAL_ENV; exec /isaac-sim/isaac-sim.sh "$@"' bash "${ISAAC_ARGS[@]}"
+    else
+      run_quiet isaac "Isaac Sim Full Streaming App is loaded" "${APP_READY_MSG}" -- jwst-stream isaac
+    fi
     ;;
   composer)
-    print_connect
-    exec jwst-stream composer
+    pf_slurm; pf_scratch; pf_composer_image
+    configure_visual_transport
+    if [ "${GUI_TRANSPORT}" = "local" ]; then
+      export ACCEPT_EULA="${ACCEPT_EULA:-Y}" PRIVACY_CONSENT="${PRIVACY_CONSENT:-Y}"
+      COMPOSER_ARGS=(/app/apps/omni_usd_composer.kit)
+      COMPOSER_ENV="${APP_CONTAINER_ENV},ACCEPT_EULA,PRIVACY_CONSENT"
+      if [ -n "${JWST_OPEN_STAGE:-}" ]; then
+        [ -r "${JWST_OPEN_STAGE}" ] || die "JWST_OPEN_STAGE not readable: ${JWST_OPEN_STAGE}" "point it at a readable USD file"
+        COMPOSER_ARGS+=(--exec /data/shared/bin/_open_stage.py)
+        COMPOSER_ENV="${COMPOSER_ENV},JWST_OPEN_STAGE"
+        export JWST_OPEN_STAGE
+      fi
+      run_quiet composer_local "app ready|RTX ready" "${APP_READY_MSG}" -- \
+        "${APP_COMMAND_ENV[@]}" srun -p "${APP_PARTITION}" --ntasks=1 --gres="${APP_GRES}" \
+        --cpus-per-task="${LOCAL_GPU_CPUS}" --mem="${LOCAL_GPU_MEM}" \
+        --container-image="${COMPOSER_IMG}" --no-container-entrypoint --container-writable \
+        --container-mounts="/data:/data,/usr/share/nvidia/nvoptix.bin:/usr/share/nvidia/nvoptix.bin${APP_MOUNT_SUFFIX}" \
+        --container-env="${COMPOSER_ENV}" \
+        /app/kit/kit "${COMPOSER_ARGS[@]}"
+    else
+      run_quiet composer "app ready|RTX ready" "${APP_READY_MSG}" -- jwst-stream composer
+    fi
     ;;
   pilot)
-    # Manually flyable inspector microsat: zero-g PhysX + orbital mechanics,
-    # FPV camera, sensors, photos, optional MMOD meteor shower + report.
+    pf_slurm; pf_scratch; pf_isaac_image
     [ "${2:-}" = "shower" ] && export PILOT_EVENT=shower
+    configure_visual_transport
+    if [ "${GUI_TRANSPORT}" = "local" ]; then VIEWPORT_KIND="native viewport"; else VIEWPORT_KIND="streamed viewport"; fi
     cat <<EOF
-
 ------------------------------------------------------------------
 PILOT MODE - fly the inspector microsat around JWST.
-Controls (click inside the streamed viewport first):
+Controls (click inside the ${VIEWPORT_KIND} first):
   W/S   forward/back      arrows  pitch (UP/DOWN) + yaw (LEFT/RIGHT)
   A/D   right/left        Q/E     roll
   R/F   up/down           SPACE   hold to brake (damp rates + velocity)
@@ -65,102 +1837,254 @@ Controls (click inside the streamed viewport first):
   V     FPV/chase view    P  photo    G  sensor sweep (rgb+depth+semantic)
   M     arm meteor shower ENTER  write inspection report   ESC  quit
 Telemetry: watch the "Pilot HUD" panel (range, speed, dv budget, sensors).
-Outputs land in \$PILOT_OUT (default ~/scratch-mapped /data/scratch/\$USER/pilot_<utc>).
+Policy hook: set PILOT_POLICY=path/or.module:attr (optional PILOT_POLICY_PATH)
+  for world-frame force/torque; keyboard RCS is skipped while a policy is loaded.
 EOF
-    print_connect
-    # forward every PILOT_*/FF_*/INSP_*/JWST_*/SEED knob into the container
-    KNOBS="ACCEPT_EULA,PRIVACY_CONSENT"
-    for var in $(compgen -e | grep -E '^(PILOT_|FF_|INSP_|JWST_|SEED$)' || true); do
-      KNOBS="${KNOBS},${var}"
-    done
+    KNOBS="ACCEPT_EULA,PRIVACY_CONSENT,${APP_CONTAINER_ENV}"
+    for var in $(compgen -e | grep -E '^(PILOT_|FF_|INSP_|JWST_|SEED$)' || true); do KNOBS="${KNOBS},${var}"; done
     export ACCEPT_EULA="${ACCEPT_EULA:-Y}" PRIVACY_CONSENT="${PRIVACY_CONSENT:-Y}"
     export PILOT_OUT="${PILOT_OUT:-/data/scratch/${USER}/pilot_$(date -u +%Y%m%d_%H%M%S)}"
     KNOBS="${KNOBS},PILOT_OUT"
-    echo "Requesting 1 GPU on '${STREAM_PARTITION:-interactive}' for the pilot (outputs -> ${PILOT_OUT})..."
-    exec srun -p "${STREAM_PARTITION:-interactive}" --gres=gpu:1 --cpus-per-task=8 --mem=48G --pty \
-      --container-image="${KIT_STREAM_IMAGE:-/data/shared/containers/isaac-sim.sqsh}" \
+    echo "Outputs -> ${PILOT_OUT}"
+    MOUNTS="/data:/data,${KIT_CACHE_ROOT}/${USER}:/isaac-sim/kit/cache,/usr/share/nvidia/nvoptix.bin:/usr/share/nvidia/nvoptix.bin${APP_MOUNT_SUFFIX}"
+    # team policy modules often live under $HOME; mount it when a policy knob is set
+    if [ -n "${PILOT_POLICY:-}" ] || [ -n "${PILOT_POLICY_PATH:-}" ]; then
+      MOUNTS="${MOUNTS},/home/${USER}:/home/${USER}"
+      echo "Policy -> ${PILOT_POLICY:-} (path=${PILOT_POLICY_PATH:-none}; home mounted)"
+    fi
+    run_quiet pilot "Simulation App Startup Complete" "${APP_READY_MSG}" -- \
+      "${APP_COMMAND_ENV[@]}" srun -p "${APP_PARTITION}" --ntasks=1 --gres="${APP_GRES}" \
+      --cpus-per-task="${PILOT_CPUS:-8}" --mem="${PILOT_MEM:-48G}" \
+      --container-image="${ISAAC_IMG}" \
       --no-container-entrypoint --container-writable \
-      --container-mounts=/data:/data,/data/shared/ov-cache/kit:/isaac-sim/kit/cache \
+      --container-mounts="${MOUNTS}" \
       --container-env="$KNOBS" \
-      bash -c 'unset CONDA_PREFIX PYTHONPATH; cd /data/shared/project/bin && /isaac-sim/python.sh /data/shared/project/bin/_pilot_microsat.py'
+      bash -c 'unset CONDA_PREFIX PYTHONPATH; cd /data/shared/bin && /isaac-sim/python.sh /data/shared/bin/_pilot_microsat.py'
     ;;
   physx)
+    pf_slurm; pf_scratch; pf_isaac_image
+    configure_visual_transport
     cat <<EOF
-
 ------------------------------------------------------------------
 PHYSX DEMO - zero-gravity orbital mechanics around JWST, live.
-A PhysX rigid-body inspector flies Clohessy-Wiltshire relative-orbit
-dynamics (real per-step forces + thruster burns + debris field); the
-terminal prints the PhysX-vs-analytic drift as it runs. Watch it in
-the WebRTC client. Knobs: DEMO_SIM_S, DEMO_TIME_WARP, DEMO_DEBRIS_N,
-DEMO_BURNS, DEMO_HOLD_S.
+The terminal prints the PhysX-vs-analytic drift as it runs. Knobs:
+DEMO_SIM_S, DEMO_TIME_WARP, DEMO_DEBRIS_N, DEMO_BURNS, DEMO_HOLD_S.
 EOF
-    print_connect
     export ACCEPT_EULA="${ACCEPT_EULA:-Y}" PRIVACY_CONSENT="${PRIVACY_CONSENT:-Y}"
-    KNOBS="ACCEPT_EULA,PRIVACY_CONSENT"
-    for var in $(compgen -e | grep -E '^(DEMO_|FF_|JWST_|SEED$)' || true); do
-      KNOBS="${KNOBS},${var}"
-    done
-    echo "Requesting 1 GPU on '${STREAM_PARTITION:-interactive}' for the PhysX demo..."
-    exec srun -p "${STREAM_PARTITION:-interactive}" --gres=gpu:1 --cpus-per-task=8 --mem=48G --pty \
-      --container-image="${KIT_STREAM_IMAGE:-/data/shared/containers/isaac-sim.sqsh}" \
+    KNOBS="ACCEPT_EULA,PRIVACY_CONSENT,${APP_CONTAINER_ENV}"
+    for var in $(compgen -e | grep -E '^(DEMO_|FF_|JWST_|SEED$)' || true); do KNOBS="${KNOBS},${var}"; done
+    run_quiet physx "Simulation App Startup Complete" "${APP_READY_MSG}" -- \
+      "${APP_COMMAND_ENV[@]}" srun -p "${APP_PARTITION}" --ntasks=1 --gres="${APP_GRES}" \
+      --cpus-per-task="${DEMO_CPUS:-8}" --mem="${DEMO_MEM:-48G}" \
+      --container-image="${ISAAC_IMG}" \
       --no-container-entrypoint --container-writable \
-      --container-mounts=/data:/data,/data/shared/ov-cache/kit:/isaac-sim/kit/cache \
+      --container-mounts="/data:/data,${KIT_CACHE_ROOT}/${USER}:/isaac-sim/kit/cache,/usr/share/nvidia/nvoptix.bin:/usr/share/nvidia/nvoptix.bin${APP_MOUNT_SUFFIX}" \
       --container-env="$KNOBS" \
-      bash -c '/isaac-sim/python.sh /data/shared/project/bin/_physx_demo.py'
+      bash -c '/isaac-sim/python.sh /data/shared/bin/_physx_demo.py'
     ;;
   lab)
+    pf_slurm; pf_scratch; pf_lab_env
     TASK="${2:-${LAB_TASK:-Isaac-Cartpole-v0}}"
     ITER="${LAB_ITER:-150}"
-    cat <<EOF
-
-------------------------------------------------------------------
-ISAAC LAB - reinforcement-learning training demo (task ${TASK}).
-Runs headless on a GPU; watch the live 'fps step:' throughput and the
-rising reward in this terminal. Ctrl-C or scancel to stop early.
-Knobs: LAB_TASK (any Isaac Lab task), LAB_ITER (default ${ITER}).
-Your own training belongs in ~/team; this is the quick-start path.
-------------------------------------------------------------------
-EOF
-    exec srun -p "${STREAM_PARTITION:-interactive}" --gres=gpu:1 --cpus-per-task=16 --mem=64G --pty \
-      --container-image=/data/shared/containers/isaac-lab.sqsh \
-      --no-container-entrypoint --container-writable \
-      --container-mounts=/data:/data,/data/shared/ov-cache/kit:/isaac-sim/kit/cache \
-      bash -c "unset VIRTUAL_ENV; export TERM=xterm-256color; cd /data/shared/env/IsaacLab && \
-        ./isaaclab.sh -p scripts/reinforcement_learning/rl_games/train.py \
-        --task ${TASK} --headless --max_iterations ${ITER}"
+    LAB_GUI="${LAB_GUI:-auto}"
+    echo "ISAAC LAB - RL training demo (task ${TASK}, ${ITER} iterations)."
+    echo "Knobs: LAB_TASK, LAB_ITER, LAB_GUI=auto|0|1, JWST_GUI_TRANSPORT=auto|local|webrtc."
+    export OMNI_KIT_ACCEPT_EULA="${OMNI_KIT_ACCEPT_EULA:-YES}" ACCEPT_EULA="${ACCEPT_EULA:-Y}"
+    case "${LAB_GUI}" in auto|0|1) ;; *) die "invalid LAB_GUI=${LAB_GUI}" "use auto, 0, or 1" ;; esac
+    if [ "${GUI_TRANSPORT}" = "local" ] && [ "${LAB_GUI}" != "0" ]; then
+      pf_local_display
+      pick_local_gpu
+      pf_local_gpu_note
+      run_quiet lab_local "fps step" "READY - Isaac Lab is training in a native window on ${LOCAL_DISPLAY_VALUE}." -- \
+        env "DISPLAY=${LOCAL_DISPLAY_VALUE}" "XAUTHORITY=${LOCAL_XAUTH_HOST}" \
+        srun -p "${LOCAL_PARTITION}" --ntasks=1 --gres="shard:${LOCAL_GPU_TYPE}:${LOCAL_GPU_SHARDS}" \
+        --cpus-per-task="${LAB_CPUS:-16}" --mem="${LAB_MEM:-64G}" \
+        bash -c "export OMNI_KIT_ACCEPT_EULA=YES ACCEPT_EULA=Y; cd '${LAB_DIR}' && source env_isaaclab/bin/activate && \
+          ./isaaclab.sh -p scripts/reinforcement_learning/rl_games/train.py \
+          --task '${TASK}' --viz kit --max_iterations '${ITER}'"
+    elif [ "${LAB_GUI}" = "1" ]; then
+      configure_visual_transport
+      run_quiet lab_gui "fps step" "${APP_READY_MSG}" -- \
+        srun -p "${STREAM_PARTITION:-interactive}" --ntasks=1 --gres=shard:"${GPU_SHARDS}" \
+        --cpus-per-task="${LAB_CPUS:-16}" --mem="${LAB_MEM:-64G}" \
+        bash -c "export OMNI_KIT_ACCEPT_EULA=YES ACCEPT_EULA=Y LIVESTREAM=2; cd '${LAB_DIR}' && source env_isaaclab/bin/activate && \
+          ./isaaclab.sh -p scripts/reinforcement_learning/rl_games/train.py \
+          --task '${TASK}' --livestream 2 --max_iterations '${ITER}' \
+          --kit_args '--/exts/omni.kit.livestream.app/primaryStream/publicIp=${JWST_STREAM_PUBLIC_IP} --/exts/omni.kit.livestream.app/primaryStream/signalPort=${JWST_STREAM_SIGNAL_PORT} --/exts/omni.kit.livestream.app/primaryStream/streamPort=${JWST_STREAM_UDP_PORT}'"
+    else
+      pf_gpu_note
+      run_quiet lab "fps step" -- \
+        srun -p "${STREAM_PARTITION:-interactive}" --ntasks=1 --gres=shard:"${GPU_SHARDS}" \
+        --cpus-per-task="${LAB_CPUS:-16}" --mem="${LAB_MEM:-64G}" \
+        bash -c "export OMNI_KIT_ACCEPT_EULA=YES ACCEPT_EULA=Y; cd '${LAB_DIR}' && source env_isaaclab/bin/activate && \
+          ./isaaclab.sh -p scripts/reinforcement_learning/rl_games/train.py \
+          --task '${TASK}' --headless --max_iterations '${ITER}'"
+    fi
     ;;
   viewer)
-    [ -x "$CLIENT" ] || { echo "viewer AppImage missing at ${CLIENT}"; exit 3; }
-    echo "Opening the Isaac Sim WebRTC Streaming Client (Server = jwst-ws or 127.0.0.1 on this machine)..."
-    exec "$CLIENT"
+    VIEWER_BIN="$(command -v isaacsim-webrtc-streaming-client || true)"
+    [ -n "${VIEWER_BIN}" ] \
+      || die "the WebRTC Streaming Client is not installed on this machine" \
+             "admin installs it with: sudo apt install ${CLIENT_PKG_DIR}/isaacsim-webrtc-streaming-client-2.0.0-linux-x86_64.deb"
+    echo "Opening the WebRTC Streaming Client. Server = 127.0.0.1 plus the Signal/Stream ports your session printed."
+    exec env -u ELECTRON_RUN_AS_NODE "${VIEWER_BIN}"
     ;;
   render)
+    pf_slurm; pf_scratch; pf_isaac_image
     STAGE="${2:-}"
-    [ -n "$STAGE" ] || { echo "usage: jwst-gui render /path/to/stage.usd [out.png]"; exit 2; }
+    [ -n "$STAGE" ] || die "no stage given" "usage: jwst-gui render /path/to/stage.usd [out.png]"
+    [ -r "$STAGE" ] || die "stage not readable: ${STAGE}" "check the path; the NASA model is /data/shared/assets/nasa-jwst-model-a.usdc"
     OUT="${3:-$HOME/scratch/render_$(date +%s).png}"
-    mkdir -p "$(dirname "$OUT")"
-    echo "Rendering ${STAGE} -> ${OUT} on a GPU (path-traced). Open the PNG in JupyterHub when done."
-    RENDER_STAGE="$STAGE" RENDER_OUT="$OUT" \
-    srun -p interactive --gres=gpu:1 --cpus-per-task=8 --mem=32G --time=00:20:00 \
-      --container-image=/data/shared/containers/isaac-sim.sqsh --no-container-entrypoint --container-writable \
-      --container-mounts=/data:/data,/data/shared/ov-cache/kit:/isaac-sim/kit/cache \
-      --container-env=RENDER_STAGE,RENDER_OUT,ACCEPT_EULA=Y,PRIVACY_CONSENT=Y \
-      bash -c '/isaac-sim/python.sh /data/shared/project/bin/_render_to_image.py'
-    echo "Done. In a JupyterHub notebook:  from IPython.display import Image; Image('${OUT}')"
+    mkdir -p "$(dirname "$OUT")" || die "cannot create $(dirname "$OUT")" "pick a writable output path"
+    mkdir -p "${KIT_CACHE_ROOT}/${USER}" 2>/dev/null || true
+    echo "Rendering ${STAGE} -> ${OUT} on a GPU (path-traced)."
+    pf_gpu_note
+    # A step cannot request a generic resource its job does not hold, so inside an existing allocation
+    # the render overlaps what the job already has instead of asking the scheduler for a new slice.
+    if [ -n "${SLURM_JOB_ID:-}" ]; then
+      RENDER_ALLOC=(--overlap --exact --ntasks=1 --time=00:30:00)
+    else
+      RENDER_ALLOC=(-p interactive --exact --ntasks=1 --gres=shard:"${GPU_SHARDS}" --cpus-per-task=8 --mem=64G --time=00:30:00)
+    fi
+    # A stage a study has published a render specification for is rendered by that study's own renderer, from
+    # its hash-pinned Kit experience and its calibrated lighting, camera and exposure. The helper inside the
+    # container decides that; this side only carries the variables it reads and, when the render is governed,
+    # leaves the log alone. The filter below is a convenience for a member watching a quick-look scroll past,
+    # and a governed launch's log is evidence a caller parses, so nothing may be dropped from it.
+    RENDER_INDEX="${DT_P1_RENDER_INDEX:-/data/shared/docs/dt_p1_render_spec.json}"
+    GOVERNED=0
+    GOV_POINTER=""
+    if [ "${RENDER_QUICKLOOK:-0}" != "1" ]; then
+      if [ -n "${DT_P1_RENDER_SPEC:-}" ]; then
+        GOVERNED=1
+        GOV_POINTER="${DT_P1_RENDER_SPEC}"
+      elif [ -r "${RENDER_INDEX}" ] && python3 -c "
+import json,os,sys
+p=json.load(open(sys.argv[1]))
+sys.exit(0 if os.path.realpath(sys.argv[2]) in {os.path.realpath(s) for s in p['stages']} else 1)
+" "${RENDER_INDEX}" "${STAGE}" 2>/dev/null; then
+        GOVERNED=1
+        GOV_POINTER="${RENDER_INDEX}"
+      fi
+    fi
+    # A governed stage is rendered on the resources the study measures on, which the specification names. The
+    # renderer, the experience and the calibration were unified and the allocation was not: this command asked
+    # for four slices where the study's own probe holds eight, and the frame died on a texture it could not
+    # allocate. A quick-look keeps the smaller default, because that is a member looking at a file this run does
+    # not govern and has no reason to hold half the card for.
+    if [ "${GOVERNED}" = "1" ] && [ -r "${GOV_POINTER}" ]; then
+      # Writes nothing at all when the specification names no allocation, so a pointer written before this
+      # existed leaves the default alone instead of becoming one empty argument.
+      mapfile -t GOV_ALLOC < <(python3 -c "
+import json,sys
+sys.stdout.writelines(f + '\n' for f in json.load(open(sys.argv[1])).get('allocation', {}).get('srun_flags', []))
+" "${GOV_POINTER}" 2>/dev/null)
+      if [ "${#GOV_ALLOC[@]}" -gt 0 ]; then
+        RENDER_ALLOC=("${GOV_ALLOC[@]}")
+        echo "Governed allocation from the specification: ${GOV_ALLOC[*]}"
+      fi
+    fi
+    # A shader cache is an input to the picture and not only to how long it takes. Rendered against the shared
+    # per-user root, whose derived-data store can hold a conversion of an asset that has since changed, this
+    # command returned 0.68 of the study's radiance over the sunshield from a specification identical in every
+    # other field. So a governed stage derives against the directory the study derived into, or, when that is
+    # another account's and cannot be written, against an empty one of its own: those are the two states in
+    # which the frame is about the scene. A quick-look keeps the shared root, because it is calibrated against
+    # nothing and says so.
+    RENDER_CACHE="${KIT_CACHE_ROOT}/${USER}"
+    if [ "${GOVERNED}" = "1" ] && [ -r "${GOV_POINTER}" ]; then
+      SPEC_CACHE="$(python3 -c "
+import json,sys
+print(json.load(open(sys.argv[1])).get('cache', {}).get('root', ''))
+" "${GOV_POINTER}" 2>/dev/null || true)"
+      if [ -n "${SPEC_CACHE}" ]; then
+        if mkdir -p "${SPEC_CACHE}" 2>/dev/null && [ -w "${SPEC_CACHE}" ]; then
+          RENDER_CACHE="${SPEC_CACHE}"
+          echo "Governed cache from the specification: ${RENDER_CACHE}"
+        else
+          RENDER_CACHE="${KIT_CACHE_ROOT}/${USER}/governed_$(date -u +%Y%m%dT%H%M%SZ)_$$"
+          mkdir -p "${RENDER_CACHE}" || die "cannot create a cache directory at ${RENDER_CACHE}" \
+            "the specification's cache ${SPEC_CACHE} is not writable by ${USER} and this render needs one of its own"
+          echo "The specification's cache ${SPEC_CACHE} is not writable here, so this render derives its own into"
+          echo "${RENDER_CACHE}. That is a cold compile, some minutes slower, and equally sound."
+        fi
+      fi
+    fi
+    mkdir -p "${RENDER_CACHE}" 2>/dev/null || true
+    RENDER_ENV="RENDER_STAGE,RENDER_OUT,ACCEPT_EULA=Y,PRIVACY_CONSENT=Y,DT_P1_RENDER_SPEC,DT_P1_RENDER_INDEX,RENDER_QUICKLOOK"
+    export RENDER_STAGE="$STAGE" RENDER_OUT="$OUT"
+    # The caller's shell is not the render's environment. A member launching this from a Jupyter kernel hands the
+    # container that kernel's matplotlib backend, conda prefix and library path, and five Isaac extensions fail to
+    # start on the first of those alone. The study's own steps have always unset exactly these before handing over;
+    # this is the same list, because two launches of one renderer should differ in nothing a caller can set.
+    RENDER_CMD=(srun "${RENDER_ALLOC[@]}"
+      --container-image="${ISAAC_IMG}" --no-container-entrypoint --container-writable
+      --container-mounts=/data:/data,"${RENDER_CACHE}":/isaac-sim/kit/cache,/usr/share/nvidia/nvoptix.bin:/usr/share/nvidia/nvoptix.bin
+      --container-env="${RENDER_ENV}"
+      bash -c 'unset CONDA_PREFIX CONDA_DEFAULT_ENV PYTHONPATH LD_LIBRARY_PATH VIRTUAL_ENV MPLBACKEND MPLCONFIGDIR
+               /isaac-sim/python.sh /data/shared/bin/_render_to_image.py')
+    if [ "${GOVERNED}" = "1" ]; then
+      GOV_LOG="${LOG_DIR}/render_$(date -u +%Y%m%dT%H%M%SZ).log"
+      echo "Governed render (the study's own renderer and calibration). Log: ${GOV_LOG}"
+      "${RENDER_CMD[@]}" 2>&1 | tee "${GOV_LOG}"
+      rc=${PIPESTATUS[0]}
+      [ "${rc}" -eq 0 ] || { echo "" >&2; echo "ERROR: governed render exited with code ${rc}; the full log is ${GOV_LOG}" >&2; exit "${rc}"; }
+    else
+      run_quiet render "wrote " "-" -- "${RENDER_CMD[@]}" || exit $?
+    fi
+    echo "Done. View it in JupyterHub:  from IPython.display import Image; Image('${OUT}')"
+    ;;
+  brev)
+    shift || true
+    command -v brev >/dev/null 2>&1 \
+      || die "the brev CLI is not installed on this machine" "tell the admin (apmc5)"
+    [ -d "${HOME}/.brev" ] && [ -n "$(ls -A "${HOME}/.brev" 2>/dev/null)" ] \
+      || die "you are not logged in to Brev on this account" "run: brev login   (browser flow), then retry"
+    SUB="${1:-ls}"
+    case "${SUB}" in
+      create|stop|delete|start|reset)
+        echo "$(date -u +%FT%TZ) user=${USER} cmd=brev $*" >> /data/shared/admin/brev_usage.log 2>/dev/null || true
+        if [ "${SUB}" = "create" ]; then
+          echo "COST: Brev instances bill by the minute while running. Delete when done:"
+          echo "      jwst-gui brev delete <name>   (and check with: jwst-gui brev ls)"
+        fi
+        ;;
+    esac
+    if ! timeout 30 brev ls >/dev/null 2>&1; then
+      die "Brev is logged in but the org is unreachable (token may have expired)" \
+          "run: brev login   to refresh, then retry"
+    fi
+    [ "${SUB}" = "ls" ] && { echo "Cloud burst rules: public data only, delete instances when done, cost is logged."; }
+    exec brev "$@"
     ;;
   *)
     cat <<EOF
 jwst-gui - launch a visual NVIDIA app and see it on screen.
-  jwst-gui isaac                 full Isaac Sim app (WebRTC viewer)
-  jwst-gui composer              USD Composer scene authoring (WebRTC viewer)
-  jwst-gui pilot [shower]        fly the inspector microsat around JWST (WebRTC viewer);
-                                 'shower' starts with the meteor-shower event armed
-  jwst-gui physx                 hands-off PhysX orbital-mechanics demo (WebRTC viewer)
+  jwst-gui doctor                check everything a session needs (run this first)
+  jwst-gui status                warm seat pool: who holds each team seat
+  jwst-gui release               release your team's warm seat (resets for the next person)
+  jwst-gui seat                  demo launcher: on the console (admin) a DIRECT native Isaac Sim window on a card the X server
+                                 can present from, never a stream; opens JWST_OPEN_STAGE with a first camera. JWST_GUI_SEAT=cold
+                                 or a seat name is the explicit WebRTC path for a laptop
+  jwst-mig-mem                   per-GPU live VRAM and holders through NVML (what the device table reads)
+  jwst-gui gpus                  cards, free slices, live VRAM, and which cards can present a native window (no launch)
+  jwst-gui isaac                 full Isaac Sim app
+  jwst-gui composer              USD Composer scene authoring
+  jwst-gui pilot [shower]        fly the inspector microsat around JWST
+                                 # optional: PILOT_POLICY=path/or.module:attr loads a controller
+  jwst-gui physx                 hands-off PhysX orbital-mechanics demo
   jwst-gui lab [task]            Isaac Lab RL training demo, live fps in this terminal
+  LAB_GUI=0 jwst-gui lab         force headless Isaac Lab training
   jwst-gui render <stage.usd>    render to a PNG to view in JupyterHub (browser only)
   jwst-gui viewer                open the WebRTC Streaming Client on this desktop
-Live GPU health while it runs:  jwst-gpucheck   (or: jwst-gpucheck watch)
+  jwst-gui brev [cmd ...]        cloud GPU burst lane (brev ls|create|shell|delete...)
+  jwst-cosmos test|run           Cosmos 3 world-model generation (own command)
+Shared launchers default to WebRTC. An apmc5 desktop entry sets
+JWST_GUI_TRANSPORT=local and JWST_GUI_PICK_GPU=1 so a dialog asks which of
+the four GPUs and what percent (or slice count) to hold before Slurm submits.
+Skip the dialog with JWST_LOCAL_GUI_GRES_TYPE plus JWST_LOCAL_GUI_SHARDS or
+JWST_LOCAL_GUI_PCT, or set JWST_GUI_PICK_GPU=0. Presets: JWST_GUI_PICK_PCTS.
+App logs: /data/scratch/\$USER/logs/. GPU health: jwst-gpucheck
 EOF
     ;;
 esac

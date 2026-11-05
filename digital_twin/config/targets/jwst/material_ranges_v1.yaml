@@ -1,0 +1,54 @@
+# G1-05 material randomization ranges for the JWST target, v1. Each per-episode draw perturbs one knob of the
+# measured-materials specification beside this file (measured_materials.yaml) around its registration default,
+# the value the v1.1 release authored. The rules, not literal bounds, are the specification: src/dtlib/material_ranges.py
+# resolves every bound from the rule and the nominal value, lets a reviewer override any bound with DT_<KNOB>_MIN,
+# DT_<KNOB>_MAX or DT_<KNOB>_CANDIDATES, validates the result and samples it under the project seed. The
+# material_ranges_v1 experiment renders every endpoint and records its measured effect; a bound its render checks
+# refuse is narrowed there with the reason, never here by hand. A later change is a new version.
+schema: material_ranges_v1
+target: jwst
+task_card: G1-05
+materials: config/targets/jwst/measured_materials.yaml
+release_stage: /data/shared/assets/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda
+material_root: /World/Looks/MeasuredMaterials
+authority:
+  owner: Michal Maciejewski
+  reviewer: Seema Kavatkar
+  support: Swapnil Daingade
+  recipients: [Arturo M. Gamboa, Yi-wei Liu]
+rules:
+  roughness:
+    applies_to: roughness_knob
+    distribution: log_uniform
+    unit: dimensionless shader roughness (OmniPBR reflection_roughness_constant, OmniSurface specular_reflection_roughness)
+    spread_knob: MATERIAL_ROUGHNESS_SPREAD
+    spread_default: 2.0
+    domain: [0.0, 1.0]
+    domain_source: hard_range annotation of reflection_roughness_constant in kit/mdl/core/Base/OmniPBR.mdl and of specular_reflection_roughness in kit/mdl/core/mdl/OmniSurface/OmniSurfaceBase.mdl of the pinned image /data/shared/containers/isaac-sim-6.1.0.sqsh
+    basis: design_assumption
+    rationale: no measured roughness exists for any flight surface (mission_contract_v1 process "surface roughness and detail"), so the range is a stated assumption around the authored value. A multiplicative spread keeps the draw scale-free for a parameter that sets the width of the specular lobe; the default factor is the one the G1-11S run of record exercised as its roughness sensitivity arm (OPTICS_ROUGHNESS_FACTOR 2.0, attempt measured_optics_v2__20260924T195619Z__apmc5__d16dc6), so the upper endpoint carries a prior measurement and this experiment measures both. Bounds are clipped to the shader's hard range.
+  table:
+    applies_to: table_knob
+    distribution: uniform_discrete
+    unit: optical-constant table id (a file stem under OPTICAL_CONSTANTS_DIR)
+    candidates_rule: every tabulated n and k file under OPTICAL_CONSTANTS_DIR whose element prefix (the stem before the first underscore) matches the nominal table's
+    basis: measured
+    source: /data/shared/raw/env_lighting/optical_constants (refractiveindex.info measured tables, retrieved with the project data plan)
+    rationale: the colour of a metallic family is the CIE integration of a measured table (dtlib.spectral.reflectance_to_linear_rgb, the chain the v1.1 release authored with); independent measurements of the same metal disagree, and that disagreement is the measured spread of the colour. A table whose visible band is partly endpoint-clamped is kept and its extrapolated fraction is reported.
+  normal_strength:
+    applies_to: normal_strength_knob
+    distribution: log_uniform
+    unit: dimensionless OmniSurface geometry_normal_strength
+    spread_knob: MATERIAL_NORMAL_STRENGTH_SPREAD
+    spread_default: 2.0
+    domain: [0.0, null]
+    soft_range: [0.0, 1.0]
+    domain_source: hard_range (0, FLOAT_MAX) of geometry_normal_strength in kit/mdl/core/Base/OmniSurface.mdl of the pinned image; its soft_range (0, 1), recorded as soft_range, is an interface hint, and a bound beyond it is kept and reported in the resolved parameter's notes
+    basis: design_assumption
+    rationale: the sunshield wrinkle map is the supplied model's texture, not a measured membrane profile, so the strength that scales its slopes is an appearance assumption; the same multiplicative spread as roughness applies.
+families:
+  gold_mirror: {parameters: [roughness, table]}
+  aluminised_kapton: {parameters: [roughness, table, normal_strength]}
+  mli_foil: {parameters: [roughness, table]}
+  truss_composite: {parameters: [roughness, table]}
+  bus_surface: {parameters: [roughness, table]}

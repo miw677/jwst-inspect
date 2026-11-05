@@ -1,0 +1,39 @@
+schema: fault-pack-v2-stage-card-v1
+stage: thermal
+task_card: G1-24
+owner: session_a
+checkpoint:
+  id: cp3
+  decisions:
+  - D-apmc5-371
+  - D-apmc5-372
+notebook: notebooks/experiments/semantics_zones_anomalies/sunshield_thermal_v1.py
+entry_point: sbatch/run_sunshield_thermal_v1.sbatch
+target_knob: DT_TARGET
+approval:
+  state: approved
+  decisions: [D-apmc5-372]
+  note: CP3 approved by the owner with the layer 5 maximum a named gap (D-apmc5-372)
+runs:
+  jwst:
+  - attempt: sunshield_thermal_v1__20261004T151653Z__apmc5__1c0ee1
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sunshield_thermal_v1__20261004T151653Z__apmc5__1c0ee1/attempt
+    role: run_of_record
+    primary: true
+    note: core profile, CP3 approved with the layer 5 maximum a named gap
+    digests:
+      outputs/run_summary.json: 57eb9b763b06a07975d66120c17d333dba659c5d6b5aa28649903dfde1a7f14a
+      outputs/tables/gates.csv: 149f01f0fbc463fedb69a2af692f29c355dddd528e500df835fa7b4376bdb24b
+      outputs/figures/published_comparison.png: 90383ed66a2f049066d058be53bd99fef649a0dd1fa33b36de384608bb2293f5
+      exports/sunshield_thermal_v1/sunshield_thermal_v1.ipynb: 913ce829079457ada0f035b67588a1c0a9fae28af1e82fc9bcfd536fed199830
+gates: outputs/tables/gates.csv
+summary: outputs/run_summary.json
+figure: outputs/figures/published_comparison.png
+gaps: null
+headline:
+- label: gates passed
+  file: outputs/run_summary.json
+  key: gates_passed
+- label: gates
+  file: outputs/run_summary.json
+  key: gates

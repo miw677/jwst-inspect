@@ -1,0 +1,76 @@
+# Experiment layer for render_throughput_v1; overridable with DT_<NAME>. The report this stage writes is the measured
+# input to plan section 8.2 and to the recurring GPU windows published from it.
+layer: experiment
+experiment: render_throughput_v1
+knobs:
+  THROUGHPUT_EVIDENCE_ROOTS:
+    value: /data/shared/assets,/data/groups/digital_twin/records,/data/groups/digital_twin/archive
+    note: trees searched for retained capture reports and render-baseline sidecars; every root is read-only published or retained evidence
+  THROUGHPUT_EVIDENCE_ROOTS_TEST:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2
+    note: the published validation set alone, so a structure check reads three reports rather than the whole estate
+  THROUGHPUT_ENVELOPE_FRAMES:
+    value: 12,36,120,600
+    units: frames
+    note: job sizes the booking envelope is reported at; 12 is the G1-14 per-release floor, 36 the delivered v1.1 set, and the larger two bracket a regression sweep and a generation batch
+  THROUGHPUT_MIN_FRAMES_PER_CONFIGURATION:
+    value: 6
+    units: frames
+    note: a configuration carrying fewer timed frames than this is reported as thin evidence rather than quoted as a rate
+  THROUGHPUT_MEASURE_FRESH:
+    value: true
+    note: run the paired capture that measures the proposed sensor configuration on the current card; false reports the retained half alone
+  THROUGHPUT_MEASURE_FRESH_TEST:
+    value: false
+  THROUGHPUT_SOURCE_REPORT:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/capture_report.json
+    note: retained report the fresh views, their variants and their calibrated exposure are read back from, so the repeat is matched rather than re-derived
+  THROUGHPUT_STAGE:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda
+    note: the published release scene both fresh configurations render, so the only difference between them is the frame size
+  THROUGHPUT_LIGHTING_VARIANT_PRIM:
+    value: /World/Environment
+    note: prim that owns the lighting variant set the retained views select; the capture's default /World carries none, and release_gate_v1 rendered the retained set through this prim
+  THROUGHPUT_FRESH_VIEWS:
+    value: 12
+    units: views
+    note: views taken from the retained set in its own order; the full set is what G1-14 declares per release
+  THROUGHPUT_FRESH_VIEWS_TEST:
+    value: 2
+    units: views
+  THROUGHPUT_MATCHED_WIDTH:
+    value: 1920
+    units: px
+    note: the retained validation configuration, repeated on the current card because the MIG layout that carried earlier timings retired on 2026-09-17
+  THROUGHPUT_MATCHED_HEIGHT:
+    value: 1080
+    units: px
+  THROUGHPUT_SENSOR_WIDTH:
+    value: 2464
+    units: px
+    note: inspector camera resolution published in benchmark/interface/inspector_sensor_reference_v1.json
+  THROUGHPUT_SENSOR_HEIGHT:
+    value: 2056
+    units: px
+  THROUGHPUT_TOTAL_SPP:
+    value: 128
+    units: samples
+    note: the sample count every retained validation render carries, held constant across both fresh configurations
+  THROUGHPUT_TOTAL_SPP_TEST:
+    value: 16
+    units: samples
+  THROUGHPUT_ANNOTATORS:
+    value: rgb,distance_to_camera,normals,semantic_segmentation,instance_segmentation
+    note: the Benchmark team's published annotator bundle; bytes per complete sensor sample is the size of one frame of it
+  THROUGHPUT_REQUIRED_MIB:
+    value: 17000
+    units: MiB
+    note: budget asserted before the fresh capture, from the 13243 MiB peak delta the retained 1080p set measured scaled by the 2.44x pixel count of the sensor frame, rounded up; a shortfall blocks the capture rather than shrinking the frame
+  THROUGHPUT_CAPTURE_TIMEOUT_S:
+    value: 7200.0
+    units: s
+    note: container step guard, sized from the 170.8 s the retained 12-view set took with wide headroom for the larger frame
+  THROUGHPUT_STALL_WINDOW_S:
+    value: 900.0
+    units: s
+    note: no new log line, frame or byte for this long is what makes a capture a stall; nothing is cancelled for elapsed time alone

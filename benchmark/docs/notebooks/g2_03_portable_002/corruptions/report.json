@@ -1,0 +1,93 @@
+{
+  "status": "pass",
+  "cases": [
+    {
+      "case": "depth",
+      "rejected": true,
+      "failures": [
+        "plane: radial_error_over_budget detected=1000.0003467477665 limit=1",
+        "plane: radial_axial_relation detected=1.0301166418147607 limit=0.001"
+      ]
+    },
+    {
+      "case": "mask",
+      "rejected": true,
+      "failures": [
+        "FixtureRejected: plane: no interior pixels to validate"
+      ]
+    },
+    {
+      "case": "box",
+      "rejected": true,
+      "failures": [
+        "plane: mask_box_edge_error_px detected=704 limit=0.5"
+      ]
+    },
+    {
+      "case": "transform",
+      "rejected": true,
+      "failures": [
+        "translated: world_to_camera_error detected=0.5 limit=1e-06"
+      ]
+    },
+    {
+      "case": "calibration",
+      "rejected": true,
+      "failures": [
+        "translated: camera_calibration_error detected=24.0 limit=1e-06"
+      ]
+    },
+    {
+      "case": "exposure",
+      "rejected": true,
+      "failures": [
+        "exposure: brightness_increase detected=0.0 limit=0"
+      ]
+    },
+    {
+      "case": "missing",
+      "rejected": true,
+      "failures": [
+        "missing or unsafe artifact: plane/rgb.png"
+      ]
+    },
+    {
+      "case": "checksum",
+      "rejected": true,
+      "failures": [
+        "artifact integrity: plane/receipt.json"
+      ]
+    },
+    {
+      "case": "noise_bias",
+      "rejected": true,
+      "failures": [
+        "standardized_mean",
+        "gaussian_cdf"
+      ]
+    },
+    {
+      "case": "noise_missing_as_zero",
+      "rejected": true,
+      "failures": [
+        "Invalid returns must remain unavailable"
+      ]
+    }
+  ],
+  "job_id": "7855",
+  "source": "/data/scratch/csiu/g2_03_sensor_validation/attempt_004",
+  "cache_key": "2f5ecaa264d8ff88afc092963447f926b13c2aecb8982a46605fa71ef8c6a192",
+  "identity": {
+    "manifest": "51fef02b1d69620300f287580517350613a9c2e1fb4478f11f19c3ee1c12cc88",
+    "code": {
+      "g2_03_corruption_gate.py": "6b2518e890f3e20ee91f7d8afa4e00344c585c5b1cc4a847cd7907e1636cdb0e",
+      "g2_03_fixture_gate.py": "8993da8c208dbe4ef3c41050fb68d14752b263d90d522d23f15eb4c4c4474096",
+      "g2_03_noise.py": "ec214335eb93f21ee53b4ecdf2eb9e9dc0480aa9fae72f773be1c7fa800a1221"
+    },
+    "knobs": {
+      "G2_03_CLONE": "/home/csiu/jwst_inspect-export-source",
+      "G2_03_PILOT_ROOT": "/data/groups/benchmark/records/b1_pilots",
+      "G2_03_QUALITY_POLICY": "g2-03-retained-v1"
+    }
+  }
+}

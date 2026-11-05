@@ -1,0 +1,20 @@
+schema: digital-twin-experiment-v1
+id: stardome_alignment_v1
+study: lighting_epochs
+protocol: stardome_alignment_v1
+week_navigation: week_07
+inputs:
+  - role: environment_layer
+    path: /data/shared/assets/jwst_inspect_scene_v1_1/layers/environment_epoch.usda
+  - role: starmap
+    path: /data/shared/raw/env_lighting/starmaps/starmap_2020_16k.exr
+outputs:
+  - interface/stardome_alignment.json
+  - raw/manifest.csv
+  - reports/acceptance.json
+knobs:
+  DT_SD_FIELD1_RA_DEG: first field centre right ascension, default documented at the call site
+  DT_SD_FIELD2_RA_DEG: second field centre right ascension, default documented at the call site
+  DT_SD_MAG_LIMIT: Gaia magnitude cut, default documented at the call site
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: defined_not_executed

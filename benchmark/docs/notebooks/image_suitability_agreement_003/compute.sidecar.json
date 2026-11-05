@@ -1,0 +1,14 @@
+{
+  "source": "telemetry.csv",
+  "sha256": "ba0cc729fcfd14063c1aba6f588668c87c9c758e69bbc0df9a03ad96cc24d282",
+  "columns": [
+    "elapsed_s",
+    "phase",
+    "cpu_pct",
+    "gpu_pct",
+    "gpu_memory_gib",
+    "ram_gib",
+    "disk_gib",
+    "network_gib"
+  ]
+}

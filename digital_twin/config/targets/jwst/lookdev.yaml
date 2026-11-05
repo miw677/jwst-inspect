@@ -1,0 +1,104 @@
+# Look-dev framing and evidence for the JWST candidate: the close-ups a reviewer inspects, the views where an optical face must win over the body behind it, and the photograph crops each component's rendered colour is checked against.
+# Boxes are fractions of the photograph (x0, y0, x1, y1 from the top left). Every crop carries a white box on a neutral surface of the same photograph (clean-room garments, walls) so its colour is compared white-balanced.
+# A crop names the appearance families (bound material leaf names) whose rendered colour it evidences; the render side is aggregated over every look-dev view of the evidence presets (the clean-room preset by default).
+# A floor names one black family and the crops of a photographed component that renders in it; the lower percentile of their white-balanced luminance is the diffuse reflectance the family declares.
+# A crop marked gating: false is measured and shown but decides nothing, because the photograph is of ground-test wrapping rather than flight appearance.
+schema: lookdev_target_v1
+target: jwst
+photos_dir: /data/shared/raw/telescope_photos/jwst
+closeups:
+  - {name: closeup_mirror_segments, class: primary_mirror_segment, azimuth_deg: 12, elevation_deg: 10, distance_factor: 1.5, focal_length_mm: 35}
+  - {name: closeup_mirror_edge, class: primary_mirror_segment, azimuth_deg: 55, elevation_deg: 5, distance_factor: 1.2, focal_length_mm: 50}
+  - {name: closeup_secondary_mirror, class: secondary_mirror, azimuth_deg: 180, elevation_deg: -12, distance_factor: 6.0, focal_length_mm: 35}
+  - {name: closeup_backplane_rear, class: mirror_backplane_support, azimuth_deg: 180, elevation_deg: 12, distance_factor: 1.6, focal_length_mm: 24}
+  - {name: closeup_isim, class: isim_enclosure, azimuth_deg: 200, elevation_deg: 10, distance_factor: 3.0, focal_length_mm: 35}
+  - {name: closeup_sunshield_sun_side, class: sunshield_membrane, azimuth_deg: 20, elevation_deg: -40, distance_factor: 1.1, focal_length_mm: 24}
+  - {name: closeup_sunshield_telescope_side, class: sunshield_membrane, azimuth_deg: 40, elevation_deg: 35, distance_factor: 1.1, focal_length_mm: 24}
+  - {name: closeup_booms, class: sunshield_boom, azimuth_deg: 90, elevation_deg: -20, distance_factor: 1.2, focal_length_mm: 24}
+  - {name: closeup_thermal_blanket, class: thermal_blanket, azimuth_deg: 250, elevation_deg: -20, distance_factor: 1.6, focal_length_mm: 35}
+  - {name: closeup_bus, class: spacecraft_bus, azimuth_deg: 200, elevation_deg: -25, distance_factor: 2.0, focal_length_mm: 35}
+  - {name: closeup_solar_array, class: solar_array_panel, azimuth_deg: 200, elevation_deg: -30, distance_factor: 3.0, focal_length_mm: 35}
+  - {name: closeup_tower, class: deployment_tower, azimuth_deg: 90, elevation_deg: 0, distance_factor: 3.0, focal_length_mm: 35}
+optical_views:
+  - {view: mirror_face_on, class: primary_mirror_segment, rivals: [mirror_backplane_support], min_share: 0.9}
+  - {view: mirror_oblique, class: primary_mirror_segment, rivals: [mirror_backplane_support], min_share: 0.9}
+  - {view: mirror_closeup, class: primary_mirror_segment, rivals: [mirror_backplane_support], min_share: 0.9, dominant: true}
+  - {view: closeup_mirror_segments, class: primary_mirror_segment, rivals: [mirror_backplane_support], min_share: 0.9, dominant: true}
+  - {view: closeup_secondary_mirror, class: secondary_mirror, rivals: [secondary_support_strut], min_share: 0.5}
+crops:
+  - id: gold_segments
+    photo: GSFC_20171208_Archive_e000368.jpg
+    box: [0.56, 0.16, 0.83, 0.33]
+    white_box: [0.01, 0.33, 0.05, 0.50]
+    families: [gold_overcoated]
+    note: gold-overcoated beryllium segments in the clean room, upper right of the assembled primary
+  - id: backplane_structure
+    photo: GSFC_20171208_Archive_e000368.jpg
+    box: [0.86, 0.62, 0.97, 0.72]
+    white_box: [0.01, 0.33, 0.05, 0.50]
+    families: [beryllium_substrate, m55j_composite]
+    gating: false
+    note: the box catches segment edges as well as the black composite frame, so it is shown for comparison only until a clean crop is found
+  - id: gold_secondary
+    photo: GSFC_20171208_Archive_e000398.jpg
+    box: [0.62, 0.57, 0.75, 0.70]
+    white_box: [0.31, 0.55, 0.37, 0.70]
+    families: [gold_overcoated]
+    note: the gold secondary mirror on its support fixture
+  - id: black_struts
+    photo: GSFC_20171208_Archive_e000398.jpg
+    box: [0.77, 0.40, 0.97, 0.46]
+    white_box: [0.31, 0.55, 0.37, 0.70]
+    families: [m55j_composite]
+    gating: false
+    note: black composite secondary-support strut; its glossy face mirrors the room's blue light, so it is shown for comparison only
+  - id: membrane_telescope_side
+    photo: GSFC_20171208_Archive_e001023.jpg
+    box: [0.34, 0.25, 0.68, 0.48]
+    white_box: [0.70, 0.08, 0.86, 0.33]
+    families: [aluminised_kapton_membrane]
+    note: the aluminised cold-side surface of the full-scale sunshield test article seen from above
+  - id: membrane_layers
+    photo: GSFC_20171208_Archive_e001285.jpg
+    box: [0.15, 0.52, 0.88, 0.74]
+    white_box: [0.82, 0.20, 0.99, 0.32]
+    families: [aluminised_kapton_membrane]
+    note: the five layers' aluminised faces edge-on during folding
+  - id: coated_kapton_pallets
+    photo: img_0247.jpg
+    box: [0.13, 0.08, 0.25, 0.80]
+    white_box: [0.83, 0.41, 0.97, 0.55]
+    families: [si_coated_kapton_membrane, si_coated_kapton_blanket]
+    note: the stowed sunshield wrapped in silicon-coated Kapton, the film of the sun-facing side, a violet metallic sheen over crinkle
+  - id: black_tower
+    photo: GSFC_20171208_Archive_e000618.jpg
+    box: [0.32, 0.22, 0.65, 0.39]
+    white_box: [0.80, 0.40, 0.90, 0.66]
+    families: [black_kapton_mli]
+    note: the Deployable Tower Assembly, graphite-epoxy composite by the NASA image record (images.nasa.gov GSFC_20171208_Archive_e000618); the model wraps the tower in black MLI as the outreach model does, and the 2017 photograph shows the bare tube, so the crop judges colour only
+  - id: amber_test_wrap
+    photo: GSFC_20171208_Archive_e001536.jpg
+    box: [0.30, 0.80, 0.42, 0.88]
+    white_box: [0.27, 0.64, 0.32, 0.82]
+    families: [amber_kapton]
+    gating: false
+    note: amber Kapton wrapping on a thermal-test structure; ground-test hardware, shown for comparison only
+floors:
+  - id: black_kapton_floor
+    photo: GSFC_20171208_Archive_e000368.jpg
+    boxes: [[0.44, 0.475, 0.58, 0.54]]
+    white_box: [0.01, 0.33, 0.05, 0.50]
+    family: black_kapton_mli
+    note: the black MLI skirt at the base of the aft-optics tower, lit by the room; its crinkled gloss mirrors the room and the gold in places
+  - id: composite_strut_floor
+    photo: GSFC_20171208_Archive_e000368.jpg
+    boxes: [[0.600, 0.345, 0.612, 0.356], [0.640, 0.3644, 0.653, 0.3778]]
+    white_box: [0.01, 0.33, 0.05, 0.50]
+    family: m55j_composite
+    note: two boxes on the body of the upper secondary-support strut, clear of its wire harness and the gold behind it
+  - id: black_paint_floor
+    photo: GSFC_20171208_Archive_e000368.jpg
+    boxes: [[0.45, 0.37, 0.56, 0.47]]
+    white_box: [0.01, 0.33, 0.05, 0.50]
+    family: black_paint
+    note: the aft-optics box side, which the model paints; the photograph shows it glossy black, mirroring the gold segments in places

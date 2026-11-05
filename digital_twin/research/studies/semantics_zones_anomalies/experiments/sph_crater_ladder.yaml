@@ -1,0 +1,41 @@
+schema: digital-twin-experiment-v1
+id: sph_crater_ladder
+study: semantics_zones_anomalies
+protocol: sph_crater_ladder
+week_navigation: week_10
+inputs:
+  - role: material_models
+    path: the sph_materials_v1 attempt named by DT_SPH_MATERIALS_ATTEMPT (materials.json, EOS tables with digests, facts and the OSTI 1129991 PDF)
+  - role: laboratory_and_flight_values
+    path: the damage_sources_v1 attempt named by DT_DAMAGE_SOURCES_ATTEMPT (facts, raw sources, reference images)
+  - role: coating_spall_strengths
+    path: the damage_sources_v1 attempt of catalog config/damage/sources_v3.yaml named by DT_SPH_SPALL_ATTEMPT (OSTI 1171643 gold, doi:10.1111/ijag.12200 and doi:10.1063/1.335781 glass)
+  - role: solver
+    path: miluphcuda 2bb081c2 built by tools/build_miluphcuda.sh crater_v3 (energy_sign, strength_v3 with tension_cutoff and no_tension, restart_extremes)
+  - role: hdf5_reader
+    path: tools/miluph_h5_to_npz.py under the jwst-astro interpreter (h5py)
+outputs:
+  - outputs/runs/<run>/{impact.0000,material.cfg,impact.<n>.h5,conserved_quantities.log,miluphcuda.output,segments.json,done.json}
+  - outputs/tables/{scenarios,calibration_metrics,calibration_convergence,convergence_pairs,gates,gaps,gpu_cost,heartbeats}.csv
+  - outputs/figures/{coating_calibration,calibration_views,compute_usage}.png with sidecars
+  - outputs/compute.parquet and outputs/run_summary.json
+knobs:
+  DT_SEED: project seed and the ring-phase seed, default 50
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+  DT_SPH_MATERIALS_ATTEMPT, DT_DAMAGE_SOURCES_ATTEMPT, DT_SPH_SPALL_ATTEMPT: input attempts
+  DT_SPH_CAL_DX_NM: calibration spacings of the latex test geometry, default 50,35 (test mode 50)
+  DT_SPH_OXIDE_POINTS: oxide tension cutoffs evenly spanning the sourced glass spall bracket, default 3 (test mode 2)
+  DT_MILUPH_BINARY_V2, DT_SPH_RESUME, DT_MILUPH_BINARY_V2_RESUME: solver binary and resume, as in sph_crater_cp1b
+  DT_SPH_STRENGTHLESS_NO_TENSION: a material whose record gives zero yield carries no tension, default 1
+  DT_SPH_SML_FACTOR, DT_SPH_RK_PRECISION, DT_SPH_DUMPS, DT_SPH_TEST_RADIUS_UM, DT_SPH_TEST_FINE_D, DT_SPH_END_FRAC_RETURN: case knobs, defaults as in sph_crater_cp1b
+status: executed
+runs_of_record:
+  - attempt: sph_crater_ladder__20261003T225845Z__apmc5__9553e4
+    slurm_job: 9971
+    commit: 1594e729
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_crater_ladder__20261003T225845Z__apmc5__9553e4/attempt
+    proof_set: docs/notebooks/sph_crater_ladder_full_9553e4
+    note: "crater coating ladder run, job 9971"
+source: notebooks/experiments/semantics_zones_anomalies/sph_crater_ladder.py
+entrypoint: sbatch/run_sph_crater_ladder.sbatch

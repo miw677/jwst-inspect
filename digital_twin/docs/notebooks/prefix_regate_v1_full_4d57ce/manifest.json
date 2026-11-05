@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "prefix_regate_v1_full_4d57ce",
+ "description": "OI-02 pre-fix re-gate: job 9809 at 39bc3c26, 33 of 33 arms rendered in one start, none cached, 7 of 7 criteria",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/prefix_regate_v1__20261003T171246Z__sbaral__4d57ce",
+ "created_utc": "2026-10-04T17:15:43Z",
+ "collected_by": "sbaral",
+ "portable": {
+  "replacements": {
+   "prefix_regate_v1": {
+    "ipynb": 413,
+    "html": 391,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "prefix_regate_v1_full_4d57ce/prefix_regate_v1.ipynb",
+   "stage": "prefix_regate_v1",
+   "kind": "ipynb",
+   "sha256": "e378de7258aa10d2f29de7e0c41aef43f8d3ff9e3b765a7dff4d8305834a2b1e",
+   "bytes": 11712569,
+   "source_sha256": "e5069efed306c267f0011060218b8e87296835d6be9291e0f15e3c6c6a9052f5",
+   "run_id": "20261003T171251Z_prefix_regate_v1_full",
+   "slurm_job_id": "9809",
+   "run_mode": "full"
+  },
+  {
+   "path": "prefix_regate_v1_full_4d57ce/prefix_regate_v1.html",
+   "stage": "prefix_regate_v1",
+   "kind": "html",
+   "sha256": "e58c16015c34594fcd1392898f8057b2f7feb6426e073311991cbd44a43a2861",
+   "bytes": 18624877,
+   "source_sha256": "d09c69fde736d94cfaf21c672bac42322cf84bbcba35bf5758d85e4b1425b8c5",
+   "run_id": "20261003T171251Z_prefix_regate_v1_full",
+   "slurm_job_id": "9809",
+   "run_mode": "full"
+  },
+  {
+   "path": "prefix_regate_v1_full_4d57ce/prefix_regate_v1.pdf",
+   "stage": "prefix_regate_v1",
+   "kind": "pdf",
+   "sha256": "e664054666c8e70c8c649c6c101902f9fbc0764564f07a1acaf47dc906347fab",
+   "bytes": 2235462,
+   "source_sha256": "a75ef1ec4b3616035f42f212b35a124a01f0f0f3eb27338b8ff32119e841204f",
+   "run_id": "20261003T171251Z_prefix_regate_v1_full",
+   "slurm_job_id": "9809",
+   "run_mode": "full"
+  }
+ ]
+}

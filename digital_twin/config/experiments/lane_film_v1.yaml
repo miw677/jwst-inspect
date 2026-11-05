@@ -1,0 +1,74 @@
+# Experiment layer for lane_film_v1; overridable with DT_<NAME>. One camera move over the release scene rendered in
+# each RTX lane and composed into one side-by-side film, so the paired render's lane differences are seen in motion.
+layer: experiment
+experiment: lane_film_v1
+knobs:
+  FILM_STAGE:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda
+    note: the current JWST release, pinned by version; the run of record of proof set lane_film_v1_full_0e9404 rendered the retired v1.1
+  FILM_SOURCE_REPORT:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/mirror_specular/capture_report.json
+    note: retained report of the same version the keyframe cameras and the calibrated exposure are read from; the five keyframes share one exposure there
+  FILM_KEYFRAMES:
+    value: approach,mirror_face_on,mirror_oblique,three_quarter_upper,sunshield_top
+    note: a push in on the mirror, an arc up over it and a pass over the sunshield, through five cameras the paired render measured; the gold mirror and the sunshield are where its lanes differed most
+  FILM_FPS:
+    value: 24
+    units: frames per second
+  FILM_SECONDS:
+    value: 12
+    units: s
+  FILM_SECONDS_TEST:
+    value: 0.25
+    units: s
+    note: six frames per lane, enough to exercise the path, every lane and the encoder
+  FILM_EASE_FRACTION:
+    value: 0.15
+    units: fraction
+    note: share of the film spent accelerating from rest and again decelerating to rest
+  FILM_SPLINE_SAMPLES:
+    value: 20000
+    units: samples
+    note: dense evaluation of the spline for its path length before it is resampled into frames
+  FILM_LANES:
+    value: PathTracing,RaytracedLighting,RealTimePathTracing
+    note: left to right in the film; the reference first so both fast lanes sit beside something to be read against
+  FILM_FAST_RENDER_MODE:
+    value: RaytracedLighting
+    note: the fast lane the Kit contract declares with every lane, as paired_render_v1 declares it, so the RTX Real-Time launch flag is set
+  FILM_WIDTH:
+    value: 1920
+    units: px
+  FILM_HEIGHT:
+    value: 1080
+    units: px
+  FILM_TOTAL_SPP:
+    value: 128
+    units: samples
+    note: the paired render's sample count, held identical on every lane
+  FILM_TOTAL_SPP_TEST:
+    value: 16
+    units: samples
+  FILM_ANNOTATORS:
+    value: rgb,distance_to_camera
+    note: the film shows RGB; distance to camera rides with it because the exposure probe, kept as in paired_render_v1, defines its subject mask from it (job 7768 refused an RGB-only capture)
+  FILM_PANEL_WIDTH:
+    value: 1280
+    units: px
+    note: each lane's panel in the composed film, three panels across
+  FILM_CRF:
+    value: 16
+    note: x264 constant-rate factor for the composed film; lower keeps more of the differences the film exists to show
+  FILM_FFMPEG:
+    value: /usr/bin/ffmpeg
+  FILM_REQUIRED_MIB:
+    value: 7800
+    units: MiB
+    note: one launch at a time, as in paired_render_v1, whose guard is the largest launch peak of job 7707 (5901 MiB) plus the kernel's CUDA context (554 MiB) with twenty percent headroom
+  FILM_TIMEOUT_S:
+    value: 7200.0
+    units: s
+    note: the container step's deadline, required by the step runner; the entrypoint's stall window fires first
+  FILM_STALL_WINDOW_S:
+    value: 900.0
+    units: s

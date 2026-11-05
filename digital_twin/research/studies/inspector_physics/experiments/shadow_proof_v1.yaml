@@ -1,0 +1,40 @@
+schema: digital-twin-experiment-v1
+id: shadow_proof_v1
+study: inspector_physics
+protocol: shadow_proof_v1
+week_navigation: week_14
+task_cards: [G1-23, G1-14, G1-27]
+inputs:
+  - role: published
+    path: /data/shared/assets/digital_twin/mission_scene/versions/v3 (SP_MISSION_SCENE), JWST scenario combined_full
+  - role: published
+    path: /data/shared/assets/digital_twin/inspector_microsat/versions/v2 (SP_V2_ENGINEERING, SP_V2_DESIGN)
+  - role: published
+    path: /data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v2/ANOMALIES.csv (SP_ANOMALIES)
+  - role: derived
+    path: inspector_v3_build_v1 full run package (SP_V3_PACKAGE) and payload_trade_v1 selection (SP_SELECTION)
+  - role: derived
+    path: shadow-side survey poses of inspector_v2_baseline_v1 (SP_POSES)
+  - role: cross-team read
+    path: Group 3's scene layer, inspector profile and isaac_lighting.py (SP_G3_SCENE, SP_G3_PROFILE, SP_G3_LIGHTING), read only
+  - role: configuration
+    path: config/experiments/shadow_proof_v1.yaml
+outputs:
+  - outputs/runs/<run>/stages/{mission_scene_v3_v2_candidate.usda,mission_scene_v3_v3_candidate.usda,aim_v2_receipt.json,aim_v3_receipt.json,poses_rendered.csv}
+  - outputs/runs/<run>/tables/{inputs.csv,exposures.csv,view_plan.csv,lighting_state.csv,frames.csv,regions.csv,metrics.csv,site_scores.csv,site_reach.csv,coverage_cost.csv,condition_e.json,paired_intervals.csv}
+  - outputs/runs/<run>/gallery/*.png with gallery.sidecar.json
+  - outputs/runs/<run>/stages/{section_poses.csv,mission_scene_v3_v2_sections_candidate.usda,mission_scene_v3_v3_sections_candidate.usda,aim_v2_sections_receipt.json,aim_v3_sections_receipt.json}
+  - outputs/runs/<run>/tables/{section_viewpoints.csv,section_view_plan.csv,section_frames.csv,section_metrics.csv}
+  - outputs/runs/<run>/sections/*.png with sections.sidecar.json
+  - outputs/runs/<run>/figures/{shadow_proof.png,sections_jwst.png,sections_roman.png,sections_summary.png,compute_usage.png} with their sidecars
+  - outputs/runs/<run>/reports/{acceptance.json,run_summary.json}
+knobs:
+  SP_*: see config/experiments/shadow_proof_v1.yaml
+serves:
+  - the inspector v3 plan, Phase 4 shadowed-region imaging proof and the Group 3 condition F
+  - the descriptive section survey of the protocol's Section 7 amendment
+status: executed
+attempts:
+  - root: records/runs/inspector_physics/shadow_proof_v1__20261025T010718Z__apmc5__aacf28
+    sealed: /data/groups/digital_twin/records/runs/inspector_physics/shadow_proof_v1__20261025T010718Z__apmc5__aacf28
+    note: "full run 20261025T010728Z_shadow_proof_v1_full, acceptance green in reports/acceptance.json"

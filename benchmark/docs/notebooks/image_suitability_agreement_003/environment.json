@@ -1,0 +1,35 @@
+{
+  "job_id": "7851",
+  "device_uuid": "GPU-0663d34b-8e26-1cbf-1839-95829593d38c",
+  "device_name": "NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition",
+  "vram_bytes": 101970345984,
+  "cuda_runtime": 13000,
+  "identity": {
+    "source_sha256": "90ef0d7d1baf0f561833aea66ca34dbf19c7e4aa6db28f8dfac924dcf4dd9a46",
+    "config_sha256": "3eaecd7ab1dc28a20c696cecda07fd5c16f8ddb96abf037ee45db69cb1f765cf",
+    "dataset_root": "/data/groups/benchmark/records/b1_pilots",
+    "versions": {
+      "cupy-cuda13x": "14.0.1",
+      "numpy": "2.2.6",
+      "Pillow": "12.3.0",
+      "pandas": "2.3.3",
+      "matplotlib": "3.10.9",
+      "PyYAML": "6.0.3"
+    },
+    "seed": 50,
+    "mode": "full",
+    "ceiling": 255,
+    "near_white": 254.0,
+    "modes": [
+      "rt",
+      "pt"
+    ],
+    "figure_dpi": 180,
+    "figure_size": [
+      16.0,
+      7.0
+    ],
+    "crop_margin": 24
+  },
+  "telemetry_scope": "Shared physical GPU and host counters include co-tenants"
+}

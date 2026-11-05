@@ -1,0 +1,20 @@
+# Appearance fixes for the JWST target, as data. The release gate resolves every numeric value through its knob,
+# writes the resolved settings beside the run, and the appearance_fixes program authors one overlay composed above
+# composition and topology repair. Coincident pairs are found on the composed candidate by the appearance audit's own
+# rule, so the fix moves exactly what the audit flags (appearance_audit_v1, AA-02).
+schema: 1
+target: jwst
+recess_m: {value: 0.002, knob: FIX_RECESS_M, basis: design_assumption, note: a non-optical body flush with an optical face moves behind it by just over the 1 mm coincidence tolerance, far below any rendered gap}
+separations:
+  - families: [si_coated_kapton_membrane]
+    direction: [0.0, 0.0, -1.0]
+    distance_m: {value: 0.002, knob: FIX_SUN_SIDE_OFFSET_M, basis: design_assumption}
+    note: the export carries the Sun-side coated face of layers 1 and 2 as a coincident copy of the aluminised membrane; the coated copy moves toward the Sun (the observatory's -Z side) so each face shows its own coating
+face_splits:
+  - class: secondary_mirror
+    toward_class: primary_mirror_segment
+    facing_subset: secondary_optical
+    other_subset: secondary_back
+    note: the export shades the whole secondary disc with one group; the faces looking at the primary are the gold optical surface and the rest are the composite mount
+crease_deg: {value: 30.0, knob: FIX_CREASE_DEG, basis: design_assumption, note: corners whose face turns more than this from the vertex average keep a hard edge}
+uv_detail_kinds: [crinkle, seam]

@@ -1,0 +1,65 @@
+# Lane file for D-apmc5-435: public hypervelocity impact tests on fused silica with stated conditions, the validation set of the crater_frag_v2 fracture model.
+# Read by tools/fetch_glass_validation_sources.py, which downloads each source through dtlib.damage_sources, matches every text fact in the document's own text, and renders
+# every figure page so a figure-label transcription is checked against the pinned image. Values are never typed for text facts; figure_label facts are the printed labels of a
+# raster figure that pdftotext cannot read, transcribed verbatim with the rendered page digest recorded beside them. The sources_v*.yaml catalogs are unchanged.
+schema: damage_sources_v1
+task_cards: [G1-24]
+decision: D-apmc5-435
+sources:
+  - id: salem_silica_hvi_2024
+    group: glass_validation
+    title: Residual Strength of Hypervelocity Impacted Silica
+    citation: Salem, J. A. (2024), NASA Glenn Research Center, NASA/TM-20230017129
+    landing: https://ntrs.nasa.gov/citations/20230017129
+    url: https://ntrs.nasa.gov/api/citations/20230017129/downloads/TM-20230017129.pdf
+    kind: pdf
+    licence: US Government work, NTRS distribution public
+    use: soda-lime glass spheres fired normal to Russian quartz-derived fused silica at stated size and speed, with pit depth, total damage depth and maximum damage diameter
+    facts:
+      - {id: row_07575, pattern: '07575 ([\d.]+) ([\d.]+) (\d+) ([\d.]+) ([\d.]+) ([\d.]+) (\d+)', unit: 'mm, km/s, deg, mm, mm, mm, MPa', meaning: 'Table I HITF 07575: thickness, speed, angle, pit depth, damage depth, maximum diameter, residual strength'}
+      - {id: row_07578, pattern: '07578 ([\d.]+) ([\d.]+) (\d+) ([\d.]+) ([\d.]+) ([\d.]+) (\d+)', unit: 'mm, km/s, deg, mm, mm, mm, MPa', meaning: 'Table I HITF 07578, same columns'}
+      - {id: row_07581, pattern: '07581 ([\d.]+) ([\d.]+) (\d+) ([\d.]+) ([\d.]+) ([\d.]+)a', unit: 'mm, km/s, deg, mm, mm, mm', meaning: 'Table I HITF 07581, same columns without the strength, which the text layer prints before the HITF number'}
+      - {id: outlying_07581, pattern: 'Subtle, outlying damage implies a diameter of ([\d.]+) mm', unit: mm, meaning: 'Table I footnote a on the HITF 07581 diameter'}
+      - {id: diameter_definition, pattern: 'the maximum dimension given will be used and referred to as “diameter,” although the damage is often asymmetric\. (This typically corresponds to the internal fracture dimension) in Figure 3\. (Outlying, separate damage is not included)\.', unit: none, meaning: 'what the reported diameter measures: the internal (lateral) fracture extent, outlying damage excluded'}
+      - {id: depth_method, pattern: 'replicas were made using (dental mold material)\. The depth was then determined from (the height of the replica in a shadowing facility)\. For Russian fused silica and alkaline glass, in addition to replicas for depth measurement, the total damage depth was also measured via (an optical side view)', unit: none, meaning: 'pit depth from a replica, total damage depth from an optical side view'}
+      - {id: depth_ratio, pattern: 'The full depth is nearly double \(([\d.]+):1\) the pit depth measured using replicas created with dental mold material for 0° impact angles', unit: ratio, meaning: 'total damage depth over pit depth for normal impacts on the Russian silica'}
+      - {id: silica_equivalence, pattern: 'The silica used in the historical U\.S\. studies was from retired (Corning® 7940) shuttle windowpanes\. Past research determined the two materials exhibit (similar quasi-static mechanical properties)', unit: none, meaning: 'Russian silica and Corning 7940 have similar quasi-static properties, so the 7940 Weibull record applies'}
+      - {id: projectile_material, pattern: 'damage morphology for Russian fused silica impacted by (soda lime glass spheres)', unit: none, meaning: 'projectile material of the Russian silica shots'}
+      - {id: morphology, pattern: 'The crater morphology for fused silica consists of (a central pit, crush zone, shallow rings, and radial cracks)', unit: none, meaning: 'the features the diameter and depths are taken across'}
+    figures:
+      - id: fig18_07575
+        caption: 'Figure 18.—Top and side views of damage morphology in Russian fused silica impacted by'
+        page: 25
+        labels: ['Russian Silica HITF 07575', 'Impact angle, 0°', 'Projectile diameter, 0.20 mm', 'Projectile velocity, 6.61 km/s', 'Crater diameter, 5.6 mm', 'Damage depth, 0.56 mm']
+        values: {projectile_diameter_mm: 0.20, speed_kms: 6.61, angle_deg: 0, crater_diameter_mm: 5.6, damage_depth_mm: 0.56}
+      - id: fig18_07576
+        page: 25
+        labels: ['Russian silica HITF 07576', 'Impact angle, 45°', 'Projectile diameter, 0.20 mm', 'Projectile velocity, 6.82 km/s', 'Crater diameter, 5.3 mm', 'Damage depth, 0.92 mm']
+        values: {projectile_diameter_mm: 0.20, speed_kms: 6.82, angle_deg: 45, crater_diameter_mm: 5.3, damage_depth_mm: 0.92}
+      - id: fig18_07578
+        page: 26
+        labels: ['Russian Silica HITF 07578', 'Impact angle, 0°', 'Projectile diameter, 0.10 mm', 'Projectile velocity, 6.97 km/s', 'Crater diameter, 1.5 mm', 'Damage depth, 0.27 mm']
+        values: {projectile_diameter_mm: 0.10, speed_kms: 6.97, angle_deg: 0, crater_diameter_mm: 1.5, damage_depth_mm: 0.27}
+      - id: fig18_07581
+        page: 27
+        labels: ['Russian Silica HITF 07581', 'Impact angle, 0°', 'Projectile diameter, 0.07 mm', 'Projectile velocity, 6.88 km/s', 'Crater diameter, 1.0 mm', 'Damage depth, 0.21 mm']
+        values: {projectile_diameter_mm: 0.07, speed_kms: 6.88, angle_deg: 0, crater_diameter_mm: 1.0, damage_depth_mm: 0.21}
+    findings:
+      - 'Table I and Figure 18 agree on speed, angle and damage depth for every shot but disagree on the maximum diameter of 07576 (table 1.5, figure 5.3 mm), 07578 (table 5.3, figure 1.5 mm) and 07581 (table 3.9, figure 1.0 mm); the figure scale bars show the figure values, so the validation uses the figure diameter and carries the table value as the alternative'
+      - 'Table I prints a pit depth larger than the total damage depth for 07578 (0.35 over 0.27 mm) and 07581 (0.24 over 0.21 mm), which the text says is about 1.7 times the pit depth at 0°; the pit depth is used only for 07575, whose row is self-consistent'
+  - id: miller_silica_bl_2015
+    group: glass_validation
+    title: HVI ballistic limit characterization of fused silica thermal panes
+    citation: Miller, J. E., Bohl, W. E., Christiansen, E. L., Davis, B. A., Deighton, K. D. (2015), 13th Hypervelocity Impact Symposium, NTRS 20150001651
+    landing: https://ntrs.nasa.gov/citations/20150001651
+    url: https://ntrs.nasa.gov/api/citations/20150001651/downloads/20150001651.pdf
+    kind: pdf
+    licence: US Government work, NTRS distribution public
+    use: millimetre steel, aluminium and nylon spheres into a 12.7 mm fused silica pane with front crater depth and rear spall depth by laser depth finder; a depth-only check needing a finite plate
+    facts:
+      - {id: pane, pattern: '\(([\d.]+) cm\) fused silica pane that is', unit: cm, meaning: outer fused silica pane thickness}
+      - {id: depth_method, pattern: 'that have been obtained using a (Keyence LK-G152 laser depth finder)', unit: none, meaning: crater and spall depth measurement}
+      - {id: hitf13245, pattern: 'HITF13245 performed with a ([\d.]+) mm SS 440C at ([\d.]+) km/s is compared to a SS simulation with a [\d.]+ mm projectile at [\d.]+ km/s in Fig\. 3c\. The penetration crater depth has been recorded to be ([\d.]+) mm while the simulation yielded a ([\d.]+) mm depth\. The recorded spall cone depth is ([\d.]+) mm', unit: 'mm, km/s, mm, mm, mm', meaning: 'steel sphere diameter, speed, test crater depth, CTH crater depth, test rear spall depth'}
+      - {id: hitf14081, pattern: 'HITF14081 ([\d.]+) mm SS440C @ ([\d.]+) km/s & (\d+)° Residual thickness = ([\d.]+) mm', unit: 'mm, km/s, deg, mm', meaning: 'second steel shot, residual thickness only'}
+    findings:
+      - 'diameters of the front crater and the rear spall are shown only as images; the rear spall needs a finite plate, which the graded hemispherical target does not model'

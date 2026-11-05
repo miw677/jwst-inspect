@@ -1,0 +1,136 @@
+{
+  "run_id": "20260929T085618Z_lane_explainer_v1_full",
+  "stage": "lane_explainer_v1",
+  "config_hash": "699df13bbe8ce181756b36f47d85cea65adf9e97214250ca72acb61bd7bc5aa2",
+  "schema": "dt-lane-film-v2",
+  "run": {
+    "run_id": "20260929T085618Z_lane_explainer_v1_full",
+    "stage": "lane_explainer_v1",
+    "run_mode": "full",
+    "config_hash": "699df13bbe8ce181756b36f47d85cea65adf9e97214250ca72acb61bd7bc5aa2",
+    "plan_sha256": "",
+    "root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/outputs/runs/20260929T085618Z_lane_explainer_v1_full",
+    "slurm_job_id": "8397",
+    "slurm_step_id": "",
+    "slurm_shards": "4"
+  },
+  "attempt": "lane_explainer_v1__20260929T040424Z__apmc5__228b5a",
+  "scene": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda",
+  "scene_sha256": "e62838b7016d0f4e31fd7814388bcdac6945cd8f6c0e6283c6ebbb36d82b6989",
+  "preset": "mirror_specular",
+  "camera_path": {
+    "keyframes": [
+      "approach",
+      "mirror_face_on",
+      "mirror_oblique",
+      "three_quarter_upper",
+      "secondary_instrument_side",
+      "sunshield_top",
+      "array_antenna_side",
+      "three_quarter_lower",
+      "sunshield_backlit",
+      "approach"
+    ],
+    "frames": 720,
+    "fps": 24,
+    "length_m": 137.9039042910331,
+    "ease_fraction": 0.1,
+    "focal_length_mm": 18.0,
+    "exposure_time_s": 0.0009765625,
+    "nearest_surface_m_min": 7.098957538604736
+  },
+  "lanes": {
+    "pt_mdl": {
+      "backend": "rtx",
+      "mode": "PathTracing",
+      "material_model": "mdl",
+      "verdict": "traces",
+      "report": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/outputs/captures/film/pt_mdl/capture_report.json",
+      "report_sha256": "daca4cab1162a6dcf117b9c4dd1081a930069de609db971e01daac0c05b69a42"
+    },
+    "pt_preview_normals": {
+      "backend": "rtx",
+      "mode": "PathTracing",
+      "material_model": "preview",
+      "verdict": "traces",
+      "report": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/outputs/captures/film/pt_preview_normals/capture_report.json",
+      "report_sha256": "81a3188d877d48a00efa1abdcb67f695a634de9c9c49ad96518c7a1a6bcefc9d"
+    },
+    "rt2": {
+      "backend": "rtx",
+      "mode": "RealTimePathTracing",
+      "material_model": "mdl",
+      "verdict": "traces",
+      "report": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/outputs/captures/film/rt2/capture_report.json",
+      "report_sha256": "b78c0f7e727bc3c35b323d5705756a7217d68c1e958ca82669c49a5f5ce769c7"
+    },
+    "legacy": {
+      "backend": "rtx",
+      "mode": "RaytracedLighting",
+      "material_model": "mdl",
+      "verdict": "traces",
+      "report": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/outputs/captures/film/legacy/capture_report.json",
+      "report_sha256": "3492a9dcc033daadd4c5ed937ff35f59a28a659c097b47a3c32ea1730960bd80"
+    },
+    "minimal_m3": {
+      "backend": "rtx",
+      "mode": "MinimalRendering",
+      "material_model": "mdl",
+      "verdict": "traces",
+      "report": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/outputs/captures/film/minimal_m3/capture_report.json",
+      "report_sha256": "62df883c6c4c6d8e421d3059d417d7c5bdc180a39bc07e48cf233c6c3a8906df"
+    },
+    "storm_preview_normals": {
+      "backend": "storm",
+      "mode": null,
+      "material_model": "preview",
+      "verdict": "rasterizes",
+      "report": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/outputs/captures/film/storm_preview_normals/storm_capture.json",
+      "report_sha256": "a90df08a5c0eb984fa12912a3b0fc57d8e54e2ca3ae179a436acb74866b3a485"
+    },
+    "nvdiffrast_preview_normals": {
+      "backend": "nvdiffrast",
+      "mode": null,
+      "material_model": "preview",
+      "verdict": "rasterizes",
+      "report": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/outputs/captures/film/nvdiffrast_preview_normals/nvdiffrast_capture.json",
+      "report_sha256": "0930581d8c65587cd3bd0e4df041badb91f22532b4ec9e11d3467984e9211a77"
+    }
+  },
+  "display": {
+    "gain": 0.00012246006779140895,
+    "fixture_certificate": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_fixtures_v1__20260929T032911Z__apmc5__e42b5e/outputs/runs/20260929T033517Z_lane_fixtures_v1_full/reports/fixture_certificate.json"
+  },
+  "render": {
+    "width": 1920,
+    "height": 1080,
+    "total_spp": 128,
+    "settle_frames": 16
+  },
+  "grid": {
+    "cell_px": [
+      960,
+      540
+    ],
+    "columns": 4,
+    "inset_side_px": 64,
+    "inset_scale": 3,
+    "inset_rule": "the reference frame's strongest-edge window, median-smoothed over 25 frames"
+  },
+  "film": {
+    "path": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_explainer_v1__20260929T040424Z__apmc5__228b5a/outputs/runs/20260929T085618Z_lane_explainer_v1_full/film/lane_film.mp4",
+    "bytes": 32655486,
+    "sha256": "f495e790f6e7be361736820d7c359ea54ee7b11da5d507abdbb1f6762c902f2d",
+    "decoded": {
+      "codec_name": "h264",
+      "width": 3840,
+      "height": 1308,
+      "pix_fmt": "yuv420p",
+      "r_frame_rate": "24/1",
+      "nb_read_frames": "720"
+    },
+    "codec": "libx264",
+    "crf": 16
+  },
+  "job_id": "8397"
+}

@@ -1,0 +1,176 @@
+# Experiment layer for measured_optics_jwst_v3_v1 (G1-11S reopened, owner instruction of 2026-10-26); overridable with DT_<NAME>.
+# Every rule the protocol declares is a knob here, so each verdict can be recomputed from the same renders under a different rule.
+layer: experiment
+experiment: measured_optics_jwst_v3_v1
+knobs:
+  OPTICS_SPEC:
+    value: config/targets/jwst/measured_optics_v2_on_v3.yaml
+    note: the v2 families carried onto JWST v3, each with the class it applies to and every release material that class binds
+  OPTICS_VIEWS_DIR:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3/validation_renders
+    note: the published v3 capture reports; each preset's report carries the poses and the calibrated exposure the arms re-render
+  OPTICS_SOURCE_SCOPE:
+    value: /World/Looks/MeasuredMaterials
+    note: the scope holding the v3 release's measured materials, which the family copies reference
+  OPTICS_COPY_SCOPE:
+    value: /World/Looks/MeasuredOpticsV2
+    note: a scope new to the release, defined by the family map layer, holding one copy per family and release material
+  OPTICS_CLASS_ATTR:
+    value: semantic:class
+    note: the class attribute the v3 release authors on its labelled prims
+  OPTICS_OTE_ARCHIVE:
+    value: /data/shared/raw/telescope_throughput/pandeia_2026.7/pandeia_data-2026.7-jwst.tar.gz
+    note: the STScI Pandeia 2026.7 JWST reference data, installed into the raw tree with its provenance record (telescope_throughput_g1_11s_20261026_record.json)
+  OPTICS_OTE_MEMBER:
+    value: pandeia_data-2026.7-jwst/jwst/telescope/jwst_telescope_ote_thruput_20221006094019.fits
+    note: the OTE throughput table; its header names the Ball Area X transmission budget Rev K, end-of-life for PM, SM, TM and FSM, pedigree INFLIGHT 2022-04-01
+  OPTICS_OTE_WINDOWS_UM:
+    value: 0.6-1.9,0.8-1.9
+    units: um
+    note: fit windows inside both gold tables' measured range; the first is the primary window, the second drops the shortest wavelengths, where the budget's losses are largest
+  OPTICS_OTE_GRID_NM:
+    value: 0,300,0.5
+    units: nm
+    note: start, stop and step of the overcoat thickness grid the fit scans
+  OPTICS_OTE_MIRRORS:
+    value: 4
+    units: reflections
+    note: the four OTE mirrors the budget covers (PM, SM, TM, FSM), all gold coated
+  OPTICS_OTE_REFERENCE_UM:
+    value: 0.6
+    units: um
+    note: the wavelength at which the short-wavelength term equals the flat term, the window's blue end
+  OPTICS_OTE_INTERVAL_FACTOR:
+    value: 1.1
+    units: ratio
+    note: a thickness is consistent with the budget when its residual is within this multiple of the best residual
+  SEAM_PHOTO:
+    value: /data/shared/raw/telescope_photos/jwst_sunshield/sunshield_test_2019_50218709482.jpg
+    note: the October 2019 flight-sunshield deployment photograph, CC BY 2.0 Northrop Grumman, installed with its provenance record (telescope_photos_g1_11s_20261026_record.json)
+  SEAM_PERIOD_M:
+    value: 1.83
+    units: m
+    note: the published rip-stop spacing, about every 6 feet (https://science.nasa.gov/mission/webb/webbs-sunshield/), which the spacing of adjacent strips stands for
+  SEAM_REGIONS:
+    value: 0.0:0.50:0.248:0.398;0.0:0.36:0.10:0.248
+    note: y0:y1:x0:x1 image fractions of the clean membrane above the diagonal fold and left of the crumpled band; the right-hand reflection and the upper right were probed and carry no measurable strips in the continuous direction
+  SEAM_THETA_BAND_DEG:
+    value: 80,100
+    units: deg
+    note: line normals near vertical, the continuous strip direction of this view; the cross direction's segments stop at every strip and are offset row to row, so adjacent ones do not span one period
+  SEAM_POLARITY:
+    value: bright
+    note: the strips are brighter than the membrane in this photograph
+  SEAM_MIN_RELATIVE_AMPLITUDE:
+    value: 0.4
+    units: fraction
+    note: the probe on this photograph found strip contrasts of 10.9 to 24 grey levels against 2.8 to 7.3 for the fainter creases between them, so the rule sits in that gap; the run plots the distribution
+  SEAM_MIN_PAIRS:
+    value: 3
+    units: pairs
+    note: the smallest set whose median is unmoved by one outlying pair, as GLARE_MIN_PAIRS_PER_STRATUM
+  SEAM_RESOLVED_WIDTH_PX:
+    value: 4.0
+    units: px
+    note: a fitted width below this marks the pair resolution limited in the record
+  OPTICS_VIEW_NAMES:
+    value: ''
+    note: empty renders every published view
+  OPTICS_VIEW_NAMES_TEST:
+    value: mirror_face_on,three_quarter_upper,sunshield_top
+  OPTICS_TOTAL_SPP:
+    value: 128
+    units: samples
+    note: the sample count every published v3 validation render carries (capture_report.json total_spp)
+  OPTICS_TOTAL_SPP_TEST:
+    value: 16
+    units: samples
+  OPTICS_ANCHOR_FACTOR:
+    value: 4
+    units: ratio
+    note: the project's convergence-anchor multiple (LOD_FLOOR_ANCHOR_FACTOR, config/experiments/validation_renders_v1.yaml)
+  OPTICS_SENSITIVITY_PRESETS:
+    value: grazing_relief,mirror_specular
+    note: presets on which the mirror is lit, so the overcoat arms can move the glare ratio
+  OPTICS_OVERCOAT_LADDER_NM:
+    value: 0,10,16,25,50,100
+    units: nm
+    note: overcoat thicknesses the coating colour is reported across; 16 and 50 nm bound the primary throughput fit's interval from the probe of 2026-10-26
+  OPTICS_OVERCOAT_ARMS_NM:
+    value: 16,50
+    units: nm
+    note: the sensitivity arms the owner chose on 2026-10-26, the ends of the Johnson 0.6 to 1.9 um interval within 10 percent of the best fit
+  OPTICS_COLOUR_RESIDUAL_MAX:
+    value: 1.0e-4
+    units: linear
+    note: the largest per-channel difference at which the design colour counts as the release's gold, as MO-06 of measured_optics_v2
+  OPTICS_TEXTURE_PX:
+    value: 2048
+    units: px
+    note: v2 map size, as measured_optics_v2
+  OPTICS_TEXTURE_PX_TEST:
+    value: 512
+    units: px
+  OPTICS_DETECT_RATIO:
+    value: 3.0
+    units: ratio
+    note: a difference counts as detected at this multiple of the noise floor (LOD_DETECT_RATIO)
+  OPTICS_CAPTURE_WORKERS:
+    value: 3
+    units: workers
+    note: the best point of the path-traced Kit launch ladder of raster_tradeoff_v1 attempt 06766a (job 25664, outputs/ladder/ladder.json), 15.8, 24.1 and 25.3 launches per hour at one, two and three workers on the 12 views of one JWST preset at 1920x1080 and 128 spp, each worker on its own warmed shader-cache lane, with the device at 100 percent from one worker up; that ladder ran on JWST v2, and this run's own probe measures v3
+  OPTICS_REQUIRED_MIB:
+    value: 7700
+    units: MiB
+    note: per-worker budget asserted before capture, the largest Kit process peak over the 16 launches of the run of record measured_optics_jwst_v3_v1__20261026T200507Z__apmc5__c55139 (job 26645, reports/launches.csv peak_process_mib 7,627.7, v3_repeat sunshield_backlit, at three workers) rounded up to the next 100 MiB; that run asserted 7,500 from test attempt 6b7d65 (job 26644, 7,435.7), and the v3 release captures alone peaked at 6,244.3 MiB
+  OPTICS_CAPTURE_TIMEOUT_S:
+    value: 7200.0
+    units: s
+    note: outer deadline the container step requires; the batch script's stall window fires first on a silent step
+  OPTICS_CACHE_FAMILY:
+    value: optics_jwst_v3
+    note: every launch of this experiment renders on one of the worker lanes of this shader-cache family, warmed before the arms
+  OPTICS_ANNOTATORS:
+    value: rgb,distance_to_camera,normals,semantic_segmentation,instance_segmentation
+    note: the published release bundle, so sidecars and buffers match the release renders
+  OPTICS_CACHE_ENABLED:
+    value: true
+    note: attempt-scoped capture cache, so a resumed run reuses finished launches; each launch keys on its own output directory
+  GLARE_MIN_GROUP_PIXELS:
+    value: 1
+    units: pixels
+  GLARE_UNLIT_QUANTA:
+    value: 1.0
+    units: quanta
+    note: a group mean below one eight-bit linear quantum is unresolved by the buffer
+  GLARE_MIN_PAIRS_PER_STRATUM:
+    value: 3
+    units: pairs
+  GLARE_TOL_NOISE_MULTIPLIER:
+    value: 3.0
+    units: ratio
+  GLARE_TOL_BOOTSTRAP_DRAWS:
+    value: 20000
+    units: draws
+  GLARE_TOL_MAX_SHADER_WARMUP_S:
+    value: 60.0
+    units: s
+    note: a noise-arm launch that spends longer than this in its shader_warmup NVTX range did not start normally and cannot set the floor (protocol measured_optics_v2 section 5, D-apmc5-041)
+  GLARE_NUMERATOR_CLASSES:
+    value: primary_mirror_segment
+  GLARE_DENOMINATOR_CLASSES:
+    value: thermal_blanket,spacecraft_bus
+  GLARE_RATIO_TOL_STOPS:
+    value: 0.002013304800287266
+    units: stops
+    note: the release gate's current tolerance (config/experiments/release_gate_v1.yaml), reported beside the tolerance this run derives
+  RENDER_DENOISER:
+    value: true
+  KIT_EXPERIENCE:
+    value: /isaac-sim/apps/isaacsim.exp.base.kit
+  KIT_WARMUP_STEPS:
+    value: 2
+    units: steps
+  TELEMETRY_INTERVAL_S:
+    value: 5.0
+    units: s

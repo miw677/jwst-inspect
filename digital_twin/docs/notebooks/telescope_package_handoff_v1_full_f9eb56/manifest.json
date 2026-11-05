@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "telescope_package_handoff_v1_full_f9eb56",
+ "description": "consumer-view run on the September 25 freeze merged with main, job 7710, against Roman v0.2 and flight_stages_v4; acceptance green, both receipts accepted",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/telescope_package_handoff_v1__20260926T022135Z__apmc5__f9eb56",
+ "created_utc": "2026-09-26T02:26:16Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "telescope_package_handoff_v1_full_f9eb56/telescope_package_handoff_v1.ipynb",
+   "stage": "telescope_package_handoff_v1",
+   "kind": "ipynb",
+   "sha256": "882d8bc3af9bd5bff0e62f263d4da85fad6e4d462cc815074b4d7dbff460a30f",
+   "bytes": 375958,
+   "run_id": "20260926T022148Z_telescope_package_handoff_v1_full",
+   "slurm_job_id": "7710",
+   "run_mode": "full",
+   "source_sha256": "c3df5d2f262e935b40093fcf09c6f6182fd1ec32e6f1b7e16c7c2064d5899272"
+  },
+  {
+   "path": "telescope_package_handoff_v1_full_f9eb56/telescope_package_handoff_v1.html",
+   "stage": "telescope_package_handoff_v1",
+   "kind": "html",
+   "sha256": "c5807de9cef0b4e2a9e4f3bc6e73d9c9674fc488004763fa01deee3123ca60a3",
+   "bytes": 763510,
+   "run_id": "20260926T022148Z_telescope_package_handoff_v1_full",
+   "slurm_job_id": "7710",
+   "run_mode": "full",
+   "source_sha256": "7dc3bc3f8b2527244b82779e6016d1bb557721852bd5abe4eb96e192a7f374b2"
+  },
+  {
+   "path": "telescope_package_handoff_v1_full_f9eb56/telescope_package_handoff_v1.pdf",
+   "stage": "telescope_package_handoff_v1",
+   "kind": "pdf",
+   "sha256": "8c4c3df5021c94e67a1193fce95d8793339620205c563578cdb88d10420b617e",
+   "bytes": 365861,
+   "run_id": "20260926T022148Z_telescope_package_handoff_v1_full",
+   "slurm_job_id": "7710",
+   "run_mode": "full",
+   "source_sha256": "eb43d71c5a83469c70d6a31c84de167290adff2951b0facf74696d86d297b08c"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "telescope_package_handoff_v1": {
+    "ipynb": 104,
+    "html": 89,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:48Z"
+ }
+}

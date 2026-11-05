@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "mission_scene_consumer_v1_full_4f40a4",
+ "description": "G1-09 and G1-25 mission scene consumer, job 12607, MC-01 to MC-06 green",
+ "attempt_root": "/data/groups/digital_twin/records/runs/reuse_reproduction/mission_scene_consumer_v1__20261009T055433Z__apmc5__4f40a4/attempt",
+ "created_utc": "2026-10-09T07:52:40Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "mission_scene_consumer_v1": {
+    "ipynb": 0,
+    "html": 0,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "mission_scene_consumer_v1_full_4f40a4/mission_scene_consumer_v1.ipynb",
+   "stage": "mission_scene_consumer_v1",
+   "kind": "ipynb",
+   "sha256": "1876e339d40871a6951e96929e0cc4436b2ec853240b8be1f06aca58a7f45439",
+   "bytes": 1145778,
+   "source_sha256": "1876e339d40871a6951e96929e0cc4436b2ec853240b8be1f06aca58a7f45439",
+   "run_id": "20261009T060943Z_mission_scene_consumer_v1_full",
+   "slurm_job_id": "12607",
+   "run_mode": "full"
+  },
+  {
+   "path": "mission_scene_consumer_v1_full_4f40a4/mission_scene_consumer_v1.html",
+   "stage": "mission_scene_consumer_v1",
+   "kind": "html",
+   "sha256": "e52748e381a9335047607f9901c16f1e2429beedc738b70cd54bf768f1366de7",
+   "bytes": 1540113,
+   "source_sha256": "e52748e381a9335047607f9901c16f1e2429beedc738b70cd54bf768f1366de7",
+   "run_id": "20261009T060943Z_mission_scene_consumer_v1_full",
+   "slurm_job_id": "12607",
+   "run_mode": "full"
+  },
+  {
+   "path": "mission_scene_consumer_v1_full_4f40a4/mission_scene_consumer_v1.pdf",
+   "stage": "mission_scene_consumer_v1",
+   "kind": "pdf",
+   "sha256": "fb830463922db74ed9c1b3d2800901b04e1e119f8b9081c8c34c76e856f5b833",
+   "bytes": 1085785,
+   "source_sha256": "f37dcc3881315806b24a6efd1a562806aea9c14748aca76409b2fb999f151972",
+   "run_id": "20261009T060943Z_mission_scene_consumer_v1_full",
+   "slurm_job_id": "12607",
+   "run_mode": "full"
+  }
+ ]
+}

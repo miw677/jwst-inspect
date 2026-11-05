@@ -1,0 +1,73 @@
+# Production renderer settings candidate (G1-27, October 23 candidate; G1-04 evaluation lighting, OI-20). Every value is the
+# contract the current releases render and validate under, read from their capture reports; the evaluation lighting is the
+# flight-reachable preset per target named by docs/handoffs/notices/g1_04_evaluation_lighting_notice.md. The G1-27 owner settled the
+# firefly filter, the denoiser and the sample count on October 21 (docs/findings/g1_27_production_settings_finding.md); exposure stays
+# open. A change after October 23 names the data it affects (G1-27 handoff).
+schema: production_render_settings_v1
+status: candidate
+task_cards: [G1-27, G1-04]
+evaluation_lighting:
+  notice: docs/handoffs/notices/g1_04_evaluation_lighting_notice.md
+  rule: evaluate each target under its flight-reachable preset; every other preset is a controlled variation reported with its regime
+  targets:
+    jwst:
+      release: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda
+      preset: sunshield_backlit
+      record: data/calibration/evaluation_lighting_jwst.json
+      exposure_time_s: 0.0009765625
+      exposure_source: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders/sunshield_backlit/capture_report.json
+    roman:
+      release: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/roman_inspect_scene_v4.usda
+      preset: grazing_relief
+      record: data/calibration/evaluation_lighting_roman.json
+      exposure_time_s: 0.00048828125
+      exposure_source: /data/shared/assets/digital_twin/roman_inspect_scene/versions/v4/validation_renders/grazing_relief/capture_report.json
+renderer:
+  source: docs/reports/g1_14_render_cost_configuration_update.md (section 3) and the release capture reports named above
+  mode: PathTracing
+  width: 1920
+  height: 1080
+  total_spp: 128
+  iterations: 1
+  denoiser: optix
+  firefly_filter:
+    setting: /rtx/pathtracing/fireflyFilter/enabled
+    value: false
+    readback: required; a launch whose read-back value differs fails, as floodlight_attribution_v1 enforces (FA-01)
+  multi_gpu: false
+  tone_mapping:
+    tonemap_op: 1
+    film_iso: 100.0
+    f_number: 5.0
+    responsivity: 1.0
+    srgb_to_gamma: true
+    histogram: false
+    exposure: fixed per preset, the release's calibration on its calibration view (lighting_exposure_v1.json beside each release)
+  annotators: [rgb, distance_to_camera, normals, semantic_segmentation, instance_segmentation]
+  hdr: optional HdrColor renders on its own render product (src/programs/capture_suite.py), and every frame carrying both records rgb_encoding; on the rgb render product it turns rgb linear (jobs 24982 to 24985). It adds about 45 percent render time per view and about 1,000 MiB per Kit process (job 24985), so a GPU plan whose per-worker VRAM was measured before the fix on a notebook that captures HdrColor (the anomaly-scene stages, raster_tradeoff_v1, lane_fixtures_v1) undercounts and needs a new measurement before its next run. The encoding is judged over lit pixels (DT_CAPTURE_RGB_ENCODING_LIT_FLOOR, DT_CAPTURE_RGB_ENCODING_MIN_LIT_PX) and only under a linear tone mapper (DT_CAPTURE_RGB_ENCODING_LINEAR_OPS); otherwise it is recorded undetermined with its reason
+  shader_cache: warm; a cold shader cache is not admissible (D-apmc5-041)
+regression:
+  golden_sets: GATE-10 judges every release against the golden set of the release it supersedes, frozen on these settings (docs/reports/g1_18_golden_set_plan.md, section 8)
+settled_decisions:
+  - id: firefly_filter
+    decision: off
+    decided: 2026-10-21, G1-27 owner
+    evidence: docs/findings/g1_27_production_settings_finding.md sections 3 and 4 (jobs 24685, 24686, 24986, 24987; tools/frame_audit.py job 24997)
+    reason: at matched 512 samples the filter discards a median 57 percent of JWST's spacecraft light under sunshield_backlit (filter off +134 percent, 12 of 12 views above +10) and 4 percent of Roman's under grazing_relief; it costs nothing per frame either way
+    consequence: golden sets are re-locked as new versions, judged first by GATE-10 as an annotated expected change (D-apmc5-617); data rendered before October 23 carries the filter on
+  - id: denoiser
+    decision: optix on
+    decided: 2026-10-21, G1-27 owner
+    evidence: docs/findings/g1_27_production_settings_finding.md section 4
+    reason: off adds a median 4.8 percent (JWST) and 1.9 percent (Roman) of unclipped light against firefly off alone and leaves the delivered frames noisier
+  - id: sample_count
+    decision: 128
+    decided: 2026-10-21, G1-27 owner
+    evidence: docs/findings/g1_27_production_settings_finding.md section 5
+    reason: 512 samples move the spacecraft's light by a median +6.4 percent (JWST) and -0.4 percent (Roman) at eight times the render time per view; per view by up to -23 to +30 percent, on near-black views where two runs at 128 already differ by up to 11 percent
+    consequence: a claim across sample counts carries the per-view term, and docs/reports/g1_11s_measured_optics_comparison.md section 3 gives it for the glare ratio (0.061 to 0.121 stops)
+open_items:
+  - id: evaluation_exposure
+    owner: G1-27 with G1-04 (Michal Maciejewski) and the delivery owner
+    evidence: docs/findings/g1_27_production_settings_finding.md section 6
+    state: at the calibrated exposure per preset, at least 75 percent of the spacecraft pixels are exactly black in 8 of 12 JWST views under sunshield_backlit and 7 of 12 Roman views under grazing_relief in the shipped validation renders; through the mission scene 6 and 5 with the default settings and 3 and 4 with the firefly filter off; Roman's mirror_closeup is black under every setting tried

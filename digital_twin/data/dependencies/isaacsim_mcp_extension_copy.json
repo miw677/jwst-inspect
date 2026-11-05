@@ -1,0 +1,115 @@
+{
+  "source_commit": "f5ffc297c3e76bb7045ebd8e6f496ef53b02033a",
+  "files": [
+    {
+      "source": "/data/shared/ov-pool/vendor/isaacsim-mcp-server/isaac.sim.mcp_extension/isaac_sim_mcp_extension/usd.py",
+      "destination": "${HOME}/jwst_inspect/digital_twin/src/exts/dt.solar.observatory/dt_solar_observatory/usd.py",
+      "sha256": "23c67236cc2b6dbbee48645edc7642fd137c26e601ad233278993ef2e7e32569"
+    },
+    {
+      "source": "/data/shared/ov-pool/vendor/isaacsim-mcp-server/isaac.sim.mcp_extension/isaac_sim_mcp_extension/extension.py",
+      "destination": "${HOME}/jwst_inspect/digital_twin/src/exts/dt.solar.observatory/dt_solar_observatory/extension.py",
+      "sha256": "37b1526cdc40e657245bc6b672a61566b0b27edae79618d2f07ad7d761f2a214"
+    },
+    {
+      "source": "/data/shared/ov-pool/vendor/isaacsim-mcp-server/isaac.sim.mcp_extension/isaac_sim_mcp_extension/socket_server.py",
+      "destination": "${HOME}/jwst_inspect/digital_twin/src/exts/dt.solar.observatory/dt_solar_observatory/socket_server.py",
+      "sha256": "d11e23793f0f36ac146d2c6939efcf8750868876d13687f86e5d312625cc8446"
+    },
+    {
+      "source": "/data/shared/ov-pool/vendor/isaacsim-mcp-server/isaac.sim.mcp_extension/isaac_sim_mcp_extension/__init__.py",
+      "destination": "${HOME}/jwst_inspect/digital_twin/src/exts/dt.solar.observatory/dt_solar_observatory/__init__.py",
+      "sha256": "abb6ed6a925704d54b3c46f99f24316606160a2efbd9c2ce98d04294142b1ff7"
+    },
+    {
+      "source": "/data/shared/ov-pool/vendor/isaacsim-mcp-server/isaac.sim.mcp_extension/isaac_sim_mcp_extension/gen3d.py",
+      "destination": "${HOME}/jwst_inspect/digital_twin/src/exts/dt.solar.observatory/dt_solar_observatory/gen3d.py",
+      "sha256": "1705b20a2fde985011109a5c5ada3d9de55221d57c341a8af325b9585e22a41b"
+    },
+    {
+      "source": "/data/shared/ov-pool/vendor/isaacsim-mcp-server/isaac.sim.mcp_extension/isaac_sim_mcp_extension/adapters/version.py",
+      "destination": "${HOME}/jwst_inspect/digital_twin/src/exts/dt.solar.observatory/dt_solar_observatory/adapters/version.py",
+      "sha256": "14bde5d4294f628081d345f13cba9ea1b56a49a123e72f2e6b6f0263cd59a87e"
+    },
+    {
+      "source": "/data/shared/ov-pool/vendor/isaacsim-mcp-server/isaac.sim.mcp_extension/isaac_sim_mcp_extension/adapters/__init__.py",
+      "destination": "${HOME}/jwst_inspect/digital_twin/src/exts/dt.solar.observatory/dt_solar_observatory/adapters/__init__.py",
+      "sha256": "b560951bfafe98ffd21a32c30c1ab939195c65a0dac620b2af3caa0bc2e29d4e"
+    },
+    {
+      "source": "/data/shared/ov-pool/vendor/isaacsim-mcp-server/isaac.sim.mcp_extension/isaac_sim_mcp_extension/adapters/transforms.py",
+      "destination": "${HOME}/jwst_inspect/digital_twin/src/exts/dt.solar.observatory/dt_solar_observatory/adapters/transforms.py",
+      "sha256": "0ca56058f4c257fc5b21e7fe80d8a430aefbfec83745021b9e1ba36418e712f9"
+    },
+    {
+      "source": "/data/shared/ov-pool/vendor/isaacsim-mcp-server/isaac.sim.mcp_extension/isaac_sim_mcp_extension/adapters/v6.py",
+      "destination": "${HOME}/jwst_inspect/digital_twin/src/exts/dt.solar.observatory/dt_solar_observatory/adapters/v6.py",
+      "sha256": "81b03660767e642bc2030c5a7dd56bba398daad2b5b3a8d444dea0c812ea6b95"
+    },
+    {
+      "source": "/data/shared/ov-pool/vendor/isaacsim-mcp-server/isaac.sim.mcp_extension/isaac_sim_mcp_extension/adapters/base.py",
+      "destination": "${HOME}/jwst_inspect/digital_twin/src/exts/dt.solar.observatory/dt_solar_observatory/adapters/base.py",
+      "sha256": "d61f0c1a807d326d184733c4859b48aeab7c53acad5ec3b507e00bfa04499d20"
+    },
+    {
+      "source": "/data/shared/ov-pool/vendor/isaacsim-mcp-server/isaac.sim.mcp_extension/isaac_sim_mcp_extension/adapters/v5.py",
+      "destination": "${HOME}/jwst_inspect/digital_twin/src/exts/dt.solar.observatory/dt_solar_observatory/adapters/v5.py",
+      "sha256": "90e67e91c700a7cfb50531c96e45d24f7131b48bb7ec75f6cc9cafd7b43a57e8"
+    },
+    {
+      "source": "/data/shared/ov-pool/vendor/isaacsim-mcp-server/isaac.sim.mcp_extension/isaac_sim_mcp_extension/adapters/units.py",
+      "destination": "${HOME}/jwst_inspect/digital_twin/src/exts/dt.solar.observatory/dt_solar_observatory/adapters/units.py",
+      "sha256": "78973be795f9275d275790456ddb6276664c0a141cceafffbe5ac1f70a2e7be1"
+    },
+    {
+      "source": "/data/shared/ov-pool/vendor/isaacsim-mcp-server/isaac.sim.mcp_extension/isaac_sim_mcp_extension/handlers/sensors.py",
+      "destination": "${HOME}/jwst_inspect/digital_twin/src/exts/dt.solar.observatory/dt_solar_observatory/handlers/sensors.py",
+      "sha256": "46b88ccf0988923f48d72d64e90abad602781b5c0ddc6131fc0c5e7cb9cdf15b"
+    },
+    {
+      "source": "/data/shared/ov-pool/vendor/isaacsim-mcp-server/isaac.sim.mcp_extension/isaac_sim_mcp_extension/handlers/scene.py",
+      "destination": "${HOME}/jwst_inspect/digital_twin/src/exts/dt.solar.observatory/dt_solar_observatory/handlers/scene.py",
+      "sha256": "e63fa167f690ccb942a731ce2e157748ed48e5fb336ac6e7312d094a41911fc5"
+    },
+    {
+      "source": "/data/shared/ov-pool/vendor/isaacsim-mcp-server/isaac.sim.mcp_extension/isaac_sim_mcp_extension/handlers/graphs.py",
+      "destination": "${HOME}/jwst_inspect/digital_twin/src/exts/dt.solar.observatory/dt_solar_observatory/handlers/graphs.py",
+      "sha256": "2bb2bdb34aa11b52c49e04c54a8d1880043e5395e6827e2ac2392c5b2a14e711"
+    },
+    {
+      "source": "/data/shared/ov-pool/vendor/isaacsim-mcp-server/isaac.sim.mcp_extension/isaac_sim_mcp_extension/handlers/__init__.py",
+      "destination": "${HOME}/jwst_inspect/digital_twin/src/exts/dt.solar.observatory/dt_solar_observatory/handlers/__init__.py",
+      "sha256": "a8bcc6185b0f87d278a08ade39762342d54fb6d5dbddf445a5ab9dbf874addca"
+    },
+    {
+      "source": "/data/shared/ov-pool/vendor/isaacsim-mcp-server/isaac.sim.mcp_extension/isaac_sim_mcp_extension/handlers/materials.py",
+      "destination": "${HOME}/jwst_inspect/digital_twin/src/exts/dt.solar.observatory/dt_solar_observatory/handlers/materials.py",
+      "sha256": "c2e0df0b4b169f3f9416df68bf8b2b4cca19fb4041bb579642e87c8ffb97625d"
+    },
+    {
+      "source": "/data/shared/ov-pool/vendor/isaacsim-mcp-server/isaac.sim.mcp_extension/isaac_sim_mcp_extension/handlers/robots.py",
+      "destination": "${HOME}/jwst_inspect/digital_twin/src/exts/dt.solar.observatory/dt_solar_observatory/handlers/robots.py",
+      "sha256": "9accbeb215d651a60263ab820c6dbc897db5b903b14fe74deb6285277d7b89da"
+    },
+    {
+      "source": "/data/shared/ov-pool/vendor/isaacsim-mcp-server/isaac.sim.mcp_extension/isaac_sim_mcp_extension/handlers/simulation.py",
+      "destination": "${HOME}/jwst_inspect/digital_twin/src/exts/dt.solar.observatory/dt_solar_observatory/handlers/simulation.py",
+      "sha256": "28ffc01ebaab3ae1852918b3898c2a2ad3e63b9cc246a6a5fef2f391a03b684c"
+    },
+    {
+      "source": "/data/shared/ov-pool/vendor/isaacsim-mcp-server/isaac.sim.mcp_extension/isaac_sim_mcp_extension/handlers/objects.py",
+      "destination": "${HOME}/jwst_inspect/digital_twin/src/exts/dt.solar.observatory/dt_solar_observatory/handlers/objects.py",
+      "sha256": "9d886a732baa14a881c856339e9fb8bf00cb9b0245ec96f9557c382fcb660f4e"
+    },
+    {
+      "source": "/data/shared/ov-pool/vendor/isaacsim-mcp-server/isaac.sim.mcp_extension/isaac_sim_mcp_extension/handlers/lighting.py",
+      "destination": "${HOME}/jwst_inspect/digital_twin/src/exts/dt.solar.observatory/dt_solar_observatory/handlers/lighting.py",
+      "sha256": "d4c03954fa93642bd90581a6e557c1b256fdc6fc737f5eea00ab6ab97d96263c"
+    },
+    {
+      "source": "/data/shared/ov-pool/vendor/isaacsim-mcp-server/isaac.sim.mcp_extension/isaac_sim_mcp_extension/handlers/assets.py",
+      "destination": "${HOME}/jwst_inspect/digital_twin/src/exts/dt.solar.observatory/dt_solar_observatory/handlers/assets.py",
+      "sha256": "b09346ca64892d8bce5bd7d306ec4d5e9a9f6daf5a545c9068e3332dbfbd415b"
+    }
+  ]
+}

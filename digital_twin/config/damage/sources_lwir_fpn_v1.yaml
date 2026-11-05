@@ -1,0 +1,150 @@
+# Lane source catalog for gap G-LWIR-17 (statistics of the Boson column and row noise), in the damage_sources_v1 schema of sources_v5.yaml, which this file does not alter.
+# Values are never typed here: each fact is a regular expression matched in the downloaded document's own text by src/dtlib/damage_sources.py find_fact, as in the main catalog.
+# The pin block of each source records the digest, size and retrieval of the copy the facts were verified against; the run of record for a lane catalog is the reference pin, not a damage_sources_v1 notebook run, because that notebook also runs catalog-specific calibration and Horizons cells.
+schema: damage_sources_v1
+task_cards: [G1-24]
+sources:
+  - id: flir_boson_datasheet_noise
+    group: inspector_faults
+    title: Boson Thermal Imaging Core Product Datasheet (noise, filtering and flat-field correction sections)
+    citation: Teledyne FLIR, Boson Thermal Imaging Core Product Datasheet, Doc. 102-2013-40 rel. 340 (2021)
+    landing: https://oem.flir.com/products/boson/
+    url: https://flir.netx.net/file/asset/15754/original
+    kind: pdf
+    licence: manufacturer datasheet, publicly downloadable; cited, not redistributed
+    use: the same document and digest as the inspector specification's flir_boson_datasheet source; read here for the 3-D noise notation of Table 13, the on-core column and row filters and the flat-field correction schedule
+    pin: {sha256: 4646e96ced8ea1d5662f089bb8016689034bd30510b8636683dd33d930f78219, bytes: 12092552, retrieved_utc: "2026-10-04T21:16:40Z", fetch_method: "curl -L with a browser user agent; tools/fetch_pinned_file.py is refused with HTTP 403 by this host"}
+    ocr_fixes: [["\uF073", "σ"]]  # the Table 13 header sets sigma in the Symbol font, which pdftotext returns as private-use U+F073
+    facts:
+      - id: netd_table_kind
+        meaning: Table 13 classes all three limits as temporal NEDT
+        pattern: TABLE 13:\s*(TEMPORAL NEDT) IN HIGH-GAIN STATE
+        unit: label
+      - id: netd_table_terms
+        meaning: the three limits carry the 3-D noise sigma symbols TVH (random), TH (column) and TV (row)
+        pattern: RANDOM TEMPORAL NOISE \((σTVH)\)\s*COLUMN NOISE \((σTH)\)\s*ROW NOISE \((σTV)\)
+        unit: label
+      - id: industrial_netd_mk
+        meaning: industrial random, column and row acceptance limits at f/1.0
+        pattern: Industrial\s*<\s*(\d+) mK\s*<\s*(\d+) mK\s*<\s*(\d+) mK
+        unit: mK
+      - id: consumer_netd_mk
+        meaning: consumer random, column and row acceptance limits at f/1.0 (the consumer grade does publish column and row limits)
+        pattern: Consumer\s*<\s*(\d+) mK\s*<\s*(\d+) mK\s*<\s*(\d+) mK
+        unit: mK
+      - id: netd_limit_kind
+        meaning: the Table 13 values are acceptance-test limits, upper bounds rather than typical values
+        pattern: NEDT values shown are (acceptance-test limits)
+        unit: label
+      - id: line_filters
+        meaning: the on-core filtering suite includes row and column noise reduction
+        pattern: algorithms optimized for (reduction of row and column noise)
+        unit: statement
+      - id: filters_default
+        meaning: the spatial and temporal filters, SCNR and SRNR included, are enabled by factory default
+        pattern: various filters which are (all enabled by factory default)
+        unit: statement
+      - id: uniformity_drift
+        meaning: uniformity degrades with time after calibration, which flat-field correction resets
+        pattern: (drift over long periods of time can degrade uniformity)
+        unit: statement
+      - id: ffc_period_default_s
+        meaning: factory-default maximum time between automatic flat-field corrections
+        pattern: factory-default value of (\d+) represents a (\d+) second
+        unit: s
+      - id: ffc_temp_delta_default
+        meaning: factory-default focal-plane temperature change that triggers a flat-field correction (tenths of a degree, and degrees)
+        pattern: factory-default value of (\d+) represents a (\d+) deg temp change
+        unit: 0.1 C, C
+      - id: ffc_frames_spatial_noise
+        meaning: spatial noise after flat-field correction falls with integrated frames with diminishing returns from 1/f noise; Figure 21 is relative and gives no absolute residual
+        pattern: (greater reduction of spatial noise \(also with diminishing returns due to 1/f noise\))
+        unit: statement
+  - id: chrzanowski_2025_mms
+    group: inspector_faults
+    title: Critical review of present-day methodology of thermal imager noise characterization
+    citation: Chrzanowski, K. (2025), Metrology and Measurement Systems 32(2), DOI 10.24425/mms.2025.154668
+    landing: https://journals.pan.pl/dlibra/publication/154668
+    url: https://journals.pan.pl/Content/136202/06_3k.pdf
+    kind: pdf
+    licence: open access, CC BY-NC-ND 4.0 as stated on the article's first page; cited, not redistributed
+    use: the definitions of the 3-D noise components (TH temporal column, TV temporal row, H and V fixed column and row) and the qualitative growth of fixed-pattern noise with time since non-uniformity correction
+    pin: {sha256: 43c793948fe0e26a44550a6018ebdf89ee2c4f43c295805ee3049eba407a1f7f, bytes: 4445615, retrieved_utc: "2026-10-04T21:16:56Z", fetch_method: tools/fetch_pinned_file.py}
+    facts:
+      - id: noise_components
+        meaning: the 3-D noise model separates temporal row and column noise from fixed row and column noise
+        pattern: 2\) (temporal row noise) \(streaking\), 3\) (temporal column noise) \(rain\), 4\) random spatial noise, 5\) (fixed row noise), 6\) (fixed column noise)
+        unit: label
+      - id: fpn_minimum_after_nuc
+        meaning: fixed-pattern noise is smallest right after non-uniformity correction and grows monotonically after it
+        pattern: (fixed-pattern noise is at a local minimum immediately after a non-uniformity correction \(NUC\) operation and monotonically increases with time)
+        unit: statement
+      - id: fpn_one_hour
+        meaning: fixed-pattern noise one hour after correction relative to its minimum (qualitative, no absolute value)
+        pattern: FPN measured one hour after the NUC can be (several times higher)
+        unit: statement
+      - id: fpn_fast_window_min
+        meaning: window after correction in which most of the fixed-pattern growth occurs
+        pattern: most significant changes occur within the first (\d+) min following the NUC
+        unit: min
+  - id: flir_boson_ffc_appnote
+    group: inspector_faults
+    title: Boson FFC/NUC Control Application Note
+    citation: Teledyne FLIR, Boson FFC/NUC Control application note
+    landing: https://oem.flir.com/products/boson/
+    url: https://flir.netx.net/file/asset/16444/original/attachment
+    kind: pdf
+    licence: manufacturer application note, publicly downloadable; cited, not redistributed
+    use: that the Table 13 sensitivity holds only with regular flat-field corrections, so the column and row limits describe a camera inside its correction interval
+    pin: {sha256: 811c369fe9572e206d91498fbd0cab68fef1f20c8ae56aecc1786c80cc023bc0, bytes: 602677, retrieved_utc: "2026-10-04T21:16:43Z", fetch_method: "curl -L with a browser user agent; tools/fetch_pinned_file.py is refused with HTTP 403 by this host"}
+    facts:
+      - id: ffc_required
+        meaning: regular flat-field correction is a condition of the sensitivity specification
+        pattern: (Regular FFCs are required for Boson to meet its sensitivity specifications)
+        unit: statement
+  - id: flir_boson_plus_datasheet
+    group: inspector_faults
+    title: Boson+ Thermal Imaging Core Product Datasheet
+    citation: Teledyne FLIR, Boson+ Thermal Imaging Core Product Datasheet, Doc. 102-2013-45
+    landing: https://oem.flir.com/products/boson-plus/
+    url: https://flir.netx.net/file/asset/55485/original/attachment/
+    kind: pdf
+    licence: manufacturer datasheet, publicly downloadable; cited, not redistributed
+    use: corroboration only, from a different core; the successor datasheet keeps the same temporal-NEDT heading and TVH symbol for its sensitivity table
+    pin: {sha256: 4852d1516c03ff40edc55c3e62d839233558f0732cbe277c4280fb609141a3ec, bytes: 9293742, retrieved_utc: "2026-10-04T21:16:44Z", fetch_method: "curl -L with a browser user agent; tools/fetch_pinned_file.py is refused with HTTP 403 by this host"}
+    facts:
+      - id: doc_number
+        meaning: document number of the successor datasheet
+        pattern: 'Doc\. # (102-2013-45)'
+        unit: label
+      - id: netd_table_kind
+        meaning: the successor's Table 13 is likewise temporal NEDT
+        pattern: TABLE 13:\s*(TEMPORAL NEDT) IN HIGH-GAIN STATE
+        unit: label
+  - id: boson_plus_raw_drift
+    group: inspector_faults
+    title: Revealing Subtle Heat Flows All Around Us Using Microbolometric Videos
+    citation: Ramanagopal, M., Oharazawa, A., Narayanan, S., Yuan, Z., Narasimhan, S. G., Revealing Subtle Heat Flows All Around Us Using Microbolometric Videos (project paper PDF)
+    landing: https://revealing-subtle-heat.github.io/
+    url: https://revealing-subtle-heat.github.io/static/paper.pdf
+    kind: pdf
+    licence: author-hosted paper; cited, not redistributed
+    use: a measured Boson+ raw record (FFC immediately before, filters off) showing that row and column means drift in time, so line noise is not a pure fixed pattern within an FFC interval; no magnitudes in kelvin
+    pin: {sha256: 1f4808092ba4461377f4285057a6976be3bdcf63b2f8356067ab95159867608a, bytes: 28139369, retrieved_utc: "2026-10-04T21:16:58Z", fetch_method: tools/fetch_pinned_file.py}
+    facts:
+      - id: ffc_before_capture
+        meaning: the record starts right after a flat-field correction with automatic correction disabled
+        pattern: (FFC was performed immedi\s?ately before capture and then disabled for its duration)
+        unit: statement
+      - id: filters_disabled
+        meaning: the on-board temporal filter and column and row noise reduction were disabled for the record
+        pattern: disabled the on-board spatio-temporal filters including (Temporal Filter and the Supplemental Column/Row Noise Reduction filters)
+        unit: statement
+      - id: line_drift
+        meaning: row and column means show statistically significant low-frequency temporal trends
+        pattern: (At pixel, row and column levels, the ACF lies outside this band, confirming statistically significant low frequency trends)
+        unit: statement
+      - id: column_drift_strongest
+        meaning: the drift divergence is largest between neighbouring columns
+        pattern: (Such divergence is especially prominent at the column level)
+        unit: statement

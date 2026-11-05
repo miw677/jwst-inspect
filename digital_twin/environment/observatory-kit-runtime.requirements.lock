@@ -1,0 +1,6 @@
+affine==3.0.1
+click-plugins==1.1.1.2
+cligj==0.7.2
+rasterio==1.4.4
+spiceypy==8.2.0
+tqdm==4.67.3

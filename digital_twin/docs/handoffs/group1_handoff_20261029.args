@@ -1,0 +1,57 @@
+--previous=/data/shared/assets/digital_twin/group1_handoff/versions/20261011
+--asset=group1_handoff_20261029
+--readme=digital_twin/docs/handoffs/group1_handoff_20261029.md
+--status=October 29 consolidated handoff bundle (G1-29): publication records for all 35 current Group 1 versions from a consumer load check of the same day (25 REPRODUCIBLE, 10 LOADS, 0 FAILS, sealed record 2c8b89), the triage of the 8 versions published without a reproduction record, the critical-repair impact register through October 29, the runbook with the JWST v4 and Roman v5 derived-release entry points drilled on twelve slices, and the G1-21 fidelity notice; merged on request 275
+--retire-companion=jwst_inspect_scene/versions/v2
+--retire-companion=roman_inspect_scene/versions/v3
+--retire-companion=inspector_microsat/versions/v2
+--retire-companion=mission_scene/versions/v2
+--retire-companion=solar_system_observatory/versions/v4
+--retire-companion=flight_stages/versions/v5
+--retire-companion=label_zone_contract/versions/v1_r4
+--retire-companion=render_regression_golden/versions/v2
+--retire-companion=jwst_anomaly_scenes/versions/v2
+--companion=jwst_inspect_scene/versions/v4
+--companion=roman_inspect_scene/versions/v5
+--companion=inspector_microsat/versions/v3
+--companion=mission_scene/versions/v3
+--companion=solar_system_observatory/versions/v7_r2
+--companion=flight_stages/versions/v6
+--companion=label_zone_contract/versions/v2
+--companion=render_regression_golden/versions/v3
+--companion=jwst_anomaly_scenes/versions/v3
+--companion=roman_render_regression_golden/versions/v2
+--companion=mission_scene_validation/versions/v1
+--companion=rasterized_arm/versions/v2_r1
+--companion=fault_pack_core/versions/v2
+--companion=surface_thermal_states/versions/v2
+--repo=digital_twin/docs/handoffs/group1_handoff_20261029.args=group1_handoff_20261029.args
+--repo=digital_twin/docs/findings/gate09_proof_finding.md=findings/gate09_proof_finding.md
+--repo=digital_twin/docs/findings/roman_source_discrepancy_card.md=findings/roman_source_discrepancy_card.md
+--repo=digital_twin/interface/v2/README.md=interface_v2/README.md
+--repo=digital_twin/src/dtlib/regression.py=regression_suite/regression.py
+--repo=digital_twin/src/programs/regression_check.py=regression_suite/regression_check.py
+--repo=digital_twin/docs/methods/render_regression_design_v1.md=regression_suite/render_regression_design_v1.md
+--repo=digital_twin/src/dtlib/mission_contract.py=validators/mission_contract.py
+--repo=digital_twin/src/dtlib/encounter_trajectory.py=validators/encounter_trajectory.py
+--repo=digital_twin/src/dtlib/fault_registry.py=validators/fault_registry.py
+--repo=digital_twin/docs/handoffs/group1_publication_records_20261029.csv=publication_records/group1_publication_records_20261029.csv
+--repo=digital_twin/docs/handoffs/group1_publication_records_20261029.md=publication_records/group1_publication_records_20261029.md
+--repo=digital_twin/docs/handoffs/group1_unrecorded_versions_triage_20261029.md=triage/group1_unrecorded_versions_triage_20261029.md
+--repo=digital_twin/docs/handoffs/group1_impact_register_20261029.md=impact_register/group1_impact_register_20261029.md
+--repo=digital_twin/docs/guides/reproduce_shared_assets.md=guides/reproduce_shared_assets.md
+--repo=digital_twin/docs/handoffs/notices/g1_21_fidelity_and_use_limits_notice.md=notices/g1_21_fidelity_and_use_limits_notice.md
+--repo=digital_twin/docs/findings/g1_19_roman_replay_drill_finding.md=findings/g1_19_roman_replay_drill_finding.md
+--run=/data/shared/assets/digital_twin/group1_handoff/versions/20261011/README.md=README_20261011.md
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/reproduce_shared_assets_v1__20261029T192317Z__apmc5__2c8b89/attempt/outputs/load_check/reproduce_digital_twin_20261029T192541Z.csv=evidence/load_check/reproduce_digital_twin_20261029T192541Z.csv
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/reproduce_shared_assets_v1__20261029T192317Z__apmc5__2c8b89/attempt/outputs/load_check/reproduce_digital_twin_20261029T192541Z.sidecar.json=evidence/load_check/reproduce_digital_twin_20261029T192541Z.sidecar.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/scene_derived_release_v1__20261029T182522Z__apmc5__be531e/attempt/outputs/reports/compare_published/comparison.json=evidence/rebuild_drills/jwst_inspect_scene_v4/comparison.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/scene_derived_release_v1__20261029T182522Z__apmc5__be531e/attempt/outputs/reports/compare_published/comparison.csv=evidence/rebuild_drills/jwst_inspect_scene_v4/comparison.csv
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/scene_derived_release_v1__20261029T182522Z__apmc5__be531e/attempt/outputs/reports/compare.csv=evidence/rebuild_drills/jwst_inspect_scene_v4/views.csv
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/scene_derived_release_v1__20261029T182523Z__apmc5__d476e6/attempt/outputs/reports/compare_published/comparison.json=evidence/rebuild_drills/roman_inspect_scene_v5/comparison.json
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/scene_derived_release_v1__20261029T182523Z__apmc5__d476e6/attempt/outputs/reports/compare_published/comparison.csv=evidence/rebuild_drills/roman_inspect_scene_v5/comparison.csv
+--run=/data/groups/digital_twin/records/runs/reuse_reproduction/scene_derived_release_v1__20261029T182523Z__apmc5__d476e6/attempt/outputs/reports/compare.csv=evidence/rebuild_drills/roman_inspect_scene_v5/views.csv
+--run-note=load check reproduce_shared_assets_v1__20261029T192317Z__apmc5__2c8b89 (job 28885, clean clone at 2babcc9f); rebuild drills scene_derived_release_v1__20261029T182522Z__apmc5__be531e (JWST v4, job 28870) and scene_derived_release_v1__20261029T182523Z__apmc5__d476e6 (Roman v5, job 28871); superseded load check reproduce_shared_assets_v1__20261028T105429Z__sdaingade__56556c; Roman replay drill target_build_v1__20261021T014909Z__sdaingade__001f91
+--reproduce-entry=git-temu clone && cd jwst_inspect && git checkout <commit above> && python digital_twin/tools/build_handoff_bundle.py @digital_twin/docs/handoffs/group1_handoff_20261029.args --out <empty directory>
+--environment=kernel jwst-dt from the shared Miniforge with the pins in environment/jwst-dt.requirements.lock at the commit; cpu partition
+--run-record=/data/groups/digital_twin/records/runs/reuse_reproduction/reproduce_shared_assets_v1__20261029T192317Z__apmc5__2c8b89

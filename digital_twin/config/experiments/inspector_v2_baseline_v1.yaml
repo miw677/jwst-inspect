@@ -1,0 +1,85 @@
+# Experiment layer for inspector_v2_baseline_v1 (G1-23, G1-14, G1-27); overridable with DT_<NAME>.
+# The published v2 inspector photographs the shadow side of JWST (sunshield_backlit) and Roman (grazing_relief) from recorded survey poses through its own navigation camera, lamps off and aimed, at its daylight and shadow exposures.
+layer: experiment
+experiment: inspector_v2_baseline_v1
+knobs:
+  VB_MISSION_SCENE:
+    value: /data/shared/assets/digital_twin/mission_scene/versions/v3/mission_scene_v3.usda
+    note: published mission scene the aim candidate sublayers; pinned version path
+  VB_ENGINEERING:
+    value: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/engineering.json
+    note: camera record (mounts, sensor, lens, resolved exposure) of the published v2 inspector
+  VB_DESIGN:
+    value: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/design/inspector_design_v2.json
+    note: floodlight design whose requirement sets the shadow exposure
+  VB_POSES:
+    value: /data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/inspector_v3_poses/directory/poses_jwst_sunshield_backlit.csv,/data/groups/digital_twin/records/runs/inspector_physics/snapshots_20261025/inspector_v3_poses/directory/poses_roman_grazing_relief.csv
+    note: shadow-side survey poses written by tools/observatory/inspector_survey_poses.py from the sealed JWST encounter and the Roman v3 encounter; hashed with their manifests as inputs
+  VB_CAMERA_MOUNT:
+    value: PortNavigation
+    note: the mount whose boresight the attitude puts on the target point
+  VB_SUN_PRIM:
+    value: /World/Environment/Sun
+    note: the preset Sun whose intensity is the daylight illuminance of the shadow requirement
+  VB_RESOLUTION_SCALE:
+    value: 0.5
+    note: half the inspector sensor in each axis, the scale the lamp photometry fixture used
+  VB_TOTAL_SPP:
+    value: 128
+    units: samples
+    note: the sample count every published validation render carries (mission_scene_validation_v1)
+  VB_SPP_PER_ITERATION:
+    value: 128
+    units: samples
+  VB_HDR_STEP_STOPS:
+    value: 2.0
+    units: stops
+    note: spacing of the HDR bracket between the daylight and shadow exposures
+  VB_DARK_QUANTA:
+    value: 1.0
+    units: quanta
+    note: a pixel below this many eight-bit linear quanta is dark, the mission_scene_validation_v1 definition
+  VB_CLIP_QUANTA:
+    value: 254.5
+    units: quanta
+    note: a pixel at or above this eight-bit level is clipped
+  VB_LIT_MIN_FRACTION:
+    value: 0.02
+    units: fraction
+  VB_BOOTSTRAP_DRAWS:
+    value: 10000
+    units: draws
+    note: paired bootstrap resamples over poses per target
+  VB_CI_LEVEL:
+    value: 0.95
+  VB_LAMP_SIGNAL_MIN:
+    value: 0.01
+    units: fraction
+    note: least share of labelled surface whose shadow-exposure HdrColor rises with the lamps on for the lamps to count as emitting in the frame
+  VB_INSPECTOR_ROOT:
+    value: /World/Inspector
+  VB_ANNOTATORS:
+    value: rgb,distance_to_camera,normals,semantic_segmentation,instance_segmentation,HdrColor
+  VB_CAPTURE_WORKERS:
+    value: 1
+    units: workers
+    note: concurrent Kit launches, one per target; the count the batch script's plan measures
+  VB_REQUIRED_MIB:
+    value: 8700
+    units: MiB
+    note: per-worker budget asserted before capture, the job's peak process VRAM in test job 25853 (8,690 MiB, outputs/reports/process_vram_25853.json) rounded up to the next 100 MiB
+  VB_CAPTURE_TIMEOUT_S:
+    value: 7200.0
+    units: s
+    note: outer deadline the container step requires; the batch script's stall window fires first on a silent step
+  VB_CACHE_ENABLED:
+    value: true
+  VB_THUMBNAIL_STRIDE:
+    value: 4
+    units: px
+  VB_FIGURE_DPI:
+    value: 150
+    units: dpi
+  VB_TEST_POSES_PER_TARGET:
+    value: 1
+    note: test mode renders this many poses per target, every condition, for structure and per-worker VRAM

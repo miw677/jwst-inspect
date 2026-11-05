@@ -1,0 +1,41 @@
+{
+  "out_dir": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/outputs/audit",
+  "warning_examples": 20,
+  "stages": [
+    {
+      "name": "delivered_model_a",
+      "path": "/data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc",
+      "role": "delivered source asset, expected to carry the shipped dead reference"
+    },
+    {
+      "name": "authored_material_overlay",
+      "path": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/materials/textures_model_a/model_a_materials.usda",
+      "role": "authored material library overlay layer"
+    },
+    {
+      "name": "textured_release_stage",
+      "path": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/model_a_textured.usdc",
+      "role": "flattened textured stage, release candidate"
+    },
+    {
+      "name": "material_check",
+      "path": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/material_check.usda",
+      "role": "authored check stage"
+    },
+    {
+      "name": "scene_check_model_a",
+      "path": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/scene_check_model_a.usda",
+      "role": "authored check stage"
+    },
+    {
+      "name": "scene_check_model_a_annotated",
+      "path": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/scene_check_model_a_annotated.usda",
+      "role": "authored check stage"
+    },
+    {
+      "name": "semantic_colors_model_a",
+      "path": "/data/groups/digital_twin/phase_1_week_1_2/runs/20260803T211030Z_full_scientific/usd_files/semantic_colors_model_a.usda",
+      "role": "authored check stage"
+    }
+  ]
+}

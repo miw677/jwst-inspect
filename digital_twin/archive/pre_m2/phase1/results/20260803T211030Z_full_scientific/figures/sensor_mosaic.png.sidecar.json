@@ -1,0 +1,95 @@
+{
+  "figure": "sensor_mosaic.png",
+  "run_id": "20260803T211030Z_full_scientific",
+  "created_utc": "2026-08-03T21:57:50+00:00",
+  "dpi": 150,
+  "seed": 50,
+  "parameter_hash": "e01126848ec68a5b137380e532ae0deee5466671c1ba6748118d2a36d7aa9634",
+  "data": {
+    "classes_present_view0": [
+      "BACKGROUND",
+      "UNLABELLED",
+      "aft_optics",
+      "spacecraft_bus",
+      "instrument_housing",
+      "truss",
+      "primary_mirror_segment",
+      "sunshield_layer"
+    ],
+    "multiview_pixel_fraction": 0.033152006172839504,
+    "view_stats": [
+      {
+        "view": 0,
+        "labeled_pixel_fraction": 0.0456983024691358,
+        "classes_present": 6
+      },
+      {
+        "view": 1,
+        "labeled_pixel_fraction": 0.029510030864197533,
+        "classes_present": 5
+      },
+      {
+        "view": 2,
+        "labeled_pixel_fraction": 0.023078703703703702,
+        "classes_present": 6
+      },
+      {
+        "view": 3,
+        "labeled_pixel_fraction": 0.03432098765432099,
+        "classes_present": 5
+      }
+    ],
+    "per_class": [
+      {
+        "class": "sunshield_layer",
+        "prims_labeled": 7,
+        "total_pixels": 60823,
+        "mean_pixel_fraction": 0.029332079475308644,
+        "views_visible": 4,
+        "meets_pixel_floor": true
+      },
+      {
+        "class": "truss",
+        "prims_labeled": 99,
+        "total_pixels": 3700,
+        "mean_pixel_fraction": 0.0017843364197530863,
+        "views_visible": 4,
+        "meets_pixel_floor": true
+      },
+      {
+        "class": "primary_mirror_segment",
+        "prims_labeled": 36,
+        "total_pixels": 2308,
+        "mean_pixel_fraction": 0.0011130401234567902,
+        "views_visible": 2,
+        "meets_pixel_floor": false
+      },
+      {
+        "class": "aft_optics",
+        "prims_labeled": 150,
+        "total_pixels": 928,
+        "mean_pixel_fraction": 0.0004475308641975309,
+        "views_visible": 4,
+        "meets_pixel_floor": false
+      },
+      {
+        "class": "instrument_housing",
+        "prims_labeled": 78,
+        "total_pixels": 783,
+        "mean_pixel_fraction": 0.00037760416666666666,
+        "views_visible": 4,
+        "meets_pixel_floor": false
+      },
+      {
+        "class": "spacecraft_bus",
+        "prims_labeled": 32,
+        "total_pixels": 202,
+        "mean_pixel_fraction": 9.741512345679012e-05,
+        "views_visible": 4,
+        "meets_pixel_floor": false
+      }
+    ],
+    "stage": "scene_check_model_a",
+    "ambiguity_queue_rows": 98
+  }
+}

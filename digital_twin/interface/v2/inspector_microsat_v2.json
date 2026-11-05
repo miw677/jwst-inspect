@@ -1,0 +1,127 @@
+{
+  "schema": "inspector-microsat-v2-contract-v1",
+  "status": "published package contract; every claim below resolves to a file in the package or in the retained attempt",
+  "scope": "G1-08 inspector microsatellite: the VERITAS H exterior rebuilt on a preserved engineering skeleton, with materials, semantic labels, engineering v6, sensor and actuator sheet, frame graph, physics fixtures and matched path-traced validation renders",
+  "task_cards": [
+    "G1-05",
+    "G1-08",
+    "G1-14",
+    "G1-16",
+    "G1-23",
+    "G1-29"
+  ],
+  "handoffs": [
+    "H-01",
+    "H-02",
+    "H-03"
+  ],
+  "consumer_tasks": [
+    "G3-04",
+    "G3-05",
+    "G2-03"
+  ],
+  "authority": {
+    "alignment": "/data/shared/docs/project_alignment.md",
+    "group_plan": "plans/active/group1_digital_twin_project_plan.md",
+    "method": "docs/methods/observatory/inspector_microsat_v2.md",
+    "engineering_method": "docs/methods/observatory/veritas_asset.md"
+  },
+  "published_root": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2/",
+  "package": {
+    "stage": "inspector_microsat_v2.usd",
+    "default_prim": "/World",
+    "vehicle_path": "/World/VeritasH",
+    "meters_per_unit": 1.0,
+    "up_axis": "Z",
+    "optical_front": "+Y",
+    "right": "+X",
+    "textures": "textures/ resolved relatively from the stage",
+    "native_modules": "OmniPBR.mdl, OmniPBR_ClearCoat.mdl and OmniSurface.mdl are supplied by the renderer and are the only unresolved dependencies",
+    "material_variant_set": "materialModel on every Material: mdl (default) and preview (UsdPreviewSurface with textures)",
+    "engineering": "engineering.json in the shared derived schema observatory-veritas-derived-v2, re-derived from the rebuilt stage (geometry_provenance.derivation v6: the source shells and lumps plus the rear arrays and the four floodlights as lumps whose mass is summed from their parts, the four axial thrusters from their embedded tailpipe nozzles, the articulation and plume clearance records); engineering_v4_comparison.json lists every difference from the source record and none lies outside the mass, envelope, COM-referenced wrench, transfer fields and the four axial thrusters' exit and axes",
+    "sensor_actuator_sheet": "inspector_spec.yaml",
+    "frames": "frame_graph.json and frame_graph.md",
+    "labels": "semantic_labels.json; semantic:class string, UsdSemantics LabelsAPI instance class, semanticClass token on component groups; root label inspector",
+    "physics_fixtures": "physics/fixtures.json",
+    "validation_renders": "validation_renders/{candidate/mission,candidate/alternate,baseline/mission} with capture_sidecar_v2 sidecars, capture_report.json, capture_verdict.json; validation_renders/judgement/judgement.json with contact sheets",
+    "design": "design/inspector_design_v2.json with a basis on every dimension, design/reference_measurements.csv",
+    "provenance": "provenance/supplied_inputs.csv, the two reference renders, attempt.json, the closed agent log",
+    "manifest": "manifest.json with sha256 and byte count of every file"
+  },
+  "consumption": {
+    "standalone": "Usd.Stage.Open(inspector_microsat_v2.usd); reference under the consumer's parent prim and scale by the consumer stage's metres per unit",
+    "observatory_demo": "observatory.veritas_asset.compose_veritas(stage, parent_path, manifest.json of the retained candidate) selected through observatory.cli.data.prepare_veritas_adapter --design",
+    "physical_owner": "one owner for pose and physical state; the encounter runtime acquires it, the asset carries none",
+    "observable_fields": "camera rgb at the two navigation mounts; range from lidar surrogate windows is geometry only; attitude and rate estimates come from the consumer's estimator",
+    "truth_only_fields": "exact relative state, depth and segmentation buffers, target telemetry"
+  },
+  "skeleton_contract": {
+    "preserved_bounds": "69 prims: three Structure envelopes, 24 Bell and 24 DarkThroat nozzles, 9 Lens and 9 BlackBaffle; tolerance 1e-6 m; the source's 4 AxialPort bounds are relocated, not preserved (inspector_design_v2 skeleton.relocated_source_prims)",
+    "preserved_transforms": "LeftArmPivot, RightArmPivot, CenterBusPivot, RotaryJoint and Arm groups, RearAssembly, PhysicsJoints",
+    "root_bounds": "the source body bounds grown only by the rear arrays behind the bus and the floodlight keep volumes past both arm ends, measured from the arm-end cover plates the lamps stand on (inspector_geometry.envelope_growth); the engineering body bounds are this declared envelope, the rest pose fills its X and Y faces and every articulated pose stays inside it",
+    "articulations": "two solar wing drives (rotateZ about each hinge pin, from the tracking authority to the aft fold) and four lamp gimbals (pan rotateZ over the arm-end cover plate, tilt rotateX of the head) as typed Xform prims carrying inspector:articulation, driveOp, driveSign, driveAxisBody, pivotBodyM, driveLimitsRad and restRad; a consumer poses them only through the named op within those limits, each lamp's point SphereLight rides its head, and the build sweeps every drive against the fixed vehicle and every thruster plume",
+    "axial_thrusters": "each Thrusters/<end>/AxialPort is the embedded axial thruster's canted tailpipe nozzle and carries inspector:exitPositionBodyM and inspector:exhaustDirectionBody in the body frame; the engineering derivation reads its thruster from them",
+    "consequence": "the engineering derivation reads only preserved bounds, the declared lumps and the embedded axial nozzles' authored exits, so the added mass is exactly the arrays, lamps and battery and only the four axial thrusters move; the recorded mission is not re-solved for v6, transfer propulsion being outside this package"
+  },
+  "qualification": {
+    "geometry": "image-derived design; dimensions carry source_envelope, reference_ratio or design_assumption bases; not measured hardware",
+    "mass": "hollow-shell envelopes and lumped budgets; simulation assumption",
+    "optics": "lens, lidar and display surfaces are opaque reflective surrogates; blanket colours from published measured optical-constant tables; other materials are appearance assumptions recorded on each prim",
+    "renders": "path-traced through the project capture contract at 1920x1080 and 128 spp; colour judged on sun-facing depth-foreground pixels with the normals buffer",
+    "licensing": "source archive and reference renders remain with the asset owner; no redistribution license is inferred"
+  },
+  "publication": {
+    "current": {
+      "request_id": "20260924T214203Z-digital_twin-inspector_microsat_v2-0367f447",
+      "published_utc": "2026-09-24T21:56:27Z",
+      "amended_utc": "2026-10-02T14:57:05Z",
+      "candidate": "candidate_10 (v6 amended in place: task-sized floodlights with 0.31 m heads, 19 XHP70.3 HI and 248 W each, 10 kg battery, wet mass 162.10 kg)",
+      "files": 667,
+      "manifest_sha256": "c1af4d069c0c2d4b5a520ede9fdf5de4b3bfaf0de8cbb9e30a7a50c59de9a2f0",
+      "stage_sha256": "2f63bb69e9151cd56b164280ebd78d04e527805a5fd3246a9964532840000862",
+      "inspector_spec_sha256": "efebf5ab09cc08623e9e622332f7486a290af40d2c096f480d91bc2ec5fb21bc",
+      "executed_notebook": "notebook/ inside the package, proof set docs/notebooks/inspector_microsat_v2_full_9c496b_c10 (observatory session job 9385, 17/17)",
+      "run_of_record": "/data/groups/digital_twin/records/runs/reuse_reproduction/inspector_microsat_v2__20261002T143020Z__apmc5__9c496b/",
+      "acceptance": "docs/findings/inspector_microsat_v2_v6_acceptance.md",
+      "decision": "D-apmc5-288",
+      "record": "PUBLICATION.json amendments in the published root"
+    },
+    "superseded": [
+      {
+        "request_id": "20260924T214203Z-digital_twin-inspector_microsat_v2-0367f447",
+        "published_utc": "2026-09-24T21:56:27Z",
+        "candidate": "candidate_09 (v6: four full-size pan-tilt floodlights, axial thrusters embedded in the arm ends with side exhausts, engineering v6)",
+        "files": 660,
+        "manifest_sha256": "4270bfefce1cfe8e0cdb85820240b1b566c9da3049b769d358549becb55e739f",
+        "inspector_spec_sha256": "e498af83749e288d742cc3f4301aa94afbf957fd14cec8e837b08164feda52c1",
+        "executed_notebook": "notebook/ inside the package, proof set inspector_microsat_v2_full_fb2b17_v6 (job 6867)",
+        "decision": "D-apmc5-037",
+        "note": "replaced in place by the candidate_10 amendment; the bytes are no longer readable at the version path"
+      },
+      {
+        "request_id": "20260922T054230Z-digital_twin-inspector_microsat_v2-f4cd4e79",
+        "published_utc": "2026-09-22T05:42:56Z",
+        "candidate": "candidate_05 (v4: rear trapezoid arrays, four floodlights, hinged Sun-tracking wings)",
+        "files": 609,
+        "manifest_sha256": "c9d8c945b3082e9200525d6b839a8536b87817726f51601cb07ae7fa667fe766",
+        "inspector_spec_sha256": "4e86d38e116e9f8bccc4e7091b832e2ad2a915bac95f7905b8a48ea3bad3f09a",
+        "executed_notebook": "docs/notebooks/inspector_microsat_v2_full_fb2b17_v4 (job 6322)",
+        "readable_copy": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2.replaced_20260924T215627Z"
+      },
+      {
+        "request_id": "20260921T231253Z-digital_twin-inspector_microsat_v2-1cb13848",
+        "candidate": "candidate_04 (first publication, engineering v3)",
+        "decision": "D-327",
+        "inspector_spec_sha256": "abc89ed2f263d18ca16e970ca43871ef094e57f45f2e4cc228c61205bf1b7d35",
+        "files": 602,
+        "manifest_sha256": "a8f70d9c8e6b78a0ba7710f1ded358afe360965bba67cfd36aca71c48ba81bc1",
+        "executed_notebook": "docs/notebooks/inspector_microsat_v2_full_fb2b17_r4 (job 6820, candidate_04 judgement and fixture receipt pinned, superseding the job 6210 set that the retired package ships byte-identical under notebook/)",
+        "readable_copy": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2.replaced_20260922T054256Z",
+        "retained_copy": "/data/shared/assets/digital_twin/inspector_microsat/versions/v2.replaced_20260922T054256Z (the shared version holds the same 602 files, manifest a8f70d9c)"
+      }
+    ],
+    "republished_in_place": "each request replaced the previous one under the same published name (candidate_04, then v4, then v6 candidate_09), and D-apmc5-288 amended v6 in place to candidate_10, so the publication record and its amendments, not the path, identify the bytes a consumer received",
+    "consumer_pins": "benchmark/interface/inspector_sensor_reference_v1.json pins the candidate_04 inspector sheet digest; every field it copies (schema, qualification, frame, camera, observable and truth-only fields) is unchanged in the v6 sheet, so only the pinned digest is stale",
+    "scope_rulings": "propellant and fuel work is out of scope (D-360, D-apmc5-029); each published record keeps its declared stores as published"
+  }
+}

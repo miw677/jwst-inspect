@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "lane_fixtures_v1_full_e42b5e",
+ "description": "G1-27 fixtures on JWST v2: full-field target grid at every published range in eight lanes, job 8366",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_fixtures_v1__20260929T032911Z__apmc5__e42b5e",
+ "created_utc": "2026-09-29T03:55:02Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "lane_fixtures_v1_full_e42b5e/lane_fixtures_v1.ipynb",
+   "stage": "lane_fixtures_v1",
+   "kind": "ipynb",
+   "sha256": "4da6221a82cbcdcb62bc27d757677afea4297c14c0845e9685fd66ed1c684604",
+   "bytes": 669524,
+   "run_id": "20260929T033517Z_lane_fixtures_v1_full",
+   "slurm_job_id": "8366",
+   "run_mode": "full",
+   "source_sha256": "89e99b3696b88e15de95887e8faac4fcca8d7e7412a0447c031ef2e95677638f"
+  },
+  {
+   "path": "lane_fixtures_v1_full_e42b5e/lane_fixtures_v1.html",
+   "stage": "lane_fixtures_v1",
+   "kind": "html",
+   "sha256": "e44cef7f2273e8b4568aec37384706b464a6def12b7826ca91fb9d55349dd45b",
+   "bytes": 1090182,
+   "run_id": "20260929T033517Z_lane_fixtures_v1_full",
+   "slurm_job_id": "8366",
+   "run_mode": "full",
+   "source_sha256": "76e23254ceb743aca8ca3b102df87e190349cbbc84e81056a9e5abaec58bde79"
+  },
+  {
+   "path": "lane_fixtures_v1_full_e42b5e/lane_fixtures_v1.pdf",
+   "stage": "lane_fixtures_v1",
+   "kind": "pdf",
+   "sha256": "9d57aff3e1a7547c03eb94a4555de588c85cc05975988b232a9f4ae55baa11f6",
+   "bytes": 571655,
+   "run_id": "20260929T033517Z_lane_fixtures_v1_full",
+   "slurm_job_id": "8366",
+   "run_mode": "full",
+   "source_sha256": "4bd4fe572ee1900fabbd6b09dfd41f08e01a78de39e00586e8d7a572e55a532a"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "lane_fixtures_v1": {
+    "ipynb": 231,
+    "html": 225,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

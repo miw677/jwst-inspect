@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "native_observatory_v1_full_5bd135",
+ "description": "full verification of solar_system_observatory_v1 candidate 5d5f3ed (46379 files, 313.1 GB, v6 surveys, the film_mission_v3 cuts, guide section 7 for v3), job 7356, 12 of 12 pass; the run records worktree=dirty for one path outside the Observatory source, benchmark/docs/notebooks/b1_pilot_evidence_full_c47e4a/b1_pilot_evidence.pdf, whose bytes equal main's committed blob 24bc937e while its LFS attribute makes git report it modified",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/native_observatory_v1__20260925T173039Z__apmc5__5bd135",
+ "created_utc": "2026-09-25T17:53:57Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "native_observatory_v1_full_5bd135/native_observatory_v1.ipynb",
+   "stage": "native_observatory_v1",
+   "kind": "ipynb",
+   "sha256": "db5f8441126306859d72c2be7d4abb8621428532b841e1435345ecdfd6915653",
+   "bytes": 953549,
+   "run_id": "20260925T174749Z_native_observatory_v1_full",
+   "slurm_job_id": "7356",
+   "run_mode": "full",
+   "source_sha256": "661eec9b0adab4087d9885fa8ed5ed66b8af52f432b0de7e8fda674c4873f0b1"
+  },
+  {
+   "path": "native_observatory_v1_full_5bd135/native_observatory_v1.html",
+   "stage": "native_observatory_v1",
+   "kind": "html",
+   "sha256": "fee8e8c71c1afdbc9a63f73a7b373711395e1902a60d8dc77a5ad20ae0419da1",
+   "bytes": 1353678,
+   "run_id": "20260925T174749Z_native_observatory_v1_full",
+   "slurm_job_id": "7356",
+   "run_mode": "full",
+   "source_sha256": "6402d97f3b9ce710605eb57a0d8dfe005cda3e03d5f785659cc9ce6c735efab5"
+  },
+  {
+   "path": "native_observatory_v1_full_5bd135/native_observatory_v1.pdf",
+   "stage": "native_observatory_v1",
+   "kind": "pdf",
+   "sha256": "cb60f86642bd93299773c55089c685d4a0093d71a356f306a124107bc6686ff7",
+   "bytes": 755015,
+   "run_id": "20260925T174749Z_native_observatory_v1_full",
+   "slurm_job_id": "7356",
+   "run_mode": "full",
+   "source_sha256": "bc1f2549694548a5cda8f1429ae4d61b20fc3637dcd5076988dc449c4a72f0a6"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "native_observatory_v1": {
+    "ipynb": 102,
+    "html": 73,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

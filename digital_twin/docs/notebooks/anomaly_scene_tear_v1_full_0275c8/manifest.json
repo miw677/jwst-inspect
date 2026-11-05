@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "anomaly_scene_tear_v1_full_0275c8",
+ "description": "tear scene run of record, job 10469 (D-apmc5-427)",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/anomaly_scene_tear_v1__20261004T211335Z__apmc5__0275c8",
+ "created_utc": "2026-10-05T15:54:19Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "anomaly_scene_tear_v1": {
+    "ipynb": 56,
+    "html": 56,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "anomaly_scene_tear_v1_full_0275c8/anomaly_scene_tear_v1.ipynb",
+   "stage": "anomaly_scene_tear_v1",
+   "kind": "ipynb",
+   "sha256": "596a8290fc7449d357f4fb09b24f8778784404344d1347b935fb9dc512ec0146",
+   "bytes": 1899300,
+   "source_sha256": "f1fda858df5b6d86d6177f3fbbba79f754094bc0cd7715b786da51e2820e5244",
+   "run_id": "anomaly_scene_tear_v1__20261004T211335Z__apmc5__0275c8",
+   "slurm_job_id": "10469",
+   "run_mode": "full"
+  },
+  {
+   "path": "anomaly_scene_tear_v1_full_0275c8/anomaly_scene_tear_v1.html",
+   "stage": "anomaly_scene_tear_v1",
+   "kind": "html",
+   "sha256": "40db5d5ec91408aec4a3ef512a382153c09fed0c5ef3775c93f00ae4b2e4a879",
+   "bytes": 2543522,
+   "source_sha256": "8c3a95207fd2bd00933833dc330c06883a01357a6695a8278ca8221ab9451693",
+   "run_id": "anomaly_scene_tear_v1__20261004T211335Z__apmc5__0275c8",
+   "slurm_job_id": "10469",
+   "run_mode": "full"
+  },
+  {
+   "path": "anomaly_scene_tear_v1_full_0275c8/anomaly_scene_tear_v1.pdf",
+   "stage": "anomaly_scene_tear_v1",
+   "kind": "pdf",
+   "sha256": "22fa0d55f19373d1034a31467ee75cdfab5a07f96f80af3c584b8c41a620e921",
+   "bytes": 1238081,
+   "source_sha256": "29714216b5b0bf60b0a99e71780581056b88133c2a813771f168039a2e699317",
+   "run_id": "anomaly_scene_tear_v1__20261004T211335Z__apmc5__0275c8",
+   "slurm_job_id": "10469",
+   "run_mode": "full"
+  }
+ ]
+}

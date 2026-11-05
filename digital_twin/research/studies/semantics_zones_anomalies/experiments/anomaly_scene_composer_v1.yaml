@@ -1,0 +1,61 @@
+schema: digital-twin-experiment-v1
+id: anomaly_scene_composer_v1
+study: semantics_zones_anomalies
+protocol: anomaly_scene_composer_v1
+week_navigation: week_11
+task_cards: [G1-24, G1-12S]
+inputs:
+  - role: target_scene_configuration
+    path: config/targets/<target>/anomaly_scenes.yaml (scene pin, ranges, material sources and the per-anomaly composer records)
+  - role: target_fault_registry
+    path: config/targets/<target>/fault_registry.yaml (host family by family_class, substrate, capture view and lighting, confounders, observability rules)
+  - role: pinned_target_scene
+    path: /data/shared/assets/digital_twin/<scene>/versions/<version>/ with its PUBLICATION.json manifest_sha256, never current/
+  - role: published_reference_presets
+    path: <pinned scene>/validation_renders/<preset>/{views.json,kit_contract.json,<view>.sidecar.json}
+  - role: inspector_camera
+    path: /data/shared/assets/digital_twin/inspector_microsat/versions/v2/inspector_spec.yaml with interface/v2/inspector_spec_v1.yaml and interface/v2/pixel_footprint_v1.csv
+  - role: physics_run
+    path: the sph_crater_cp1b attempt named by DT_CP1B_ATTEMPT (c3_a20 and test_dx25nm dumps and metrics tables), with the CP0 sources and materials attempts named by DT_DAMAGE_SOURCES_ATTEMPT and DT_SPH_MATERIALS_ATTEMPT
+  - role: measured_optical_constants
+    path: /data/shared/raw/env_lighting/optical_constants/*.yml checked against /data/shared/raw/manifest.csv
+  - role: truth_schema
+    path: config/common/anomaly_scene_truth_v1.schema.json
+outputs:
+  - outputs/scenes/<target>_<scene>/{anomaly_scene.usda,healthy_scene.usda,cameras.usda,layers/damage_<key>.usda,truth/simulator_truth.json,masks/*,lighting_presets.json,views.json,REPRODUCE.json,SCENE_MANIFEST.csv,README.md}
+  - outputs/renders/<preset>/{<state>__<view>__*.npy,*.png,*.sidecar.json,capture_report_<state>.json,capture_<state>.log}, kept in the attempt until the sealed record exists
+  - outputs/writer_exercise/<key>/{damage_<key>.usda,isolation.json}
+  - outputs/swap/<target>_records.json
+  - outputs/tables/{damage_fields,observability,isolation,gpu_cost}.csv
+  - outputs/figures/{damage_fields,micro_mesh_profile,healthy_damaged_mask,compute_usage}.png with sidecars
+  - outputs/probe/{gpu_probe.json,render_probe.json}, outputs/compute.parquet, outputs/run_summary.json
+knobs:
+  DT_RUN_MODE: full or test, default full; test renders the family lighting preset only and writes the micrometre writer exercise
+  DT_TARGET: target whose configuration composes the scene, default jwst
+  DT_SCENES_SWAP_TARGET: target the swap records exercise, default roman
+  DT_SEED: project seed, default 50; each anomaly draws from the seed plus its global anomaly id
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+  DT_CP1B_ATTEMPT, DT_DAMAGE_SOURCES_ATTEMPT, DT_SPH_MATERIALS_ATTEMPT: physics and source attempts, required
+  DT_ASSETS_ROOT: published asset tree, default /data/shared/assets
+  DT_RAW_MANIFEST: shared raw manifest that pins the optical-constant digests, default /data/shared/raw/manifest.csv
+  DT_CIE_DIR: team CIE cache with its manifest, default data/cie
+  DT_SCENES_RENDER_PRESETS: family or all, default family in test mode and all in full mode
+  DT_SCENES_DIAGNOSTIC_NEAR_MULTIPLE: diagnostic camera range over the capture camera's near plane, default 1.5
+  DT_SCENES_DIAGNOSTIC_TARGET_PX: pixels the damage spans in the diagnostic view, default 256
+  DT_SCENES_OCCLUSION_TOLERANCE_M: margin a blocking hit must keep before the site, default 0.01 m
+  DT_SCENES_SITE_ATTEMPTS: seeded host-face draws before a site is refused, default 64
+  DT_SCENES_MAX_PATCH_FACES: largest host patch grown around one site, default 4096
+  DT_SCENES_PROBE_S: device sampling window of the GPU probe during the damaged capture, default 120 s
+  DT_SCENES_CAPTURE_HEARTBEAT_S: capture progress print cadence, default 30 s
+  DT_SCENES_EXPECTED_GPUS: CUDA devices the allocation must expose, default 1
+  DT_DAMAGE_MESH_CELL_FRACTION: micro-mesh vertex spacing over the physics map cell, default 1.0
+  DT_DAMAGE_DIAMETER_PERCENTILE: radius percentile enclosing the damaged cells, default 95
+  DT_DAMAGE_SPALL_RTOL: relative tolerance for a particle at the run's tension cutoff, default 1e-9
+  DT_DAMAGE_REPRO_RTOL: relative agreement that marks a rebuilt metric an exact reproduction, default 1e-6
+  DT_DAMAGE_REPRO_CELLS: largest rebuilt-minus-table length difference accepted, in map cells, default 1.0
+  DT_DAMAGE_REPRO_INTERPOLATE: read the radial profile with bin interpolation as the executed CP1b notebook did, default 1
+  DT_SPH_EJECTA_SPEED_FRAC: the CP1b ejecta cut, default 0.02
+  G1_12S_RESOLVABLE_PIXELS, G1_12S_CONTRAST_*: observability thresholds shared with programs/anomaly_visibility.py
+status: defined_not_executed
+source: notebooks/experiments/semantics_zones_anomalies/anomaly_scene_composer_v1.py
+entrypoint: sbatch/run_anomaly_scene_composer_v1.sbatch

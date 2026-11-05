@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Isaac Sim - Roman Flight Epoch
+Comment=Roman at the configured TDB epoch during its transfer to L2 - same environment conventions as JWST
+Exec=/usr/bin/env JWST_GUI_TRANSPORT=local JWST_GUI_PICK_GPU=1 JWST_OPEN_STAGE=/data/shared/assets/digital_twin/flight_stages/current/flight_stage_roman_epoch.usda /usr/local/bin/jwst-gui isaac
+Icon=/data/shared/assets/_workstation/icons/isaacsim.png
+Terminal=true
+Categories=Science;
+StartupNotify=false

@@ -1,5 +1,5 @@
 {
-  "source_archive": "/data/scratch/ccoffrant/ppo-unet-integration-20h/methodology-correction-001/matched120-models-portable-source132.tar.gz",
+  "source_archive": "/data/scratch2/<member>/ppo-unet-integration-20h/methodology-correction-001/matched120-models-portable-source132.tar.gz",
   "source_archive_sha256": "622510dbbc56960d7ef21e5d85d829449ddacba737da23d7fd934fd0755fc754",
   "all_models_frozen_before_FINAL": true,
   "complete_seed_prefix": [

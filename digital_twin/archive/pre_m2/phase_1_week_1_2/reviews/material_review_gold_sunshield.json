@@ -1,0 +1,22 @@
+{
+ "criterion_id": "W2-H",
+ "reviewer": "Seema Kavatkar with Yaimara Gonzalez Pineiro (Group 2)",
+ "role": "material plate review, named reviewers",
+ "artifact_path": "outputs/capture/material_plates/rgb_f000.png",
+ "artifact_run_id": "20260802T211410Z_test",
+ "findings": [
+  "the gold reflection map binds and reads correctly on the plate and the probe sphere under RTX path tracing",
+  "the wrinkled sunshield plate reads overexposed toward white at the uniform metallic 0.9 and roughness 0.35 knobs; the map itself decodes correctly (pixel-verified in conversion), the response is a preview-surface shading limitation",
+  "plates prove bind-and-render at the UsdPreviewSurface tier only; glare comparison against reference imagery belongs to the MDL library gate (G1-05) with the measured Au, Al, Si optical constants"
+ ],
+ "disposition_per_finding": [
+  "accepted as the Phase 1 material-bind evidence tier",
+  "accepted: the shading response is recorded as a preview-surface limitation, not a data defect",
+  "accepted: the MDL gate carries the physical-response comparison"
+ ],
+ "recorded_by": "apmc5",
+ "attestation": "admin_recorded_on_behalf",
+ "date": "2026-08-02T21:34:08+00:00",
+ "run_id_reviewed": "20260802T211410Z_test",
+ "recommendation": "approve"
+}

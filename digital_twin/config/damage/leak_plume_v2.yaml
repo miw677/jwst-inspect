@@ -1,0 +1,56 @@
+# Leak-plume lane configuration version 2 (G1-24, G1-26, D-apmc5-378): leak_plume_v1.yaml read from catalog version 4 (config/damage/sources_leaks_v4.yaml), plus the facts of the orifice discharge bracket.
+# No value is typed here; every number is a matched fact in the catalog attempt, the published inspector specification or the encounter configuration.
+schema: leak_plume_v2
+catalog: config/damage/sources_leaks_v4.yaml
+inspector:
+  deliverable: inspector_microsat  # resolved through /data/shared/assets/CURRENT.csv to its pinned versions/<version> path
+  spec_file: inspector_spec.yaml
+encounter:
+  config: config/observatory/encounter_jwst.json
+  horizon: approach leg, (initial_surface_clearance_m - survey_surface_clearance_m) / approach_speed_m_s
+  limits: [maximum_relative_speed_m_s, maximum_angular_rate_rad_s]
+  clearance_margin: survey_surface_clearance_m minus minimum_surface_clearance_m
+  step: integration_step_s
+flight_leaks:
+  - id: starling_sv1
+    gas_note: the leaking propellant is the stevenson_2024 propellant fact, not the inspector gas
+    mass_rate: {source: stevenson_2024, fact: leak_g_per_h, unit: g/h}
+    force: {source: stevenson_2024, fact: leak_force_un, unit: uN}
+    exit_assumption: {source: stevenson_2024, fact: exit_assumption}
+    stagnation_states: [{source: nist_r236fa_258k, fact: sat_vapour, temperature_from: {source: stevenson_2024, fact: coldest_tested_c}},
+                        {source: nist_r236fa_313k, fact: sat_vapour, temperature_from: {source: stevenson_2024, fact: operational_c}}]
+  - id: cryosat_primary
+    gas_note: the leak gas is the inspector gas
+    lost_mass: {source: esa_cryosat_2023, fact: deficit_kg, index: 1, unit: kg}
+    detected_year: {source: esa_cryosat_2023, fact: detected_year}
+    years_in_orbit: {source: esa_cryosat_2023, fact: years_in_orbit}
+    stopped: {source: esa_cryosat_2023, fact: swap_date}
+    site: {source: esa_cryosat_2023, fact: leak_site}
+jet_gas:
+  species_id: N2  # SPARTA species name; its values are the sparta_air_species and sparta_air_vss facts
+  species: {source: sparta_air_species, fact: n2}
+  vss: {source: sparta_air_vss, fact: n2}
+  cross_check: {source: nist_n2_isobar, facts: [cold, warm]}
+  infrared: {source: giss_2010_greenhouse, fact: n2_ir}
+  inspector_store: stores.nitrogen_kg  # the inspector cold-gas store this gas fills
+stagnation_bracket:
+  note: no inspector or CryoSat gas temperature is published; the Starling coldest tested and operational temperatures are carried over as a stated bracket
+  cold: {source: stevenson_2024, fact: coldest_tested_c}
+  warm: {source: stevenson_2024, fact: operational_c}
+  jet_run: warm
+free_jet_relation:
+  constants: {source: ashkenas_sherman_1965, fact: table1_gamma140}
+  angular_accuracy: {source: ashkenas_sherman_1965, fact: angular_accuracy_pct}
+  mach_fit_deviation: {source: ashkenas_sherman_1965, fact: mach_fit_deviation}
+sparta:
+  binary_knob: DT_SPARTA_BIN
+  pin: D-apmc5-311
+  licence: GPL-2.0, research use
+discharge:
+  note: the jets impose an ideal sonic throat (A = 1 in Eq. 4.29); Liepmann's N2 discharge and, below its stated rarefaction limit, Eq. 4.14 bound the reservoir pressure that carries the same mass rate; a bracket, not a gate
+  viscosity: {source: nist_n2_isobar, fact: warm_viscosity, index: 1, unit: uPa s}
+  liepmann: {source: sharipov_seleznev_1998, fact: liepmann_table28, gamma_index: 1, a_index: 4, g_index: 7}
+  eq414_numerator: {source: sharipov_seleznev_1998, fact: eq414_numerator}
+  eq414_denominator: {source: sharipov_seleznev_1998, fact: eq414_denominator}
+  eq414_range: {source: sharipov_seleznev_1998, fact: eq414_range}
+  eq414_gas: {source: sharipov_seleznev_1998, fact: eq414_gas}

@@ -1,0 +1,39 @@
+schema: digital-twin-experiment-v1
+id: pd_tear_v1
+study: semantics_zones_anomalies
+protocol: pd_tear_v1
+week_navigation: week_10
+inputs:
+  - role: film_values
+    path: the damage_sources_v1 attempt of config/damage/sources_v4.yaml named by DT_DAMAGE_SOURCES_ATTEMPT (DuPont tear, modulus and Poisson ratio; NGST Kapton E moduli and initial tear; design stress; film thickness; largest tear; rip-stop construction)
+  - role: film_density
+    path: the sph_materials_v1 attempt of config/damage/sph_materials_v2.yaml named by DT_SPH_MATERIALS_ATTEMPT (polyimide)
+  - role: solver
+    path: src/dtlib/pd_membrane.py, bond-based plane-stress peridynamics in NVIDIA Warp 1.16.0 with lattice-calibrated constants
+outputs:
+  - outputs/tables/{conditions,griffith,design_tension,arrest,gaps,gates}.csv
+  - outputs/figures/{griffith,arrest,compute_usage}.png with sidecars
+  - outputs/media/tear_strip<w>cm.mp4 and its frames
+  - outputs/compute.parquet and outputs/run_summary.json
+knobs:
+  DT_SEED, DT_ATTEMPT_ROOT, DT_DAMAGE_SOURCES_ATTEMPT, DT_SPH_MATERIALS_ATTEMPT: seed, attempt root and inputs
+  DT_PD_SPACINGS_MM: Griffith spacing ladder, default 5,2.5,1.25 (test 5)
+  DT_PD_HORIZON_M, DT_PD_WIDTH_OVER_A: horizon over spacing, default 3, and sheet side over the tear half-length, default 20
+  DT_PD_RAMP_CROSSINGS, DT_PD_HOLD_CROSSINGS, DT_PD_DT_FRAC, DT_PD_DAMPING_CROSSINGS, DT_PD_DAMAGE_ONSET, DT_PD_RECORD_EVERY: load ramp and hold in sheet wave crossings, default 40 and 10; time step over the stable bound, default 0.4; damping time, default 1 crossing; cracked-node broken-bond fraction, default 0.25; record cadence, default 50 steps
+  DT_PD_CASE_SPACING_MM: spacing of the design-tension and arrest cases, default 2.5 (test 5)
+  DT_PD_STRIP_X_M, DT_PD_STRIP_WIDTHS_CM: strip centre distance, default 0.15 m, and widths swept, default 1:2:4 (test 2), unsourced
+  DT_PD_SNAG_MAX_N, DT_PD_SNAG_RAMP_CROSSINGS, DT_PD_SNAG_HOLD_CROSSINGS: snag force ramp end, default 200 N, tension ramp, default 10 crossings, and snag ramp, default 80 (test 30)
+  DT_PD_GRIFFITH_DRIVE: Griffith ramp end over the Griffith stress, default 2
+  DT_PD_FRAME_EVERY, DT_SPH_VIDEO_FPS: damage frame cadence, default 1500 steps, and video rate, default 8
+  DT_GATE_GRIFFITH_TOL, DT_GATE_PD_RESOLUTION: initiation against Griffith and the snag estimate, default 0.10, and initiation change between the two finest spacings, default 0.02
+status: executed
+runs_of_record:
+  - attempt: pd_tear_v1__20261004T010512Z__apmc5__5c4f4e
+    slurm_job: 9987
+    commit: 58fbb2df
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/pd_tear_v1__20261004T010512Z__apmc5__5c4f4e/attempt
+    proof_set: docs/notebooks/pd_tear_v1_full_5c4f4e
+    note: "peridynamic tear run of record, job 9987 (D-apmc5-390)"
+source: notebooks/experiments/semantics_zones_anomalies/pd_tear_v1.py
+entrypoint: sbatch/run_pd_tear_v1.sbatch

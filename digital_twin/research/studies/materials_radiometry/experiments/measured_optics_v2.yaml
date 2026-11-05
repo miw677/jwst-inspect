@@ -1,0 +1,86 @@
+schema: digital-twin-experiment-v1
+id: measured_optics_v2
+study: materials_radiometry
+protocol: measured_optics_v2
+week_navigation: week_09
+inputs:
+  - role: release_scene
+    path: /data/shared/assets/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda
+  - role: release_views
+    path: /data/shared/assets/jwst_inspect_scene_v1_1/validation_renders
+  - role: roman_scene
+    path: /data/shared/assets/digital_twin/roman_inspect_scene_v0_1/roman_inspect_scene_v0_1.usda
+  - role: roman_views
+    path: /data/shared/assets/digital_twin/roman_inspect_scene_v0_1/validation_renders
+  - role: certified_glare_record
+    path: /data/shared/assets/digital_twin/jwst_glare_baseline_v1_1/glare_review_record.json
+  - role: sealed_milestone_record
+    path: /data/groups/digital_twin/records/milestones/m2_weeks_01_06/execution/interface/glare_review_record.json
+  - role: optical_constants
+    path: /data/shared/raw/env_lighting/optical_constants
+  - role: v2_specification
+    path: config/targets/jwst/measured_optics_v2.yaml
+  - role: v2_specification_roman
+    path: config/targets/roman/measured_optics_v2.yaml
+outputs:
+  - usd/measured_optics_v2_jwst.usda
+  - usd/measured_optics_v2_roman.usda
+  - reports/glare_noise_floor.json
+  - reports/glare_tolerance.json
+  - reports/class_differences.csv
+  - reports/coating_colours.csv
+  - reports/inclusion_record.json
+  - reports/acceptance.json
+knobs:
+  DT_OPTICS_TOTAL_SPP: release sample count every arm renders at
+  DT_OPTICS_ANCHOR_FACTOR: sample multiple of the convergence anchor
+  DT_OPTICS_ROUGHNESS_FACTOR: roughness multiple of the sensitivity arms
+  DT_GLARE_UNLIT_QUANTA: eight-bit linear quanta a glare group must reach to count as resolved
+  DT_GLARE_MIN_PAIRS_PER_STRATUM: lit render pairs a stratum needs to be measurable
+  DT_GLARE_TOL_NOISE_MULTIPLIER: multiple of the largest stratum noise floor the release-gate tolerance is set to
+  DT_OPTICS_CAPTURE_WORKERS: launch owners the captures run with; a value other than the ladder's four needs DT_OPTICS_WORKERS_REASON
+  DT_OPTICS_WORKERS_REASON: the stated reason for a non-default owner count, written into the sizing record
+  DT_OPTICS_VERDICT_BOTTLENECK: the bottleneck named to the preflight verdict; empty names none
+serves:
+  - G1-11S measured-optics comparison, noise floor and inclusion record
+  - G1-05 material audit, measured inputs distinguished from fitted parameters
+  - G1-06 glare consistency check tolerance derived from a measured floor
+  - open register item on the thin glare consistency margin
+status: executed
+attempts:
+  - root: records/runs/materials_radiometry/measured_optics_v2__20261010T130300Z__apmc5__574e4e
+    sealed: /data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_v2__20261010T130300Z__apmc5__574e4e
+    note: "follow-up run of record with the accumulating anchor, full run 20261010T205914Z_measured_optics_v2_full, job 13130 at 0a0dbd02 resuming job 13077 (run 20261010T174426Z, ended at its 3 h limit in its 31st of 36 launches, D-apmc5-592) in the same attempt, one launch owner on three admin-card slices, acceptance green 8/8; every anchor view reads back 512 accumulated samples (MO-08). The repeat floor is 1.29e-5 and 1.69e-5 stops (grazing relief, mirror specular) and the anchor sits -0.121 and -0.061 stops from the 128-sample reference, so the re-derived tolerance is 0.363 stops, set by the anchor, and over the seven runs six are admitted with this run the largest (snapshots_20261010/glare_gate_tolerance_v5_candidate); the gate keeps 2.013e-3 stops until the October 23 decision (D-apmc5-593). v2 detail moves mirror specular by -0.140 stops and 12 classes over their floors; aluminium roughness moves the ratio by up to 1.553 stops; reproduction of the re-certified record 3.48e-4 stops. Costs are not matched: the arms come from two jobs under a governor cap of 150 to 240 W and the identical repeat reads 1.29 of the reference. Report docs/reports/g1_11s_measured_optics_comparison.md; proof set docs/notebooks/measured_optics_v2_full_574e4e"
+  - root: records/runs/materials_radiometry/measured_optics_v2__20260925T114135Z__apmc5__3159a2
+    sealed: /data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_v2__20260925T114135Z__apmc5__3159a2
+    note: "matched cost run, full run 20260925T114141Z_measured_optics_v2_full, job 7245 at cfeb219 with a clean worktree, one launch owner on three slices of the interactive tier (protocol cost revision of September 25), acceptance green 7/7; tolerance 6.57e-4 stops with every noise-arm launch at or under 2.8 s of shader warmup, so it is admitted and the adopted gate tolerance stays 2.013e-3 stops (outputs/derivations/glare_gate_tolerance_v4.json, six runs, five admitted); the anchor of every run behind that derivation, this one included, launched without --accumulate-total and rendered 128 samples, not 512 (outputs/analysis/anchor_accumulation, D-apmc5-101), so v4 is not sealed as the adopted derivation without saying so, and the follow-up G1-11S run re-derives it with an accumulating anchor. Renderer time per frame (tools/optics_cost_by_launch.py, outputs/analysis/cost_r2 with the remainder, means, per-target anchors and spread flag; outputs/analysis/cost is the first split): v2 detail 2.151 s against 2.153 s for the v1 reference and 2.144 s for its identical repeat, 1.003 of the repeat pooled (superseded by the launch-level reading of outputs/analysis/cost_r5 below); the anchor's 1.176 is three further steps on a frozen 128-sample frame, not sampling; delivered-frame time varies by launch with per-frame work outside the renderer, buffer writes (median write_s 0.36 to 1.59 s per arm) and the remainder (the reference's median 1.390 s against its repeat's 0.109 s, outputs/analysis/cost_r2), which put the reference at 1.689 of its repeat, so the inclusion record's cost_v2_vs_reference 0.569 is per-frame work outside the renderer, not material cost (D-apmc5-067, D-apmc5-071); the preflight in the job was NO_GO at SM median 17 (outputs/reports/verdict_7245.txt), accepted for the one-owner condition (D-apmc5-071); read against same-preset anchors (outputs/analysis/cost_r3) the two-preset material arms move by under a point and v2 detail stays at 1.003 pooled (also superseded by cost_r5); the per-launch remainder follows the launch's own writes, not the CPUs or card slices the scheduler allocated to other jobs (outputs/analysis/host_load, and host_load_r2 counting jobs 6403 and 7271, still running, through each window: 4.2 to 21.9 CPUs beside the six high-remainder launches and 4.0 to 36.2 beside the other 22); read launch by launch against the repeat's launch of each preset, with a floor from the identical pair's per-launch ratios widened by their view intervals (outputs/analysis/cost_r5, D-apmc5-109; the per-view bootstrap of cost_r4 is withdrawn), v2 detail's renderer time is 0.989 of the repeat's, within the floor of 0.985 to 1.060, so it shows no renderer-time cost at a 6 percent resolution, while the gold alternate table (1.033) and gold roughness (0.981) sit just outside the two-preset floor of 0.985 to 1.023 in opposite directions and are not read as material costs; beside steps 0 to 23 no compute process other than the launch's own and the job's own pid 36937 appears on any frame, with 3,956 to 4,026 MiB held by no listed process throughout and the setup-phase 4,493 MiB the job's own level (outputs/analysis/host_load_r4, a per-frame census of the capture reports), node disk traffic does not account for the six slow-write launches (outputs/analysis/host_load_r3), and the 632 to 843 MiB transients beside seven launches lie near each launch's last frame, unattributed; the four Roman launches shared the team card with job 7279 (three slices) from 05:24:13, the last 4 s of roman_v1_reference and all of the other three, so the Roman ratios are not one-owner measurements; proof set docs/notebooks/measured_optics_v2_full_3159a2"
+  - root: records/runs/materials_radiometry/measured_optics_v2__20260924T195619Z__apmc5__d16dc6
+    sealed: /data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_v2__20260924T195619Z__apmc5__d16dc6
+    note: "run of record, full run 20260924T195625Z_measured_optics_v2_full, job 6804 at c3250bb (four owners on eleven slices), protocol digest c86bb63e, acceptance green 7/7; tolerance 1.814e-3 stops, MO-02 with no coverage change, MO-04 package against the re-certified record 4.27e-4; every launch at or under 16.3 s of shader warmup. The v2 cost (0.932 of the reference; the sealed inclusion_record.json carries the number without this caveat) was measured with four launches sharing the card, so it was confounded until the matched one-owner measurement of attempt 3159a2 (D-apmc5-067), which puts v2 detail's renderer time at 0.989 of v1's at the launch level, within the identical pair's floor (D-apmc5-109); proof set docs/notebooks/measured_optics_v2_full_d16dc6"
+  - root: records/runs/materials_radiometry/measured_optics_v2__20260924T191359Z__apmc5__1826ca
+    sealed: /data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_v2__20260924T191359Z__apmc5__1826ca
+    note: "noise-arm owner ladder, jobs 6786 to 6789 at 344bd46 (tools/optics_noise_ladder.py), every launch keyed identically to f1d4c8's and every launch under 8 s of shader warmup; one, two and four owners give 35.1, 48.5 and 63.3 launches per hour and tolerances 1.236e-3, 0.934e-3 and 2.013e-3, with the repeat level with the anchor at every point (D-apmc5-034)"
+  - root: records/runs/materials_radiometry/measured_optics_v2__20260924T164131Z__apmc5__f1d4c8
+    sealed: /data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_v2__20260924T164131Z__apmc5__f1d4c8
+    note: "refused as a floor measurement (D-apmc5-041): 18 of its 28 launches, the three JWST repeats among them, spent 120.0 to 249.4 s in shader warmup against at most 9.9 s for the other 10, and moved pixels wherever they landed, so its derived 2.447e-2 is not a floor; the cause is not established and the ladder did not reproduce it; full run 20260924T164137Z_measured_optics_v2_full, job 6690; proof set docs/notebooks/measured_optics_v2_full_f1d4c8"
+  - root: records/runs/materials_radiometry/measured_optics_v2__20260924T161728Z__apmc5__05fc3a
+    sealed: /data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_v2__20260924T161728Z__apmc5__05fc3a
+    note: "one-owner full run, job 6686, cancelled after 23 min; its probe measured the device at a 12.5 percent SM median with one owner"
+  - root: records/runs/materials_radiometry/measured_optics_v2__20260924T153034Z__apmc5__23e728
+    sealed: /data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_v2__20260924T153034Z__apmc5__23e728
+    note: "full run 20260924T153039Z_measured_optics_v2_full under the single-launch capture contract; with f908e5 it agrees view by view to about 1e-4, the evidence the protocol's September 24 revision cites for moving to per-preset launches"
+  - root: records/runs/materials_radiometry/measured_optics_v2__20260924T143128Z__apmc5__f908e5
+    sealed: /data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_v2__20260924T143128Z__apmc5__f908e5
+    note: "full run under the earlier single-launch capture contract, the largest corrected tolerance of D-apmc5-019 (1.662e-3)"
+  - root: records/runs/materials_radiometry/measured_optics_v2__20260924T035647Z__apmc5__c9ce27
+    sealed: /data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_v2__20260924T035647Z__apmc5__c9ce27
+    note: "full run, job 6636, the record stage under its 6.0.1 container; cited by the protocol's reproduction revision"
+  - root: records/runs/materials_radiometry/measured_optics_v2__20260924T031714Z__apmc5__16ab45
+    sealed: /data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_v2__20260924T031714Z__apmc5__16ab45
+    note: "full run, job 6627, the record's own stage; cited by the protocol's reproduction revision"
+  - root: records/runs/materials_radiometry/measured_optics_v2__20260924T013212Z__apmc5__6ace50
+    sealed: /data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_v2__20260924T013212Z__apmc5__6ace50
+    note: "full run, job 6595, the package against the sealed record; cited by the protocol's reproduction revision"
+  - root: records/runs/materials_radiometry/measured_optics_v2__20260924T001328Z__apmc5__188235
+    sealed: /data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_v2__20260924T001328Z__apmc5__188235
+    note: "test-mode run, job 6582 (runs 20260924T002017Z and 20260924T011723Z), which showed the Roman colour arm flipping single boundary pixels; cited by the protocol's revision of the share bound before the full run"

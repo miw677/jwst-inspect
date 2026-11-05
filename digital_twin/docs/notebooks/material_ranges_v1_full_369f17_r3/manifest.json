@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "material_ranges_v1_full_369f17_r3",
+ "description": "G1-05 material randomization range sweep, full mode, attempt 369f17, re-executed after reviews 112 and 118 on request 81 at b16ebb5 from a clean tree: the probe-refused Roman solar-cell lower endpoint rendered again with the exposure probe off under the liveness check (10 of 11 other views lit) and passed its render check, a 512-sample accumulating anchor per target joined the noise floors (read back at 512 on all 72 views), every other launch a capture-cache hit, executed end to end in job 7555 at four capture workers on 12 slices under plan_r3.json, acceptance green MR-01 to MR-09; supersedes material_ranges_v1_full_369f17_r2",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/material_ranges_v1__20260925T130945Z__apmc5__369f17",
+ "created_utc": "2026-09-25T23:48:37Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "material_ranges_v1_full_369f17_r3/material_ranges_v1.ipynb",
+   "stage": "material_ranges_v1",
+   "kind": "ipynb",
+   "sha256": "13e22371c5ccdcb67b6b78db8e6f1cb5677e505c2514767d09f3050834e99332",
+   "bytes": 1085250,
+   "run_id": "20260925T232214Z_material_ranges_v1_full",
+   "slurm_job_id": "7555",
+   "run_mode": "full",
+   "source_sha256": "f4fbcce4b3be8234e0d8407227ea2dcdf4ca8b6e69bf550904ab100910fcd5a7"
+  },
+  {
+   "path": "material_ranges_v1_full_369f17_r3/material_ranges_v1.html",
+   "stage": "material_ranges_v1",
+   "kind": "html",
+   "sha256": "d334694c93a0142dd04fc2166515c38e519f46149f47901ef98ca277996de57a",
+   "bytes": 1636147,
+   "run_id": "20260925T232214Z_material_ranges_v1_full",
+   "slurm_job_id": "7555",
+   "run_mode": "full",
+   "source_sha256": "76f22a0f4df599ca82ecde83b1c12e7f0177c8d9c8a2b5a558165c25aa840b4a"
+  },
+  {
+   "path": "material_ranges_v1_full_369f17_r3/material_ranges_v1.pdf",
+   "stage": "material_ranges_v1",
+   "kind": "pdf",
+   "sha256": "8e7ed431e2855e3b08f09d9a3b7fbbb8a7801ffb86f27ab31e5caaa7a7111622",
+   "bytes": 816847,
+   "run_id": "20260925T232214Z_material_ranges_v1_full",
+   "slurm_job_id": "7555",
+   "run_mode": "full",
+   "source_sha256": "a367d8d1d0f7cbfd6f51e9a1d8f66e7f831ba98e1ce078b8844b0ff27007d855"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "material_ranges_v1": {
+    "ipynb": 483,
+    "html": 469,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

@@ -1,0 +1,22 @@
+schema: digital-twin-experiment-v1
+id: measured_materials_v1
+study: materials_radiometry
+protocol: measured_materials_v1
+week_navigation: week_07
+inputs:
+  - role: source_textures
+    path: /data/shared/raw/jwst_geometry/model_a/src/sourceimages
+  - role: optical_constants
+    path: /data/shared/raw/env_lighting/optical_constants
+outputs:
+  - interface/textures/
+  - interface/material_library_v1.usda
+  - interface/measured_materials_v1.usda
+  - interface/mli_and_truss_v1.usda
+  - interface/bus_surface_v1.usda
+  - interface/material_library_v1.json
+  - reports/acceptance.json
+knobs:
+  DT_TARGET: target config layer selection, default jwst
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+status: defined_not_executed

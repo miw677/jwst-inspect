@@ -1,0 +1,53 @@
+schema: digital-twin-experiment-v1
+id: sph_crater_cp1
+study: semantics_zones_anomalies
+protocol: sph_crater_cp1
+week_navigation: week_10
+inputs:
+  - role: material_models
+    path: the sph_materials_v1 attempt named by DT_SPH_MATERIALS_ATTEMPT (materials.json and EOS tables, digests verified)
+  - role: laboratory_and_flight_values
+    path: the damage_sources_v1 attempt named by DT_DAMAGE_SOURCES_ATTEMPT (facts, raw sources, reference images)
+  - role: solver
+    path: miluphcuda 2bb081c2 built by tools/build_miluphcuda.sh crater (config/damage/miluphcuda/crater.defines with energy_sign.patch)
+  - role: hdf5_reader
+    path: tools/miluph_h5_to_npz.py under the jwst-astro interpreter (h5py)
+outputs:
+  - outputs/runs/<run>/{impact.0000,material.cfg,impact.<n>.h5,conserved_quantities.log,miluphcuda.output,done.json}
+  - outputs/tables/{scenarios,planar_verification,test_crater_metrics,test_crater_growth,c3_crater_metrics,c3_crater_growth,gpu_cost,heartbeats,gates,gaps}.csv
+  - outputs/media/<run>_cross_section.mp4 and <run>_frames/
+  - outputs/figures/{coating_damage,test_crater_views,test_convergence,c3_crater_views,compute_usage}.png with sidecars
+  - outputs/compute.parquet and outputs/run_summary.json
+knobs:
+  DT_SEED: project seed, default 50
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+  DT_SPH_MATERIALS_ATTEMPT, DT_DAMAGE_SOURCES_ATTEMPT: input attempts
+  DT_MILUPH_BINARY: solver binary, default the crater variant under scratch
+  DT_H5_PYTHON: interpreter with h5py, default jwst-astro
+  DT_SPH_SML_FACTOR: smoothing length over spacing, default 2.8 (upstream nakamura case)
+  DT_SPH_RK_PRECISION: rk2_adaptive precision, default 1e-1 (matches 1e-2 and 1e-3 on the 50 nm latex case; D-apmc5-308)
+  DT_SPH_DUMPS: dumps per run, default 20
+  DT_SPH_STALL_S, DT_SPH_POLL_S: solver stall window and poll cadence, default 900 and 15 s
+  DT_SPH_EJECTA_SPEED_FRAC: upward speed over impact speed above which a particle above the original surface is ejecta, default 0.02
+  DT_SPH_TEST_DX_NM: test-condition spacing ladder, default 50,35 (test mode 50); 25 nm follows in the crater ladder
+  DT_SPH_TEST_RADIUS_UM: test-condition hemisphere radius, default 4.0
+  DT_SPH_C3_DX_UM, DT_SPH_C3_RADIUS_MM, DT_SPH_C3_SPEED_KMS: C3 spacing, radius and speed, default 40 (test mode 120), 5.0, 20
+  DT_SPH_END_FRAC_RETURN: run end as a fraction of the boundary return time, default 1.0 (test mode 0.3)
+  DT_SPH_PLANAR_DX_NM, DT_SPH_PLANAR_SPEED_KMS: planar verification spacing and flyer speed, default 50 and 2
+  DT_SPH_TENSION_MIN_GPA, DT_SPH_TENSION_MAX_GPA, DT_SPH_TENSION_POINTS: oxide tension threshold sweep, default 0.05 to 10 over 25
+  DT_SPH_VIDEO_FPS: cross-section video frame rate, default 4
+  DT_GATE_PLANAR_P_TOL, DT_GATE_PLANAR_UP_TOL, DT_GATE_PLANAR_RHO_TOL, DT_GATE_PLANAR_E_TOL: planar tolerances, default 0.02, 0.02, 0.01, 0.10
+  DT_GATE_ENERGY_TOL: energy conservation tolerance, default 0.01
+  DT_SOURCES_POLL_S: compute sampling cadence, default 5
+  DT_EXPECTED_GPUS: CUDA devices the allocation must expose, default 1
+status: executed
+runs_of_record:
+  - attempt: sph_crater_cp1__20261003T015722Z__apmc5__ebab23
+    slurm_job: 9647
+    commit: 2b4d4140
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_crater_cp1__20261003T015722Z__apmc5__ebab23/attempt
+    proof_set: docs/notebooks/sph_crater_cp1_full_ebab23
+    note: "CP1 crater run, job 9647"
+source: notebooks/experiments/semantics_zones_anomalies/sph_crater_cp1.py
+entrypoint: sbatch/run_sph_crater_cp1.sbatch

@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "labels_and_zones_v2_full_05534f",
+ "description": "G1-03 labels and zones v2 run of record for the frozen label and zone contract, CPU job 7269 at 65a486a: 57 of 57 gates, swept clearance on the v6 JWST survey's 2,897,999 segments with its path scope, the standoff-shell clearance bound, and negative and standoff controls of the same sweep on the real target boxes",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/labels_and_zones_v2__20260925T121013Z__apmc5__05534f",
+ "created_utc": "2026-09-25T12:18:14Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "labels_and_zones_v2_full_05534f/labels_and_zones_v2.ipynb",
+   "stage": "labels_and_zones_v2",
+   "kind": "ipynb",
+   "sha256": "08649acf98ed929c31747d56bfec00cfd8e056c851abf9a7b8d4f2a8e39bfbea",
+   "bytes": 580996,
+   "run_id": "20260925T121016Z_labels_and_zones_v2_full",
+   "slurm_job_id": "7269",
+   "run_mode": "full",
+   "source_sha256": "62f97de732ac1a6b30f886de7a983397684e56349e85077fb44f4a34f9ad313d"
+  },
+  {
+   "path": "labels_and_zones_v2_full_05534f/labels_and_zones_v2.html",
+   "stage": "labels_and_zones_v2",
+   "kind": "html",
+   "sha256": "0d463e7a58d45c691653bf59c871ac8b46acddef49aa24cd4ebb3dcc0292aa53",
+   "bytes": 966049,
+   "run_id": "20260925T121016Z_labels_and_zones_v2_full",
+   "slurm_job_id": "7269",
+   "run_mode": "full",
+   "source_sha256": "2b3a72e11566820aaea34b4a9c3ab131a86c888b1cb4deaf2dbd21ebd9b96014"
+  },
+  {
+   "path": "labels_and_zones_v2_full_05534f/labels_and_zones_v2.pdf",
+   "stage": "labels_and_zones_v2",
+   "kind": "pdf",
+   "sha256": "9c7560412df3472f5e352277cbaef6e85c2a720525071a7a659337aa241f5b01",
+   "bytes": 414583,
+   "run_id": "20260925T121016Z_labels_and_zones_v2_full",
+   "slurm_job_id": "7269",
+   "run_mode": "full",
+   "source_sha256": "0efb45756f22540a65aa48c9457a3625ef54801a30ee0edd18bff126e259f448"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "labels_and_zones_v2": {
+    "ipynb": 61,
+    "html": 61,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

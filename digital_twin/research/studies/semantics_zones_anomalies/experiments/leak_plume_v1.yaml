@@ -1,0 +1,40 @@
+schema: digital-twin-experiment-v1
+id: leak_plume_v1
+study: semantics_zones_anomalies
+protocol: leak_plume_v1
+week_navigation: week_10
+inputs:
+  - role: leak_facts
+    path: the damage_sources_v1 attempt of config/damage/sources_leaks_v1.yaml named by DT_DAMAGE_SOURCES_ATTEMPT (Starling and CryoSat leak records, Ashkenas and Sherman free-jet constants, SPARTA species and VSS data at the pinned commit, NIST vapour and gas properties, the GISS infrared statement)
+  - role: lane_config
+    path: config/damage/leak_plume_v1.yaml, which names the gas, the flight leaks and the fact behind every model input
+  - role: inspector
+    path: /data/shared/assets/digital_twin/inspector_microsat resolved through /data/shared/assets/CURRENT.csv to its pinned versions/<version>/inspector_spec.yaml
+  - role: encounter
+    path: config/observatory/encounter_jwst.json (integration step, approach leg, speed and rate limits, clearances)
+  - role: solvers
+    path: src/dtlib/leak_plume.py (NVIDIA Warp rigid-body RK4 and the SPARTA deck writer); SPARTA 24Sep2025 Kokkos CUDA, D-apmc5-311, GPL-2.0, research use
+outputs:
+  - outputs/tables/{input_facts,flight_force_check,leak_dynamics,leak_dynamics_summary,jet_cases,jet_runs,mass_balance,far_field_axis,far_field_angular,column_density_normal,line_of_sight_columns,signatures,gaps,gates}.csv
+  - outputs/figures/{leak_dynamics,jet_verification,compute_usage}.png with sidecars
+  - outputs/jet/d<D>mm_<key>/ with in.jet, case.json, species, plate, log.sparta, grid.txt and wall.json
+  - outputs/dynamics_records.npz, outputs/co_tenancy.json, outputs/compute.parquet and outputs/run_summary.json
+knobs:
+  DT_SEED, DT_ATTEMPT_ROOT, DT_DAMAGE_SOURCES_ATTEMPT, DT_LEAK_CONFIG, DT_SPARTA_BIN, DT_SPARTA_BIN_SHA256_PREFIX: seed, attempt root, inputs and the pinned binary
+  DT_GATE_LEAK_FORCE_TOL: flight force from its mass rate, default 0.20
+  DT_LEAK_RECORD_EVERY, DT_LEAK_HORIZON_SCALE: integrator steps per record, default 100, and multiple of the approach leg integrated, default 1
+  DT_LEAK_ORIFICE_MM: orifice diameter bracket, default 0.25:1:4 (test 4), unsourced
+  DT_LEAK_DOMAIN_LX_D, DT_LEAK_DOMAIN_LY_D, DT_LEAK_BASE_CELLS_PER_D: domain length and radius in diameters, default 40 and 30, and base cells per diameter, default 4
+  DT_LEAK_CELL_KN, DT_LEAK_MAX_REFINE, DT_LEAK_DT_FRAC: refine while the mean free path is below this many cell sizes, default 2; levels allowed, default 6; time step times limiting speed over the finest cell, default 0.3
+  DT_LEAK_PARTICLES: target simulated particles, default 3e6 (test 3e5)
+  DT_LEAK_SETTLE_COARSE_TRANSITS, DT_LEAK_ADAPT_D_TRANSITS, DT_LEAK_SETTLE_TRANSITS, DT_LEAK_SAMPLE_TRANSITS, DT_LEAK_SAMPLE_EVERY: stage lengths, default 2, 20 diameter transits, 2 and 4 domain transits (test 1, 20, 1, 1), sample cadence 2 steps
+  DT_LEAK_WALL_ACCOMMODATION, DT_LEAK_PLATE_EDGE_OFFSET: diffuse fraction of the plate around the orifice, default 1.0, and its edge above the orifice radius in finest cells, default 0.01, numerical only
+  DT_LEAK_JET_CACHE_ROOTS: outputs/jet folders of prior attempts whose finished fields are reused by key
+  DT_LEAK_STALL_S, DT_LEAK_POLL_S, DT_LEAK_STATS_EVERY, DT_LEAK_VREMAX_EVERY: stall window on the SPARTA log, default 600 s, poll 10 s, status every 200 steps, collision maximum reset every 100
+  DT_LEAK_FIT_RMIN_D, DT_LEAK_FIT_RMAX_FRAC, DT_LEAK_AXIS_DEG, DT_LEAK_ANGLE_MAX_DEG, DT_LEAK_ANGLE_BINS, DT_LEAK_RADIAL_BINS: far-field comparison window, default 6 D (or Table 1 x_min if larger) to 0.8 of the domain length, a 10 deg near-axis cone, angles to 60 deg, 12 bins each
+  DT_LEAK_CONTROL_X_D, DT_LEAK_CONTROL_R_D: control-box lengths and radii in diameters, default 10:20:30 and 10:20:25
+  DT_GATE_JET_DENSITY_TOL, DT_GATE_JET_SLOPE_TOL, DT_GATE_JET_MASS_TOL: near-axis density and angular shape, default 0.10; decay exponent against -2, default 0.05; mass balance, default 0.02
+  DT_LEAK_LOS_SAMPLES: points along each line of sight, default 20001
+status: defined_not_executed
+source: notebooks/experiments/semantics_zones_anomalies/leak_plume_v1.py
+entrypoint: sbatch/run_leak_plume_v1.sbatch

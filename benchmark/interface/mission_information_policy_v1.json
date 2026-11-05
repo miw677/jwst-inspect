@@ -1,0 +1,52 @@
+{
+  "schema": "g2_mission_information_policy_v1",
+  "task": "G2-16",
+  "default_access": "deny",
+  "source": "configs/g2_sensor_configuration.json",
+  "privilege_source": "interface/field_privilege_register_v2.json",
+  "priors": [
+    {
+      "name": "camera_reference",
+      "pointer": "/camera/reference",
+      "use": "fixed calibration reference and its declared limitations",
+      "access": "metadata_only"
+    },
+    {
+      "name": "camera_bindings",
+      "pointer": "/camera/bindings",
+      "use": "resolve camera and optical frame identities",
+      "access": "metadata_only"
+    },
+    {
+      "name": "pose_convention",
+      "pointer": "/frames/pose_semantics",
+      "use": "interpret an explicitly available pose estimate",
+      "access": "metadata_only"
+    },
+    {
+      "name": "position_convention",
+      "pointer": "/frames/position_semantics",
+      "use": "interpret an explicitly available position estimate",
+      "access": "metadata_only"
+    },
+    {
+      "name": "clock_domain",
+      "pointer": "/clock/domain",
+      "use": "interpret causal timestamps without supplying runtime state",
+      "access": "metadata_only"
+    },
+    {
+      "name": "exposure_convention",
+      "pointer": "/clock/exposure_model",
+      "use": "identify the declared exposure approximation",
+      "access": "metadata_only"
+    }
+  ],
+  "target_telemetry": {
+    "switch_pointer": "/target_enabled",
+    "availability_pointer": "/channels/target/availability",
+    "registry_pointer": "/telemetry_registry",
+    "rule": "The default profile has no target measurement. Enabling it requires a separately versioned source-bound channel contract and causal runtime evidence; a switch never grants hidden state."
+  },
+  "qualification": "Default-profile metadata declaration only; no new inference features or physical calibration. Run-specific proxy registries retain their separate scope."
+}

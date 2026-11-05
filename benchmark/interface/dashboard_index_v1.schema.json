@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "config_sha256",
+    "mode",
+    "datasets",
+    "families",
+    "reports",
+    "errors",
+    "counts"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "g2_dashboard_index_v1"
+    },
+    "mode": {
+      "const": "read_only"
+    },
+    "config_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "datasets": {
+      "type": "array"
+    },
+    "families": {
+      "type": "array"
+    },
+    "reports": {
+      "type": "array"
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "counts": {
+      "type": "object"
+    }
+  }
+}

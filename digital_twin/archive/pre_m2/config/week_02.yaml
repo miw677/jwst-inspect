@@ -1,0 +1,152 @@
+# Week 2 parameters. Every value is overridable at runtime with DT_<NAME>; nothing in the notebook is a literal.
+week: week_02
+knobs:
+  RUN_MODE:
+    value: full
+    valid: full|test
+
+  DATA_ROOT:
+    value: /data/shared/raw
+  MANIFEST_CSV:
+    value: /data/shared/raw/manifest.csv
+  PLAN_REVISION_JSON:
+    value: /data/groups/digital_twin/plans/plan_revision.json
+  INTERFACE_DIR:
+    value: /data/groups/digital_twin/interface
+    note: week 1 published the contract and taxonomy drafts here; week 2 consumes them from the shared path, not from week 1's run tree
+
+  MODEL_A_STAGE:
+    value: /data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc
+  SHADING_NETWORK_JSON:
+    value: /data/shared/raw/jwst_geometry/model_a/shading_network_model_a.json
+  SOURCE_IMAGES_DIR:
+    value: /data/shared/raw/jwst_geometry/model_a/src/sourceimages
+  EPHEMERIS_DIR:
+    value: /data/shared/raw/jwst_ephemeris
+    note: JPL Horizons state vectors, sun-centred and earth-centred, 6 hour cadence 2022 to 2026
+
+  TEXTURE_GLOB:
+    value: "*.iff,*.hdr"
+  TEXTURE_LDR_FORMAT:
+    value: png
+  TEXTURE_HDR_FORMAT:
+    value: exr
+  REGENERATION_RUNS:
+    value: 2
+    units: runs
+    note: how many independent conversions are compared for byte identity; the G1-01 bar is that the script alone reproduces the set
+
+  MATERIAL_ROLE_TO_USDSHADE:
+    value: color:diffuseColor,bump:normal,reflection_normal:normal,specular_rolloff:roughness
+    note: how a recovered Maya role maps to a UsdPreviewSurface input; reflection_environment is deliberately absent because RTX path tracing replaces it
+
+  ZONE_KEEPOUT_ENVELOPE_RATIO:
+    value: 1.15
+    units: ratio
+    note: keep-out shell radius as a multiple of the measured observatory bounding radius; a ratio rather than a length so the zone follows the asset
+  ZONE_STANDOFF_ENVELOPE_RATIO:
+    value: 1.6
+    units: ratio
+    note: nominal inspection standoff as a multiple of the bounding radius
+  ZONE_CORRIDOR_ENVELOPE_RATIO:
+    value: 2.4
+    units: ratio
+    note: outer approach corridor radius as a multiple of the bounding radius
+  ZONE_SURVEY_ENVELOPE_RATIO:
+    value: 1.35
+    units: ratio
+    note: survey shell radius for the mirror and sunshield coverage tasks
+
+  CONTRACT_UP_AXIS:
+    value: Z
+    valid: X|Y|Z
+  CONTRACT_METERS_PER_UNIT:
+    value: 1.0
+    units: m/unit
+  CONTRACT_DEFAULT_PRIM:
+    value: World
+  CONTRACT_LABEL_ATTRIBUTE:
+    value: semantic:class
+  CONTRACT_MAX_UNRESOLVED:
+    value: 0
+    units: references
+
+  VALIDATOR_MAX_ERRORS:
+    value: 0
+    units: issues
+    note: error-severity validator issues tolerated on the authored check scene; warnings are counted and reported, not suppressed
+
+  PUBLISHED_PRIMARY_DIAMETER_M:
+    value: 6.5
+    units: m
+    note: published JWST primary mirror diameter, the scale reference the rebuilt hierarchy is checked against
+  PUBLISHED_SUNSHIELD_LONG_M:
+    value: 21.197
+    units: m
+    note: published sunshield long axis
+  PUBLISHED_SUNSHIELD_SHORT_M:
+    value: 14.162
+    units: m
+    note: published sunshield short axis
+  SCALE_TOLERANCE:
+    value: 0.05
+    units: fraction
+    note: how far a measured extent may sit from its published dimension before the scale claim fails
+
+  EPHEMERIS_EPOCH_UTC:
+    value: 2026-07-27T00:00:00
+    note: the programme week 1 Monday, the epoch the week 3 sun vector is authored at
+  EPHEMERIS_SAMPLE_STRIDE:
+    value: 1
+    units: rows
+    note: 1 reads every state; a larger stride is the test-mode reduction
+  EPHEMERIS_SAMPLE_STRIDE_TEST:
+    value: 12
+    units: rows
+  AU_IN_METRES:
+    value: 149597870700.0
+    units: m
+    note: the IAU definition of the astronomical unit, used to convert Horizons vectors to scene units
+
+  RENDER_BASELINE_FRAMES:
+    value: 8
+    units: frames
+    note: frames timed for the throughput baseline; the median of these sizes every later sweep
+  RENDER_BASELINE_FRAMES_TEST:
+    value: 2
+    units: frames
+  RENDER_BASELINE_WARMUP_FRAMES:
+    value: 1
+    units: frames
+    note: frames rendered and discarded so shader compilation is not counted as render time
+  RENDER_BASELINE_WIDTH:
+    value: 1024
+    units: px
+  RENDER_BASELINE_HEIGHT:
+    value: 1024
+    units: px
+  RENDER_BASELINE_TOTAL_SPP:
+    value: 64
+    units: samples
+    note: the plan's fixed baseline configuration; reached by repeating iterations because the per-iteration count is eight-bit
+  RENDER_BASELINE_TIMEOUT_S:
+    value: 3600.0
+    units: s
+    note: wall-clock ceiling covering container image import plus the render itself
+  RENDER_REQUIRED_MIB:
+    value: 11602
+    units: MiB
+    note: the budget the render step asserts before it launches, from the measured 7,735 MiB peak plus headroom; a shortfall blocks the stage rather than shrinking the render
+  KIT_EXPERIENCE:
+    value: /isaac-sim/apps/isaacsim.exp.base.kit
+    note: the stock Kit experience the container ships; deriving from it rather than hand-assembling an application is what keeps extension wiring working
+
+  FIGURE_DPI:
+    value: 140
+    units: dpi
+  TELEMETRY_INTERVAL_S:
+    value: 5.0
+    units: s
+  RENDER_DENOISER:
+    value: true
+    note: the denoiser state declared in the Kit contract the baseline renders under, recorded in the sidecar

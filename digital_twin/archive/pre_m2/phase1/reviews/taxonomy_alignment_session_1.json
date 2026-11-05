@@ -1,0 +1,22 @@
+{
+ "criterion_id": "W2-E",
+ "reviewer": "Chenchen Shen with Yaimara Gonzalez Pineiro (Group 2)",
+ "role": "cross-group taxonomy alignment session 1",
+ "artifact_path": "interface/semantic_labels_v1_draft.json",
+ "artifact_stable_sha256": "142610e6d1784dc80750ff7a6c0d6856b90fedf8c3c30be2ff1a963f4327c7cc",
+ "findings": [
+  "class ids in the v1 draft are minted append-only from the component specification; Group 2 consumes these ids for the synthetic schema and they never renumber",
+  "the canonical one-class-per-prim authoring is now asserted in the segmentation bridge, so Group 2 mask post-processing no longer needs to split comma-joined label sets",
+  "the matcher moved to token-boundary regex patterns and scores 1.0 precision and recall on both material-anchored classes; the solar array resolves to the fin5 wing panels and three classes (secondary_mirror, star_tracker, backplane) carry zero prim-name evidence and stay rebuild scope"
+ ],
+ "disposition_per_finding": [
+  "accepted: id stability is a published-interface guarantee",
+  "accepted: verified by the compound-label assertion in the mosaic semantics bridge",
+  "accepted: zero-evidence classes stay in the G1-02 rebuild scope with the review queue as the record"
+ ],
+ "recorded_by": "apmc5",
+ "attestation": "admin_recorded_on_behalf",
+ "date": "2026-08-02T21:34:08+00:00",
+ "run_id_reviewed": "20260802T211410Z_test",
+ "recommendation": "approve"
+}

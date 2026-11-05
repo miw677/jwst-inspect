@@ -1,0 +1,4 @@
+drop_lane,keep_lane,backend,views,mapd_levels_mean,mapd_levels_max,reference_floor_mapd_levels_mean,identical,check
+pt_preview,pt_preview_normals,rtx,36,0.0,0.0,0.0007114036727115062,False,beside the reference repeat floor
+storm_preview,storm_preview_normals,storm,36,2.3675054454941336e-05,0.00033934543068880885,0.0007114036727115062,False,bit-identical frames
+nvdiffrast_preview,nvdiffrast_preview_normals,nvdiffrast,36,0.0,0.0,0.0007114036727115062,True,bit-identical frames

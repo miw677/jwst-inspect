@@ -1,0 +1,51 @@
+mdl 1.7;
+import ::df::*;
+import ::math::*;
+import ::state::*;
+import ::tex::*;
+
+// wind_parameters bands: x upwind Beckmann alpha, y valid support, z upwind direction (radians counterclockwise from east), w crosswind alpha
+// sky_radiance is the derived Rayleigh skylight at luminance equal to the clear-sky diffuse fraction; color(0) disables the lobe (diagnostic plates)
+export material OceanSurface(
+    uniform texture_2d water_leaving = texture_2d(),
+    uniform texture_2d ocean_mask = texture_2d(),
+    uniform texture_2d wind_parameters = texture_2d(),
+    uniform float2 wind_uv_offset = float2(0.0),
+    uniform float2 wind_uv_scale = float2(1.0),
+    uniform float ior = 1.333,
+    uniform float mask_threshold = 0.5,
+    uniform color sky_radiance = color(0.0)
+) = let {
+    float3 coordinates = state::texture_coordinate(0);
+    float2 uv = float2(coordinates.x, coordinates.y);
+    color rho = tex::lookup_color(water_leaving, uv, tex::wrap_clamp, tex::wrap_clamp);
+    float mask = tex::lookup_float(ocean_mask, uv, tex::wrap_clamp, tex::wrap_clamp);
+    float4 wind = tex::lookup_float4(wind_parameters, wind_uv_offset + wind_uv_scale * uv, tex::wrap_repeat, tex::wrap_clamp);
+    float valid = wind.y >= 1.0 ? 1.0 : 0.0;
+    // upwind axis in the shading frame: texture u runs east and texture v runs south in image row order, so north is the negated v tangent
+    float3 upwind = math::cos(wind.z) * state::texture_tangent_u(0) - math::sin(wind.z) * state::texture_tangent_v(0);
+    float f0 = (ior - 1.0) * (ior - 1.0) / ((ior + 1.0) * (ior + 1.0));
+    color base_tint = math::clamp(rho / (1.0 - valid * f0), color(0.0), color(1.0));
+} in material(
+    ior: color(ior),
+    surface: material_surface(scattering: df::custom_curve_layer(
+        normal_reflectivity: f0,
+        grazing_reflectivity: 1.0,
+        weight: valid,
+        layer: df::diffuse_reflection_bsdf(tint: sky_radiance),
+        base: df::fresnel_layer(
+            ior: ior,
+            weight: valid,
+            layer: df::microfacet_beckmann_smith_bsdf(
+                roughness_u: wind.x,
+                roughness_v: wind.w,
+                tint: color(1.0),
+                multiscatter_tint: color(0.0),
+                tangent_u: upwind,
+                mode: df::scatter_reflect
+            ),
+            base: df::diffuse_reflection_bsdf(tint: base_tint, roughness: 0.0)
+        )
+    )),
+    geometry: material_geometry(cutout_opacity: mask >= mask_threshold ? 1.0 : 0.0)
+);

@@ -1,0 +1,205 @@
+# Experiment layer for lane_explainer_v1 (G1-27, G1-15S); overridable with DT_<NAME>. Shows on the current JWST release how
+# each of the seven main lanes finds what the camera sees: the rasterizer's own stages and a prim-by-prim build-up, the ray
+# tracers' sample and settle ladders, the trace evidence, re-measured stills and fixture edges, and a side-by-side film.
+layer: experiment
+experiment: lane_explainer_v1
+knobs:
+  EXPLAINER_RELEASE_STAGE:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/jwst_inspect_scene_v2.usda
+    note: the current JWST release version; its preview variant reads tangent-space normal maps
+  EXPLAINER_RENDERS_ROOT:
+    value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/validation_renders
+    note: one capture_report.json per lighting preset carries the retained cameras and each preset's calibrated exposure
+  EXPLAINER_LANE_CATALOGUE:
+    value: config/lanes/raster_lanes_v1.yaml
+  EXPLAINER_LANES:
+    value: pt_mdl,pt_preview_normals,rt2,legacy,minimal_m3,storm_preview_normals,nvdiffrast_preview_normals
+    note: the reference first and the path tracer on the preview materials second, then one lane per renderer family; the preview lanes keep their normal inputs because v2 reads real normal maps
+  EXPLAINER_PRESETS:
+    value: mirror_specular,grazing_relief,sunshield_backlit
+  EXPLAINER_PRESETS_TEST:
+    value: mirror_specular
+  EXPLAINER_VARIANT_PRIM:
+    value: /World/Environment
+  EXPLAINER_VARIANT_SET:
+    value: lighting
+  EXPLAINER_VIEWS:
+    value: 12
+    units: views
+    note: every retained view per preset
+  EXPLAINER_VIEWS_TEST:
+    value: 2
+    units: views
+  EXPLAINER_WIDTH:
+    value: 1920
+    units: px
+    note: the retained validation frame
+  EXPLAINER_HEIGHT:
+    value: 1080
+    units: px
+  EXPLAINER_TOTAL_SPP:
+    value: 128
+    units: samples
+    note: the reference path tracer's samples, as the retained validation renders and raster_tradeoff_v1
+  EXPLAINER_SETTLE_FRAMES:
+    value: 16
+    units: frames
+    note: settle frames at each pose for the temporal lanes, as raster_tradeoff_v1
+  EXPLAINER_TEMPORAL_MODES:
+    value: RealTimePathTracing,RaytracedLighting
+  EXPLAINER_ANNOTATORS:
+    value: rgb,HdrColor,distance_to_camera,semantic_segmentation
+  EXPLAINER_REGION_CLASSES:
+    value: primary_mirror_segment,sunshield_membrane,spacecraft_bus
+  EXPLAINER_TILE_PX:
+    value: 16
+    units: px
+  EXPLAINER_FIXTURE_CERTIFICATE:
+    value: /data/groups/digital_twin/records/runs/render_fidelity_regression/lane_fixtures_v1__20260929T032911Z__apmc5__e42b5e/attempt/outputs/runs/20260929T033517Z_lane_fixtures_v1_full/reports/fixture_certificate.json
+    note: the lane_fixtures_v1 certificate measured on this release; its reference gain ratio sets the raster lanes' display gain and its captures give the edge crops
+  EXPLAINER_GAIN_EDGE_WINDOW_PX:
+    value: 12
+    units: px
+    note: the fixture measurement's edge window, as lane_fixtures_v1 uses it
+  EXPLAINER_FOCUS_VIEW:
+    value: mirror_specular__mirror_oblique
+    note: the view the pixel window, the stage buffers, the ladders, the build-up and the traces are shown on
+  EXPLAINER_WINDOWS:
+    value: 536,466,48,48
+    note: pixel windows on the focus view as x0,y0,w,h, top row first, separated by semicolons; the first crosses the 45 degree boom
+  EXPLAINER_DETAIL_CROP:
+    value: 900,690,200
+    units: px
+    note: x0,y0,side of the focus-view crop the ladders, Storm's draw mode and the side-by-side magnify, on the lower mirror segments where the reference shows the reflected sunshield and the boom below
+  EXPLAINER_FILM_INSET_SMOOTH_FRAMES:
+    value: 25
+    units: frames
+    note: frames over which the film inset's window, placed on the reference frame's strongest edges, is median-smoothed so it glides rather than jumps
+  EXPLAINER_WINDOW_SSAA:
+    value: 33
+    units: sub-samples per axis
+    note: odd, so one sub-sample falls on each pixel centre; 33 squared sub-samples resolve coverage to a thousandth
+  EXPLAINER_BUILDUP_STEPS:
+    value: 240
+    units: steps
+    note: prim-boundary cuts of the stored triangle order, one film frame each
+  EXPLAINER_BUILDUP_STEPS_TEST:
+    value: 12
+    units: steps
+  EXPLAINER_BUILDUP_HOLD_S:
+    value: 2.0
+    units: s
+    note: the finished frame held at the end of the build-up film
+  EXPLAINER_SPP_LADDER:
+    value: 1,4,16,64,256
+    units: samples
+    note: path tracer rungs launched on their own, each with the reference's denoiser and without it; the denoised 128-sample rung is the reference still of the focus view, and the raw ladder adds its own 128-sample rung
+  EXPLAINER_SPP_LADDER_TEST:
+    value: 1,16
+    units: samples
+  EXPLAINER_SETTLE_LADDER:
+    value: 0,1,2,4,8,16,32
+    units: frames
+    note: RTX Real-Time 2.0 frames since the camera stopped, one launch with the focus pose repeated
+  EXPLAINER_SETTLE_LADDER_TEST:
+    value: 0,4
+    units: frames
+  EXPLAINER_UNRECONSTRUCTED_LANE:
+    value: legacy_unlimited_rr_off_aa0
+    note: Real-Time Legacy with every reconstruction switch off (raster_verdict_v1), shown beside the held Legacy lane
+  EXPLAINER_TRACE_FRAMES:
+    value: 1,2,4
+    units: frames
+    note: still-pose frames each traced lane renders under Nsight Systems
+  EXPLAINER_TRACE_FRAMES_TEST:
+    value: 1,2
+    units: frames
+  EXPLAINER_TRACE_SPP_PER_FRAME:
+    value: 128
+    units: samples
+    note: the path tracer's samples per traced frame, as raster_verdict_v1
+  EXPLAINER_TRACE_CONTROLS:
+    value: pt_mdl:traces,storm_preview_normals:rasterizes,nvdiffrast_preview_normals:rasterizes
+    note: lane and the signature it is known to have; a failed control leaves every other verdict unread
+  EXPLAINER_STORM_DRAW_MODE:
+    value: DRAW_WIREFRAME_ON_SURFACE
+    note: the UsdImagingGL draw mode Storm renders the focus view in once more, applied only when the build offers it
+  EXPLAINER_FILM_PRESET:
+    value: mirror_specular
+  EXPLAINER_FILM_KEYFRAMES:
+    value: approach,mirror_face_on,mirror_oblique,three_quarter_upper,secondary_instrument_side,sunshield_top,array_antenna_side,three_quarter_lower,sunshield_backlit,approach
+    note: retained views the camera passes through in order, a loop around the observatory whose chords stay outside its bounding box
+  EXPLAINER_FILM_FPS:
+    value: 24
+    units: frames per second
+  EXPLAINER_FILM_SECONDS:
+    value: 30.0
+    units: s
+  EXPLAINER_FILM_SECONDS_TEST:
+    value: 0.5
+    units: s
+  EXPLAINER_FILM_EASE_FRACTION:
+    value: 0.1
+    note: share of the film spent accelerating at the start and decelerating at the end
+  EXPLAINER_FILM_SPLINE_SAMPLES:
+    value: 20000
+  EXPLAINER_FILM_CELL:
+    value: 960,540
+    units: px
+    note: each lane's panel in the composed grid; lanes render at the full frame and are resampled into it
+  EXPLAINER_FILM_COLUMNS:
+    value: 4
+  EXPLAINER_FILM_INSET:
+    value: 64
+    units: px
+    note: side of the full-frame window every cell magnifies, the same window in every lane at each frame
+  EXPLAINER_FILM_INSET_SCALE:
+    value: 3
+  EXPLAINER_FILM_MIN_CLEARANCE_M:
+    value: 1.0
+    units: m
+    note: nearest visible surface every film frame must keep, read from the nvdiffrast pass before the path tracer renders the path
+  EXPLAINER_FILM_CRF:
+    value: 16
+  EXPLAINER_FFMPEG:
+    value: /usr/bin/ffmpeg
+  EXPLAINER_FONT:
+    value: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+  EXPLAINER_CLIPPING:
+    value: 0.5,2000
+    note: near and far planes for the rasterizers
+  EXPLAINER_REQUIRED_MIB:
+    value: 11000
+    units: MiB
+    note: the largest single launch, as raster_tradeoff_v1
+  EXPLAINER_REQUIRED_FREE_GIB:
+    value: 150
+    units: GiB
+    note: free space asserted on the attempt's volume before any capture, above the film's measured need
+  EXPLAINER_TIMEOUT_S:
+    value: 7200.0
+    units: s
+    note: the container step's outside wall-clock cap for still and ladder launches; the stall window fires first
+  EXPLAINER_FILM_TIMEOUT_S:
+    value: 14400.0
+    units: s
+    note: the outside cap for one lane's film launch, four times the 720-frame path-tracer time raster_tradeoff_v1's delivered time per view (4.74 s, reports/cost.csv) predicts; the stall window fires first
+  EXPLAINER_WINDOW_MATCH_MIN:
+    value: 0.99
+    note: share of the window's pixel-centre sub-samples that must resolve the same triangle as the full-frame raster; an edge pixel can flip on the rounding of two projections
+  EXPLAINER_SHADOW_DARK_FRACTION:
+    value: 0.1
+    note: a reference target pixel counts as dark below this fraction of the view's median target luma; the lane agrees when it is dark there too
+  EXPLAINER_FIXTURE_LANE_MAP:
+    value: pt_mdl:pt_mdl,rt2:rt2,legacy:legacy,minimal_m3:minimal_m3,storm_preview_normals:storm_preview,nvdiffrast_preview_normals:nvdiffrast_preview
+    note: explainer lane and the fixture lane of the same renderer; the fixture targets carry no normal inputs, so the normal-keeping lanes read the plain raster lanes' certificate
+  EXPLAINER_STALL_WINDOW_S:
+    value: 900.0
+    units: s
+  EXPLAINER_RESUME:
+    value: true
+    note: reuse a finished capture of the identical lane, stage, views, frame, program, image and repeat
+  EXPOSURE_F_NUMBER:
+    value: 5.0
+  EXPOSURE_FILM_ISO:
+    value: 100.0

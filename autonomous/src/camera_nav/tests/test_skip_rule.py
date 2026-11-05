@@ -30,6 +30,10 @@ w = with_skip_rule(fake((192, 34)), emit, skip, lambda: last[0])
 assert act(w(b'o', control_tick=30)) == 192                       # capture at an unskipped last view is allowed
 last[0] = 52
 assert act(w(b'o', control_tick=40)) == 34                        # capture at a skipped view is not
+w = with_skip_rule(fake((192, 193)), emit, skip, lambda: last[0])
+assert act(w(b'o', control_tick=50)) not in (192, 193)             # ...and its override is never RETURN
+w = with_skip_rule(fake((193, 52)), emit, skip, lambda: last[0])
+assert act(w(b'o', control_tick=60)) == 193                       # the PPO's own RETURN is untouched
 r = with_return_rule(with_skip_rule(fake((52, 110)), emit, skip, lambda: 5), emit)
 assert act(r(b'o', control_tick=84000)) == 193                    # the return rule still wins
 print('skip rule ok')

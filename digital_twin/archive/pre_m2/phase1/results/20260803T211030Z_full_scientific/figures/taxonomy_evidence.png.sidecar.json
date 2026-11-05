@@ -1,0 +1,25 @@
+{
+  "figure": "taxonomy_evidence.png",
+  "run_id": "20260803T211030Z_full_scientific",
+  "created_utc": "2026-08-03T21:10:42+00:00",
+  "dpi": 150,
+  "seed": 50,
+  "parameter_hash": "e01126848ec68a5b137380e532ae0deee5466671c1ba6748118d2a36d7aa9634",
+  "data": {
+    "evidence": {
+      "primary_mirror_segment": 72,
+      "sunshield_layer": 14,
+      "secondary_support_strut": 52,
+      "spacecraft_bus": 83,
+      "solar_array": 12,
+      "high_gain_antenna": 44,
+      "instrument_housing": 162,
+      "truss": 260,
+      "aft_optics": 357,
+      "secondary_mirror": 0,
+      "star_tracker": 1,
+      "backplane": 0
+    },
+    "subtrees": 3
+  }
+}

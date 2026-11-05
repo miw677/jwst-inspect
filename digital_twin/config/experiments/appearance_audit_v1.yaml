@@ -1,0 +1,67 @@
+# Experiment layer for appearance_audit_v1; overridable with DT_<NAME>. The per-prim appearance integrity audit of one
+# composed release against its target's appearance specification, with every visible finding attributed to the pixels
+# it occupies in the release's own validation renders. Target-specific inputs (the release, its renders, the
+# specification and the optical classes) live in the target layer.
+layer: experiment
+experiment: appearance_audit_v1
+knobs:
+  AUDIT_GRAYSCALE_SPREAD_MAX:
+    value: 0.02
+    units: fraction
+    note: median per-pixel channel spread at or under which a map is grayscale, i.e. a height map rather than a tangent-space normal map
+  AUDIT_BELOW_SURFACE_MAX:
+    value: 0.01
+    units: fraction
+    note: share of decoded normals allowed to point below the surface; a true tangent-space map has essentially none
+  AUDIT_UV_ABS_MAX:
+    value: 100.0
+    units: texture units
+    note: largest texture coordinate a textured mesh may carry; beyond it a repeat-wrapped map aliases into noise
+  AUDIT_COINCIDENT_TOLERANCE_M:
+    value: 0.001
+    units: m
+    note: plane gap within which two overlapping faces are coincident; a path tracer separates surfaces far closer, so any recess of a few millimetres clears it by construction
+  AUDIT_FOOTPRINT_IOU_MIN:
+    value: 0.8
+    units: fraction
+    note: footprint overlap above which two meshes sharing a plane are the same surface drawn twice rather than neighbours
+  AUDIT_TINT_HUE_LOW_DEG:
+    value: 250.0
+    units: deg
+    note: lower hue of the violet-to-pink band an undeclared tint falls in
+  AUDIT_TINT_HUE_HIGH_DEG:
+    value: 355.0
+    units: deg
+  AUDIT_TINT_SATURATION_MIN:
+    value: 0.05
+    units: fraction
+    note: display saturation above which a violet-to-pink colour is a tint; the delivered pink MLI diffuse sits at 0.08
+  AUDIT_FACETED_FRACTION_MAX:
+    value: 0.1
+    units: fraction
+    note: share of smooth-region corners allowed faceted normals on a mirror face
+  AUDIT_FACETED_ANGLE_DEG:
+    value: 1.0
+    units: deg
+    note: departure of an authored normal from the vertex normal that counts as faceting
+  AUDIT_FACETED_CREASE_DEG:
+    value: 30.0
+    units: deg
+    note: face-to-vertex normal angle below which a region is smoothly curved rather than an intended crease
+  AUDIT_COATED_FAMILIES:
+    value: si_coated_kapton_membrane,si_coated_kapton_blanket,amber_kapton
+    note: families whose tint is a declared coating in the specification and therefore not a finding
+  AUDIT_OVERLAY_ALPHA:
+    value: 0.55
+    units: fraction
+    note: opacity of the attributed-prim overlay on a render crop
+  AUDIT_FIGURE_DPI:
+    value: 140
+    units: dpi
+  AUDIT_FIXTURE_RECESS_M:
+    value: 0.006
+    units: m
+    note: recess of the in-run coincidence fixture, the same order as the segment-body recess the corrected release applies
+  AUDIT_DEVICE_CHECKS:
+    value: true
+    note: decode normal maps on the granted device through CuPy when a device is visible

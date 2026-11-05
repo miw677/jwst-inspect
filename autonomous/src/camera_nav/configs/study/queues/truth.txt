@@ -1,0 +1,21 @@
+# L3 truth arm (state-only control), all 20 final starts. --log-imu/--log-obs only add the L1/L2 replay inputs.
+truth-final000 --arm truth --start final000 --log-imu --log-obs
+truth-final001 --arm truth --start final001 --log-imu --log-obs
+truth-final002 --arm truth --start final002 --log-imu --log-obs
+truth-final003 --arm truth --start final003 --log-imu --log-obs
+truth-final004 --arm truth --start final004 --log-imu --log-obs
+truth-final005 --arm truth --start final005 --log-imu --log-obs
+truth-final006 --arm truth --start final006 --log-imu --log-obs
+truth-final007 --arm truth --start final007 --log-imu --log-obs
+truth-final008 --arm truth --start final008 --log-imu --log-obs
+truth-final009 --arm truth --start final009 --log-imu --log-obs
+truth-final010 --arm truth --start final010 --log-imu --log-obs
+truth-final011 --arm truth --start final011 --log-imu --log-obs
+truth-final012 --arm truth --start final012 --log-imu --log-obs
+truth-final013 --arm truth --start final013 --log-imu --log-obs
+truth-final014 --arm truth --start final014 --log-imu --log-obs
+truth-final015 --arm truth --start final015 --log-imu --log-obs
+truth-final016 --arm truth --start final016 --log-imu --log-obs
+truth-final017 --arm truth --start final017 --log-imu --log-obs
+truth-final018 --arm truth --start final018 --log-imu --log-obs
+truth-final019 --arm truth --start final019 --log-imu --log-obs

@@ -1,0 +1,2 @@
+-r g2_16_measurement_completeness_requirements.txt
+-r ../src/temporal/requirements.txt

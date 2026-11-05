@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_PROJECT = "/data/groups/autonomous/jwst_inspect/autonomous/src/jwst_code"
+DEFAULT_PROJECT = "/data/groups/autonomous/source/src/jwst_code"
 if __package__ in (None, ""):
     sys.path.insert(0, str(PROJECT_ROOT))
 

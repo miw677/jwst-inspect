@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "force_attitude_dynamics_v1_full_41ed19",
+ "description": "force_attitude_dynamics_v1 full-mode run, job 4825",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/force_attitude_dynamics_v1__20260913T014202Z__apmc5__41ed19",
+ "created_utc": "2026-09-13T05:44:08Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "force_attitude_dynamics_v1_full_41ed19/force_attitude_dynamics_v1.ipynb",
+   "stage": "force_attitude_dynamics_v1",
+   "kind": "ipynb",
+   "sha256": "bbc24cea48be92abfeab7d76c0f169637847a3aeecd8ea86b6117ca1dd0b45b8",
+   "bytes": 397052,
+   "run_id": "20260913T050926Z_force_attitude_dynamics_v1_full",
+   "slurm_job_id": "4825",
+   "run_mode": "full",
+   "source_sha256": "c7dc939318ea401d305e0ab897f4f525966ae6e8d64cbfe0e8297a7c4ac17adc"
+  },
+  {
+   "path": "force_attitude_dynamics_v1_full_41ed19/force_attitude_dynamics_v1.html",
+   "stage": "force_attitude_dynamics_v1",
+   "kind": "html",
+   "sha256": "221d09992b9ea083f8fe3bc9e3a08b4c7219fa724631b834110e26fea0ad3490",
+   "bytes": 802819,
+   "run_id": "20260913T050926Z_force_attitude_dynamics_v1_full",
+   "slurm_job_id": "4825",
+   "run_mode": "full",
+   "source_sha256": "52d27ba08a773049357a67c2f2bac5c4dade34b9a0003ffccdc9a8d73ba5f5c0"
+  },
+  {
+   "path": "force_attitude_dynamics_v1_full_41ed19/force_attitude_dynamics_v1.pdf",
+   "stage": "force_attitude_dynamics_v1",
+   "kind": "pdf",
+   "sha256": "d6d48b1ae1627a2cb1e84508deefc77c2b41a5d183fe9f613a40a25004859c56",
+   "bytes": 425604,
+   "run_id": "20260913T050926Z_force_attitude_dynamics_v1_full",
+   "slurm_job_id": "4825",
+   "run_mode": "full",
+   "source_sha256": "8787e3dc1d2b2955eb45f48f54f85f14358b97516682d955990c7ca9fc4a033f"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "force_attitude_dynamics_v1": {
+    "ipynb": 37,
+    "html": 30,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "measured_optics_jwst_v3_v1_full_56225e",
+ "description": "G1-11S reopened: measured-optics v2 families on JWST v3 through the family map, with the OTE throughput overcoat check and the photograph-measured rip-stop width; job 26662 at 2fd8f563, acceptance green 9/9",
+ "attempt_root": "/data/groups/digital_twin/records/runs/materials_radiometry/measured_optics_jwst_v3_v1__20261026T221409Z__apmc5__56225e/attempt",
+ "created_utc": "2026-10-26T22:46:11Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "measured_optics_jwst_v3_v1": {
+    "ipynb": 0,
+    "html": 0,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "measured_optics_jwst_v3_v1_full_56225e/measured_optics_jwst_v3_v1.ipynb",
+   "stage": "measured_optics_jwst_v3_v1",
+   "kind": "ipynb",
+   "sha256": "e28f2e958be1b65d154e86159d52eaaea1e0a3829453596e1be670cc2daa8b80",
+   "bytes": 5898122,
+   "source_sha256": "e28f2e958be1b65d154e86159d52eaaea1e0a3829453596e1be670cc2daa8b80",
+   "run_id": "20261026T221429Z_measured_optics_jwst_v3_v1_full",
+   "slurm_job_id": "26662",
+   "run_mode": "full"
+  },
+  {
+   "path": "measured_optics_jwst_v3_v1_full_56225e/measured_optics_jwst_v3_v1.html",
+   "stage": "measured_optics_jwst_v3_v1",
+   "kind": "html",
+   "sha256": "0d82769805478a089fc7bf31ebbf7db71d0b25feae2a75fb8b9714b4a8614614",
+   "bytes": 6509725,
+   "source_sha256": "0d82769805478a089fc7bf31ebbf7db71d0b25feae2a75fb8b9714b4a8614614",
+   "run_id": "20261026T221429Z_measured_optics_jwst_v3_v1_full",
+   "slurm_job_id": "26662",
+   "run_mode": "full"
+  },
+  {
+   "path": "measured_optics_jwst_v3_v1_full_56225e/measured_optics_jwst_v3_v1.pdf",
+   "stage": "measured_optics_jwst_v3_v1",
+   "kind": "pdf",
+   "sha256": "ad7bf7698961c683effe33d0c02ca77a503e768aa899e4c2e2a6c4297585753a",
+   "bytes": 4844306,
+   "source_sha256": "2d6ff007cc4c189dd72136eb429414de1ab7d7e4f51f0e59d587f2789260243a",
+   "run_id": "20261026T221429Z_measured_optics_jwst_v3_v1_full",
+   "slurm_job_id": "26662",
+   "run_mode": "full"
+  }
+ ]
+}

@@ -1,0 +1,86 @@
+# Experiment layer for deployment_mechanisms_v1; overridable with DT_<NAME>.
+layer: experiment
+experiment: deployment_mechanisms_v1
+knobs:
+  DM_FLIGHT_STAGE:
+    value: /data/shared/assets/digital_twin/flight_stages_v1/flight_stage_jwst_epoch.usda
+    note: the published epoch flight stage the PhysX articulation session runs on
+  DM_STEPS:
+    value: 480
+  DM_STEPS_TEST:
+    value: 120
+  DM_DT_S:
+    value: 0.016666666666666666
+    units: s
+    note: one step at the scene's declared stepping rate
+  DM_BASE_MASS_KG:
+    value: 400.0
+    units: kg
+    note: study-scale free base, not a spacecraft claim
+  DM_PANEL_MASS_KG:
+    value: 40.0
+    units: kg
+  DM_PANEL_LENGTH_M:
+    value: 3.0
+    units: m
+  DM_DRIVE_VELOCITY_DEG_S:
+    value: 10.0
+    units: deg/s
+    note: hinge deployment rate
+  DM_DRIVE_DAMPING:
+    value: 100.0
+    note: velocity-drive damping; the first run measured that 1.0e4 destabilises the 60 Hz constraint solve against the panel inertia and spun the pair to tens of radians per second
+  DM_MOMENTUM_TOL_FRACTION:
+    value: 0.05
+    units: fraction
+    note: allowed total-momentum drift relative to the panel momentum scale; an iterative constraint solver holds a joint by force, and this budget is measured on this scene
+  DM_REQUIRED_MIB:
+    value: 11602
+    units: MiB
+    note: the budget the Kit session asserts; matches the measured baseline the render stages assert
+  DM_TIMEOUT_S:
+    value: 3600.0
+    units: s
+  DM_WHEEL_IMBALANCE_KG_M:
+    value: 1.0e-05
+    units: kg m
+    note: static imbalance scale for the forcing study; a study value, labeled
+  DM_WHEEL_RATES_HZ:
+    value: "10,20,40"
+    units: Hz
+    note: constant spin rates whose forcing amplitudes fit the rate-squared exponent
+  DM_WHEEL_DURATION_S:
+    value: 20.0
+    units: s
+  DM_WHEEL_SAMPLES_HZ:
+    value: 2000.0
+    units: Hz
+  DM_TONE_TOL_HZ:
+    value: 0.5
+    units: Hz
+  DM_EXPONENT_TOL:
+    value: 0.05
+    note: allowed deviation of the fitted amplitude exponent from two
+  DM_MM_RATE_PER_S:
+    value: 0.02
+    units: 1/s
+    note: illustrative micrometeoroid arrival rate for the random-walk study, labeled; not a flux claim
+  DM_MM_DURATION_S:
+    value: 40000.0
+    units: s
+  DM_MM_MASS_KG:
+    value: 1.0e-09
+    units: kg
+    note: illustrative impactor mass, labeled
+  DM_MM_SPEED_M_S:
+    value: 2.0e4
+    units: m/s
+    note: characteristic micrometeoroid closing speed scale
+  DM_MM_LEVER_M:
+    value: 3.0
+    units: m
+  DM_MM_SAMPLES:
+    value: 4001
+  DM_MM_COUNT_SIGMA:
+    value: 5.0
+    note: allowed deviation of the seeded event count from its Poisson expectation, in standard deviations

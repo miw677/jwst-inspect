@@ -1,0 +1,8 @@
+{
+ "schema": "dt-side-by-side-render-spec-v1",
+ "note": "The inputs side_by_side_renders v1 rendered on 2026-09-09, at their pinned version paths. The Roman stage composes a layer from a private build, so only the account that built it can re-render it.",
+ "stages": {
+  "jwst": "/data/shared/assets/digital_twin/jwst_side_by_side/versions/v1/jwst_side_by_side_v1.usda",
+  "roman": "/data/shared/assets/digital_twin/roman_side_by_side/versions/v1/roman_side_by_side_v1.usda"
+ }
+}

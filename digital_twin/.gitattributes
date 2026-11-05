@@ -1,0 +1,2 @@
+# USDA layers under digital_twin are committed as plain text; the committed blobs already hold full content, not LFS pointers.
+*.usda -filter -diff -merge text

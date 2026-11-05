@@ -1,0 +1,104 @@
+# Measured optics v2 detail for the JWST target (G1-11S). Each family names the v1.1 shader it overrides and every
+# parameter carries a value and a basis: measured (a measured optical-constant table), public_source (a cited public
+# statement), design_assumption (our choice, stated as such) or derived (computed in the run from the mesh or a table).
+# The v2 layer composes over the published release and never edits it; inclusion in the benchmark is a recorded
+# decision of the delivery owner, not a consequence of this file.
+schema: measured_optics_v2
+target: jwst
+release_stage: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/jwst_inspect_scene_v1_1.usda
+families:
+  gold_mirror:
+    applies_to_class: primary_mirror_segment
+    material: /World/Looks/MeasuredMaterials/gold_mirror
+    shader_model: OmniPBR
+    detail: protected_coating
+    metal_table:
+      value: Au_Johnson
+      basis: measured
+      source: /data/shared/raw/env_lighting/optical_constants/Au_Johnson.yml (Johnson and Christy 1972 via refractiveindex.info), the table v1 already grounds the mirror on
+    metal_table_alternate:
+      value: Au_Babar
+      basis: measured
+      source: /data/shared/raw/env_lighting/optical_constants/Au_Babar.yml (Babar and Weaver 2015 via refractiveindex.info), the measured-input sensitivity arm
+    metal_thickness_nm:
+      value: 100
+      basis: public_source
+      source: https://science.nasa.gov/mission/webb/webbs-mirrors/ (the gold layer is 1000 Angstroms, 100 nanometers)
+      note: treated as a half-space when the run's single-pass transmission check shows the layer is optically thick over the visible band
+    overcoat_material:
+      value: SiO2
+      basis: public_source
+      source: https://science.nasa.gov/mission/webb/webbs-mirrors/ (a thin layer of amorphous SiO2 is deposited on top of the gold)
+    overcoat_table_url:
+      value: https://raw.githubusercontent.com/polyanskiy/refractiveindex.info-database/master/database/data/main/SiO2/nk/Malitson.yml
+      basis: measured
+      source: Malitson 1965 fused silica dispersion via refractiveindex.info, fetched into the attempt with its sha256
+    overcoat_thickness_nm:
+      value: 25
+      basis: design_assumption
+      note: NASA states the overcoat material but not its thickness; the run reports the colour across the thickness ladder so the effect of this assumption is visible
+  aluminised_kapton:
+    applies_to_class: sunshield_membrane
+    material: /World/Looks/MeasuredMaterials/aluminised_kapton
+    shader_model: OmniSurface
+    detail: rip_stop_grid
+    base_normal_map:
+      value: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/layers/textures_model_a/09_jwst_a_shield_wrinkled_v4_2k.png
+      basis: measured
+      source: the NASA model's wrinkle map the v1.1 release already binds, kept as the base the seams compose onto
+    seam_period_m:
+      value: 1.83
+      basis: public_source
+      source: https://science.nasa.gov/mission/webb/webbs-sunshield/ (reinforcing strips are thermal spot bonded about every 6 feet, forming a grid of rip-stops)
+    seam_width_m:
+      value: 0.05
+      basis: design_assumption
+      note: the strip width is not published; the value sets the visible trough, not the grid spacing
+    seam_strength:
+      value: 2.0
+      basis: design_assumption
+      note: normal-map slope scale of the seam trough
+  mli_foil:
+    applies_to_class: thermal_blanket
+    material: /World/Looks/MeasuredMaterials/mli_foil
+    shader_model: OmniPBR
+    detail: crinkle_and_stitch
+    crinkle_correlation_m:
+      value: 0.02
+      basis: design_assumption
+      note: correlation length of the blanket crinkle relief
+    crinkle_strength:
+      value: 1.0
+      basis: design_assumption
+    stitch_period_m:
+      value: 0.30
+      basis: design_assumption
+      note: spacing of blanket stitch lines
+    stitch_width_m:
+      value: 0.004
+      basis: design_assumption
+    stitch_strength:
+      value: 1.5
+      basis: design_assumption
+    roughness_log_sigma:
+      value: 0.25
+      basis: design_assumption
+      note: lognormal spread of roughness about the v1 mean, which the map preserves
+    roughness_correlation_m:
+      value: 0.05
+      basis: design_assumption
+  bus_surface:
+    applies_to_class: spacecraft_bus
+    material: /World/Looks/MeasuredMaterials/bus_surface
+    shader_model: OmniPBR
+    detail: panel_seams
+    seam_period_m:
+      value: 0.50
+      basis: design_assumption
+      note: panel seam spacing on the blanketed bus
+    seam_width_m:
+      value: 0.01
+      basis: design_assumption
+    seam_strength:
+      value: 1.5
+      basis: design_assumption

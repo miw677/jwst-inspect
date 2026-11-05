@@ -1,0 +1,45 @@
+schema: digital-twin-experiment-v1
+id: leak_plume_v2
+study: semantics_zones_anomalies
+protocol: leak_plume_v1
+week_navigation: week_10
+decision: D-apmc5-369, D-apmc5-378
+purpose: finalise the leak family for fault pack v2, reusing the cached 1 mm full-mode field by key and rerunning the 4 mm orifice at full fidelity; no open source checks the near-axis density, angular shape or rotational freeze-out of an N2 jet at the cached throat Knudsen numbers, so those channels are carried as unvalidated
+inputs:
+  - role: leak_facts
+    path: the damage_sources_v1 attempt of config/damage/sources_leaks_v4.yaml named by DT_DAMAGE_SOURCES_ATTEMPT (damage_sources_v1__20261004T162809Z__apmc5__a4cba4, slurm 10332)
+  - role: cached_jets
+    path: DT_LEAK_JET_CACHE_ROOTS over outputs/jet of leak_plume_v1__20261004T141953Z__apmc5__11bf6a (1 mm, full mode, slurm 10235) and leak_plume_v1__20261004T031431Z__apmc5__de79cc (4 mm, test mode, slurm 10120, test mode only)
+  - role: lane_config
+    path: config/damage/leak_plume_v2.yaml (leak_plume_v1.yaml on catalog v4 plus the discharge facts)
+  - role: inspector, encounter, solvers
+    path: as leak_plume_v1; src/dtlib/leak_plume.py adds the discharge bracket and the stage-cost estimate
+family:
+  validated:
+    - inspector leak dynamics and the flight force check (flight_force_check, leak_dynamics tables)
+    - far-field column density beyond the fit window, carried with the far-field decay exponent gate against -2 and the mass-balance gates as its stated uncertainty
+  unvalidated:
+    - near-axis density against Ashkenas and Sherman Eq. 1 and angular shape against Eq. 3; reported, never gated, because the continuum relations assume rotational equilibrium and the SPARTA jets freeze rotation (far-field Trot over T well above 1)
+    - rotational freeze-out level; marrone_1966 covers P0 d from 15 to 480 Torr mm only, gochberg_haas_1994 states no values
+  inlet:
+    - the jets impose an ideal sonic throat (A = 1 in sharipov_seleznev_1998 Eq. 4.29); at the flight mass rate the reservoir pressure and throat Knudsen number are bounded by Liepmann's N2 discharge (Table 28) and, below its stated rarefaction limit, Eq. 4.14, reported as a bracket and not a gate
+  orifices_run: DT_LEAK_ORIFICE_MM, default 1:4 (test 4)
+  not_run: [0.25 mm orifice, estimated per stage from the measured stage rates (DT_LEAK_ESTIMATE_MM, default 0.25)]
+gates:
+  DT_GATE_LEAK_FORCE_TOL, DT_GATE_JET_SLOPE_TOL, DT_GATE_JET_MASS_TOL: as leak_plume_v1
+  DT_GATE_JET_DENSITY_TOL: reported against the near-axis and angular comparisons, not gating
+gaps:
+  - the cached 4 mm field is a test-mode run and is not cited; full mode reruns 4 mm at full fidelity
+status: executed
+run_of_record: leak_plume_v2__20261004T164527Z__apmc5__0b0bdf (full mode, slurm 10355, COMPLETED; 1 mm field reused by key 22b10e9021e97d0d, 4 mm rerun at full fidelity, key 3f25d314bdb84a4d)
+test_runs: [leak_plume_v2__20261004T164311Z__apmc5__9749fc (slurm 10352, FAILED in the summary cell, fixed in the next commit), leak_plume_v2__20261004T164444Z__apmc5__63eca4 (slurm 10353, COMPLETED)]
+runs_of_record:
+  - attempt: leak_plume_v2__20261004T164527Z__apmc5__0b0bdf
+    slurm_job: 10355
+    commit: 6a63f3d6
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/leak_plume_v2__20261004T164527Z__apmc5__0b0bdf/attempt
+    proof_set: docs/notebooks/leak_plume_v2_full_0b0bdf
+    note: "leak plume v2 run of record, job 10355 (D-apmc5-382)"
+source: notebooks/experiments/semantics_zones_anomalies/leak_plume_v2.py
+entrypoint: sbatch/run_leak_plume_v2.sbatch

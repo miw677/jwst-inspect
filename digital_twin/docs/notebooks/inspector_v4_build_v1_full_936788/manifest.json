@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "inspector_v4_build_v1_full_936788",
+ "description": "inspector_v4_build_v1 run of record 936788 (job 38505), acceptance 9 of 9",
+ "attempt_root": "/data/groups/digital_twin/records/runs/inspector_physics/inspector_v4_build_v1__20261105T005554Z__apmc5__936788/attempt",
+ "created_utc": "2026-11-05T14:44:42Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "inspector_v4_build_v1": {
+    "ipynb": 0,
+    "html": 0,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME}, ${DT_PRIVATE_SCRATCH} and ${DT_PRIVATE_SCRATCH2}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "inspector_v4_build_v1_full_936788/inspector_v4_build_v1.ipynb",
+   "stage": "inspector_v4_build_v1",
+   "kind": "ipynb",
+   "sha256": "ac8f443dc5da48443671ed71c6013637d9c9430576a70fc4ae9587ffe54dfe46",
+   "bytes": 1701122,
+   "source_sha256": "ac8f443dc5da48443671ed71c6013637d9c9430576a70fc4ae9587ffe54dfe46",
+   "run_id": "20261105T010416Z_inspector_v4_build_v1_full",
+   "slurm_job_id": "38505",
+   "run_mode": "full"
+  },
+  {
+   "path": "inspector_v4_build_v1_full_936788/inspector_v4_build_v1.html",
+   "stage": "inspector_v4_build_v1",
+   "kind": "html",
+   "sha256": "f80b74c88ee571c165f4dbcc120711779ae7a855be44727fc5c85019f5339ad2",
+   "bytes": 2129747,
+   "source_sha256": "f80b74c88ee571c165f4dbcc120711779ae7a855be44727fc5c85019f5339ad2",
+   "run_id": "20261105T010416Z_inspector_v4_build_v1_full",
+   "slurm_job_id": "38505",
+   "run_mode": "full"
+  },
+  {
+   "path": "inspector_v4_build_v1_full_936788/inspector_v4_build_v1.pdf",
+   "stage": "inspector_v4_build_v1",
+   "kind": "pdf",
+   "sha256": "fc5e7b749d208a857cbd08b0492515bb98e3ca20449f461a22ce103b8dbcfd82",
+   "bytes": 1507715,
+   "source_sha256": "66aca725312d3075ec9833b831da41864e0138dc0452ab48bd0567ad4e7392d2",
+   "run_id": "20261105T010416Z_inspector_v4_build_v1_full",
+   "slurm_job_id": "38505",
+   "run_mode": "full"
+  }
+ ]
+}

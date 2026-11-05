@@ -1,0 +1,252 @@
+{
+  "stage": "/data/groups/digital_twin/runs/20260905T194650Z_week_06_full/package/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda",
+  "contract": "/data/groups/digital_twin/runs/20260905T194650Z_week_06_full/package/jwst_inspect_scene_v1_1/scene_contract_v1.yaml",
+  "green": true,
+  "dimensions_total": 8,
+  "dimensions_passing": 8,
+  "dimensions": [
+    {
+      "dimension": "load",
+      "passed": true,
+      "measured": "2/2 checks pass",
+      "detail": [],
+      "detail_total": 0
+    },
+    {
+      "dimension": "hierarchy",
+      "passed": true,
+      "measured": "8/8 checks pass",
+      "detail": [],
+      "detail_total": 0
+    },
+    {
+      "dimension": "labels",
+      "passed": true,
+      "measured": "1/1 checks pass",
+      "detail": [],
+      "detail_total": 0
+    },
+    {
+      "dimension": "frames",
+      "passed": true,
+      "measured": "3/3 checks pass, frames document present",
+      "detail": [],
+      "detail_total": 0
+    },
+    {
+      "dimension": "safety_zones",
+      "passed": true,
+      "measured": "5/5 checks pass",
+      "detail": [],
+      "detail_total": 0
+    },
+    {
+      "dimension": "materials_resolve",
+      "passed": true,
+      "measured": "98 materials, 0 without a surface source, 1600/1600 active meshes bound (1.000 against 0.950), 0 dangling",
+      "detail": [
+        "subtree=/World/Antenna meshes=7 bound=7 dangling=0 unbound=0",
+        "subtree=/World/Bus meshes=260 bound=260 dangling=0 unbound=0",
+        "subtree=/World/DeploymentTower meshes=180 bound=180 dangling=0 unbound=0",
+        "subtree=/World/ISIM meshes=6 bound=6 dangling=0 unbound=0",
+        "subtree=/World/MirrorBackplane meshes=45 bound=45 dangling=0 unbound=0",
+        "subtree=/World/PrimaryMirror meshes=18 bound=18 dangling=0 unbound=0",
+        "subtree=/World/Propulsion meshes=67 bound=67 dangling=0 unbound=0",
+        "subtree=/World/SecondaryMirror meshes=10 bound=10 dangling=0 unbound=0",
+        "subtree=/World/SecondarySupport meshes=45 bound=45 dangling=0 unbound=0",
+        "subtree=/World/SolarArray meshes=6 bound=6 dangling=0 unbound=0",
+        "subtree=/World/StarTracker meshes=3 bound=3 dangling=0 unbound=0",
+        "subtree=/World/StrayLightBaffle meshes=17 bound=17 dangling=0 unbound=0",
+        "subtree=/World/Structure meshes=35 bound=35 dangling=0 unbound=0",
+        "subtree=/World/Sunshield meshes=5 bound=5 dangling=0 unbound=0",
+        "subtree=/World/SunshieldBoom meshes=326 bound=326 dangling=0 unbound=0",
+        "subtree=/World/SunshieldDetail meshes=2 bound=2 dangling=0 unbound=0",
+        "subtree=/World/ThermalBlanket meshes=568 bound=568 dangling=0 unbound=0"
+      ],
+      "detail_total": 17
+    },
+    {
+      "dimension": "render_completes",
+      "passed": true,
+      "measured": "36 sidecar-complete renders against a floor of 12, 0 incomplete",
+      "detail": [],
+      "detail_total": 0
+    },
+    {
+      "dimension": "manifest_complete",
+      "passed": true,
+      "measured": "441/441 manifest entries verified under /data/groups/digital_twin/runs/20260905T194650Z_week_06_full/package/jwst_inspect_scene_v1_1, package coverage 441/441, provenance complete",
+      "detail": [],
+      "detail_total": 0
+    }
+  ],
+  "contract_report": {
+    "stage": "/data/groups/digital_twin/runs/20260905T194650Z_week_06_full/package/jwst_inspect_scene_v1_1/jwst_inspect_scene_v1_1.usda",
+    "contract": "/data/groups/digital_twin/runs/20260905T194650Z_week_06_full/package/jwst_inspect_scene_v1_1/scene_contract_v1.yaml",
+    "green": true,
+    "checks": 20,
+    "failures": 0,
+    "verdicts": [
+      {
+        "field": "stage.opens",
+        "check": "opens_without_error",
+        "passed": true,
+        "expected": "stage opens",
+        "measured": "5586 prims",
+        "detail": ""
+      },
+      {
+        "field": "stage.up_axis",
+        "check": "equals",
+        "passed": true,
+        "expected": "Z",
+        "measured": "Z",
+        "detail": ""
+      },
+      {
+        "field": "stage.meters_per_unit",
+        "check": "equals",
+        "passed": true,
+        "expected": "1",
+        "measured": "1",
+        "detail": ""
+      },
+      {
+        "field": "stage.default_prim",
+        "check": "equals",
+        "passed": true,
+        "expected": "World",
+        "measured": "World",
+        "detail": ""
+      },
+      {
+        "field": "component.primary_mirror_segments",
+        "check": "exactly",
+        "passed": true,
+        "expected": "18",
+        "measured": "18",
+        "detail": "pattern=/PrimaryMirror/Segment_ example=/World/PrimaryMirror/Segment_00"
+      },
+      {
+        "field": "component.secondary_support",
+        "check": "at_least",
+        "passed": true,
+        "expected": "1",
+        "measured": "99",
+        "detail": "pattern=/SecondarySupport example=/World/SecondarySupport"
+      },
+      {
+        "field": "component.sunshield_layers",
+        "check": "exactly",
+        "passed": true,
+        "expected": "5",
+        "measured": "5",
+        "detail": "pattern=/Sunshield/Layer_ example=/World/Sunshield/Layer_000"
+      },
+      {
+        "field": "component.spacecraft_bus",
+        "check": "at_least",
+        "passed": true,
+        "expected": "1",
+        "measured": "531",
+        "detail": "pattern=/Bus example=/World/Bus"
+      },
+      {
+        "field": "component.isim",
+        "check": "at_least",
+        "passed": true,
+        "expected": "1",
+        "measured": "13",
+        "detail": "pattern=/ISIM example=/World/ISIM"
+      },
+      {
+        "field": "component.solar_array",
+        "check": "at_least",
+        "passed": true,
+        "expected": "1",
+        "measured": "28",
+        "detail": "pattern=/SolarArray example=/World/SolarArray"
+      },
+      {
+        "field": "component.antenna",
+        "check": "at_least",
+        "passed": true,
+        "expected": "1",
+        "measured": "15",
+        "detail": "pattern=/Antenna example=/World/Antenna"
+      },
+      {
+        "field": "component.star_trackers",
+        "check": "at_least",
+        "passed": true,
+        "expected": "1",
+        "measured": "13",
+        "detail": "pattern=/StarTracker example=/World/StarTracker"
+      },
+      {
+        "field": "labels.coverage",
+        "check": "at_least",
+        "passed": true,
+        "expected": "1.000 over ['Mesh']",
+        "measured": "1.000 (1600/1600)",
+        "detail": ""
+      },
+      {
+        "field": "residual.fraction",
+        "check": "at_most",
+        "passed": true,
+        "expected": "0.050",
+        "measured": "0.0219 (35/1600 unassigned)",
+        "detail": "attribute=semantic:class residual_class=unclassified_structure"
+      },
+      {
+        "field": "zone.approach_corridor",
+        "check": "exists",
+        "passed": true,
+        "expected": "/World/Zones/ApproachCorridor",
+        "measured": "present",
+        "detail": ""
+      },
+      {
+        "field": "zone.keep_out_shell",
+        "check": "exists",
+        "passed": true,
+        "expected": "/World/Zones/KeepOutShell",
+        "measured": "present",
+        "detail": ""
+      },
+      {
+        "field": "zone.standoff_shell",
+        "check": "exists",
+        "passed": true,
+        "expected": "/World/Zones/StandoffShell",
+        "measured": "present",
+        "detail": ""
+      },
+      {
+        "field": "zone.mirror_survey_zone",
+        "check": "exists",
+        "passed": true,
+        "expected": "/World/Zones/MirrorSurvey",
+        "measured": "present",
+        "detail": ""
+      },
+      {
+        "field": "zone.sunshield_survey_zone",
+        "check": "exists",
+        "passed": true,
+        "expected": "/World/Zones/SunshieldSurvey",
+        "measured": "present",
+        "detail": ""
+      },
+      {
+        "field": "references.unresolved",
+        "check": "at_most",
+        "passed": true,
+        "expected": "0",
+        "measured": "0",
+        "detail": "layers=14 assets=10 mdl_search_path=OmniPBR.mdl,OmniSurface.mdl first=none"
+      }
+    ]
+  }
+}

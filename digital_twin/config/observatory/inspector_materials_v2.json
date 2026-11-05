@@ -1,0 +1,359 @@
+{
+  "schema": "inspector-materials-v2",
+  "note": "Every family authors one Material with a materialModel variant set (mdl default, preview fallback) through dtlib.materials conventions. Metal colours marked measured read material:cieLinearRgb from the published measured layer; everything else is an appearance assumption matched to the supplied renders.",
+  "measured_source_layer": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v4/layers/measured_materials_v1.usda",
+  "measured_families": {
+    "GoldKapton": "/World/Looks/MeasuredMaterials/gold_overcoated",
+    "SilverBlanket": "/World/Looks/MeasuredMaterials/aluminised_kapton_membrane"
+  },
+  "override_prefix": "OBS_INSPECTOR_MATERIAL_",
+  "seed": 50,
+  "png_compression": 6,
+  "font": "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+  "families": {
+    "WhitePaint": {
+      "model": "clearcoat",
+      "base_linear": [
+        0.86,
+        0.86,
+        0.835
+      ],
+      "roughness": 0.36,
+      "roughness_variation": 0.08,
+      "metallic": 0.0,
+      "clearcoat": 0.35,
+      "clearcoat_roughness": 0.12,
+      "normal_strength": 0.35,
+      "pattern": "orange_peel",
+      "grime": 0.1,
+      "atlas": true,
+      "basis": "white thermal control paint read from the supplied renders; clear coat gives the soft panel highlights"
+    },
+    "Crimson": {
+      "model": "clearcoat",
+      "base_linear": [
+        0.42,
+        0.018,
+        0.028
+      ],
+      "roughness": 0.34,
+      "roughness_variation": 0.06,
+      "metallic": 0.0,
+      "clearcoat": 0.4,
+      "clearcoat_roughness": 0.1,
+      "normal_strength": 0.3,
+      "pattern": "orange_peel",
+      "grime": 0.06,
+      "basis": "crimson stripe paint sampled from the supplied render"
+    },
+    "BrushedAluminium": {
+      "model": "anisotropic",
+      "base_linear": [
+        0.8,
+        0.81,
+        0.83
+      ],
+      "roughness": 0.3,
+      "roughness_variation": 0.14,
+      "metallic": 1.0,
+      "anisotropy": 0.65,
+      "normal_strength": 0.25,
+      "pattern": "brushed",
+      "basis": "brushed aluminium rings and plates; anisotropy along the brushing direction"
+    },
+    "Titanium": {
+      "model": "pbr",
+      "base_linear": [
+        0.56,
+        0.54,
+        0.52
+      ],
+      "roughness": 0.3,
+      "roughness_variation": 0.1,
+      "metallic": 1.0,
+      "normal_strength": 0.15,
+      "pattern": "brushed",
+      "basis": "machined fittings and nozzle bells"
+    },
+    "DarkAnodised": {
+      "model": "pbr",
+      "base_linear": [
+        0.045,
+        0.047,
+        0.052
+      ],
+      "roughness": 0.52,
+      "roughness_variation": 0.12,
+      "metallic": 0.7,
+      "normal_strength": 0.3,
+      "pattern": "speckle",
+      "basis": "dark anodised covers, manifolds and valve blocks"
+    },
+    "GoldAnodised": {
+      "model": "pbr",
+      "base_linear": [
+        0.7,
+        0.48,
+        0.16
+      ],
+      "roughness": 0.36,
+      "roughness_variation": 0.1,
+      "metallic": 1.0,
+      "normal_strength": 0.2,
+      "pattern": "speckle",
+      "basis": "gold anodised brackets, latches and bolt bands"
+    },
+    "GoldKapton": {
+      "model": "pbr",
+      "base_linear": "measured",
+      "roughness": 0.26,
+      "roughness_variation": 0.1,
+      "metallic": 1.0,
+      "normal_strength": 0.9,
+      "pattern": "wrinkle",
+      "basis": "Au_Johnson reflectance colour from the published measured layer; wrinkle relief is an appearance assumption"
+    },
+    "SilverBlanket": {
+      "model": "pbr",
+      "base_linear": "measured",
+      "roughness": 0.3,
+      "roughness_variation": 0.1,
+      "metallic": 1.0,
+      "normal_strength": 0.8,
+      "pattern": "wrinkle",
+      "basis": "Al_McPeak reflectance colour from the published measured layer"
+    },
+    "SolarCell": {
+      "model": "clearcoat",
+      "base_linear": [
+        0.02,
+        0.045,
+        0.16
+      ],
+      "roughness": 0.14,
+      "roughness_variation": 0.03,
+      "metallic": 0.0,
+      "clearcoat": 1.0,
+      "clearcoat_roughness": 0.04,
+      "normal_strength": 0.15,
+      "pattern": "cell_grid",
+      "basis": "triple-junction cells under coverglass; grid lines darken the texture"
+    },
+    "SolarBusbar": {
+      "model": "pbr",
+      "base_linear": [
+        0.82,
+        0.83,
+        0.85
+      ],
+      "roughness": 0.28,
+      "roughness_variation": 0.05,
+      "metallic": 1.0,
+      "normal_strength": 0.1,
+      "pattern": "brushed",
+      "basis": "silver busbar strips"
+    },
+    "RadiatorPlate": {
+      "model": "pbr",
+      "base_linear": [
+        0.84,
+        0.845,
+        0.83
+      ],
+      "roughness": 0.5,
+      "roughness_variation": 0.1,
+      "metallic": 0.0,
+      "normal_strength": 0.3,
+      "pattern": "speckle",
+      "basis": "white perforated radiator plates"
+    },
+    "RadiatorHoleBlack": {
+      "model": "pbr",
+      "base_linear": [
+        0.012,
+        0.012,
+        0.012
+      ],
+      "roughness": 0.9,
+      "roughness_variation": 0.05,
+      "metallic": 0.0,
+      "normal_strength": 0.0,
+      "pattern": "flat",
+      "basis": "dark recess behind each perforation"
+    },
+    "OpticalBlack": {
+      "model": "pbr",
+      "base_linear": [
+        0.008,
+        0.008,
+        0.009
+      ],
+      "roughness": 0.86,
+      "roughness_variation": 0.06,
+      "metallic": 0.0,
+      "normal_strength": 0.2,
+      "pattern": "speckle",
+      "basis": "optical black baffle coating"
+    },
+    "LensGlass": {
+      "model": "clearcoat",
+      "base_linear": [
+        0.02,
+        0.03,
+        0.07
+      ],
+      "roughness": 0.03,
+      "roughness_variation": 0.0,
+      "metallic": 0.0,
+      "clearcoat": 1.0,
+      "clearcoat_roughness": 0.02,
+      "normal_strength": 0.0,
+      "pattern": "flat",
+      "basis": "opaque reflective lens surrogate; no measured transmission"
+    },
+    "LidarGlass": {
+      "model": "clearcoat",
+      "base_linear": [
+        0.03,
+        0.02,
+        0.05
+      ],
+      "roughness": 0.05,
+      "roughness_variation": 0.0,
+      "metallic": 0.0,
+      "clearcoat": 1.0,
+      "clearcoat_roughness": 0.03,
+      "normal_strength": 0.0,
+      "pattern": "flat",
+      "basis": "opaque reflective window surrogate"
+    },
+    "DisplayTeal": {
+      "model": "clearcoat",
+      "base_linear": [
+        0.03,
+        0.3,
+        0.27
+      ],
+      "roughness": 0.08,
+      "roughness_variation": 0.0,
+      "metallic": 0.0,
+      "clearcoat": 0.8,
+      "clearcoat_roughness": 0.05,
+      "normal_strength": 0.0,
+      "pattern": "flat",
+      "basis": "teal display window; no emission so the mission illuminant stays sole"
+    },
+    "HarnessBlack": {
+      "model": "pbr",
+      "base_linear": [
+        0.02,
+        0.02,
+        0.022
+      ],
+      "roughness": 0.6,
+      "roughness_variation": 0.08,
+      "metallic": 0.0,
+      "normal_strength": 0.2,
+      "pattern": "speckle",
+      "basis": "black cable insulation"
+    },
+    "HarnessGold": {
+      "model": "pbr",
+      "base_linear": [
+        0.62,
+        0.42,
+        0.12
+      ],
+      "roughness": 0.42,
+      "roughness_variation": 0.1,
+      "metallic": 0.8,
+      "normal_strength": 0.25,
+      "pattern": "speckle",
+      "basis": "gold cable insulation and conduits"
+    },
+    "Label": {
+      "model": "pbr",
+      "base_linear": [
+        0.86,
+        0.86,
+        0.835
+      ],
+      "roughness": 0.4,
+      "roughness_variation": 0.0,
+      "metallic": 0.0,
+      "normal_strength": 0.0,
+      "pattern": "label",
+      "text": "VERITAS H",
+      "text_linear": [
+        0.03,
+        0.03,
+        0.03
+      ],
+      "basis": "printed label decal"
+    },
+    "FloodGlass": {
+      "model": "glass",
+      "base_linear": [
+        0.97,
+        0.98,
+        0.98
+      ],
+      "roughness": 0.015,
+      "roughness_variation": 0.0,
+      "metallic": 0.0,
+      "ior": 1.52,
+      "transmission": 1.0,
+      "preview_opacity": 0.12,
+      "normal_strength": 0.0,
+      "pattern": "flat",
+      "basis": "clear crown-glass cover plate, IOR 1.52 (typical soda-lime and BK7 crown glass at 589 nm), near-colourless transmission; appearance assumption, no measured cover glass"
+    },
+    "FloodReflector": {
+      "model": "pbr",
+      "base_linear": [
+        0.91,
+        0.915,
+        0.92
+      ],
+      "roughness": 0.05,
+      "roughness_variation": 0.02,
+      "metallic": 1.0,
+      "normal_strength": 0.05,
+      "pattern": "brushed",
+      "basis": "polished aluminium lamp reflector; about 0.91 visible reflectance, typical of specular aluminium reflector sheet"
+    },
+    "FloodEmitter": {
+      "model": "pbr",
+      "base_linear": [
+        0.95,
+        0.82,
+        0.4
+      ],
+      "roughness": 0.25,
+      "roughness_variation": 0.0,
+      "metallic": 0.0,
+      "normal_strength": 0.0,
+      "pattern": "flat",
+      "emission": {
+        "colour_temperature_k": 4000.0,
+        "luminance_source": "floodlight_leds",
+        "radiance_basis": "the LED domes glow at the lamp's declared colour temperature with the luminance that emits its declared flux from their hemispherical surfaces, so a lit lamp shows its cluster and lights its reflector as the lamp would; the DiskLight at the aperture remains the calibrated beam on the target"
+      },
+      "basis": "warm-white LED phosphor dome, lit"
+    },
+    "FloodPhosphor": {
+      "model": "pbr",
+      "base_linear": [
+        0.95,
+        0.82,
+        0.4
+      ],
+      "roughness": 0.25,
+      "roughness_variation": 0.0,
+      "metallic": 0.0,
+      "normal_strength": 0.0,
+      "pattern": "flat",
+      "basis": "the same LED phosphor dome unlit; the runtime binds it to a lamp that is switched off"
+    }
+  }
+}

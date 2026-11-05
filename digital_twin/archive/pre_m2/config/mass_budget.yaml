@@ -1,0 +1,41 @@
+# Cited observatory mass budget consumed by programs/physics_overlay.py.
+# Every group carries a published mass with its citation; the overlay distributes a group's mass across its
+# member meshes by convex-hull-volume share, so no per-part number is invented. Group masses must sum to the
+# cited observatory total within tolerance_kg, every semantic class present in the scene must belong to exactly
+# one group, and a scene class missing from this file is an error, never a silent default.
+schema: 1
+total_mass_kg: 6161.0
+total_uncertainty_kg: 1.0
+total_citation: "Menzel et al. 2023, PASP 135 058002, Table 4 observatory as-measured mass (NASA NTRS 20230009106); the mission fact sheet quotes 6161.4 kg at launch"
+tolerance_kg: 1.0
+groups:
+  primary_mirror:
+    mass_kg: 710.64
+    uncertainty_kg: 6.0
+    citation: "NASA JWST technical FAQ: one primary mirror segment assembly is 39.48 kg, 18 segments flown"
+    method: "18 published segment-assembly masses; the spread against the 705 kg assembled-mirror figure on the same page is carried as the uncertainty"
+    classes: [primary_mirror_segment]
+  ote_structure:
+    mass_kg: 1622.36
+    uncertainty_kg: 10.0
+    citation: "Menzel et al. 2023 Table 4: Optical Telescope Element 2333 kg, minus the primary_mirror group above"
+    method: "cited element total minus the separately cited mirror group, distributed within the group by convex-hull volume"
+    classes: [secondary_mirror, secondary_support_strut, mirror_backplane_support, stray_light_baffle, deployment_tower]
+  isim:
+    mass_kg: 1245.0
+    uncertainty_kg: 1.0
+    citation: "Menzel et al. 2023 Table 4: Integrated Science Instrument Module 1245 kg"
+    method: "cited element total distributed within the group by convex-hull volume"
+    classes: [isim_enclosure]
+  sunshield:
+    mass_kg: 687.0
+    uncertainty_kg: 1.0
+    citation: "Menzel et al. 2023 Table 4: Sunshield 687 kg"
+    method: "cited element total across membranes and booms, distributed within the group by convex-hull volume"
+    classes: [sunshield_membrane, sunshield_boom]
+  spacecraft_bus:
+    mass_kg: 1896.0
+    uncertainty_kg: 2.0
+    citation: "Menzel et al. 2023 Table 4: Spacecraft Bus dry 1516 kg, propellant 301 kg, MIRI cryocooler and accommodation hardware 79 kg"
+    method: "bus dry mass plus loaded propellant plus the bus-mounted cryocooler hardware; unclassified residual meshes ride in this group as the declared least-wrong owner"
+    classes: [spacecraft_bus, solar_array_panel, antenna_dish, star_tracker, propulsion_component, thermal_blanket, unclassified_structure]

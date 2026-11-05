@@ -1,0 +1,33 @@
+schema: digital-twin-experiment-v1
+id: lamp_photometry_v1
+study: render_fidelity_regression
+protocol: lamp_photometry_v1
+week_navigation: week_14
+task_cards: [G1-14, G1-08, G1-23, G1-27]
+inputs:
+  - role: published
+    path: /data/shared/assets/digital_twin/mission_scene/versions/v3 (LP_MISSION_SCENE, its Sun)
+  - role: published
+    path: /data/shared/assets/digital_twin/inspector_microsat/versions/v2 (LP_INSPECTOR_USD, LP_INSPECTOR_ENGINEERING)
+  - role: published
+    path: /data/shared/assets/digital_twin/rasterized_arm/versions/v1/certificates/jwst_inspect_scene_v2/fixture_certificate.json (LP_GAIN_CERTIFICATE)
+  - role: published
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2/material_library_v1.json (LP_MATERIAL_LIBRARY)
+  - role: group3_published_source
+    path: /data/groups/autonomous/source/src/jwst_code/interface/group1/group1_scene/{jwst_scene.usda,inspector_profile.json}
+  - role: configuration
+    path: config/experiments/lamp_photometry_v1.yaml
+outputs:
+  - outputs/runs/<run>/tables/{sources.csv,fixture_cases.csv,view_plan.csv,readback.csv,illuminance.csv,lamp_findings.csv,beam_profile.csv,mirror_glint.csv}
+  - outputs/runs/<run>/figures/{lamp_photometry.png,compute_usage.png} with their sidecars
+  - outputs/runs/<run>/reports/{acceptance.json,run_summary.json}
+knobs:
+  LP_*: see config/experiments/lamp_photometry_v1.yaml
+serves:
+  - D-mmaciejewski-019, the floodlight brightness contradiction
+  - the inspector v3 plan, Phase 0 calibration and the Group 3 lighting comparison
+status: executed
+attempts:
+  - root: records/runs/inspector_physics/lamp_photometry_v1__20261024T204154Z__apmc5__9a9c19
+    sealed: /data/groups/digital_twin/records/runs/inspector_physics/lamp_photometry_v1__20261024T204154Z__apmc5__9a9c19
+    note: "full run 20261024T204212Z_lamp_photometry_v1_full, acceptance green in reports/acceptance.json"

@@ -1,0 +1,14 @@
+name,url,file,kind,component,role
+alvium_1800_u507,https://www.alliedvision.com/assets/support/Camera-Documentation/Allied-Vision/Cameras/Alvium/Alvium-USB/Data-Sheets/Alvium_1800_U-507_DataSheet_en.pdf,Alvium_1800_U-507_DataSheet_en.pdf,datasheet,camera body for the navigation and telephoto cameras,mass power pixel quantum efficiency noise exposure range
+va_lcm_150mm_f4,https://va-imaging.com/en-us/products/lens-c-mount-5mp-150mm-f4-0-2-3-va-lcm-5mp-150mm-f4-0-015,VA-LCM-5MP-150MM-F4.0-015.html,product_page,telephoto lens 150 mm f/4 for 2/3-inch 5 MP sensors,focal length aperture mass format
+kowa_lm100jc1ms,https://optical.kowa-opt.co.jp/lens/products/lm100jc1ms/?lang=e,Kowa_LM100JC1MS.html,product_page,telephoto lens 100 mm f/2.8 alternative,focal length aperture mass format focus range
+flir_boson_640,https://flir.netx.net/file/asset/12673/original/attachment,FLIR_Boson_datasheet_2025.pdf,datasheet,LWIR camera core,resolution pitch NETD lens options power mass
+flir_boson_engineering,https://groupgets-files.s3.amazonaws.com/boson/documents/Boson%20datasheet%2C%20102-2013-40%2C%20Rev%20340.pdf,Boson_datasheet_102-2013-40_Rev340.pdf,datasheet,LWIR camera core engineering datasheet,lens assembly masses power by configuration
+jena_rvs3000,https://www.jena-optronik.de/products/rendezvous-sensors/rvs-3000-3d.html?file=tl_files%2Fpdf%2FData+Sheet+RVS+3000+Product+Family.pdf,Data_Sheet_RVS_3000_Product_Family.pdf,datasheet,3D imaging lidar for non-cooperative targets,mass power range field of view
+arcsec_sagitta,https://www.arcsec.space/pdf/Sagitta%20Star%20tracker%20datasheet%20V2.1.pdf,Sagitta_Star_tracker_datasheet_V2.1.pdf,datasheet,star tracker,mass power accuracy update rate
+aitech_s_a2300,https://emcomo.com/fileadmin/user_upload/EMCOMO/PDF/S-A2300_Rev.0.93.pdf,S-A2300_Rev.0.93.pdf,datasheet,radiation-characterized Jetson AGX Orin onboard processor,mass power radiation tolerance
+aac_im200,https://www.aac-clyde.space/what-we-do/space-products-components/payloads/im200,AAC_Clyde_IM200.html,product_page,flight-heritage compact optical imager alternative,mass power resolution lens options heritage
+cree_xhp70_3,https://downloads.cree-led.com/files/ds/x/XLamp-XHP70.3.pdf,XLamp-XHP70.3.pdf,datasheet,LED for the floods and the strobed spots,flux current voltage maximum drive current thermal resistance
+gomspace_bpx,https://gomspace.com/wp-content/uploads/2025/09/gs-ds-nanopower-BPX-100-Wh-1076870-1.1.0.pdf,gs-ds-nanopower-BPX-100-Wh-1076870-1.1.0.pdf,datasheet,battery pack,capacity mass maximum discharge current
+azur_3g30_advanced,https://www.azurspace.com/media/uploads/file_links/file/bdb_00010891-01-00_tj3g30-advanced_4x8.pdf,AZUR_3G30-Advanced_4x8.pdf,datasheet,solar cell,efficiency at beginning and end of life
+ti_tmp117,https://www.ti.com/lit/ds/symlink/tmp117.pdf,tmp117.pdf,datasheet,health temperature sensor,accuracy range power

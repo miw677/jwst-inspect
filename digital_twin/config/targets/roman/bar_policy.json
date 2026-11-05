@@ -1,0 +1,7 @@
+{
+  "purpose": "target-shape acceptance floors ratified for the Nancy Grace Roman Space Telescope; process-quality floors stay in plans/baselines/bar_policy.json and this overlay may name only floors whose value is a fact of the target's published composition",
+  "floors": {
+    "SEGMENTS_REQUIRED": {"direction": "min", "floor": 1, "note": "the primary is a monolithic 2.4 m mirror (NASA Roman observatory description), so the posable-segment floor is exactly one"},
+    "SUNSHIELD_LAYERS_REQUIRED": {"direction": "min", "floor": 0, "note": "Roman carries a deployable aperture cover and outer barrel assembly rather than a layered sunshield, so no membrane-layer floor applies"}
+  }
+}

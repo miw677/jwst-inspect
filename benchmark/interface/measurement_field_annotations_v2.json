@@ -1,0 +1,15 @@
+{
+  "schema": "g2_measurement_field_annotations_v1",
+  "qualification": "Unit and frame definitions for packet fields omitted or aggregated in the legacy register; no new model-input permissions.",
+  "fields": {
+    "damage_estimates[].bbox_xyxy_px": {"units": "pixel", "coordinate_frame": "continuous image pixel edges; xyxy", "basis": "observation schema bbox description and error-budget Damage Estimate section"},
+    "damage_estimates[].confidence": {"units": "dimensionless", "coordinate_frame": "not applicable", "basis": "observation schema confidence unit-interval constraint"},
+    "damage_estimates[].location_3d_m": {"units": "metre", "coordinate_frame": "the packet's explicit location_frame", "basis": "observation schema metric location and error-budget Damage Estimate section"},
+    "damage_estimates[].location_covariance": {"units": "metre squared", "coordinate_frame": "the packet's explicit location_frame; x,y,z covariance", "basis": "covariance of metric location and error-budget Damage Estimate section"},
+    "damage_estimates[].affected_area_m2": {"units": "square metre", "coordinate_frame": "physical area associated with the available 3D location", "basis": "observation schema affected_area_m2 and G2-16 validator location-availability rule"},
+    "temporal.channels.camera_rgb.acquisition_time": {"units": "second and nanosecond", "coordinate_frame": "simulation clock", "basis": "temporal channel acquisition_time timestamp definition"},
+    "temporal.channels.camera_rgb.delivery_latency_ns": {"units": "nanosecond", "coordinate_frame": "simulation clock duration", "basis": "temporal schema and G2-16 validator arrival-minus-acquisition equality"},
+    "temporal.channels.camera_rgb.inference_latency_ns": {"units": "nanosecond", "coordinate_frame": "simulation clock duration", "basis": "temporal schema and G2-16 validator estimate-minus-arrival equality"},
+    "temporal.channels.camera_rgb.max_age_ns": {"units": "nanosecond", "coordinate_frame": "simulation clock duration", "basis": "temporal schema freshness representation guard; not a measured safe latency"}
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "frame": "0194",
+  "pilot": "pilot_2",
+  "measurements": [
+    {
+      "pilot": "pilot_2",
+      "frame": "0194",
+      "mode": "rt",
+      "subject_pixels": 177453,
+      "frame_pixels": 2073600,
+      "subject_nonblack_pct": 6.9083081153883,
+      "subject_near_white_pct": 0.42997300693704815,
+      "subject_channel_ceiling_pct": 0.42997300693704815,
+      "subject_median_luma": 0.0,
+      "frame_nonblack_pct": 0.6184895833333333
+    },
+    {
+      "pilot": "pilot_2",
+      "frame": "0194",
+      "mode": "pt",
+      "subject_pixels": 177453,
+      "frame_pixels": 2073600,
+      "subject_nonblack_pct": 14.204888054865231,
+      "subject_near_white_pct": 0.4835083092424473,
+      "subject_channel_ceiling_pct": 0.4835083092424473,
+      "subject_median_luma": 0.0,
+      "frame_nonblack_pct": 1.2433449074074074
+    }
+  ],
+  "input_manifest_sha256": "5d6b637ca5380d7890aacf25869679639d52693769c97815810da04cd72a68c1",
+  "image_sha256": "cf2f44fe82dc693be8bb83c962185ad59f8c63aeffecd8a64f477bd062b1008a",
+  "overlay_rule": "Subject pixels with any channel >= 255; no brightness correction"
+}

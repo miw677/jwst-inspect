@@ -1,0 +1,9 @@
+# Declared label exceptions for the published JWST release, read by tools/prepare_labels_and_zones_v2.py, which refuses any declaration the release data does not bear out.
+schema: dt-label-exceptions-v1
+release: jwst_inspect_scene_v1_1
+optional_classes:
+  - inspector_body
+instance_exceptions:
+  - renderer_id: 1619
+    class: spacecraft_bus
+    reason: "The published validation labels list renderer instance 1619 with an empty prim path. The audit accepts it only where every foreground pixel it covers is spacecraft_bus, reports it by name, and binds it to no mesh; tracing the source prim with the render set's owner remains open."

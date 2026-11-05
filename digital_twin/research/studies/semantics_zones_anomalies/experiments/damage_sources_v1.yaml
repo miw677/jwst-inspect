@@ -1,0 +1,90 @@
+schema: digital-twin-experiment-v1
+id: damage_sources_v1
+study: semantics_zones_anomalies
+protocol: damage_sources_v1
+week_navigation: week_10
+inputs:
+  - role: damage_source_catalog
+    path: config/damage/sources_v1.yaml
+  - role: public_sources
+    path: every catalog URL (NASA NTRS, arXiv, NASA and ESA pages, ESA proceedings, Kent repository, NASA PCoE, JPL Horizons), fetched into the attempt
+outputs:
+  - outputs/raw/<source>.{pdf,html,zip}
+  - outputs/tables/{source_manifest.csv,facts.csv,<source>__<table>.csv,jwst_impact_record.csv,thermal_targets.csv,inspector_fault_values.csv,pcoe_capacity.parquet,reference_images.csv,gaps_and_corrections.csv,<target>_states.csv}
+  - outputs/figures/<figure>.png and <figure>.sidecar.json
+  - outputs/reference_images/<source>__<figure>.png
+  - outputs/mem3/<target>_mem3_trajectory.txt and <target>_horizons_request.json
+  - outputs/admin/{copy_raw_damage_physics.sh,shared_raw_manifest_rows.csv}
+  - outputs/compute.parquet and outputs/run_summary.json
+knobs:
+  DT_SEED: project seed, default 50
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+  DT_DAMAGE_SOURCES: source catalog, default config/damage/sources_v1.yaml
+  DT_SOURCES_RENDER_DPI: reference page render resolution, default 110
+  DT_SOURCES_POLL_S: compute sampling cadence, default 5
+  DT_SOURCES_STALL_S: per-read stall window of a download, default 120
+  DT_SOURCES_RETRIES, DT_SOURCES_BACKOFF_S: retries of a transport failure or server error (5xx), default 3, and the first backoff, default 10 s, doubled per retry; refusals (4xx) are not retried
+  DT_SOURCES_CACHE_ATTEMPT: a prior attempt whose downloads are reused when their recorded sha256 still matches, default empty (download everything)
+  DT_DAMAGE_SOURCES: catalog path, default config/damage/sources_v1.yaml; sources_v2.yaml adds the membrane tear sources
+  DT_SOURCES_CHUNK_BYTES: download and hashing chunk, default 1 MiB
+  DT_SOURCES_USER_AGENT: HTTP user agent of the downloads
+  DT_HORIZONS_API: JPL Horizons API endpoint
+  DT_MEM_START, DT_MEM_STOP, DT_MEM_STEP: MEM 3 trajectory span and step, default 2026-10-01 to 2027-10-01 at 1 d
+  DT_GRUEN_SPEED_KMS: constant impact speed of the Grün preview, default 20 (the speed arXiv:2512.10915 assumes)
+  DT_IMPACT_ENERGY_THRESHOLD_J: measurable impact energy of the preview, default 1 (Moorhead et al. 2023)
+  DT_EXPECTED_GPUS: CUDA devices the allocation must expose, default 1
+  DT_RAW_DATASET: shared raw dataset name, default damage_physics
+  DT_SHARED_RAW: shared raw root, default /data/shared/raw
+status: executed
+runs_of_record:
+  - attempt: damage_sources_v1__20261002T232139Z__apmc5__632ce5
+    slurm_job: 9545
+    commit: 402c8f4e
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/damage_sources_v1__20261002T232139Z__apmc5__632ce5/attempt
+    proof_set: docs/notebooks/damage_sources_v1_full_632ce5
+    note: "damage sources v5 catalog, CP0 run of record, job 9545"
+  - attempt: damage_sources_v1__20261004T002634Z__apmc5__2ffcf4
+    slurm_job: 9975
+    commit: 458af4ab
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/damage_sources_v1__20261004T002634Z__apmc5__2ffcf4/attempt
+    proof_set: docs/notebooks/damage_sources_v1_full_2ffcf4
+    note: "damage sources tear catalog, job 9975"
+  - attempt: damage_sources_v1__20261004T162809Z__apmc5__a4cba4
+    slurm_job: 10332
+    commit: 65fdf84b
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/damage_sources_v1__20261004T162809Z__apmc5__a4cba4/attempt
+    proof_set: docs/notebooks/damage_sources_v1_full_a4cba4
+    note: "damage sources leak catalog, job 10332"
+  - attempt: damage_sources_v1__20261004T030812Z__apmc5__15a710
+    slurm_job: 10112
+    commit: e76be8ec
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/damage_sources_v1__20261004T030812Z__apmc5__15a710/attempt
+    proof_set: docs/notebooks/damage_sources_v1_full_15a710
+    note: "damage sources environment catalog, job 10112"
+  - attempt: damage_sources_v1__20261004T024956Z__apmc5__b0d41c
+    slurm_job: 10086
+    commit: 08e39522
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/damage_sources_v1__20261004T024956Z__apmc5__b0d41c/attempt
+    proof_set: docs/notebooks/damage_sources_v1_full_b0d41c
+    note: "damage sources temporal and registry catalog, job 10086"
+  - attempt: damage_sources_v1__20261004T032405Z__apmc5__254b67
+    slurm_job: 10132
+    commit: 4b5b12a3
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/damage_sources_v1__20261004T032405Z__apmc5__254b67/attempt
+    proof_set: docs/notebooks/damage_sources_v1_full_254b67
+    note: "damage sources LWIR camera catalog, job 10132"
+  - attempt: damage_sources_v1__20261004T151137Z__apmc5__704629
+    slurm_job: 10266
+    commit: b7d119db
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/damage_sources_v1__20261004T151137Z__apmc5__704629/attempt
+    proof_set: docs/notebooks/damage_sources_v1_full_704629
+    note: "damage sources catalog, job 10266"
+source: notebooks/experiments/semantics_zones_anomalies/damage_sources_v1.py
+entrypoint: sbatch/run_damage_sources_v1.sbatch

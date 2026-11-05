@@ -1,0 +1,88 @@
+schema: digital-twin-experiment-v1
+id: g1_12s_anomaly_variants_v2
+study: semantics_zones_anomalies
+protocol: g1_12s_anomaly_variants_v2
+week_navigation: week_10
+inputs:
+  - role: target_fault_registry
+    path: config/targets/<target>/fault_registry.yaml
+  - role: shared_truth_schema
+    path: config/common/anomaly_truth_v2.schema.json
+  - role: pixel_footprint
+    path: interface/v2/pixel_footprint_v1.csv
+  - role: pinned_target_scene
+    path: the registry's target_stage, a versions/<version>/ path the run checks against /data/shared/assets/CURRENT.csv
+  - role: published_reference_presets
+    path: <target scene>/validation_renders/<preset>/{views.json,kit_contract.json,<view>.sidecar.json}
+  - role: crater_substrate_optical_constants
+    path: the crater family's substrate.optical_constants under /data/shared/raw/env_lighting/optical_constants
+  - role: jwst_c3_site_constraint
+    path: config/targets/jwst/c3_segment_mapping.json, config/targets/jwst/primary_mirror_flight_layout.json, config/targets/jwst/c3_source_event.json
+outputs:
+  - outputs/run_metadata.json
+  - outputs/usd/g1_12s_anomaly_variants.usda
+  - outputs/truth/truth_index.json
+  - outputs/truth/<family>/fault_truth.json
+  - outputs/truth/<family>/damaged_target.usda
+  - outputs/renders/<preset>/<view>__*.npy
+  - outputs/renders/<preset>/<view>.sidecar.json
+  - outputs/renders/<preset>/<pair>__damage_mask.npy
+  - outputs/renders/<preset>/capture_report.json
+  - outputs/geometry_validation.json
+  - outputs/visibility_acceptance.json
+  - outputs/group2_handoff.json
+  - outputs/figures/closeup_pairs.png
+knobs:
+  DT_TARGET: target whose registry drives the run, jwst or roman, default jwst
+  G1_12S_SEVERITY: severity band, minor, moderate or severe, default moderate
+  DT_SEED: project seed, default 50
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+  DT_G1_12S_REGISTRY: registry path, default config/targets/<target>/fault_registry.yaml
+  DT_G1_12S_TRUTH_SCHEMA: truth schema, default config/common/anomaly_truth_v2.schema.json
+  G1_12S_VARIANT_SET: variant set name on /World, default G1_12S_Anomaly
+  G1_12S_SITE_ATTEMPTS: seeded patch-site draws before a refusal, default 64
+  G1_12S_PATCH_MAX_NORMAL_DEG: largest normal deviation a patch face may have from the site normal, default 30
+  G1_12S_PATCH_GROWTH_BATCH: faces added between patch evaluations, default 8
+  G1_12S_WELD_TOLERANCE_M: position tolerance joining faces across split vertices, default 1e-7 m
+  G1_12S_FACE_MARGIN: footprint share of the patch inscribed radius, default 0.9
+  G1_12S_AREA_TOLERANCE_M2: projected-area conservation tolerance, default 1e-8 m2
+  G1_12S_OCCLUSION_TOLERANCE_M: margin an occluding hit must keep before the site, default 0.01 m
+  G1_12S_EXPOSED_FRACTION: share of reference-camera rays through a blanket patch that, after the blanket stack is peeled, must meet another material or open space unblocked, default 0.5
+  G1_12S_EXPOSED_STEP_M: step past each peeled face before the ray continues, default 1e-4 m
+  G1_12S_EXPOSED_REACH_M: exposure ray length, default 100 m
+  G1_12S_BLANKET_MAX_LAYERS: most faces of one blanket a ray may peel, default 32
+  G1_12S_PEEL_TOLERANCE_M: distance within which a blanket hit counts as the nearest surface, default 1e-5 m
+  G1_12S_RAY_CHUNK: triangles per GPU ray-cast block, default 65536
+  G1_12S_BARRIER_CHUNK: faces per GPU barrier-distance block, default 2048
+  G1_12S_C3_RELIEF_RATIO: crater depth relative to its diameter, default 0.01
+  G1_12S_TEAR_WIDTH_RATIO: tear width relative to its length, default 0.08
+  G1_12S_TEAR_LIFT_RATIO: flap lift relative to the tear length, default 0.1
+  G1_12S_TEAR_GAP_RATIO: open share of the tear width, default 0.2
+  G1_12S_PATCH_SEGMENTS: circumferential crater tessellation, default 24
+  G1_12S_PATCH_RINGS: radial crater tessellation, default 4
+  G1_12S_CLOSEUP_RANGE_M: site-centred close-up range, default 1.2 m
+  G1_12S_CONTROL_FOOTPRINT_PX: below-resolution control footprint, default 0.5 px
+  G1_12S_RESOLVABLE_PIXELS: smallest resolved footprint, default 2 px
+  G1_12S_RESOLVABLE_MARGIN: footprint an occlusion control aims for as a multiple of the resolvable floor, default 1.05, at least 1
+  G1_12S_GEOMETRY_MATCH_TOL: relative and absolute tolerance on the candidate's site distance against its geometry, default 1e-6
+  G1_12S_GEOMETRY_SLACK: floating-point slack on the occlusion advance and footprint comparisons, default 1e-9
+  G1_12S_CONTRAST_QUANTILE: surround quantile a damage pixel must exceed, default 0.99
+  G1_12S_CONTRAST_CHANCE_MULTIPLE: required contrast fraction as a multiple of chance, default 10
+  G1_12S_CONTRAST_BAND_PX: surround band radius, default 24 px
+  G1_12S_CONTRAST_GAP_PX: guard between mask and band, default 2 px
+  G1_12S_CONTRAST_MIN_BAND_PX: smallest band that carries the noise estimate, default 64 px
+  G1_12S_SITE_MIN_RGB: minimum reference RGB8 signal at a seed face, default 8
+  G1_12S_VISIBILITY_DEPTH_TOL_M: face-centre agreement with reference depth, default 0.005 m
+  G1_12S_PATCH_DEPTH_TOL_M: removed-triangle agreement with rendered depth, default 0.001 m
+  G1_12S_CAPTURE_HEARTBEAT_S: capture progress print cadence, default 30 s
+  G1_12S_EXPECTED_GPUS: CUDA devices the allocation must expose, default 1
+  DT_VARIANT_SETTLE_UPDATES: Kit updates after each variant switch, default 8
+  DT_RAW_MANIFEST: shared raw manifest that pins the substrate table digests
+  DT_CIE_DIR: team CIE cache with its manifest
+status: retracted
+retracted_by: [D-apmc5-300, D-apmc5-522]
+retraction: "fault pack v1 findings withdrawn by the owner because the damage was not physical; the v1 runs stay unsealed in scratch and no v1 proof set is published as evidence"
+superseded_by: anomaly_scene_combined_v1 and the jwst_anomaly_scenes v1 release
+source: notebooks/experiments/semantics_zones_anomalies/g1_12s_anomaly_variants_v2.py
+entrypoint: sbatch/run_g1_12s_anomaly_variants_v2.sbatch
+supersedes: g1_12s_anomaly_variants_v1 for new runs; the v1 run of record 0a6051 stays the sealed moderate JWST pilot

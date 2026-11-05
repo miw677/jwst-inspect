@@ -1,0 +1,54 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "lane_film_v1_full_0e9404",
+ "description": "G1-27 lane film: one camera move over JWST v1.1 in PathTracing, RaytracedLighting and RealTimePathTracing, job 7770",
+ "attempt_root": "${DT_PRIVATE_SCRATCH}/digital_twin/executions/lane_film_v1__20260926T150914Z__apmc5__0e9404",
+ "created_utc": "2026-09-26T15:35:19Z",
+ "collected_by": "apmc5",
+ "files": [
+  {
+   "path": "lane_film_v1_full_0e9404/lane_film_v1.ipynb",
+   "stage": "lane_film_v1",
+   "kind": "ipynb",
+   "sha256": "5e6fb88d6a43cd9ef9b064c309db2aa492b05b566290625c60194e35cd7e5470",
+   "bytes": 1190987,
+   "run_id": "20260926T150920Z_lane_film_v1_full",
+   "slurm_job_id": "7770",
+   "run_mode": "full",
+   "source_sha256": "b84b01404e1580f77e37ceb84b7e72a38237140cb10310108960593f035e7600"
+  },
+  {
+   "path": "lane_film_v1_full_0e9404/lane_film_v1.html",
+   "stage": "lane_film_v1",
+   "kind": "html",
+   "sha256": "db60a5d68cc7e77f42571eddc47f290e4ec0444a3b0429d49799886e92474731",
+   "bytes": 1615119,
+   "run_id": "20260926T150920Z_lane_film_v1_full",
+   "slurm_job_id": "7770",
+   "run_mode": "full",
+   "source_sha256": "185946ceffdfe52b2a0b8bc6c25d330851ad44a749c8f58e709ab3a6dfcb5131"
+  },
+  {
+   "path": "lane_film_v1_full_0e9404/lane_film_v1.pdf",
+   "stage": "lane_film_v1",
+   "kind": "pdf",
+   "sha256": "e367a5f8eaa0ec779629e0efa2099cfc7581356f9afa0b4f148e1752adbc69f6",
+   "bytes": 1018717,
+   "run_id": "20260926T150920Z_lane_film_v1_full",
+   "slurm_job_id": "7770",
+   "run_mode": "full",
+   "source_sha256": "bfdb5e42d2594b6de39d9464baaba5462494e10f631d2452cbf3e5273b632a54"
+  }
+ ],
+ "portable": {
+  "replacements": {
+   "lane_film_v1": {
+    "ipynb": 73,
+    "html": 68,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME} and ${DT_PRIVATE_SCRATCH}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it",
+  "made_portable_utc": "2026-10-03T22:05:47Z"
+ }
+}

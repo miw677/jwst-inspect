@@ -1,0 +1,63 @@
+schema: digital-twin-experiment-v1
+id: sph_materials_v1
+study: semantics_zones_anomalies
+protocol: sph_materials_v1
+week_navigation: week_10
+inputs:
+  - role: materials_source_catalog
+    path: config/damage/sph_materials_v1.yaml
+  - role: public_sources
+    path: every catalog URL (LASL Shock Hugoniot Data, LLNL and VNIIEF reports on OSTI, NASA NTRS, Beilstein, Corning data sheets, NASA Science), fetched into the attempt
+  - role: ocr_engine
+    path: tools/build_ocr_env.sh (Tesseract 5.5.3 from conda-forge)
+outputs:
+  - outputs/raw/<source>.{pdf,html}
+  - outputs/ocr/page_<n>.{png,txt} and printed_fit_<page>_<y>.png
+  - outputs/tables/{source_manifest.csv,facts.csv,hugoniot_points_<material>.csv,hugoniot_rows_seen_<material>.csv,hugoniot_fits.csv,elastic_cross_checks.csv,gruneisen.csv,strength.csv,eos_tables.csv,eos_table_checks.csv,gates.csv,gaps.csv}
+  - outputs/eos/<material>.table
+  - outputs/figures/{hugoniot_fits,eos_table_checks,compute_usage}.png with sidecars
+  - outputs/materials.json, outputs/compute.parquet and outputs/run_summary.json
+knobs:
+  DT_SEED: project seed, default 50
+  DT_ATTEMPT_ROOT: allocated attempt root from tools/allocate_attempt.py
+  DT_SPH_MATERIALS: source catalog, default config/damage/sph_materials_v1.yaml
+  DT_TESSERACT: OCR engine, default the prefix built by tools/build_ocr_env.sh
+  DT_LASL_OCR_DPI: page render resolution for OCR, default 400
+  DT_LASL_RHO0_TOL: initial-density match of a table row, default 0.03
+  DT_LASL_P_TOL: momentum jump-condition tolerance, default 0.02
+  DT_LASL_VV0_TOL: compression tolerance, default 0.006
+  DT_LASL_RECON_TOL: agreement of the two redundant shock speeds for a reconstructed row, default 0.015
+  DT_HUGONIOT_HINGE_POINTS: break grid size of the piecewise fits, default 400
+  DT_HUGONIOT_HINGE_MARGIN_KMS: break grid margin from the data ends, default 0.2
+  DT_EOS_N_RHO, DT_EOS_N_E: table grid, default 400 by 300
+  DT_EOS_RHO_MIN_FRAC: lowest table density over the initial density, default 0.5
+  DT_EOS_ETA_SLOPE_FRAC, DT_EOS_ETA_CAP: highest compression as a fraction of the singular compression and its cap, default 0.9 and 0.65
+  DT_EOS_E_MIN_JKG, DT_EOS_E_MAX_JKG: energy grid ends above zero, default 1 and 1e9
+  DT_GATE_PRINTED_FIT_TOL, DT_GATE_FIT_POINTS_TOL, DT_GATE_TABLE_INTERP_TOL, DT_GATE_CS0_TOL, DT_GATE_MODULI_TOL: gate tolerances, default 0.01, 0.05, 0.01, 0.05, 0.05
+  DT_SOURCES_POLL_S: compute sampling cadence, default 5
+  DT_EXPECTED_GPUS: CUDA devices the allocation must expose, default 1
+status: executed
+runs_of_record:
+  - attempt: sph_materials_v1__20261003T000345Z__apmc5__055a1d
+    slurm_job: 9562
+    commit: 1ea90798
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_materials_v1__20261003T000345Z__apmc5__055a1d/attempt
+    proof_set: docs/notebooks/sph_materials_v1_full_055a1d
+    note: "SPH materials CP1 run, job 9562"
+  - attempt: sph_materials_v1__20261003T232418Z__apmc5__9eea4d
+    slurm_job: 9954
+    commit: a0ce549f
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_materials_v1__20261003T232418Z__apmc5__9eea4d/attempt
+    proof_set: docs/notebooks/sph_materials_v1_full_9eea4d
+    note: "SPH materials run the CP1b crater and perforation used, job 9954"
+  - attempt: sph_materials_v1__20261004T035655Z__apmc5__3daed6
+    slurm_job: 10155
+    commit: eeaeaead
+    mode: full
+    sealed_record: /data/groups/digital_twin/records/runs/semantics_zones_anomalies/sph_materials_v1__20261004T035655Z__apmc5__3daed6/attempt
+    proof_set: docs/notebooks/sph_materials_v1_full_3daed6
+    note: "SPH materials Roman run, job 10155"
+source: notebooks/experiments/semantics_zones_anomalies/sph_materials_v1.py
+entrypoint: sbatch/run_sph_materials_v1.sbatch

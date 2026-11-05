@@ -1,0 +1,202 @@
+--- a/include/config_parameter.h
++++ b/include/config_parameter.h
+@@ -92,6 +92,13 @@
+ extern double *matBulkmodulus_d;
+ extern double *matShearmodulus_d;
+ extern double *matYieldStress_d;
++extern double *matSgBeta_d;
++extern double *matSgN_d;
++extern double *matSgYmax_d;
++extern double *matSgEpOffset_d;
++extern double *matSgPressureCoeff_d;
++extern double *matTensionCutoff_d;
++extern double *matNoTension_d;
+ extern double *matRho0_d;
+ extern double *matTillRho0_d;
+ extern double *matTillEiv_d;
+@@ -185,6 +192,13 @@
+ extern __constant__ double *matBulkmodulus;
+ extern __constant__ double *matShearmodulus;
+ extern __constant__ double *matYieldStress;
++extern __constant__ double *matSgBeta;
++extern __constant__ double *matSgN;
++extern __constant__ double *matSgYmax;
++extern __constant__ double *matSgEpOffset;
++extern __constant__ double *matSgPressureCoeff;
++extern __constant__ double *matTensionCutoff;
++extern __constant__ double *matNoTension;
+ extern __constant__ double *matInternalFriction;
+ extern __constant__ double *matInternalFrictionDamaged;
+ extern __constant__ double *matRho0;
+--- a/src/config_parameter.cu
++++ b/src/config_parameter.cu
+@@ -56,6 +56,13 @@
+ double *matBulkmodulus_d;
+ double *matShearmodulus_d;
+ double *matYieldStress_d;
++double *matSgBeta_d;
++double *matSgN_d;
++double *matSgYmax_d;
++double *matSgEpOffset_d;
++double *matSgPressureCoeff_d;
++double *matTensionCutoff_d;
++double *matNoTension_d;
+ 
+ #if FAST_INTEGRATION_SCHEME
+ double *matFastTransitionTime_d;
+@@ -276,6 +283,13 @@
+ __constant__ double *matBulkmodulus;
+ __constant__ double *matShearmodulus;
+ __constant__ double *matYieldStress;
++__constant__ double *matSgBeta;
++__constant__ double *matSgN;
++__constant__ double *matSgYmax;
++__constant__ double *matSgEpOffset;
++__constant__ double *matSgPressureCoeff;
++__constant__ double *matTensionCutoff;
++__constant__ double *matNoTension;
+ __constant__ double *matInternalFriction;
+ __constant__ double *matInternalFrictionDamaged;
+ __constant__ double *matRho0;
+@@ -481,6 +495,13 @@
+ 
+ 
+         double *yield_stress = (double*)calloc(numberOfElements, sizeof(double));
++        double *sg_beta = (double*)calloc(numberOfElements, sizeof(double));
++        double *sg_n = (double*)calloc(numberOfElements, sizeof(double));
++        double *sg_ymax = (double*)calloc(numberOfElements, sizeof(double));
++        double *sg_ep_offset = (double*)calloc(numberOfElements, sizeof(double));
++        double *sg_pressure_coeff = (double*)calloc(numberOfElements, sizeof(double));
++        double *tension_cutoff = (double*)calloc(numberOfElements, sizeof(double));
++        double *no_tension = (double*)calloc(numberOfElements, sizeof(double));
+         double *internal_friction = (double*)calloc(numberOfElements, sizeof(double));
+         double *internal_friction_damaged = (double*)calloc(numberOfElements, sizeof(double));
+         double *cohesion = (double*)calloc(numberOfElements, sizeof(double));
+@@ -627,6 +648,13 @@
+             config_setting_lookup_float(subset, "bulk_modulus", &bulk_modulus[ID]);
+             config_setting_lookup_float(subset, "shear_modulus", &shear_modulus[ID]);
+             config_setting_lookup_float(subset, "yield_stress", &yield_stress[ID]);
++            config_setting_lookup_float(subset, "steinberg_beta", &sg_beta[ID]);
++            config_setting_lookup_float(subset, "steinberg_n", &sg_n[ID]);
++            config_setting_lookup_float(subset, "steinberg_ymax", &sg_ymax[ID]);
++            config_setting_lookup_float(subset, "steinberg_ep_offset", &sg_ep_offset[ID]);
++            config_setting_lookup_float(subset, "steinberg_pressure_coeff", &sg_pressure_coeff[ID]);
++            config_setting_lookup_float(subset, "tension_cutoff", &tension_cutoff[ID]);
++            config_setting_lookup_float(subset, "no_tension", &no_tension[ID]);
+             config_setting_lookup_float(subset, "rho_0", &rho_0[ID]);
+             config_setting_lookup_float(subset, "till_rho_0", &till_rho_0[ID]);
+             config_setting_lookup_float(subset, "till_E_0", &till_E_0[ID]);
+@@ -1009,6 +1037,13 @@
+         cudaVerify(cudaMalloc((void **)&matBulkmodulus_d, numberOfElements*sizeof(double)));
+         cudaVerify(cudaMalloc((void **)&matShearmodulus_d, numberOfElements*sizeof(double)));
+         cudaVerify(cudaMalloc((void **)&matYieldStress_d, numberOfElements*sizeof(double)));
++        cudaVerify(cudaMalloc((void **)&matSgBeta_d, numberOfElements*sizeof(double)));
++        cudaVerify(cudaMalloc((void **)&matSgN_d, numberOfElements*sizeof(double)));
++        cudaVerify(cudaMalloc((void **)&matSgYmax_d, numberOfElements*sizeof(double)));
++        cudaVerify(cudaMalloc((void **)&matSgEpOffset_d, numberOfElements*sizeof(double)));
++        cudaVerify(cudaMalloc((void **)&matSgPressureCoeff_d, numberOfElements*sizeof(double)));
++        cudaVerify(cudaMalloc((void **)&matTensionCutoff_d, numberOfElements*sizeof(double)));
++        cudaVerify(cudaMalloc((void **)&matNoTension_d, numberOfElements*sizeof(double)));
+         cudaVerify(cudaMalloc((void **)&matInternalFriction_d, numberOfElements*sizeof(double)));
+         cudaVerify(cudaMalloc((void **)&matInternalFrictionDamaged_d, numberOfElements*sizeof(double)));
+         cudaVerify(cudaMalloc((void **)&matRho0_d, numberOfElements*sizeof(double)));
+@@ -1122,6 +1157,13 @@
+ #endif
+         cudaVerify(cudaMemcpy(matShearmodulus_d, shear_modulus, numberOfElements*sizeof(double), cudaMemcpyHostToDevice));
+         cudaVerify(cudaMemcpy(matYieldStress_d, yield_stress, numberOfElements*sizeof(double), cudaMemcpyHostToDevice));
++        cudaVerify(cudaMemcpy(matSgBeta_d, sg_beta, numberOfElements*sizeof(double), cudaMemcpyHostToDevice));
++        cudaVerify(cudaMemcpy(matSgN_d, sg_n, numberOfElements*sizeof(double), cudaMemcpyHostToDevice));
++        cudaVerify(cudaMemcpy(matSgYmax_d, sg_ymax, numberOfElements*sizeof(double), cudaMemcpyHostToDevice));
++        cudaVerify(cudaMemcpy(matSgEpOffset_d, sg_ep_offset, numberOfElements*sizeof(double), cudaMemcpyHostToDevice));
++        cudaVerify(cudaMemcpy(matSgPressureCoeff_d, sg_pressure_coeff, numberOfElements*sizeof(double), cudaMemcpyHostToDevice));
++        cudaVerify(cudaMemcpy(matTensionCutoff_d, tension_cutoff, numberOfElements*sizeof(double), cudaMemcpyHostToDevice));
++        cudaVerify(cudaMemcpy(matNoTension_d, no_tension, numberOfElements*sizeof(double), cudaMemcpyHostToDevice));
+         cudaVerify(cudaMemcpy(matInternalFriction_d, internal_friction, numberOfElements*sizeof(double), cudaMemcpyHostToDevice));
+         cudaVerify(cudaMemcpy(matInternalFrictionDamaged_d, internal_friction_damaged, numberOfElements*sizeof(double), cudaMemcpyHostToDevice));
+         cudaVerify(cudaMemcpy(matRho0_d, rho_0, numberOfElements*sizeof(double), cudaMemcpyHostToDevice));
+@@ -1295,6 +1337,13 @@
+         cudaVerify(cudaMemcpyToSymbol(matBulkmodulus, &matBulkmodulus_d, sizeof(void*)));
+         cudaVerify(cudaMemcpyToSymbol(matShearmodulus, &matShearmodulus_d, sizeof(void*)));
+         cudaVerify(cudaMemcpyToSymbol(matYieldStress, &matYieldStress_d, sizeof(void*)));
++        cudaVerify(cudaMemcpyToSymbol(matSgBeta, &matSgBeta_d, sizeof(void*)));
++        cudaVerify(cudaMemcpyToSymbol(matSgN, &matSgN_d, sizeof(void*)));
++        cudaVerify(cudaMemcpyToSymbol(matSgYmax, &matSgYmax_d, sizeof(void*)));
++        cudaVerify(cudaMemcpyToSymbol(matSgEpOffset, &matSgEpOffset_d, sizeof(void*)));
++        cudaVerify(cudaMemcpyToSymbol(matSgPressureCoeff, &matSgPressureCoeff_d, sizeof(void*)));
++        cudaVerify(cudaMemcpyToSymbol(matTensionCutoff, &matTensionCutoff_d, sizeof(void*)));
++        cudaVerify(cudaMemcpyToSymbol(matNoTension, &matNoTension_d, sizeof(void*)));
+         cudaVerify(cudaMemcpyToSymbol(matInternalFriction, &matInternalFriction_d, sizeof(void*)));
+         cudaVerify(cudaMemcpyToSymbol(matInternalFrictionDamaged, &matInternalFrictionDamaged_d, sizeof(void*)));
+         cudaVerify(cudaMemcpyToSymbol(matRho0, &matRho0_d, sizeof(void*)));
+@@ -1377,6 +1426,7 @@
+         for (i = 0; i < numberOfMaterials; i++) {
+             fprintf(stdout, "    %12d    %12g    %12g    %16g    %14g    %22g    %11g\n",
+                     i, yield_stress[i], cohesion[i], cohesion_damaged[i], friction_angle[i], friction_angle_damaged[i], melt_energy[i]);
++                    fprintf(stdout, "    %12d    steinberg beta %g n %g ymax %g ep_offset %g pressure_coeff %g tension_cutoff %g no_tension %g\n", i, sg_beta[i], sg_n[i], sg_ymax[i], sg_ep_offset[i], sg_pressure_coeff[i], tension_cutoff[i], no_tension[i]);
+         }
+ #endif
+ #if LOW_DENSITY_WEAKENING
+@@ -1725,6 +1775,13 @@
+         free(csLimit);
+         free(shear_modulus);
+         free(yield_stress);
++        free(sg_beta);
++        free(sg_n);
++        free(sg_ymax);
++        free(sg_ep_offset);
++        free(sg_pressure_coeff);
++        free(tension_cutoff);
++        free(no_tension);
+         free(cohesion);
+         free(cohesion_damaged);
+         free(cohesion_coefficient);
+@@ -1823,6 +1880,13 @@
+     cudaVerify(cudaFree(matInternalFriction_d));
+     cudaVerify(cudaFree(matInternalFrictionDamaged_d));
+     cudaVerify(cudaFree(matYieldStress_d));
++    cudaVerify(cudaFree(matSgBeta_d));
++    cudaVerify(cudaFree(matSgN_d));
++    cudaVerify(cudaFree(matSgYmax_d));
++    cudaVerify(cudaFree(matSgEpOffset_d));
++    cudaVerify(cudaFree(matSgPressureCoeff_d));
++    cudaVerify(cudaFree(matTensionCutoff_d));
++    cudaVerify(cudaFree(matNoTension_d));
+     cudaVerify(cudaFree(matnoi_d));
+     cudaVerify(cudaFree(matEOS_d));
+     cudaVerify(cudaFree(matPolytropicGamma_d));
+--- a/src/plasticity.cu
++++ b/src/plasticity.cu
+@@ -351,6 +351,19 @@
+ 
+ #elif VON_MISES_PLASTICITY
+         y = matYieldStress[p_rhs.materialId[i]];
++        if (matSgBeta[p_rhs.materialId[i]] > 0.0) {
++            /* Steinberg: Y = Y0 [1 + beta (ep + offset)]^n, capped at Ymax, times [1 + c P / delta^(1/3)] with delta = rho / rho_0 */
++            int sg_mid = p_rhs.materialId[i];
++            double sg_y = y * pow(1.0 + matSgBeta[sg_mid] * (p.ep[i] + matSgEpOffset[sg_mid]), matSgN[sg_mid]);
++            if (matSgYmax[sg_mid] > 0.0 && sg_y > matSgYmax[sg_mid])
++                sg_y = matSgYmax[sg_mid];
++            double sg_f2 = 0.0;
++            if (matSgPressureCoeff[sg_mid] != 0.0 && matRho0[sg_mid] > 0.0)
++                sg_f2 = matSgPressureCoeff[sg_mid] * p.p[i] / cbrt(p.rho[i] / matRho0[sg_mid]);
++            y = sg_y * (1.0 + sg_f2);
++            if (y < 0.0)
++                y = 0.0;
++        }
+ # if SIRONO_POROSITY
+         // shear strength using the Sirono model
+         if (matEOS[p_rhs.materialId[i]] == EOS_TYPE_SIRONO) {
+--- a/src/pressure.cu
++++ b/src/pressure.cu
+@@ -548,5 +548,11 @@
+         if (p.p[i] < 0.0)
+             p.p[i] = 0.0;
+ #endif
++        /* tension cutoff: the material carries no more tension than its measured spall strength (0 disables) */
++        if (matTensionCutoff[matId] > 0.0 && p.p[i] < -matTensionCutoff[matId])
++            p.p[i] = -matTensionCutoff[matId];
++        /* a material flagged no_tension carries no tension at all */
++        if (matNoTension[matId] > 0.0 && p.p[i] < 0.0)
++            p.p[i] = 0.0;
+     }   // particle loop
+ }

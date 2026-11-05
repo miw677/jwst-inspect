@@ -1,0 +1,43 @@
+{
+  "schema": "benchmark-mvp-scoring-v1",
+  "version": "scene_v2_deeplab_20261015",
+  "scope": "Frozen B6 development scorer applied to the v2 DeepLabV3-R50 pilot (Tier 2); not full B4 mission/anomaly protocol acceptance and not a v2 release acceptance",
+  "model": "deeplabv3_r50",
+  "taxonomy": "group2",
+  "renderer": "rt",
+  "img": "1920x1080",
+  "core_classes": [
+    "sunshield",
+    "mirror",
+    "bus"
+  ],
+  "amp": "bf16",
+  "channels_last": true,
+  "tf32": false,
+  "dataset_seed": 50,
+  "checkpoint_selection": "Maximum validation mIoU_core; no test-based selection",
+  "test_policy": "One score per reported run; fixed-checkpoint verification is not selection",
+  "headline_metric": "mIoU_core",
+  "formula": "Arithmetic mean of per-core-class IoU from accumulated test-frame confusion counts",
+  "iou": "TP / (TP + FP + FN)",
+  "background_in_headline": false,
+  "missing_core_class_policy": "Report missing classes; do not claim the frozen headline when any are missing",
+  "unobservable_class_policy": "Pending G2-26 (E1): classes with no lit pixels in a frame are candidates for unknown/unsupported rather than misses; this profile still scores them",
+  "evaluation_precision": "fp32",
+  "evaluation_resolution": "Native target resolution; interpolate logits only if needed, never labels",
+  "bootstrap": {
+    "method": "percentile over test frames",
+    "n_boot": 2000,
+    "alpha": 0.05,
+    "seed": 0
+  },
+  "across_seed_summary": "Mean and sample standard deviation of all three retained seeds",
+  "model_seeds": [
+    1,
+    2,
+    3
+  ],
+  "default_model_seed": null,
+  "class_table_digest": "58feaa1e7f8a",
+  "development_only": true
+}

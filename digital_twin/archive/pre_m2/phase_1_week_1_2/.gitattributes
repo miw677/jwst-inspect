@@ -1,0 +1,12 @@
+*.png filter=lfs diff=lfs merge=lfs -text
+# The curated HTML export under docs/ is several megabytes of embedded base64 and is never diffed; the repository
+# root tracks pdf and png through LFS but not html, so it is scoped here rather than changed for every folder.
+*.html filter=lfs diff=lfs merge=lfs -text
+*.jpg filter=lfs diff=lfs merge=lfs -text
+*.jpeg filter=lfs diff=lfs merge=lfs -text
+*.exr filter=lfs diff=lfs merge=lfs -text
+*.usd filter=lfs diff=lfs merge=lfs -text
+*.usda filter=lfs diff=lfs merge=lfs -text
+*.usdc filter=lfs diff=lfs merge=lfs -text
+*.mp4 filter=lfs diff=lfs merge=lfs -text
+*.pdf filter=lfs diff=lfs merge=lfs -text

@@ -1,0 +1,137 @@
+# Week 6 parameters. Every value is overridable at runtime with DT_<NAME>.
+week: week_06
+knobs:
+  RUN_MODE: {value: full, valid: full|test}
+  DATA_ROOT: {value: /data/shared/raw}
+  INTERFACE_DIR: {value: /data/groups/digital_twin/interface}
+  ASSETS_ROOT: {value: /data/shared/assets, note: where a release is promoted for other teams to consume}
+  RELEASE_NAME: {value: jwst_inspect_scene_v1_1, note: the package directory name under the shared asset tree}
+  OPTICAL_CONSTANTS_DIR: {value: /data/shared/raw/env_lighting/optical_constants}
+  OWNERS: {value: /data/groups/digital_twin/config/owners.yaml}
+
+  BUS_ALUMINIUM_TABLE:
+    value: Al_McPeak
+    note: the bus is multilayer-insulation covered like the blankets, so it shares the aluminium optical constants and differs in surface finish rather than in material
+  BUS_ROUGHNESS: {value: 0.45, units: dimensionless, note: between the crinkled foil and the matte truss; a parameter because it is a finish rather than an optical constant}
+  BUS_SEMANTIC_CLASS: {value: spacecraft_bus, note: the frozen labels v1 class this material dresses}
+  MATERIAL_REFERENCE_WAVELENGTH_NM: {value: 550.0, units: nm}
+  LIBRARY_SIZE_FLOOR:
+    value: 5
+    units: materials
+    note: "the ratified library is gold mirror, aluminised kapton, MLI foil, truss composite and bus surface"
+
+  ACCEPTANCE_MIN_RENDERS: {value: 12, units: renders, note: the release floor on sidecar-complete validation renders}
+  ACCEPTANCE_MIN_BOUND_FRACTION: {value: 0.95, units: fraction, note: share of meshes that must reach a material that resolves}
+  PUBLISH_ON_GREEN_ONLY:
+    value: true
+    note: promotion to the shared asset tree happens only on a green report; turning this off would make the gate advisory, which is the one thing it must never be
+
+  DOWNSTREAM_RECORDS:
+    value: /data/groups/digital_twin/interface/downstream_smoke_records.json
+    note: where the Benchmark and Autonomous teams' own smoke records land; absent means the criterion is unmeasured rather than failed
+  GLARE_REVIEW_RECORD:
+    value: /data/groups/digital_twin/interface/glare_review_record.json
+    note: the recorded consistency review between validation tooling and a Benchmark team member
+  CONSUMABILITY_SAMPLE_FRAMES:
+    value: 10
+    units: frames
+    note: "the labelled sample size the Benchmark team's smoke asks for, used here to prove the package can produce it"
+
+  CONTRACT_UP_AXIS: {value: Z, valid: X|Y|Z}
+  CONTRACT_METERS_PER_UNIT: {value: 1.0, units: m/unit}
+  CONTRACT_LABEL_ATTRIBUTE: {value: "semantic:class"}
+  FIGURE_DPI: {value: 140, units: dpi}
+  TELEMETRY_INTERVAL_S: {value: 5.0, units: s}
+
+  # Composition, exposure, cache and semantics knobs added by the composition-time fix (decisions D-039 to D-046).
+  LIBRARY_ROOT: {value: /World/Looks/MaterialLibrary, note: where the week 2 textured library composes; rebuilt meshes bind it by source material name}
+  LABEL_INSTANCE: {value: class, note: the UsdSemantics LabelsAPI instance name the renderer reads}
+  GROUP2_LABEL_ATTRIBUTE: {value: semanticClass, note: token attribute the Benchmark generator converts to renderer semantics}
+  COMPOSE_MIN_BOUND_FRACTION: {value: 1.0, units: fraction, note: every active rebuilt mesh must bind a material that resolves; a shortfall fails the composition}
+  EXPOSURE_TONEMAP_OP:
+    value: 1
+    note: "RTX tone mapping operator index; 1 is Linear, which keeps the exposure arithmetic invertible"
+  EXPOSURE_FILM_ISO: {value: 100.0, units: ISO}
+  EXPOSURE_F_NUMBER: {value: 5.0, units: f-stop}
+  EXPOSURE_RESPONSIVITY: {value: 1.0, units: dimensionless}
+  EXPOSURE_SRGB_TO_GAMMA: {value: true}
+  EXPOSURE_LADDER:
+    value: "2.0,2e-9,1"
+    note: "exposure-time bracket as max seconds, min seconds and the step in stops"
+  EXPOSURE_LADDER_TEST:
+    value: "2.0,2e-9,4"
+  EXPOSURE_LADDER_SPP: {value: 32, units: samples, note: reduced samples for bracket frames; the median is insensitive to sample noise at this count}
+  EXPOSURE_BAND_LOW: {value: 0.05, units: fraction}
+  EXPOSURE_BAND_HIGH: {value: 0.90, units: fraction}
+  EXPOSURE_TARGET_MEDIAN:
+    value: 0.2121
+    units: fraction
+    note: "the geometric centre of the band, where the bracket aims"
+  EXPOSURE_CLIPPED_MAX: {value: 0.25, units: fraction}
+  EXPOSURE_SUBJECT_MIN_FRACTION: {value: 0.02, units: fraction}
+  EXPOSURE_DEPTH_BACKGROUND_FACTOR: {value: 3.0, units: dimensionless}
+  EXPOSURE_PROBE_STOPS:
+    value: 2.0
+    units: stops
+    note: "the probe re-renders this many stops darker and requires the median to drop, proving the renderer honours the exposure"
+  EXPOSURE_SETTLE_STEPS: {value: 1, units: steps}
+  RENDER_DENOISER:
+    value: true
+    note: "the denoiser state declared for every release render, recorded in the contract and the sidecar"
+  KIT_EXPERIENCE: {value: /isaac-sim/apps/isaacsim.exp.base.kit}
+  KIT_WARMUP_STEPS: {value: 2, units: steps}
+  CACHE_ROOT: {value: /data/groups/digital_twin/runs/_cache, note: identity-keyed cache for finished renders; a hit is validated file by file}
+  CACHE_ENABLED: {value: true}
+  CACHE_REFRESH: {value: false, note: true forces every stage to recompute and re-store}
+  REQUIRE_SEMANTIC_CLASSES:
+    value: 2
+    units: classes
+    note: "a rendered semantic mask must carry at least this many distinct foreground class ids, which is what proves the labels reach the renderer"
+  MAX_UNLABELLED_FRACTION: {value: 0.01, units: fraction, note: share of non-background pixels the renderer may report as unlabelled}
+  RELEASE_POINTER_NAME:
+    value: jwst_inspect_scene_v1.usd
+    note: "the stable interface name the Mission Brief publishes, a root layer beside the versioned package that sublayers it"
+  PUBLISH_ENABLED: {value: true, note: test mode never promotes to the shared asset tree}
+  PUBLISH_ENABLED_TEST: {value: false}
+  SAMPLE_FRAME_DT_S: {value: 2.0, units: s, note: the time step between sample frames along the scripted approach}
+  SAMPLE_TASK_LABEL: {value: mirror_inspection, valid: approach_hold|sunshield_survey|mirror_inspection|anomaly_detection}
+  SAMPLE_PRESET: {value: mirror_specular, note: the lighting preset the labelled sample is rendered under}
+  SAMPLE_WIDTH: {value: 1920, units: px}
+  SAMPLE_HEIGHT: {value: 1080, units: px}
+  SAMPLE_TOTAL_SPP: {value: 128, units: samples}
+  SAMPLE_TIMEOUT_S: {value: 7200.0, units: s}
+  SAMPLE_REQUIRED_MIB: {value: 11602, units: MiB}
+  BENCHMARK_SCHEMA: {value: /data/groups/benchmark/jwst_inspect/benchmark/interface/synthetic_schema_v0.json, note: the Benchmark team's published schema the labelled sample is validated against}
+  EPISODE_STEPS: {value: 2400, units: steps}
+  EPISODE_STEPS_TEST: {value: 200, units: steps}
+  EPISODE_SEED: {value: 50}
+  EPISODE_ABORT_INJECT_STEP: {value: 600, units: step, note: the step at which an abort trigger is injected to prove the controller aborts}
+  EPISODE_ABORT_FRACTION: {value: 0.9, units: fraction, note: abort radius as a fraction of the keep-out radius}
+  GLARE_REVIEWERS: {value: '', note: comma-separated reviewer names; empty resolves to the invoking account at runtime}
+  GLARE_REVIEWERS_MIN: {value: 1, units: reviewers, note: the executed-by-this-team reading of the review criterion (D-045)}
+  GLARE_RATIO_TOL_STOPS: {value: 1.0, units: stops, note: tolerance on the gold-to-aluminium luminance ratio against the measured reflectance ratio}
+  CONSUMABILITY_SAMPLE_FRAMES_TEST: {value: 3, units: frames}
+  ACCEPTANCE_MIN_RENDERS_TEST: {value: 3, units: renders}
+  MODEL_A_STAGE: {value: /data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc}
+  SUBTREE_SPEC: {value: /data/groups/digital_twin/config/subtree_spec.yaml}
+  MEASURED_ROOT:
+    value: /World/Looks/MeasuredMaterials
+    note: "where the measured materials compose, under the default prim"
+  GROUP2_LABEL_ATTRIBUTE: {value: semanticClass, note: the token attribute the Benchmark generator bridge reads}
+  FIGURE_BAND_NM_LOW: {value: 380.0, units: nm}
+  FIGURE_BAND_NM_HIGH: {value: 780.0, units: nm}
+  SAMPLE_WIDTH_TEST: {value: 640, units: px}
+  SAMPLE_HEIGHT_TEST: {value: 360, units: px}
+  SAMPLE_TOTAL_SPP_TEST: {value: 16, units: samples}
+  SAMPLE_START_RADIUS_FRACTION:
+    value: 0.9
+    units: fraction
+    note: "where the scripted approach starts, as a fraction of the corridor radius"
+  SAMPLE_ELEVATION_DEG: {value: 15.0, units: deg}
+  SAMPLE_AZIMUTH_START_DEG: {value: 20.0, units: deg}
+  SAMPLE_AZIMUTH_SWEEP_DEG: {value: 120.0, units: deg, note: the orbit swept at standoff after the approach}
+  SAMPLE_SPECULAR_SCALE: {value: 1.0, note: the material_params specular scale the sample records; the release renders at the authored materials}
+  EPISODE_ABORT_INJECT_STEP_TEST: {value: 50, units: step}
+  GLARE_HIGHLIGHT_LEVEL: {value: 0.9, units: fraction, note: display luma above which a pixel counts as a highlight}
+  GLARE_NUMERATOR_CLASSES: {value: primary_mirror_segment, note: the gold classes in the glare ratio}
+  GLARE_DENOMINATOR_CLASSES: {value: "thermal_blanket,spacecraft_bus", note: the aluminium-coated classes in the glare ratio}

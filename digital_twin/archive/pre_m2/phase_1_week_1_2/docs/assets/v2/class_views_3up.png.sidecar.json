@@ -1,0 +1,39 @@
+{
+ "created_utc": "2026-08-12T22:55:51+00:00",
+ "data": {
+  "classes": [
+   {
+    "az_deg": 315.0,
+    "class": "sunshield_layer",
+    "elev_deg": 75.0,
+    "target_frac": 0.1495,
+    "view": "class_view_sunshield_layer"
+   },
+   {
+    "az_deg": 180.0,
+    "class": "instrument_housing",
+    "elev_deg": 15.0,
+    "target_frac": 0.16273,
+    "view": "class_view_instrument_housing"
+   },
+   {
+    "az_deg": 180.0,
+    "class": "truss",
+    "elev_deg": 15.0,
+    "target_frac": 0.07595,
+    "view": "class_view_truss"
+   }
+  ]
+ },
+ "dpi": 170,
+ "figure": "class_views_3up.png",
+ "generator": "assets/deck/build_figures.py",
+ "run_id": "20260812T162233Z_full_scientific",
+ "seed": 50,
+ "sha256": "17160965ba39be0a548aa86ac206056a2b5dffa8e44981de06dc1e472a90d0a8",
+ "sources": [
+  "runs/20260812T162233Z_full_scientific/outputs/capture/class_view_sunshield_layer/rgb_f000.png",
+  "runs/20260812T162233Z_full_scientific/outputs/capture/class_view_instrument_housing/rgb_f000.png",
+  "runs/20260812T162233Z_full_scientific/outputs/capture/class_view_truss/rgb_f000.png"
+ ]
+}

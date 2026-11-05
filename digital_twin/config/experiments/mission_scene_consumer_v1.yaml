@@ -1,0 +1,68 @@
+# Experiment layer for mission_scene_consumer_v1 (G1-09 consumer runs, G1-25 Roman pilot); overridable with DT_<NAME>.
+# The notebook reads the published mission scene, renders a sensor-fed survey arc per target and the Roman camera rig under path tracing, and replays the frames against their telemetry.
+layer: experiment
+experiment: mission_scene_consumer_v1
+knobs:
+  MISSION_PACKAGE:
+    value: /data/shared/assets/digital_twin/mission_scene/versions/v3
+    note: the published mission scene version the consumer reads; pinned, never current/
+  MISSION_RELEASE_ROOT_PATTERN:
+    value: _inspect_scene_v[0-9_]+\.usda$
+    note: file-name pattern of a target release root; exactly one composed layer per target must match, and its folder supplies the release's measured exposure
+  MISSION_TARGETS:
+    value: jwst,roman
+    note: target variants the survey arc is flown for
+  MISSION_SCENARIO:
+    value: combined_full
+    note: the scenario variant the JWST arc flies over; a SCENARIOS.csv variant or healthy
+  MISSION_LIGHTING:
+    value: mirror_specular
+    note: lighting preset of every frame; its exposure is the release's measured lighting_exposure_v1 entry
+  MISSION_ARC_FRAMES:
+    value: 12
+    note: frames in each survey arc
+  MISSION_ARC_FRAMES_TEST:
+    value: 3
+    note: frames in a structural test run
+  MISSION_RENDER_WIDTH:
+    value: 1920
+    note: width of the published v2 validation renders (their sidecars)
+  MISSION_RENDER_HEIGHT:
+    value: 1080
+    note: height of the published v2 validation renders
+  MISSION_RENDER_SPP:
+    value: 128
+    note: path-tracing samples per pixel of the published v2 validation renders
+  MISSION_RENDER_SPP_TEST:
+    value: 8
+    note: samples in a structural test run
+  MISSION_POSE_TOLERANCE_M:
+    value: 0.001
+    note: largest gap between a telemetry position and the rendered camera position for a frame to count as synchronized
+  MISSION_TIME_TOLERANCE_S:
+    value: 0.000001
+    note: largest gap between a telemetry timestamp step and the capture period
+  MISSION_MIN_TARGET_FRACTION:
+    value: 0.01
+    note: least share of a sensor frame the target must fill for the frame to feed the replay
+  MISSION_UNIT_RTOL:
+    value: 0.000001
+    note: relative tolerance between the metres per scene unit a capture reports and the published root's
+  MISSION_EXPOSURE_LADDER_JWST:
+    value: null
+    note: exposure bracket of the JWST launches; empty takes the JWST target layer's EXPOSURE_LADDER, else the common one
+  MISSION_EXPOSURE_LADDER_ROMAN:
+    value: null
+    note: exposure bracket of the Roman launches; empty takes the Roman target layer's EXPOSURE_LADDER (32 s ceiling for V004), since job 13572's Roman operator view reached a subject median of only 0.0165 at the common 2 s ceiling
+  MISSION_OPERATOR_BACKOFF:
+    value: 1.35
+    note: share of the standoff radius the operator camera sits behind the inspector, so the inspector is in frame against the target; at 0.15 the inspector's 1.689 m bound subtends 61.7 degrees on Roman v4 and 24.3 on JWST against the camera's 11.8 degree horizontal half-field, so the frame held only the inspector's unlit back (jobs 13572 and 13578); 1.35 keeps the inspector within half the half-field on both targets (Roman needs at least 1.312)
+  MISSION_FIGURE_DPI:
+    value: 150
+    note: resolution of the figures
+  MISSION_STALL_S:
+    value: 1800
+    note: capture stall window; a launch that writes nothing to its log for this long is judged stalled
+  MISSION_MIRROR_CLASS:
+    value: primary_mirror
+    note: semantic class a Roman rig mirror view must show

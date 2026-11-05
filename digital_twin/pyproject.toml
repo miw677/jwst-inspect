@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dtlib"
+version = "1.0.0"
+description = "Digital Twin weekly notebook harness and container programs"
+requires-python = ">=3.11"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["dtlib*", "programs*", "observatory*"]
+
+[tool.ruff]
+line-length = 160
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "C4", "SIM", "RET", "PTH", "ARG", "DTZ"]
+ignore = ["E501", "B008", "SIM108"]
+
+[tool.ruff.lint.per-file-ignores]
+"archive/m2_weeks_01_06/notebooks/week_*.py" = ["E402", "F401"]
+"archive/m2_weeks_01_06/notebooks/week_*.ipynb" = ["E402", "F401"]
+"tests/*" = ["ARG001"]
+# Observatory source imported from the solar_system_observatory study (D-235): normalized by the formatter and the
+# safe fixes on import; the remaining families are refactor debt in imported code (callback signatures, loop-bound
+# lambdas, lazy imports behind sys.path guards, os.path calls, nested with-statements) tracked in the handoff record
+# and burned down per subsystem, never silently widened.
+"src/observatory/**" = ["ARG001", "ARG002", "ARG005", "B007", "B023", "B904", "C401", "C405", "C408", "DTZ001", "E402", "E731", "F841", "PTH100", "PTH105", "PTH107", "PTH110", "PTH111", "PTH113", "PTH115", "PTH118", "PTH119", "PTH120", "PTH123", "PTH202", "PTH207", "RET503", "SIM105", "SIM115", "SIM117", "UP038"]
+"src/exts/dt.solar.observatory/**" = ["ARG001", "ARG002", "ARG005", "B007", "B023", "B904", "C401", "C405", "C408", "DTZ001", "E402", "E731", "F841", "PTH100", "PTH105", "PTH107", "PTH110", "PTH111", "PTH113", "PTH115", "PTH118", "PTH119", "PTH120", "PTH123", "PTH202", "PTH207", "RET503", "SIM105", "SIM115", "SIM117", "UP038"]
+"tools/observatory/**" = ["ARG001", "ARG002", "ARG005", "B007", "B023", "B904", "C401", "C405", "C408", "DTZ001", "E402", "E731", "F841", "PTH100", "PTH105", "PTH107", "PTH110", "PTH111", "PTH113", "PTH115", "PTH118", "PTH119", "PTH120", "PTH123", "PTH202", "PTH207", "RET503", "SIM105", "SIM115", "SIM117", "UP038"]
+"tests/observatory/**" = ["ARG001", "ARG002", "ARG005", "B007", "B023", "B904", "C401", "C405", "C408", "DTZ001", "E402", "E731", "F841", "PTH100", "PTH105", "PTH107", "PTH110", "PTH111", "PTH113", "PTH115", "PTH118", "PTH119", "PTH120", "PTH123", "PTH202", "PTH207", "RET503", "SIM105", "SIM115", "SIM117", "UP038"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"

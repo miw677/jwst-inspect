@@ -1,0 +1,65 @@
+{
+ "schema": "brief-triptych-v1",
+ "targets": {
+  "jwst": {
+   "reconstruction": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v3/jwst_inspect_scene_v3.usda",
+   "original": "/data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc",
+   "root": "/World",
+   "mirror_pattern": "/PrimaryMirror/Segment_",
+   "mirror_class": "primary_mirror_segment",
+   "secondary_class": "secondary_mirror"
+  }
+ },
+ "photos": {
+  "jwst_mirror_wings_2021_51172747518": {
+   "target": "jwst",
+   "photo": "/data/shared/raw/telescope_photos/jwst_final_mirror_deployment_2021/Webb_s_Golden_Mirror_Wings_Open_One_Last_Time_on_Earth_-_51172747518.jpg",
+   "sha256": "f33359f82ce4330c758ff943beaf25662b39d1df41466f9c06427ff8e072ea7b",
+   "secondary_px": [
+    1940,
+    1540
+   ],
+   "secondary_px_note": "centre of the gold secondary mirror inside its black baffle housing at the top of the support struts, read on the full-resolution photograph; one strut crosses it",
+   "mask": {
+    "anchor_px": [
+     3070,
+     2790
+    ],
+    "keep_fraction": 0.02,
+    "reach": 1.8
+   },
+   "mask_note": "measured on the photograph: the lit segments of both wings read hue 0.137, saturation 0.69 to 0.71, value 0.81 to 0.88, the yellow crane girder across the top right hue 0.141, saturation 0.75, value 0.91, so hue cannot separate them; the subject grows from a pixel on the central segment; the two struts cut the left wing into pieces of a few percent of the subject's area about 1.5 subject radii from its centroid and the crane lies about 2.2 radii away, so reach 1.8 and keep fraction 0.02 keep the whole primary; the gold secondary mirror disc is dropped by the secondary keypoint"
+  },
+  "jwst_chamber_a_2017": {
+   "target": "jwst",
+   "photo": "/data/shared/raw/telescope_photos/jwst_clean_room/Webb_Telescope_Emerges_from_Chamber_A.jpg",
+   "sha256": "d68771dde3fbb3e115cb4069776944f97db8ce46ad682347970a19c06fe7a63b",
+   "secondary_px": [
+    2845,
+    620
+   ],
+   "secondary_px_note": "centre of the secondary mirror assembly at the top of the support struts, seen from behind from the crane above, read on the full-resolution photograph",
+   "mask": {
+    "anchor_px": [
+     2500,
+     2300
+    ]
+   },
+   "mask_note": "the camera looks down the optical axis from above the chamber door, so the whole deployed primary outline is in frame with only the support struts and the aft optics in front of it; the subject grows from a segment beside the central opening",
+   "configuration": {
+    "keep_classes": [
+     "primary_mirror_segment",
+     "secondary_mirror",
+     "secondary_support_strut",
+     "mirror_backplane_support",
+     "isim_enclosure",
+     "stray_light_baffle"
+    ],
+    "mixed_classes": [
+     "thermal_blanket"
+    ],
+    "note": "the photograph shows OTIS, the optical telescope element with its instrument module, after its cryogenic test in December 2017 and before the spacecraft element and sunshield were joined, so both renders show only those components; thermal blankets stay where they lie inside the kept components' bounds"
+   }
+  }
+ }
+}

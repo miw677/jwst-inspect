@@ -1,0 +1,338 @@
+{
+  "version": 1,
+  "status": "candidate_pending_workstation_smoke",
+  "baseline_commit": "d7ffa14cf3e02d722e03237da30aa7c16a8a864d",
+  "note": "Retained Factory sources now under benchmark/ (PR43). Destination hashes include intentional canonical changes documented in schema_v2.md; copies are not required to stay byte-identical.",
+  "files": [
+    {
+      "source": "benchmark/factory-advanced-engineering-baseline/factory/__init__.py",
+      "destination": "benchmark/src/generation/factory/__init__.py",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "destination_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "path_adapted": false,
+      "operation": "copy"
+    },
+    {
+      "source": "benchmark/factory-advanced-engineering-baseline/factory/analyzer.py",
+      "destination": "benchmark/src/generation/factory/analyzer.py",
+      "source_sha256": "249bedd177dd5e413fc5ecfcd6ae7a721b283b0923f80b4550770dedb52851d4",
+      "destination_sha256": "249bedd177dd5e413fc5ecfcd6ae7a721b283b0923f80b4550770dedb52851d4",
+      "path_adapted": false,
+      "operation": "copy"
+    },
+    {
+      "source": "benchmark/factory-advanced-engineering-baseline/factory/bbox_refinement.py",
+      "destination": "benchmark/src/generation/factory/bbox_refinement.py",
+      "source_sha256": "8c7f145a3bbc515d0aa528f2e8b8e1ed3fb71571dc469b520feed34ca7d1079f",
+      "destination_sha256": "8c7f145a3bbc515d0aa528f2e8b8e1ed3fb71571dc469b520feed34ca7d1079f",
+      "path_adapted": false,
+      "operation": "copy"
+    },
+    {
+      "source": "benchmark/factory-advanced-engineering-baseline/factory/camera.py",
+      "destination": "benchmark/src/generation/factory/camera.py",
+      "source_sha256": "d0b2bd9a588b779744504c372856213339f00771ad410692edb6276a7b2acdd2",
+      "destination_sha256": "d0b2bd9a588b779744504c372856213339f00771ad410692edb6276a7b2acdd2",
+      "path_adapted": false,
+      "operation": "copy"
+    },
+    {
+      "source": "benchmark/factory-advanced-engineering-baseline/factory/class_labels.py",
+      "destination": "benchmark/src/generation/factory/class_labels.py",
+      "source_sha256": "895377f8c69cc7b26388313dba8d26a134d8a7292028824e6c27fee9e6394f83",
+      "destination_sha256": "895377f8c69cc7b26388313dba8d26a134d8a7292028824e6c27fee9e6394f83",
+      "path_adapted": false,
+      "operation": "copy"
+    },
+    {
+      "source": "benchmark/factory-advanced-engineering-baseline/factory/config.py",
+      "destination": "benchmark/src/generation/factory/config.py",
+      "source_sha256": "ea82bdf79dfd3856a51a30123a4be12e53dd0f082d2e1bceecf33be9446c5f31",
+      "destination_sha256": "ea82bdf79dfd3856a51a30123a4be12e53dd0f082d2e1bceecf33be9446c5f31",
+      "path_adapted": false,
+      "operation": "copy"
+    },
+    {
+      "source": "benchmark/factory-advanced-engineering-baseline/factory/experiment.py",
+      "destination": "benchmark/src/generation/factory/experiment.py",
+      "source_sha256": "fce0c07dbc50abd683d1deb0a6dd526a625ee960d809bae7e333d9be6b0a8913",
+      "destination_sha256": "de64d57dfea96efd37982ededaea188b58998dfff9a2966ee6f82b744cd8c628",
+      "path_adapted": true,
+      "operation": "copy",
+      "adaptation": "Schema v2, seeded checkpoint integration, and canonical launch workflow; see docs/schema_v2.md."
+    },
+    {
+      "source": "benchmark/factory-advanced-engineering-baseline/factory/ingestion_check.py",
+      "destination": "benchmark/src/generation/factory/ingestion_check.py",
+      "source_sha256": "d75bbf6e9d511adc1647b65c026394363be4d07224fff6034e49a65304917104",
+      "destination_sha256": "d75bbf6e9d511adc1647b65c026394363be4d07224fff6034e49a65304917104",
+      "path_adapted": false,
+      "operation": "copy"
+    },
+    {
+      "source": "benchmark/factory-advanced-engineering-baseline/factory/lighting.py",
+      "destination": "benchmark/src/generation/factory/lighting.py",
+      "source_sha256": "314719142a4fbf53176e6e9ea1e660676a6eb8ad8de8f896087ed4db1d264dad",
+      "destination_sha256": "314719142a4fbf53176e6e9ea1e660676a6eb8ad8de8f896087ed4db1d264dad",
+      "path_adapted": false,
+      "operation": "copy"
+    },
+    {
+      "source": "benchmark/factory-advanced-engineering-baseline/factory/manifest.py",
+      "destination": "benchmark/src/generation/factory/manifest.py",
+      "source_sha256": "bd1b4b56bef04cae2f50050de9a78198c094dac63450c3c1a683fb3f4c9860e8",
+      "destination_sha256": "bd1b4b56bef04cae2f50050de9a78198c094dac63450c3c1a683fb3f4c9860e8",
+      "path_adapted": false,
+      "operation": "copy"
+    },
+    {
+      "source": "benchmark/factory-advanced-engineering-baseline/factory/materials.py",
+      "destination": "benchmark/src/generation/factory/materials.py",
+      "source_sha256": "f6b1edb410819968bd17988890d383910927f3b542dc1541d5369d8bf6900583",
+      "destination_sha256": "f6b1edb410819968bd17988890d383910927f3b542dc1541d5369d8bf6900583",
+      "path_adapted": false,
+      "operation": "copy"
+    },
+    {
+      "source": "benchmark/factory-advanced-engineering-baseline/factory/metadata.py",
+      "destination": "benchmark/src/generation/factory/metadata.py",
+      "source_sha256": "9703ebe6e5a4580c2ae58341caf0bc2d6f3b4d9616ffea29e4d5485a048632c6",
+      "destination_sha256": "9703ebe6e5a4580c2ae58341caf0bc2d6f3b4d9616ffea29e4d5485a048632c6",
+      "path_adapted": false,
+      "operation": "copy"
+    },
+    {
+      "source": "benchmark/factory-advanced-engineering-baseline/factory/pipeline.py",
+      "destination": "benchmark/src/generation/factory/pipeline.py",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "destination_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "path_adapted": false,
+      "operation": "copy"
+    },
+    {
+      "source": "benchmark/factory-advanced-engineering-baseline/factory/randomization.py",
+      "destination": "benchmark/src/generation/factory/randomization.py",
+      "source_sha256": "e11a1bb0a79911310934416d5ae7dbe0e75f0a76eccd9c3734da2e417f5cfb10",
+      "destination_sha256": "b61e9f10549589ec5fd04f2480385f2e6269ee440439a239e36ad4b9f81925ae",
+      "path_adapted": true,
+      "operation": "copy",
+      "adaptation": "Schema v2, seeded checkpoint integration, and canonical launch workflow; see docs/schema_v2.md."
+    },
+    {
+      "source": "benchmark/factory-advanced-engineering-baseline/factory/replicator.py",
+      "destination": "benchmark/src/generation/factory/replicator.py",
+      "source_sha256": "fc0d2e3e0c97cbba103cc3d877c33da1143e49c28259137ad53c1bb19a5d014b",
+      "destination_sha256": "6817907bc658265df3f48ad46aac89147ed4df3f3f6c4389f739f9534d04ed50",
+      "path_adapted": true,
+      "operation": "copy",
+      "adaptation": "Schema v2, seeded checkpoint integration, and canonical launch workflow; see docs/schema_v2.md."
+    },
+    {
+      "source": "benchmark/factory-advanced-engineering-baseline/factory/scene.py",
+      "destination": "benchmark/src/generation/factory/scene.py",
+      "source_sha256": "edf963d22d7c33ed7be1bd509ca1417d60d8969a70b36968aa6c54d252a5e8a4",
+      "destination_sha256": "edf963d22d7c33ed7be1bd509ca1417d60d8969a70b36968aa6c54d252a5e8a4",
+      "path_adapted": false,
+      "operation": "copy"
+    },
+    {
+      "source": "benchmark/factory-advanced-engineering-baseline/factory/semantics.py",
+      "destination": "benchmark/src/generation/factory/semantics.py",
+      "source_sha256": "30418d83f8ec52852b508993f4b9cc209a0871f61309cae434fa32e0e5ea33c3",
+      "destination_sha256": "30418d83f8ec52852b508993f4b9cc209a0871f61309cae434fa32e0e5ea33c3",
+      "path_adapted": false,
+      "operation": "copy"
+    },
+    {
+      "source": "benchmark/factory-advanced-engineering-baseline/factory/writer.py",
+      "destination": "benchmark/src/generation/factory/writer.py",
+      "source_sha256": "5aa351f060d3a9194d30c85b3b40c0b75bdc92909ae90e95c7e12bc66c22ad44",
+      "destination_sha256": "5aa351f060d3a9194d30c85b3b40c0b75bdc92909ae90e95c7e12bc66c22ad44",
+      "path_adapted": false,
+      "operation": "copy"
+    },
+    {
+      "source": "benchmark/factory-advanced-engineering-baseline/scripts/generate_dataset.py",
+      "destination": "benchmark/src/generation/generate_dataset.py",
+      "source_sha256": "6482867ae4c2882b2e0046051013b0cb03044159b5473f1cd401f2dbbd913697",
+      "destination_sha256": "722e8caa93ad28eb2ae28547a6715bc960d967b8e0f011aa4c47497d17fc8747",
+      "path_adapted": true,
+      "operation": "copy",
+      "adaptation": "Schema v2, seeded checkpoint integration, and canonical launch workflow; see docs/schema_v2.md."
+    },
+    {
+      "source": "benchmark/factory-advanced-engineering-baseline/scripts/run_shared_job.py",
+      "destination": "benchmark/src/generation/run_shared_job.py",
+      "source_sha256": "825016b1e6c1becda7fe3c60670191ca0bb8c372b53d2922523e7213a925bd77",
+      "destination_sha256": "7713ef91f3ea397062f7beb68237d8d99cbb159c5ebd48fc83c2f60a8ba746ab",
+      "path_adapted": true,
+      "operation": "copy",
+      "adaptation": "Schema v2, seeded checkpoint integration, and canonical launch workflow; see docs/schema_v2.md."
+    },
+    {
+      "source": "benchmark/src/semantic_contract_adapter.py",
+      "destination": "benchmark/src/generation/semantic_contract_adapter.py",
+      "source_sha256": "862ae07163297aaf3caada48c4b9601fe8186a9530afd1954bb2717a745830e9",
+      "destination_sha256": "bdf6719329886c41cb76585e9824e440acc79dde2bed3a94a7af61bf7600a834",
+      "path_adapted": true,
+      "operation": "move",
+      "source_revision": "d7ffa14cf3e02d722e03237da30aa7c16a8a864d"
+    },
+    {
+      "source": "benchmark/src/camera_overlay_adapter.py",
+      "destination": "benchmark/src/generation/camera_overlay_adapter.py",
+      "source_sha256": "1e0b7951723e4acda1b72c2856e9545d6c3d1f6f2cb0eea845f7da2b88381281",
+      "destination_sha256": "6ec6e90bb507c761172b952bdb5453534dde8828f2f413c32ab137019309fece",
+      "path_adapted": true,
+      "operation": "move",
+      "source_revision": "d7ffa14cf3e02d722e03237da30aa7c16a8a864d"
+    },
+    {
+      "source": "benchmark/src/perception_baseline.py",
+      "destination": "benchmark/src/perception/perception_baseline.py",
+      "source_sha256": "3d48a1aa059957de58dac1c52665ad5f9698caad89f22c743abda173e81eb2f7",
+      "destination_sha256": "6a069ca7862fe286c52f67d175ffae46d12c1fe07aa07b5c168af4ca13ab1cc1",
+      "path_adapted": true,
+      "operation": "move",
+      "source_revision": "d7ffa14cf3e02d722e03237da30aa7c16a8a864d",
+      "adaptation": "Schema v2, seeded checkpoint integration, and canonical launch workflow; see docs/schema_v2.md."
+    },
+    {
+      "source": "benchmark/src/metrics.py",
+      "destination": "benchmark/src/perception/metrics.py",
+      "source_sha256": "bc5f52a31b66bb688896b8fbf47b0018f061ffd3e6377ddb25271f1ab72c4aa2",
+      "destination_sha256": "ca0274b8654876d510a3ac5f8b9a0e5533d96f3c2f9a59603f55298fd33655d9",
+      "path_adapted": true,
+      "operation": "move",
+      "source_revision": "d7ffa14cf3e02d722e03237da30aa7c16a8a864d",
+      "adaptation": "Schema v2, seeded checkpoint integration, and canonical launch workflow; see docs/schema_v2.md."
+    },
+    {
+      "source": "benchmark/src/eval_fidelity_gap.py",
+      "destination": "benchmark/src/perception/eval_fidelity_gap.py",
+      "source_sha256": "4f36a9d95b1ba757593e0b1fa891ec713532c61e35cc0fa4528bfd1df340a3fb",
+      "destination_sha256": "81e0befc4485176c93591ac792267cdd0697a3b85641a8b1fd05f62b37b58700",
+      "path_adapted": true,
+      "operation": "move",
+      "source_revision": "d7ffa14cf3e02d722e03237da30aa7c16a8a864d",
+      "adaptation": "Schema v2, seeded checkpoint integration, and canonical launch workflow; see docs/schema_v2.md."
+    },
+    {
+      "source": "benchmark/src/run_byte_identity.py",
+      "destination": "benchmark/src/validation/run_byte_identity.py",
+      "source_sha256": "953cdfa4cfdd0fcf214cfd598e4ed2d0c4b4dbe74ed94f178f15c67a87bb021d",
+      "destination_sha256": "953cdfa4cfdd0fcf214cfd598e4ed2d0c4b4dbe74ed94f178f15c67a87bb021d",
+      "path_adapted": false,
+      "operation": "move",
+      "source_revision": "d7ffa14cf3e02d722e03237da30aa7c16a8a864d"
+    },
+    {
+      "source": "benchmark/src/sample_gpu_utilization.py",
+      "destination": "benchmark/src/validation/sample_gpu_utilization.py",
+      "source_sha256": "83fbf41bd9f17c2a2b9e20da0a4359f05e59916bb1716224f6f993c040562f57",
+      "destination_sha256": "83fbf41bd9f17c2a2b9e20da0a4359f05e59916bb1716224f6f993c040562f57",
+      "path_adapted": false,
+      "operation": "move",
+      "source_revision": "d7ffa14cf3e02d722e03237da30aa7c16a8a864d"
+    },
+    {
+      "source": "benchmark/src/log_run_to_mlflow.py",
+      "destination": "benchmark/src/validation/log_run_to_mlflow.py",
+      "source_sha256": "a281d78a99c3718074657118589d3763ad311eeec67a21c71a4020ae5517e046",
+      "destination_sha256": "a281d78a99c3718074657118589d3763ad311eeec67a21c71a4020ae5517e046",
+      "path_adapted": false,
+      "operation": "move",
+      "source_revision": "d7ffa14cf3e02d722e03237da30aa7c16a8a864d"
+    },
+    {
+      "source": "benchmark/src/validate_group1_sample.py",
+      "destination": "benchmark/src/validation/validate_group1_sample.py",
+      "source_sha256": "164f58109d891a4523a0206932251cc6a08c11efbc8d66a51d763ca12c9ee6e2",
+      "destination_sha256": "164f58109d891a4523a0206932251cc6a08c11efbc8d66a51d763ca12c9ee6e2",
+      "path_adapted": false,
+      "operation": "move",
+      "source_revision": "d7ffa14cf3e02d722e03237da30aa7c16a8a864d"
+    },
+    {
+      "source": "benchmark/src/validate_sensor_fixtures.py",
+      "destination": "benchmark/src/validation/validate_sensor_fixtures.py",
+      "source_sha256": "db29c3d8f700118ac871d593dfdb87bacf76bd8b0a7bf25c48933b7a56766109",
+      "destination_sha256": "db29c3d8f700118ac871d593dfdb87bacf76bd8b0a7bf25c48933b7a56766109",
+      "path_adapted": false,
+      "operation": "move",
+      "source_revision": "d7ffa14cf3e02d722e03237da30aa7c16a8a864d"
+    },
+    {
+      "source": "benchmark/src/diagnose_d2_repro.py",
+      "destination": "benchmark/src/validation/diagnose_d2_repro.py",
+      "source_sha256": "cee961a635087e07c13bc2bf64054045f4cc175fef2c423d1c7c3abf6dc7e30c",
+      "destination_sha256": "cee961a635087e07c13bc2bf64054045f4cc175fef2c423d1c7c3abf6dc7e30c",
+      "path_adapted": false,
+      "operation": "move",
+      "source_revision": "d7ffa14cf3e02d722e03237da30aa7c16a8a864d"
+    },
+    {
+      "source": "benchmark/src/audit_group1_materials.py",
+      "destination": "benchmark/src/validation/audit_group1_materials.py",
+      "source_sha256": "4570f3ba60ed015bc7f45dbf35bafd40b4573fa0eca78a3f853527dc907bbed4",
+      "destination_sha256": "4570f3ba60ed015bc7f45dbf35bafd40b4573fa0eca78a3f853527dc907bbed4",
+      "path_adapted": false,
+      "operation": "move",
+      "source_revision": "d7ffa14cf3e02d722e03237da30aa7c16a8a864d"
+    },
+    {
+      "source": "benchmark/src/test_metrics.py",
+      "destination": "benchmark/src/validation/test_metrics.py",
+      "source_sha256": "c0857fac5a85b9fbee18668a6fa109344a9e936911ce7975f0e0fba3b73050bb",
+      "destination_sha256": "53864351ec16e4eab3ce1eb2fab545e9a304fc2e00682e49374eee58c10e3175",
+      "path_adapted": true,
+      "operation": "move",
+      "source_revision": "d7ffa14cf3e02d722e03237da30aa7c16a8a864d"
+    },
+    {
+      "source": "benchmark/src/test_perception_labels.py",
+      "destination": "benchmark/src/validation/test_perception_labels.py",
+      "source_sha256": "d250ab0f5920e6be586d21e048363f52c66a37d8f721257a886e15265d9350ab",
+      "destination_sha256": "b090c115488267bf75ca85e795d97c838f2ac1e02add0bd0b45faa0b50bc5cd8",
+      "path_adapted": true,
+      "operation": "move",
+      "source_revision": "d7ffa14cf3e02d722e03237da30aa7c16a8a864d",
+      "adaptation": "Schema v2, seeded checkpoint integration, and canonical launch workflow; see docs/schema_v2.md."
+    },
+    {
+      "source": "benchmark/factory-advanced-engineering-baseline/configs/jwst_advanced_engineering.yaml",
+      "destination": "benchmark/configs/jwst_advanced_engineering.yaml",
+      "source_sha256": "3c78cffe383a844cd691ae2c31de957f342c73d51f3cfe1343d587bd1cfdafb1",
+      "destination_sha256": "85b03bedacfecc11e5f6a6ebc7a0ca2f86c36443861eebd4af752823267a6e81",
+      "path_adapted": true,
+      "operation": "copy"
+    },
+    {
+      "source": "benchmark/factory-advanced-engineering-baseline/scripts/slurm_group1_review.sh",
+      "destination": "benchmark/sbatch/group1_review.sbatch",
+      "source_sha256": "15dcd38e7a1ad5924001e8831f3d02601e3004d25b020d4dffa1727fe8a92d2e",
+      "destination_sha256": "60039a2c020825822a130cab6a2cf120348028b57595da4e5f3c499e215d47c7",
+      "path_adapted": true,
+      "operation": "copy"
+    },
+    {
+      "source": "benchmark/notebooks/prepare_group1_shared_run.py",
+      "destination": "benchmark/src/generation/prepare_group1_shared_run.py",
+      "source_sha256": "398bb1c7b52bd18f4b74e36f51d9c4c233afc30385261415cd14905d7f1b0a2d",
+      "destination_sha256": "d9e4f71e9d3d1e320aa081dd1a873982fdfb618a7d042ce0a0cbd6a9dd1e9b68",
+      "path_adapted": true,
+      "operation": "copy",
+      "source_revision": "d7ffa14cf3e02d722e03237da30aa7c16a8a864d",
+      "adaptation": "Schema v2, seeded checkpoint integration, and canonical launch workflow; see docs/schema_v2.md."
+    },
+    {
+      "source": "benchmark/src/replicator_generate.py",
+      "destination": "benchmark/src/generation/legacy/replicator_generate.py",
+      "source_sha256": "ce2cdcfbccf413e2ca19cba254c74e76c8b2bde7acee8bb3602768d309c88cfb",
+      "destination_sha256": "ce2cdcfbccf413e2ca19cba254c74e76c8b2bde7acee8bb3602768d309c88cfb",
+      "path_adapted": false,
+      "operation": "move",
+      "source_revision": "d7ffa14cf3e02d722e03237da30aa7c16a8a864d"
+    }
+  ]
+}

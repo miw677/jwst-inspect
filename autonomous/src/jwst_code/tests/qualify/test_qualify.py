@@ -1623,8 +1623,8 @@ def test_jobs_carry_the_operator_note_in_extra(tmp_path, monkeypatch):
 
     monkeypatch.delenv("JWST_JOB_NOTE", raising=False)
     assert all(not any(argument.startswith("--extra=") for argument in argv) for argv in argvs())
-    monkeypatch.setenv("JWST_JOB_NOTE", " read /data/scratch2/jcirone/AGENT_LOG.md before acting ")
-    note = "--extra=read /data/scratch2/jcirone/AGENT_LOG.md before acting"
+    monkeypatch.setenv("JWST_JOB_NOTE", " read /data/scratch2/<member>/AGENT_LOG.md before acting ")
+    note = "--extra=read /data/scratch2/<member>/AGENT_LOG.md before acting"
     for argv in argvs():
         assert argv.count(note) == 1
         assert argv.index(note) < len(argv) - 1, "the note comes before the script or wrapper, like every sbatch option"

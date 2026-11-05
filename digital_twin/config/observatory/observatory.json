@@ -1,0 +1,233 @@
+{
+  "kernel_urls": [
+    "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/satellites/mar099s.bsp",
+    "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/satellites/jup365.bsp",
+    "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/satellites/sat441.bsp",
+    "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/satellites/ura184_part-3.bsp",
+    "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/satellites/nep098_part-1.bsp",
+    "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/lsk/naif0012.tls",
+    "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp",
+    "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc",
+    "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/gm_de440.tpc",
+    "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/earth_1962_260806_2126_combined.bpc",
+    "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/moon_pa_de440_200625.bpc",
+    "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/fk/satellites/moon_de440_250416.tf"
+  ],
+  "kernel_root": "/data/shared/raw/naif_spice",
+  "input_roots": {
+    "sky": "/data/shared/raw/observatory_inputs/sky",
+    "surfaces": "/data/shared/raw/observatory_inputs/surfaces",
+    "ocean": "/data/shared/raw/observatory_inputs/ocean",
+    "solar": "/data/shared/raw/observatory_inputs/solar"
+  },
+  "environment_flight_state": {
+    "path": "/data/shared/assets/digital_twin/flight_stages/versions/v6/flight_state_jwst.json",
+    "bytes": 2520,
+    "sha256": "0842fd5f95d2b9577bec4ce497f185d946adf8f7040a4f221e6478e5ec96583b"
+  },
+  "lwir_thermal": {
+    "states": "/data/shared/assets/digital_twin/surface_thermal_states/versions/v2",
+    "manifest_sha256": "0abe70d1e1a912fb2b10b8d6a5429b83c888fa6d55b1c3c03a53cc62fb2699d4",
+    "sheet": "/data/shared/assets/digital_twin/inspector_microsat/versions/v3/inspector_spec_v1_2.yaml",
+    "sheet_sha256": "c3cd977c4cbc95c5242570dbcc75c2fbe1741a4b1bffc2deb7eff74ec428d2a1",
+    "targets": {
+      "JWST": "jwst",
+      "Roman": "roman"
+    }
+  },
+  "bodies": [
+    {
+      "name": "Sun",
+      "spice_id": 10,
+      "radii_id": 10,
+      "frame": "IAU_SUN",
+      "color": [
+        1,
+        0.85,
+        0.1
+      ],
+      "gravity_id": 10
+    },
+    {
+      "name": "Mercury",
+      "spice_id": 199,
+      "radii_id": 199,
+      "frame": "IAU_MERCURY",
+      "color": [
+        0.65,
+        0.55,
+        0.4
+      ],
+      "gravity_id": 1
+    },
+    {
+      "name": "Venus",
+      "spice_id": 299,
+      "radii_id": 299,
+      "frame": "IAU_VENUS",
+      "color": [
+        0.9,
+        0.75,
+        0.4
+      ],
+      "gravity_id": 2
+    },
+    {
+      "name": "Earth",
+      "spice_id": 399,
+      "radii_id": 399,
+      "frame": "ITRF93",
+      "color": [
+        0.1,
+        0.4,
+        1
+      ],
+      "gravity_id": 399
+    },
+    {
+      "name": "Moon",
+      "spice_id": 301,
+      "radii_id": 301,
+      "frame": "MOON_ME_DE440_ME421",
+      "color": [
+        0.6,
+        0.6,
+        0.6
+      ],
+      "gravity_id": 301
+    },
+    {
+      "name": "Mars",
+      "spice_id": 499,
+      "radii_id": 499,
+      "frame": "IAU_MARS",
+      "color": [
+        0.85,
+        0.35,
+        0.15
+      ],
+      "visual_source_page": "https://science.nasa.gov/resource/planet-mars-3d-model/",
+      "gravity_id": 4
+    },
+    {
+      "name": "Jupiter",
+      "spice_id": 599,
+      "radii_id": 599,
+      "frame": "IAU_JUPITER",
+      "color": [
+        0.9,
+        0.65,
+        0.4
+      ],
+      "gravity_id": 5
+    },
+    {
+      "name": "Saturn",
+      "spice_id": 699,
+      "radii_id": 699,
+      "frame": "IAU_SATURN",
+      "color": [
+        0.9,
+        0.8,
+        0.5
+      ],
+      "gravity_id": 6
+    },
+    {
+      "name": "Uranus",
+      "spice_id": 799,
+      "radii_id": 799,
+      "frame": "IAU_URANUS",
+      "color": [
+        0.4,
+        0.85,
+        0.85
+      ],
+      "gravity_id": 7
+    },
+    {
+      "name": "Neptune",
+      "spice_id": 899,
+      "radii_id": 899,
+      "frame": "IAU_NEPTUNE",
+      "color": [
+        0.2,
+        0.35,
+        0.85
+      ],
+      "gravity_id": 8
+    },
+    {
+      "name": "JWST",
+      "color": [
+        1,
+        0.25,
+        0.6
+      ],
+      "state_file": "states_jwst.csv",
+      "sidecar": "flight_state_jwst.json"
+    },
+    {
+      "name": "Roman",
+      "color": [
+        1,
+        0.12,
+        0.1
+      ],
+      "state_file": "states_roman.csv",
+      "sidecar": "flight_state_roman.json"
+    }
+  ],
+  "epoch_utc": "2026-09-17T00:00:00",
+  "year": 2026,
+  "frame": "heliocentric",
+  "star_map": "/data/shared/raw/env_lighting/starmaps/starmap_2020_16k.exr",
+  "star_alignment_source": "D-187 and stardome_alignment_v1",
+  "star_ra_offset_deg": 180.0,
+  "lighting_source": "flight_state_jwst.json sun_base_intensity_lux from calibrated_environment_v1",
+  "srp": {
+    "JWST": {
+      "cr_area_over_mass_m2_kg": 0.0633,
+      "kind": "engineering assumption inherited from DT_SRP_CR_AREA_OVER_MASS_JWST_M2_KG; validate sensitivity"
+    },
+    "Roman": {
+      "cr_area_over_mass_m2_kg": 0.01,
+      "kind": "engineering assumption inherited from DT_SRP_CR_AREA_OVER_MASS_ROMAN_M2_KG; validate sensitivity"
+    }
+  },
+  "frames": [
+    "heliocentric",
+    "earth",
+    "moon",
+    "sun_earth_rotating",
+    "barycentric"
+  ],
+  "presets": [
+    "solar_overview",
+    "solar_system",
+    "orbit_oblique",
+    "orbit_top",
+    "orbit_side",
+    "body",
+    "limb",
+    "north_pole",
+    "south_pole",
+    "terminator",
+    "surface",
+    "follow",
+    "sky",
+    "sunward_three_quarter",
+    "optics_three_quarter",
+    "shield_edge",
+    "orbital_follow",
+    "body_inspection"
+  ],
+  "physical_constants": {
+    "speed_of_light_m_s": 299792458.0,
+    "au_m": 149597870700.0,
+    "solar_irradiance_w_m2": 1361.0,
+    "solar_irradiance_source": "inherited DT_SOLAR_CONSTANT_REFERENCE_W_M2; calibrated spectrum overrides scene lighting"
+  },
+  "primary_dynamics": "ephemeris",
+  "gravity_convention": "The existing external planetary gravity approximation remains a system monopole at each system barycenter; rendered center positions and physical body dimensions are separate. Earth and Moon remain separate gravitational sources."
+}

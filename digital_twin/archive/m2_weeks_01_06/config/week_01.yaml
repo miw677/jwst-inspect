@@ -1,0 +1,296 @@
+# Week 1 parameters. Every value here is overridable at runtime with DT_<NAME>; nothing in the notebook is a literal.
+# value is what the run uses, units and valid document it, note carries provenance the name cannot.
+week: week_01
+knobs:
+  RUN_MODE:
+    value: full
+    valid: full|test
+    note: full is the release run over the whole corpus; test reduces counts over the same code paths
+
+  DATA_ROOT:
+    value: /data/shared/raw
+    note: the read-only public corpus; the raw tree is never written by this notebook
+  MANIFEST_CSV:
+    value: /data/shared/raw/manifest.csv
+    note: provenance of record for every raw file, with bytes, sha256, source url and retrieved-at
+  PLAN_REVISION_JSON:
+    value: /data/groups/digital_twin/plans/plan_revision.json
+    note: change-control record carrying the ratified sha256 of the frozen plan revision
+  INTERFACE_DIR:
+    value: /data/groups/digital_twin/interface
+    note: the live shared path other weeks and teams consume; a publish only counts once the deployed bytes verify here
+
+  MODEL_A_STAGE:
+    value: /data/shared/raw/jwst_geometry/model_a/nasa-jwst-model-a.usdc
+    note: the composed OpenUSD stage, a local Blender export of the NASA GLB rather than a Maya conversion
+  SHADING_NETWORK_JSON:
+    value: /data/shared/raw/jwst_geometry/model_a/shading_network_model_a.json
+    note: material to texture to mesh assignment recovered from the Maya authoring scene, the sole appearance authority
+  SOURCE_IMAGES_DIR:
+    value: /data/shared/raw/jwst_geometry/model_a/src/sourceimages
+    note: the 13 NASA texture maps in Maya IFF and HDR containers
+
+  OPTICAL_CONSTANTS_DIR:
+    value: /data/shared/raw/env_lighting/optical_constants
+    note: refractiveindex.info n and k tables grounding the MDL work that starts in week 3
+  SOLAR_SPECTRUM_CSV:
+    value: /data/shared/raw/env_lighting/solar/tsis1_hsrs.csv
+    note: TSIS-1 hybrid solar reference spectrum, the irradiance source for the week 3 sun intensity
+  STARMAP_DIR:
+    value: /data/shared/raw/env_lighting/starmaps
+    note: NASA SVS Deep Star Maps, the dome light source for the week 3 environment layer
+
+  TEXTURE_GLOB:
+    value: "*.iff,*.hdr"
+    note: source containers to convert; parameterized so a new container type needs no code change
+  TEXTURE_LDR_FORMAT:
+    value: png
+    valid: png|tif
+  TEXTURE_HDR_FORMAT:
+    value: exr
+    valid: exr|hdr
+  TEXTURE_LIMIT:
+    value: 0
+    units: maps
+    note: 0 converts every discovered map; the test mode reduction sets this instead of skipping the stage
+  TEXTURE_LIMIT_TEST:
+    value: 3
+    units: maps
+  TEXTURE_PATHTRACED_ROLES:
+    value: bump,reflection_normal,color,specular_rolloff
+    note: shading roles RTX path tracing consumes, so a map bound in one of these is carried into the material library
+  TEXTURE_LEGACY_ROLES:
+    value: reflection_environment
+    note: a pre-path-tracing technique the renderer replaces; the maps are recorded and deliberately left unbound
+
+  CAMERA_RIG_CONFIG:
+    value: /data/groups/digital_twin/config/camera_rig.yaml
+    note: geometric view rules for the canonical twelve-camera rig; positions derive from the measured envelope at run time
+  RIG_WORLD_PRIM:
+    value: /root
+    note: prim whose geometry subtrees define the rig envelope on the delivered model A stage
+  RIG_EXCLUDE:
+    value: Camera,Cube,Light,env_light,_materials
+    note: authoring-scene helper scopes excluded from the envelope so the rig frames the telescope, not the export rig
+
+  CONTRACT_UP_AXIS:
+    value: Z
+    valid: X|Y|Z
+    note: the up axis every consumer of the scene assumes
+  CONTRACT_METERS_PER_UNIT:
+    value: 1.0
+    units: m/unit
+    note: metres per unit, so a 6.5 m primary measures 6.5 in stage units
+  CONTRACT_DEFAULT_PRIM:
+    value: World
+    note: the default prim a referencing stage picks up
+  CONTRACT_LABEL_ATTRIBUTE:
+    value: semantic:class
+    note: the attribute carrying a prim's semantic class, consumed by Group 2 masks and Group 3 safety gates
+  CONTRACT_MAX_UNRESOLVED:
+    value: 0
+    units: references
+    note: zero unresolved asset references; a scene with a dangling reference renders differently on another machine
+  RESIDUAL_FRACTION_CEILING:
+    value: 0.05
+    units: fraction
+    note: the fraction of meshes allowed to remain outside a named component class; enforced from week 4 when the shading-network decomposition lands
+
+  STARMAP_SAMPLE_ROWS:
+    value: 64
+    units: scanlines
+    note: how many scanlines of each all-sky map are read for luminance statistics; the maps reach 443 MB so the whole image is not loaded
+
+  SPECTRUM_SAMPLE_ROWS:
+    value: 0
+    units: rows
+    note: 0 reads the whole 2.5 million row spectrum; a positive value samples evenly for a faster pre-check
+  SPECTRUM_BAND_NM_LOW:
+    value: 400.0
+    units: nm
+    note: lower edge of the visible band the render integrates over
+  SPECTRUM_BAND_NM_HIGH:
+    value: 700.0
+    units: nm
+  SOLAR_CONSTANT_REFERENCE_W_M2:
+    value: 1361.0
+    units: W/m^2
+    note: total solar irradiance at 1 AU, the published value the integrated spectrum is checked against
+  SOLAR_CONSTANT_TOLERANCE:
+    value: 0.15
+    units: fraction
+    note: the spectrum covers 202 nm upward rather than the whole solar range, so the integral is expected below the constant
+
+  REQUIRED_COATING_ELEMENTS:
+    value: Au,Al,Si
+    note: gold for the primary mirror, aluminium and doped silicon for the sunshield layers
+
+  MANIFEST_SPOT_CHECK:
+    value: 12
+    units: files
+    note: how many manifest rows are re-hashed to prove the corpus still matches its recorded sha256
+  MANIFEST_SPOT_CHECK_TEST:
+    value: 3
+    units: files
+
+  PRIMARY_MIRROR_SEGMENTS:
+    value: 18
+    units: prims
+    note: hierarchy floor from the quality floors; a bar may rise but never fall
+  SUNSHIELD_LAYERS:
+    value: 5
+    units: prims
+  LABEL_COVERAGE_FLOOR:
+    value: 1.0
+    units: fraction
+    note: every prim carries exactly one class; enforced from week 4 when labels v1 lands
+
+  TAXONOMY_MIN_SUBTREE_COVERAGE:
+    value: 1.0
+    units: fraction
+    note: the week 1 taxonomy draft must name every planned hierarchy subtree
+  CONVERSION_FIDELITY_FLOOR:
+    value: 1.0
+    units: fraction
+    note: every referenced map converts at native resolution; a downscale is a failure, not a tradeoff
+
+  RAW_GLB:
+    value: /data/shared/raw/jwst_geometry/model_a/James_Webb_Space_Telescope_A.glb
+    note: the lowest-level machine-readable source geometry; the Maya .mb is the upstream authoring scene and cannot be read headlessly
+  RAW_IMPORT_REQUIRED_MIB:
+    value: 11602
+    units: MiB
+    note: the converter runs inside the same Kit application as a capture, so the budget follows the measured week 2 baseline family and stays overridable
+  RAW_IMPORT_TIMEOUT_S:
+    value: 1800
+    units: s
+  RAW_IGNORE_ANIMATIONS:
+    value: true
+    note: the telescope is static; animation import is skipped and the skip is recorded in the converter context
+  RAW_IGNORE_CAMERA:
+    value: true
+    note: source cameras are export helpers; the canonical rig is the only camera authority
+  RAW_IGNORE_LIGHT:
+    value: false
+    note: import whatever lights the source carries so the report can state what the raw asset does and does not bring
+  RAW_USE_METER_AS_WORLD_UNIT:
+    value: true
+    note: glTF declares meters, so the output stage declares meters; the wrapper measures the result rather than trusting this flag
+  RAW_CREATE_WORLD_ROOT:
+    value: true
+    note: gives the converted stage a /World default prim a referencing wrapper can rely on
+  RAW_MERGE_ALL_MESHES:
+    value: false
+    note: the mesh inventory is the reconstruction evidence; collapsing it would destroy the per-component comparison
+  RAW_ALIGN_SCALE:
+    value: true
+    note: scale the raw import so its measured bounding radius matches the reference envelope; the fitted factor is reported next to the unit-implied one
+  RAW_ALIGN_TOLERANCE:
+    value: 0.01
+    units: fraction
+    note: allowed relative difference between the aligned bounding radius and the reference radius; a wrapper outside this is a failed alignment, not a warning
+  RAW_SUN_VECTOR_JSON:
+    value: /data/groups/digital_twin/interface/sun_vector_at_epoch.json
+    note: published sun direction at the programme epoch; the raw source carries no light so a distant sun is authored from this record
+  RAW_LIGHT_INTENSITY:
+    value: 318.31
+    note: matches the intensity measured on the delivered stage's own SphereLight so the first-look pair starts from a comparable illumination scale; week 3 replaces this with the TSIS-1 derived value
+  RAW_LIGHT_ANGLE_DEG:
+    value: 0.53
+    units: deg
+    note: the solar angular diameter at 1 AU, the shaping angle of the authored distant light
+
+  FIRSTLOOK_WIDTH:
+    value: 960
+    units: px
+  FIRSTLOOK_HEIGHT:
+    value: 540
+    units: px
+  FIRSTLOOK_TOTAL_SPP:
+    value: 32
+    units: samples
+    note: deliberately low; the first look proves the telescope is on screen from every rig camera, not that the image has converged
+  FIRSTLOOK_VIEW_NAMES:
+    value: ""
+    note: empty renders every view in the canonical rig; a comma list selects named views
+  FIRSTLOOK_VIEW_NAMES_TEST:
+    value: mirror_face_on,three_quarter_upper,sunshield_top
+  FIRSTLOOK_REQUIRED_MIB:
+    value: 11602
+    units: MiB
+    note: same baseline family as the import; first-look frames are smaller than the week 2 baseline so this is an upper bound
+  FIRSTLOOK_TIMEOUT_S:
+    value: 3600
+    units: s
+  FIRSTLOOK_CALIBRATION_VIEW:
+    value: three_quarter_upper
+    note: the rig view the exposure ladder brackets before the set renders
+
+  EXPOSURE_TONEMAP_OP:
+    value: 1
+    note: 1 is the filmic operator this project calibrates against
+  EXPOSURE_FILM_ISO:
+    value: 100.0
+    units: ISO
+  EXPOSURE_F_NUMBER:
+    value: 5.0
+  EXPOSURE_RESPONSIVITY:
+    value: 1.0
+  EXPOSURE_SRGB_TO_GAMMA:
+    value: true
+  EXPOSURE_LADDER:
+    value: 2.0,2e-9,1
+    note: multiplier, floor seconds, refinement passes for the calibration bracket
+  EXPOSURE_LADDER_TEST:
+    value: 2.0,2e-9,4
+  EXPOSURE_LADDER_SPP:
+    value: 32
+    units: samples
+  EXPOSURE_BAND_LOW:
+    value: 0.05
+    units: fraction
+  EXPOSURE_BAND_HIGH:
+    value: 0.90
+    units: fraction
+  EXPOSURE_TARGET_MEDIAN:
+    value: 0.2121
+    units: fraction
+    note: mid-grey after the sRGB transfer, the target for the subject-pixel median
+  EXPOSURE_CLIPPED_MAX:
+    value: 0.25
+    units: fraction
+  EXPOSURE_SUBJECT_MIN_FRACTION:
+    value: 0.02
+    units: fraction
+  EXPOSURE_DEPTH_BACKGROUND_FACTOR:
+    value: 3.0
+  EXPOSURE_PROBE_STOPS:
+    value: 2.0
+    units: stops
+  EXPOSURE_SETTLE_STEPS:
+    value: 1
+    units: steps
+  RENDER_DENOISER:
+    value: true
+  KIT_EXPERIENCE:
+    value: /isaac-sim/apps/isaacsim.exp.base.kit
+    note: the pinned headless experience every container render starts from
+  KIT_WARMUP_STEPS:
+    value: 2
+    units: steps
+  CACHE_ROOT:
+    value: /data/groups/digital_twin/runs/_cache
+    note: identity-keyed cache shared across weeks; a finished stage with unchanged inputs is reused, never recomputed
+  CACHE_ENABLED:
+    value: true
+  CACHE_REFRESH:
+    value: false
+    note: true forces recompute and overwrites the entry, for invalidating a poisoned cache
+
+  FIGURE_DPI:
+    value: 140
+    units: dpi
+  TELEMETRY_INTERVAL_S:
+    value: 5.0
+    units: s
+    note: compute sampling cadence; low enough to show a stage boundary, high enough not to distort the run

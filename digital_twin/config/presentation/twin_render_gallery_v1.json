@@ -1,0 +1,11 @@
+{
+ "schema": "dt-twin-render-gallery-spec-v1",
+ "note": "The inputs twin_render_gallery v1 rendered on 2026-09-09, at their pinned version paths; the published sidecars record the 15000 dome fill. The Roman v0.1 stages compose a layer from a private build, so only the account that built them can re-render this spec.",
+ "fill_intensity": 15000.0,
+ "subjects": {
+  "jwst_rebuilt": {"stage": "/data/shared/assets/digital_twin/jwst_inspect_scene/versions/v1_1/jwst_inspect_scene_v1_1.usda", "kind": "axes", "target": "jwst"},
+  "roman_rebuilt": {"stage": "/data/shared/assets/digital_twin/roman_inspect_scene/versions/v0_1/roman_inspect_scene_v0_1.usda", "kind": "axes", "target": "roman"},
+  "jwst_pair": {"stage": "/data/shared/assets/digital_twin/jwst_side_by_side/versions/v1/jwst_side_by_side_v1.usda", "kind": "pair", "target": "jwst"},
+  "roman_pair": {"stage": "/data/shared/assets/digital_twin/roman_side_by_side/versions/v1/roman_side_by_side_v1.usda", "kind": "pair", "target": "roman"}
+ }
+}

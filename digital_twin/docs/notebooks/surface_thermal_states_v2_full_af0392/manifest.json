@@ -1,0 +1,53 @@
+{
+ "schema": "dt-notebook-proof-set-v1",
+ "set": "surface_thermal_states_v2_full_af0392",
+ "description": "run of record of surface_thermal_states_v2: job 37589 at 4deed170 on 12 admin-card slices, 24 of 24 gates, both states complete, staged surface_thermal_states v3",
+ "attempt_root": "${DT_PRIVATE_SCRATCH2}/digital_twin/executions/surface_thermal_states_v2__20261103T172601Z__apmc5__af0392",
+ "created_utc": "2026-11-03T17:59:09Z",
+ "collected_by": "apmc5",
+ "portable": {
+  "replacements": {
+   "surface_thermal_states_v2": {
+    "ipynb": 17,
+    "html": 17,
+    "pdf": "exported from the tokenized notebook"
+   }
+  },
+  "rule": "home and scratch folder names in the executed notebook and its HTML became ${HOME}, ${DT_PRIVATE_SCRATCH} and ${DT_PRIVATE_SCRATCH2}; the PDF was exported again from that notebook; source_sha256 keeps each file's digest as the run wrote it"
+ },
+ "files": [
+  {
+   "path": "surface_thermal_states_v2_full_af0392/surface_thermal_states_v2.ipynb",
+   "stage": "surface_thermal_states_v2",
+   "kind": "ipynb",
+   "sha256": "4317a04aacda45797649ff7a50d370ea79c310d8ca1bf1dcdae5dca8534a6dcf",
+   "bytes": 2905540,
+   "source_sha256": "840befcb84bd6686748fab7be518cce5820bb207d7a871935bcb28ac2025b269",
+   "run_id": "surface_thermal_states_v2__20261103T172601Z__apmc5__af0392",
+   "slurm_job_id": "37589",
+   "run_mode": "full"
+  },
+  {
+   "path": "surface_thermal_states_v2_full_af0392/surface_thermal_states_v2.html",
+   "stage": "surface_thermal_states_v2",
+   "kind": "html",
+   "sha256": "8eadc5a919876617c71402128d718b612284fc3026696cf614cef4b7aaa335f2",
+   "bytes": 3371086,
+   "source_sha256": "de28f29474d0480d785250628ce48d479170945af5913a448e18c8e02b74cc43",
+   "run_id": "surface_thermal_states_v2__20261103T172601Z__apmc5__af0392",
+   "slurm_job_id": "37589",
+   "run_mode": "full"
+  },
+  {
+   "path": "surface_thermal_states_v2_full_af0392/surface_thermal_states_v2.pdf",
+   "stage": "surface_thermal_states_v2",
+   "kind": "pdf",
+   "sha256": "20b5eee55b654d75ef7401477f6decb716dd45eb839c54bfdbbefd822569fe3e",
+   "bytes": 1837786,
+   "source_sha256": "06f5f7872683f9ffd043a4ccea3a3f2f3f73e8db2b1b2b2a4388e20988e8437f",
+   "run_id": "surface_thermal_states_v2__20261103T172601Z__apmc5__af0392",
+   "slurm_job_id": "37589",
+   "run_mode": "full"
+  }
+ ]
+}

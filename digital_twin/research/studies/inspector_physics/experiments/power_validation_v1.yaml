@@ -1,0 +1,31 @@
+schema: digital-twin-experiment-v1
+id: power_validation_v1
+study: inspector_physics
+protocol: power_validation_v1
+week_navigation: week_14
+task_cards: [G1-23, G1-27]
+inputs:
+  - role: derived
+    path: power traces from tools/observatory/encounter_power_trace.py (P3_TRACE_DIR)
+  - role: published
+    path: /data/shared/assets/digital_twin/inspector_microsat/versions/v2 (P3_V2_USD, P3_V2_ENGINEERING)
+  - role: published
+    path: /data/shared/assets/digital_twin/jwst_inspect_scene/versions/v2, /data/shared/assets/digital_twin/roman_inspect_scene/versions/v4 (P3_STAGE_*)
+  - role: derived
+    path: payload_trade_v1 selection (P3_SELECTION) and inspector_v3_build_v1 engineering_v3.json (P3_V3_ENGINEERING)
+outputs:
+  - outputs/runs/<run>/tables/{inputs.csv,shadow_summary.csv,battery_scenarios.csv,mass_heat.csv}
+  - outputs/runs/<run>/shadow/{arrays.json,array_shadow_*.parquet}
+  - outputs/runs/<run>/figures/{battery_scenarios.png,compute_usage.png} with their sidecars
+knobs:
+  P3_*: see config/experiments/power_validation_v1.yaml
+serves:
+  - the inspector v3 plan, Phase 3 power, battery, thermal and mass validation
+status: executed
+attempts:
+  - root: records/runs/inspector_physics/power_validation_v1__20261025T152702Z__apmc5__f7b2b8
+    sealed: /data/groups/digital_twin/records/runs/inspector_physics/power_validation_v1__20261025T152702Z__apmc5__f7b2b8
+    note: "full run 20261025T152713Z_power_validation_v1_full, acceptance green in reports/acceptance.json"
+  - root: records/runs/inspector_physics/power_validation_v1__20261024T220527Z__apmc5__6b62a9
+    sealed: /data/groups/digital_twin/records/runs/inspector_physics/power_validation_v1__20261024T220527Z__apmc5__6b62a9
+    note: "full run 20261024T220533Z_power_validation_v1_full, acceptance green in reports/acceptance.json"

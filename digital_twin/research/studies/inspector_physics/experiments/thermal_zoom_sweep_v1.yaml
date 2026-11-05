@@ -1,0 +1,28 @@
+schema: digital-twin-experiment-v1
+id: thermal_zoom_sweep_v1
+study: inspector_physics
+protocol: thermal_zoom_sweep_v1
+week_navigation: week_14
+task_cards: [G1-23, G1-24, G1-27]
+inputs:
+  - role: published
+    path: /data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v3 (TZ_FAULT_SCENE, TZ_DAMAGE_LABELS, TZ_PACK_REPRODUCE)
+  - role: sealed record
+    path: the CP3 thermal record named in the pack's REPRODUCE.json lwir.cp3_record
+  - role: sealed record
+    path: damage_sources_v1__20261025T141654Z__apmc5__c586d3 facts table (TZ_LENS_FACTS)
+  - role: sealed record
+    path: inspector_v3_build_v1 full run package sheet (TZ_V3_SHEET) and damage_detection_v1 poses (TZ_V1_POSES)
+  - role: configuration
+    path: config/experiments/thermal_zoom_sweep_v1.yaml, interface/v2/label_zone_contract_v1.yaml
+outputs:
+  - outputs/runs/<run>/tables/{inputs.csv,truth_check.csv,lenses.csv,pose_reproduction.csv,feasibility.csv,sweep.csv,required.csv,selection.csv,ecc.csv}
+  - outputs/runs/<run>/stages/site_range_poses.csv
+  - outputs/runs/<run>/windows/<site>__<lens>__<range>.npz (healthy and damaged apparent-temperature windows)
+  - outputs/runs/<run>/figures/{required_pixel.png,margin_by_lens.png,found_by_range.png,thermal_windows.png,compute_usage.png} with their sidecars
+  - outputs/runs/<run>/reports/{acceptance.json,run_summary.json,selection.json}
+knobs:
+  TZ_*: see config/experiments/thermal_zoom_sweep_v1.yaml
+serves:
+  - the thermal zoom lens and the site range of damage_detection_v2, by the pre-registered selection rule of protocol Section 6
+status: registered
