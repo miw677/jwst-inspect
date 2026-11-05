@@ -12,6 +12,9 @@ One episode, fully determined by its seed:
   dwell and capture). Unreachable and visited candidates are masked; the episode ends when no candidate is left.
 - blind (a control): every image feature is zero, so the policy has only its state; a camera-reading policy must
   beat it.
+- feature_floor (off at 0): a family covering less than this fraction of an image reads as absent, fraction and
+  centroid 0, in every image the episodes read (training, evaluation and every variant alike). Stray pixels of a family
+  otherwise count as a sighting and place a centroid.
 
 Observation, image plus state and no truth (global_size and candidate_size give the widths):
 - global: budget left, views taken, the current image's features, and per family the largest fraction seen so far,
@@ -52,12 +55,26 @@ class EpisodeSettings:
     rotate: bool = True
     variants: tuple[str, ...] = ("raster",)
     blind: bool = False
+    feature_floor: float = 0.0
 
     def __post_init__(self):
         if self.candidates < 2 or self.travel_budget_m <= 0 or self.view_cost_m < 0 or self.kernel_deg <= 0:
             raise ValueError("Invalid episode settings")
         if not self.variants:
             raise ValueError("Give at least one image variant")
+        if not (math.isfinite(self.feature_floor) and 0.0 <= self.feature_floor < 1.0):
+            raise ValueError("The feature floor must be a fraction in [0, 1)")
+
+
+def floor_features(features, floor: float):
+    """(D, F) features with every family below floor read as absent (fraction and centroid 0); floor 0 returns them
+    as they are."""
+    if floor <= 0.0:
+        return features
+    values = np.asarray(features)
+    out = values.copy()
+    out[np.repeat(values[:, 0::3] < floor, 3, axis=1)] = 0.0
+    return out
 
 
 def random_rotation(rng: np.random.Generator) -> np.ndarray:
@@ -90,7 +107,8 @@ class ViewpointEpisodes:
         onehot[np.arange(len(atlas.sample_region)), atlas.sample_region] = 1.0
         self.onehot = t(onehot)
         self.counts = t(atlas.region_counts())
-        self.features = torch.stack([t(atlas.features[model][v]) for v in settings.variants])   # (V, D, F)
+        self.features = torch.stack([t(floor_features(atlas.features[model][v], settings.feature_floor))
+                                     for v in settings.variants])                          # (V, D, F)
         self.axes = t(atlas.camera_axes)                                                   # (D, 2, 3)
         self.kernel_rad = math.radians(settings.kernel_deg)
 

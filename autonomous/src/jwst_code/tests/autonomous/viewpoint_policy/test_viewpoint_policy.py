@@ -2,6 +2,7 @@
 attitude, observations that never carry the truth, the expert, and BC/PPO training and paired evaluation (CPU)."""
 from __future__ import annotations
 
+import json
 import math
 
 import numpy as np
@@ -188,6 +189,51 @@ def test_a_blind_episode_observes_no_image_and_the_same_state():
     assert torch.equal(seeing.subset, blind.subset) and torch.equal(seeing.mask(), blind.mask())
     assert not torch.equal(seeing.observe()[0], blind.observe()[0])
     assert torch.all(blind.observe()[1][..., -FAMILIES:] == 0)          # no image, no direction evidence
+
+
+def test_a_feature_floor_reads_small_families_as_absent_in_every_image():
+    """A family covering less than the floor of an image reads as absent (fraction and centroid 0) in every variant;
+    larger ones keep their values, and floor 0 keeps the atlas features exactly as built."""
+    base = synthetic_atlas(noise=0.2)
+    variants = ("raster", "pt")
+    features = {}
+    for variant in variants:
+        values = base.features["m"][variant].copy()
+        values[:, 1::3] = np.where(values[:, 0::3] > 0, 0.5, 0.0)       # a centroid wherever a family shows
+        values[:, 2::3] = np.where(values[:, 0::3] > 0, -0.25, 0.0)
+        features[variant] = values
+    atlas = Atlas(base.directions, base.standoff_m, base.visible, base.sample_region, {"m": features})
+    floor = 0.05
+    plain, floored = (ViewpointEpisodes(atlas, "m", settings(variants=variants, feature_floor=f)) for f in (0.0, floor))
+    for v, variant in enumerate(variants):
+        built = torch.as_tensor(features[variant]).reshape(atlas.size, FAMILIES, 3)
+        assert torch.equal(plain.features[v].reshape(atlas.size, FAMILIES, 3), built)
+        small = built[..., 0] < floor
+        assert bool((small & (built[..., 0] > 0)).any()) and bool((~small).any())   # some shown families drop
+        kept = floored.features[v].reshape(atlas.size, FAMILIES, 3)
+        assert torch.all(kept[small] == 0) and torch.equal(kept[~small], built[~small])
+    seeds = list(range(16))
+    plain.reset(seeds)
+    floored.reset(seeds)
+    assert torch.equal(plain.subset, floored.subset) and torch.equal(plain.rotation, floored.rotation)
+    assert not torch.equal(plain.observe()[0], floored.observe()[0])    # the start images read differently
+    for bad in (-0.01, 1.0, float("nan")):
+        with pytest.raises(ValueError):
+            settings(feature_floor=bad)
+
+
+def test_the_feature_floor_reaches_the_episodes_from_the_command_line(tmp_path, capsys):
+    path = tmp_path / "atlas.npz"
+    synthetic_atlas(noise=0.2).save(path)
+    common = ["expert", "--atlas", str(path), "--model", "m", "--episodes", "4", "--candidates", "24",
+              "--budget-m", "150", "--device", "cpu", "--out", str(tmp_path / "expert.csv")]
+    assert learn.main([*common, "--feature-floor", "0.05"]) == 0
+    record = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert record["settings"]["feature_floor"] == 0.05 and record["episodes"] == 4
+    assert learn.main(common) == 0
+    assert json.loads(capsys.readouterr().out.strip().splitlines()[-1])["settings"]["feature_floor"] == 0.0
+    with pytest.raises(ValueError):
+        learn.main([*common, "--feature-floor", "-0.1"])
 
 
 def test_the_image_direction_evidence_points_where_a_family_appears():

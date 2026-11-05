@@ -257,7 +257,7 @@ def evaluate(env: ViewpointEpisodes, policy: SetPolicy | None, episodes: int, *,
 def _settings(args) -> EpisodeSettings:
     return EpisodeSettings(candidates=args.candidates, travel_budget_m=args.budget_m, view_cost_m=args.view_cost_m,
                            kernel_deg=args.kernel_deg, rotate=not args.no_rotation, variants=tuple(args.variants),
-                           blind=args.blind)
+                           blind=args.blind, feature_floor=args.feature_floor)
 
 
 def main(argv=None) -> int:
@@ -272,6 +272,8 @@ def main(argv=None) -> int:
     parser.add_argument("--kernel-deg", type=float, default=EpisodeSettings.kernel_deg)
     parser.add_argument("--no-rotation", action="store_true", help="observe the true frame (an ablation)")
     parser.add_argument("--blind", action="store_true", help="blank every image feature (the state-only control)")
+    parser.add_argument("--feature-floor", type=float, default=EpisodeSettings.feature_floor,
+                        help="a family below this fraction of an image reads as absent (0, the default: off)")
     parser.add_argument("--init", type=Path, help="policy checkpoint to start PPO from")
     parser.add_argument("--policy", type=Path, help="policy checkpoint to evaluate")
     parser.add_argument("--episodes", type=int, default=1000, help="evaluation episodes")

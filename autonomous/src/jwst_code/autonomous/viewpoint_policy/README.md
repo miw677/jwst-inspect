@@ -34,6 +34,8 @@ much they help.
   are masked.
 - Each candidate's image comes from the episode's image condition: `raster`, `rt`, `pt`, or a draw among the
   randomized training images `dr0` to `dr4`.
+- Optionally a floor on family area (`--feature-floor`, off by default): a family covering less than that fraction of
+  an image reads as absent, in training and evaluation alike.
 - Reward: the new true coverage, the mean over the eight families of the share of samples seen.
 - Observation, never the truth: budget, views taken, the current image's features, what has been seen and from
   where; per candidate its direction, distance, reachability, the classes seen around it and the image direction
