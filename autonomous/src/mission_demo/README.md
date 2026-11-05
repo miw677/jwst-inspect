@@ -6,8 +6,23 @@ HOME. The look follows the earlier 63-capture mission video; the additions are a
 navigation camera with its landmarks, telephoto and thermal frames of the damage, the detector's scores, hover plots
 and a phase timeline.
 
-The current cut: `/data/groups/autonomous/runs/mission-demo-ccoffrant/out/demo-a0507/jwst_mission_demo_1080p.mp4`
-(and `_720p.mp4`). Numbers, hashes and the shot list are in `RESULTS.md` next to this file.
+## Start Here
+
+- **Watch it:** `/data/groups/autonomous/runs/mission-demo-ccoffrant/out/demo-a0507/jwst_mission_demo_1080p.mp4` (3:15, no
+  audio; `_720p.mp4` is next to it). Everyone in the workstation's `jwst` group can read that run folder, and its
+  `README.md` lists the data behind the video.
+- **Check a number:** `RESULTS.md` next to this file, generated from the run data by `tools/results.py`, with file hashes.
+- **Read the code:** `demo/fly.py` and `demo/hover.py` run during the mission. Everything in `tools/` runs outside it.
+- **Rebuild it:** "How The Steps Fit" says what each step reads and writes, and "Rebuild" gives the commands.
+- **What it needs:** `autonomous/src/damage_revisit` (mission loop, revisit phase, detector data) and
+  `autonomous/src/camera_nav` (navigation runtime). Until `damage_revisit` reaches `main`, work from the branch below.
+
+## Where The Code Lives
+
+- **Git Temu:** branch `ccoffrant/mission-demo` on the fork `ccoffrant/jwst_inspect`.
+- **Group 3 GitLab:** branch `ccoffrant/mission-demo` on `gwen-sarapata/jwst_inspect-autonomous`. The two repositories have
+  separate histories, so the commit hashes differ. This package and `damage_revisit` are the same files on both.
+- **Run folder:** `code/` holds a copy of this package and its launcher.
 
 ## What Is Shown, Exactly
 
@@ -34,6 +49,10 @@ Scope, stated plainly:
   detector's out-of-fold score table for each candidate's closest coverage look (`dmg/detect.py`), and a target counts as
   confirmed by Group 1's observability rule at the true pose (`dmg/observe.py`). The frame scores on screen are a
   separate, after-the-flight run on real rendered frames.
+- **The frame detector finds the craters, not the perforations.** It scores all five crater sites above its 0.5 alert
+  threshold and none of the three perforations, although the flight rule confirms those three. In the A0514 frame its
+  highest score is 457 px from the site. Tears do not show in RGB and are judged in the thermal frame. Both results are
+  on screen and in `RESULTS.md`.
 - **Damage is not scaled up, and lighting is not tuned for detection** (D-apmc5-502). Telephoto frames use the fault
   pack's lighting preset for the site's family, as Group 1's renders do, not the mission's Sun. Crater and perforation
   sites are about 3 to 4 pixels across, so the crops are small on purpose.
@@ -59,6 +78,24 @@ Scope, stated plainly:
 - `../../sbatch/mission_demo/`: `demo.sh` (one entry point), `env.sh`, and the job scripts under `jobs/`.
 
 The study code is not edited: `dmg/`, `oa/` and the FINAL registry stay as tagged (`dmg-final-v1`).
+
+## How The Steps Fit
+
+Paths in the Writes column are under `MD_WORK`, which defaults to `/data/groups/autonomous/runs/mission-demo-$USER`.
+
+| `demo.sh` step | Code | Reads | Writes | Job |
+|---|---|---|---|---|
+| `setup` | `demo.sh`, `tools/schematic_geometry.py` | `MD_INPUTS` (stage 1 tables, PPO policies, detector data), the camera-navigation kit | `stage1/`, `policies/`, `detector/`, `assets/` | Runs in your shell |
+| `fly` | `demo/fly.py`, `demo/hover.py`, `dmg.mission` | Start, candidates, targets, cue table and policy of the chosen start | `missions/<name>/`, `frames/<name>/` | Batch partition, 7 slices, measured plan |
+| `smoke` | Same as `fly`, shortened | Same as `fly` | `missions/smoke-<time>/`, `frames/smoke-<time>/` | Interactive, 7 slices |
+| `folds` | `tools/detector_folds.py` | `detector/patches.npz` | `detector/folds/` | 3 slices |
+| `shots` | `tools/site_frames.py shots` | `missions/<name>/` | `site/<name>/shots.json` | 1 slice |
+| `check` | `tools/site_frames.py check` | One of Group 1's poses and its frame | `site-check/` | 6 slices |
+| `site` | `tools/site_frames.py render` | `shots.json`, Group 1's stage | `site/<name>/` (HdrColor, damaged and healthy) | 6 slices |
+| `score` | `tools/score_frames.py` | `site/<name>/`, `detector/folds/` | `site/<name>/scores.json`, score maps | 3 slices |
+| `lwir` | `tools/lwir_frames.py` | `missions/<name>/`, Group 1's LWIR scene | `lwir/<name>/` | 2 slices, Group 1's `jwst-dt` environment |
+| `chase`, `chase-all` | `camera_nav/tools/render_video_frames.py` | `missions/<name>/` | `chase/<name>/` | 6 slices |
+| `video` | `tools/compose.py` | All of the above, `assets/` | `out/<name>/` (1080p, 720p, `edit.json`) | CPU partition |
 
 ## Verification
 
@@ -87,7 +124,7 @@ Needs the camera-navigation runtime once per member (`autonomous/sbatch/camera_n
 
 ```bash
 DEMO=autonomous/sbatch/mission_demo/demo.sh
-$DEMO setup                                 # inputs -> MD_WORK; put the credited photo in MD_WORK/assets
+$DEMO setup                                 # inputs -> MD_WORK; copy eso0932a-milky-way.jpg from the run folder's assets/ to MD_WORK/assets
 $DEMO fly demo-a0507 dfin070 53 --hover-key A0507   # the mission, about 25 min on a quiet card, up to about 4 h when shared
 $DEMO folds                                 # detector fold models
 $DEMO shots demo-a0507
@@ -97,7 +134,13 @@ $DEMO lwir demo-a0507                     # thermal frames (2 slices)
 $DEMO chase-all demo-a0507                # third-person frames, three spans; resumable
 $DEMO video demo-a0507 --preview 3000,5900,6400
 $DEMO video demo-a0507                    # encode
+python3 autonomous/src/mission_demo/tools/results.py "$MD_WORK" demo-a0507 \
+  --reference /data/groups/autonomous/runs/damage-revisit-ccoffrant/missions/fc-ppo53-dfin070 > autonomous/src/mission_demo/RESULTS.md
 ```
+
+A full cut takes about 2.6 GB in `MD_WORK`, most of it telephoto frames. Set `MD_WORK` in your shell for the `results.py`
+line. `HdrColor` carries the camera exposure, so `site_frames.py` sets Group 1's (0.001953125 s, responsivity 1); without it
+the frames come out about 11 times brighter than theirs.
 
 Each step is one Slurm job; wait for one to finish before the next, or chain with `MD_SBATCH_OPTS=--dependency=afterok:<id>`.
 `fly` runs on the batch partition with the measured plan `../damage_revisit/plans/fly-camera.json`: the scheduler refuses a
