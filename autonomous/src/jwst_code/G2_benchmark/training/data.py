@@ -878,49 +878,33 @@ def _parts(image: np.ndarray, ids: np.ndarray, rng: np.random.Generator, config:
 
 
 def _move(array: np.ndarray, move: tuple, bilinear: bool = False) -> np.ndarray:
-    """array [N,H,W] or [N,H,W,C] shifted by (dy, dx) pixels, scaled by scale and turned by angle degrees about the
-    crop's centre: the output pixel at u comes from the input at R(-angle)(u - c - d) / scale + c. Bilinear for images
-    (rounded back to the array's integers), nearest neighbour for labels; 0 where the source falls outside the crop."""
+    """uint8 array [N,H,W] or [N,H,W,C] shifted by (dy, dx) pixels, scaled by scale and turned by angle degrees about
+    the crop's centre c: the output pixel centred at u comes from the input at R(-angle)(u - c - d) / scale + c (PIL's
+    affine transform, in pixel units). Bilinear for images, nearest neighbour for labels; 0 where the source falls
+    outside the crop."""
+    from PIL import Image
+
     dy, dx, scale, angle = move
-    tensor = torch.from_numpy(np.ascontiguousarray(array)).float()
-    if tensor.ndim == 4:
-        n, height, width, channels = tensor.shape
-        tensor = tensor.permute(0, 3, 1, 2).reshape(1, n * channels, height, width)
-    else:
-        (n, height, width), channels = tensor.shape, 0
-        tensor = tensor.reshape(1, n, height, width)
-    cos, sin = math.cos(math.radians(angle)), math.sin(math.radians(angle))
-    # affine_grid's normalized frame (x right, y down, -1..1 across the crop): input = A output + b.
-    theta = torch.tensor([[cos, sin, 0.0], [-sin, cos, 0.0]], dtype=torch.float64) / scale
-    shift = torch.tensor([2.0 * dx / width, 2.0 * dy / height], dtype=torch.float64)
-    theta[:, 2] = -(theta[:, :2] @ shift)
-    grid = torch.nn.functional.affine_grid(theta[None].float(), [1, tensor.shape[1], height, width],
-                                           align_corners=False)
-    out = torch.nn.functional.grid_sample(tensor, grid, mode="bilinear" if bilinear else "nearest",
-                                          padding_mode="zeros", align_corners=False)
-    out = out.reshape(n, channels, height, width).permute(0, 2, 3, 1) if channels else out.reshape(n, height, width)
-    if bilinear:
-        info = np.iinfo(array.dtype)
-        out = out.round().clamp(info.min, info.max)
-    return out.numpy().astype(array.dtype)
-
-
-def _impulse_peak(sigma: float) -> float:
-    """The centre value of gaussian_filter's response to a unit impulse at sigma, so a star's peak is its drawn peak."""
-    from scipy.ndimage import gaussian_filter
-
-    reach = int(math.ceil(4.0 * sigma)) + 1
-    impulse = np.zeros((2 * reach + 1, 2 * reach + 1), dtype=np.float32)
-    impulse[reach, reach] = 1.0
-    return float(gaussian_filter(impulse, sigma=sigma, mode="constant")[reach, reach])
+    height, width = array.shape[1], array.shape[2]
+    # Rounded to 12 places, so quarter turns are exact (cos 90 degrees is 6e-17 in floating point).
+    cos, sin = round(math.cos(math.radians(angle)), 12) / scale, round(math.sin(math.radians(angle)), 12) / scale
+    cx, cy = width / 2.0, height / 2.0
+    coefficients = (cos, sin, cx - cos * (cx + dx) - sin * (cy + dy),
+                    -sin, cos, cy + sin * (cx + dx) - cos * (cy + dy))
+    resample = Image.Resampling.BILINEAR if bilinear else Image.Resampling.NEAREST
+    out = np.empty_like(array)
+    for k, layer in enumerate(array):
+        moved = Image.fromarray(np.ascontiguousarray(layer)).transform((width, height), Image.Transform.AFFINE,
+                                                                       coefficients, resample=resample, fillcolor=0)
+        out[k] = np.asarray(moved)
+    return out
 
 
 def _background(images: np.ndarray, ids: np.ndarray, rng: np.random.Generator, config: dict) -> np.ndarray:
     """Stars, hot pixels and speckle on the background pixels (component id 0) of every uint8 HxWx3 image of the view,
-    one field for all of them (BACKGROUND_DEFAULTS). The same count of draws on rng every call (positions and
-    per-star values come from a child generator); the view is unchanged unless the draw with probability p fires."""
-    from scipy.ndimage import gaussian_filter
-
+    one field for all of them (BACKGROUND_DEFAULTS). Each star is a Gaussian stamp of peak 1 times its drawn peak and
+    tint; the speckle is grey. The same count of draws on rng every call (positions and per-star values come from a
+    child generator); the view is unchanged unless the draw with probability p fires."""
     fires = rng.random() < config["p"]
     density = math.exp(rng.uniform(*np.log(config["stars_per_mpix"])))
     sigma = rng.uniform(*config["star_sigma_px"])
@@ -931,31 +915,44 @@ def _background(images: np.ndarray, ids: np.ndarray, rng: np.random.Generator, c
         return images
     height, width = ids.shape
     mpix = height * width / 1e6
-    field = np.zeros((height, width, 3), dtype=np.float32)
+    field = np.zeros((3, height * width), dtype=np.float32)
     if stars := int(child.poisson(density * mpix)):
         ys, xs = child.integers(0, height, stars), child.integers(0, width, stars)
         peaks = np.exp(child.uniform(*np.log(config["star_peak"]), stars)).astype(np.float32)
         tints = (1.0 + config["star_tint"] * (2.0 * child.random((stars, 3)) - 1.0)).astype(np.float32)
-        np.add.at(field, (ys, xs), peaks[:, None] * tints)
-        field = gaussian_filter(field, sigma=(sigma, sigma, 0.0), mode="constant") / np.float32(_impulse_peak(sigma))
+        reach = int(math.ceil(3.0 * sigma))
+        oy, ox = np.mgrid[-reach:reach + 1, -reach:reach + 1]
+        stamp = np.exp(-(oy * oy + ox * ox) / (2.0 * sigma * sigma)).astype(np.float32).ravel()
+        py, px = (ys[:, None] + oy.ravel()[None]).ravel(), (xs[:, None] + ox.ravel()[None]).ravel()
+        inside = (py >= 0) & (py < height) & (px >= 0) & (px < width)
+        where = (py * width + px)[inside]
+        weight = (peaks[:, None] * stamp[None]).ravel()[inside]
+        star = np.repeat(np.arange(stars), stamp.size)[inside]
+        for channel in range(3):
+            field[channel] += np.bincount(where, weights=weight * tints[star, channel],
+                                          minlength=height * width).astype(np.float32)
     if spots := int(child.poisson(hot * mpix)):
-        ys, xs = child.integers(0, height, spots), child.integers(0, width, spots)
-        field[ys, xs] += child.uniform(0.3, 1.0, (spots, 1)).astype(np.float32)
+        where = child.integers(0, height, spots) * width + child.integers(0, width, spots)
+        field += np.bincount(where, weights=child.uniform(0.3, 1.0, spots),
+                             minlength=height * width).astype(np.float32)[None]
+    region = background.ravel()
+    add = field[:, region].T                                                   # [pixels, 3]
     if amplitude > 0:
-        field += np.float32(amplitude) * child.standard_normal(field.shape, dtype=np.float32) ** 2
-    field *= background[..., None]
-    return E.to_uint8(images.astype(np.float32) / 255.0 + field[None])
+        add += (np.float32(amplitude) * child.standard_normal(int(region.sum()), dtype=np.float32) ** 2)[:, None]
+    out = images.copy()
+    lifted = out[:, background].astype(np.int16) + np.rint(add * 255.0).astype(np.int16)[None]
+    out[:, background] = np.clip(lifted, 0, 255).astype(np.uint8)
+    return out
 
 
 def _reflections(images: np.ndarray, ids: np.ndarray, rng: np.random.Generator, config: dict) -> np.ndarray:
     """Smooth reflection fields on the parts named in config (REFLECTION_DEFAULTS), the same for every uint8 HxWx3
-    image of the view. The same count of draws on rng every call, every named part drawing whether present or not
-    (blob centres and sizes come from a child generator); the view is unchanged unless the draw with probability p
-    fires."""
+    image of the view, computed over each part's bounding box (separable spots, bands as sums of outer products). The
+    same count of draws on rng every call, every named part drawing whether present or not (blob centres and sizes
+    come from a child generator); the view is unchanged unless the draw with probability p fires."""
     fires = rng.random() < config["p"]
-    height, width = ids.shape
-    side = float(max(height, width))
-    out, grid = None, None
+    side = float(max(ids.shape))
+    out = None
     for part in config["parts"]:
         component = PART_NAMES.index(part) + 1
         blobs = int(rng.integers(config["blobs"][0], config["blobs"][1] + 1))
@@ -968,20 +965,27 @@ def _reflections(images: np.ndarray, ids: np.ndarray, rng: np.random.Generator, 
         region = ids == component
         if not fires or not region.any():
             continue
-        if out is None:
-            out = images.astype(np.float32) / 255.0
-            grid = np.mgrid[0:height, 0:width].astype(np.float32)
         ys, xs = np.nonzero(region)
+        top, left = int(ys.min()), int(xs.min())
+        gy = np.arange(top, int(ys.max()) + 1, dtype=np.float32)
+        gx = np.arange(left, int(xs.max()) + 1, dtype=np.float32)
         pick = child.integers(0, len(ys), blobs)
         radii = child.uniform(*config["blob_radius"], blobs) * side
-        field = np.zeros((height, width), dtype=np.float32)
+        field = np.zeros((len(gy), len(gx)), dtype=np.float32)
         for y, x, radius in zip(ys[pick], xs[pick], radii):
-            spot = np.exp(-((grid[0] - y) ** 2 + (grid[1] - x) ** 2) / np.float32(radius * radius))
-            field = np.maximum(field, spot)
-        if banded:
-            wave = (grid[1] * math.cos(angle) + grid[0] * math.sin(angle)) * np.float32(2.0 * math.pi / period)
-            field = np.maximum(field, 0.5 + 0.5 * np.sin(wave + np.float32(phase)))
-        weight = (np.float32(strength) * field[region])[:, None]
-        values = out[:, region]                                             # [N, pixels, 3]
-        out[:, region] = values * (1.0 - weight) if dark else 1.0 - (1.0 - values) * (1.0 - weight * tint)
-    return images if out is None else E.to_uint8(out)
+            inverse = np.float32(1.0 / (radius * radius))
+            field = np.maximum(field, np.outer(np.exp(-(gy - y) ** 2 * inverse), np.exp(-(gx - x) ** 2 * inverse)))
+        if banded:                                        # sin(k x cos a + k y sin a + phase), separated
+            k = 2.0 * math.pi / period
+            along_x = gx * np.float32(k * math.cos(angle))
+            along_y = gy * np.float32(k * math.sin(angle)) + np.float32(phase)
+            wave = np.outer(np.cos(along_y), np.sin(along_x)) + np.outer(np.sin(along_y), np.cos(along_x))
+            field = np.maximum(field, 0.5 + 0.5 * wave)
+        local = region[top:top + len(gy), left:left + len(gx)]
+        weight = (np.float32(strength) * field[local])[:, None]                # the part's pixels, row-major
+        if out is None:
+            out = images.copy()
+        values = out[:, region].astype(np.float32) / 255.0                     # [N, pixels, 3]
+        lit = values * (1.0 - weight) if dark else 1.0 - (1.0 - values) * (1.0 - weight * tint)
+        out[:, region] = E.to_uint8(lit)
+    return images if out is None else out
