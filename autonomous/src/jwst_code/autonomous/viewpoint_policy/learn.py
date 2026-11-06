@@ -8,6 +8,8 @@ data and episodes are identical and only floating-point reduction order may diff
 Large tasks (every atlas pose a candidate) hold (episodes, candidates, candidates) arrays in each environment pass;
 --chunk plays the same episodes that many at a time, so memory follows the chunk rather than the batch (0, the
 default, plays them all at once). --feature-noise (a FeatureNoise JSON) applies to the training commands only.
+--inspection (an InspectionEvidence, inspection.py) adds Christian's geometric and accepted coverage, per component
+and against his targets, to every evaluated episode (evaluate and expert only; it changes no episode).
 
 CLI (from the package root):
     python -m autonomous.viewpoint_policy.learn bc --atlas A --model M --variants raster ... --out RUN
@@ -36,6 +38,7 @@ import torch
 from autonomous.evaluation.artifact_io import atomic_json
 from autonomous.viewpoint_policy.atlas import CLASSES, Atlas
 from autonomous.viewpoint_policy.env import EpisodeSettings, FeatureNoise, ViewpointEpisodes
+from autonomous.viewpoint_policy.inspection import InspectionEvidence
 from autonomous.viewpoint_policy.policy import PolicyEnsemble, SetPolicy
 
 
@@ -95,10 +98,12 @@ def episode_results(env: ViewpointEpisodes) -> list[dict]:
     regions = env.region_coverage().cpu().numpy()
     subset = env.subset.cpu().numpy()
     mission = env.mission_coverage().cpu().numpy() if env.mission_tracked else None
+    ledgers = [x.cpu().numpy() for x in env.inspection_coverage()] if env.inspection is not None else None
     return [{"seed": int(env.seeds[n]), "coverage": float(regions[n].mean()), "views": int(env.steps[n]),
              "travel_m": float(env.travel[n]), **{f"coverage_{name}": float(regions[n, r])
                                                     for r, name in enumerate(CLASSES)},
              **({"mission_coverage": float(mission[n])} if mission is not None else {}),
+             **(env.inspection.ledger(ledgers[0][n], ledgers[1][n]) if ledgers is not None else {}),
              "poses": " ".join(str(int(subset[n, k])) for k in env.path[n])}
             for n in range(env.n)]
 
@@ -323,6 +328,9 @@ def main(argv=None) -> int:
     parser.add_argument("--feature-noise", type=Path,
                         help="FeatureNoise JSON (per-family drop, extra, centroid_sd, fraction_log_sd and "
                              "extra_fraction); the training commands only")
+    parser.add_argument("--inspection", type=Path,
+                        help="InspectionEvidence of this atlas (inspection.py): report Christian's geometric and "
+                             "accepted coverage of every episode (evaluate and expert only)")
     parser.add_argument("--init", type=Path, help="policy checkpoint to start PPO from")
     parser.add_argument("--policy", type=Path, nargs="+",
                         help="policy checkpoint to evaluate; several make a seed ensemble (mean action probabilities)")
@@ -342,12 +350,17 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     if args.chunk < 0:
         parser.error("--chunk must be 0 (all at once) or a positive number of episodes")
+    if args.inspection is not None and args.command not in ("evaluate", "expert"):
+        parser.error("--inspection reports evaluated episodes (evaluate and expert); training never reads it")
     atlas = Atlas.load(args.atlas)
     settings = _settings(args)
-    env = ViewpointEpisodes(atlas, args.model, settings, args.device)
+    inspection = InspectionEvidence.load(args.inspection) if args.inspection is not None else None
+    env = ViewpointEpisodes(atlas, args.model, settings, args.device, inspection=inspection)
     started = time.perf_counter()
     meta = {"atlas": atlas.provenance.get("file"), "atlas_sha256": atlas.provenance.get("sha256"),
             "model": args.model, "settings": asdict(settings), "seed": args.seed, "device": args.device}
+    if inspection is not None:
+        meta["inspection"] = {"file": inspection.provenance["file"], "sha256": inspection.provenance["sha256"]}
     if settings.noise is not None:
         meta["feature_noise"] = {"file": str(args.feature_noise.resolve()),
                                  "sha256": hashlib.sha256(args.feature_noise.read_bytes()).hexdigest()}
@@ -395,8 +408,11 @@ def main(argv=None) -> int:
     label = (str(args.policy[0]) if len(args.policy) == 1 else [str(p) for p in args.policy]) if policy else args.command
     mission = ({"mission_coverage": float(np.mean([r["mission_coverage"] for r in results]))}
                if "mission_coverage" in results[0] else {})
+    ledgers = {key: float(np.mean([r[key] for r in results]))
+               for key in ("geometric_coverage", "accepted_coverage", "targets_met", "all_targets_met")
+               if key in results[0]}
     print(json.dumps({"episodes": len(results), "coverage": float(np.mean([r["coverage"] for r in results])),
-                      **mission, "policy": label, **meta}), flush=True)
+                      **mission, **ledgers, "policy": label, **meta}), flush=True)
     return 0
 
 

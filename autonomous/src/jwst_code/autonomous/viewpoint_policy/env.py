@@ -25,6 +25,10 @@ One episode, fully determined by its seed:
   It is geometry only: the start pose and every great-circle arc flown add the patches within the angle of them.
   With mission_weight > 0 it also enters the reward (weight x new share) and the expert's score, and the policy
   observes the mission coverage so far (global) and each candidate's new share along the arc to it (candidate).
+- Christian's inspection ledgers (reported when an InspectionEvidence is given, inspection.py): per component of his
+  task, the external area his geometric rule credits over the views taken, and the area his RGB assessor accepts in
+  the image each view was read from (the candidate's own variant). Reporting only: observations, rewards, the expert
+  and every episode are the same with and without it.
 
 Observation, image plus state and no truth (global_size and candidate_size give the widths):
 - global: budget left, views taken, the current image's features, and per family the largest fraction seen so far,
@@ -48,6 +52,7 @@ import numpy as np
 import torch
 
 from autonomous.viewpoint_policy.atlas import CLASSES, FEATURE_SIZE, Atlas
+from autonomous.viewpoint_policy.inspection import InspectionEvidence
 
 
 FAMILIES = len(CLASSES)
@@ -206,7 +211,8 @@ def random_rotation(rng: np.random.Generator) -> np.ndarray:
 class ViewpointEpisodes:
     """N episodes in parallel on one atlas and one perception model's features (torch, any device)."""
 
-    def __init__(self, atlas: Atlas, model: str, settings: EpisodeSettings, device="cpu"):
+    def __init__(self, atlas: Atlas, model: str, settings: EpisodeSettings, device="cpu",
+                 inspection: InspectionEvidence | None = None):
         if model not in atlas.features:
             raise ValueError(f"The atlas holds no features of perception model {model!r}")
         missing = [v for v in settings.variants if v not in atlas.features[model]]
@@ -236,6 +242,16 @@ class ViewpointEpisodes:
             arcs = arc_coverage(atlas.directions, fibonacci_sphere(settings.mission_patches),
                                 settings.mission_half_angle_deg)
             self.mission_arc = torch.as_tensor(arcs, device=self.device)                   # (D, D, P) bool
+        self.inspection = inspection
+        if inspection is not None:                           # Christian's ledgers: reported, never used
+            inspection.check_atlas(atlas)
+            missing = [v for v in settings.variants if v not in inspection.accepted]
+            if missing:
+                raise ValueError(f"The inspection evidence holds no accepted masks of {missing}")
+            self.ins_geometric = torch.as_tensor(inspection.geometric, device=self.device)               # (D, S)
+            self.ins_accepted = torch.stack([torch.as_tensor(inspection.accepted[v], device=self.device)
+                                             for v in settings.variants])                             # (V, D, S)
+            self.ins_weights = torch.as_tensor(inspection.weights(), dtype=torch.float64, device=self.device)
 
     # ----------------------------------------------------------------------------------------------------
     # Reset, step and the truth
@@ -253,6 +269,7 @@ class ViewpointEpisodes:
         self.subset = torch.as_tensor(np.stack(subsets), device=self.device)
         self.rotation = torch.as_tensor(np.stack(rotations), dtype=torch.float32, device=self.device)
         variant = torch.as_tensor(np.stack(variants), device=self.device)
+        self.variant = variant                                                             # (N, K) index
         self.cand_features = self.features[variant, self.subset]                          # (N, K, F)
         if settings.noise is not None:          # its own stream: the same episode with and without the noise
             noisy = np.stack([settings.noise.apply(features, np.random.default_rng([int(seed), NOISE_STREAM]))
@@ -277,6 +294,9 @@ class ViewpointEpisodes:
         self.toward = torch.stack([image_x * scale, image_y * scale], -1)                 # (N, j, k, 2) unit or 0
         self.visited = torch.zeros(self.n, k, dtype=torch.bool, device=self.device)
         self.covered = torch.zeros(self.n, self.visible.shape[1], device=self.device)
+        if self.inspection is not None:
+            self.ins_geometric_seen = torch.zeros(self.n, self.visible.shape[1], dtype=torch.bool, device=self.device)
+            self.ins_accepted_seen = torch.zeros_like(self.ins_geometric_seen)
         self.budget = torch.full((self.n,), float(settings.travel_budget_m), device=self.device)
         self.steps = torch.zeros(self.n, dtype=torch.long, device=self.device)
         self.travel = torch.zeros(self.n, device=self.device)
@@ -323,6 +343,9 @@ class ViewpointEpisodes:
         self.visited[arange[rows], index[rows]] = True
         pose = self.subset[arange, index]
         self.covered = torch.where(rows[:, None], torch.maximum(self.covered, self.visible[pose]), self.covered)
+        if self.inspection is not None:                      # each view is a capture read in its own variant
+            self.ins_geometric_seen |= self.ins_geometric[pose] & rows[:, None]
+            self.ins_accepted_seen |= self.ins_accepted[self.variant[arange, index], pose] & rows[:, None]
         self.steps = self.steps + rows.long()
 
     def move_cost(self) -> torch.Tensor:
@@ -345,6 +368,11 @@ class ViewpointEpisodes:
         share = (self.onehot @ (1.0 / self.counts)) / FAMILIES                            # (S,): a sample's coverage
         every = ((1.0 - self.covered) * share) @ self.visible.T                           # (N, D): every atlas pose
         return torch.gather(every, 1, self.subset)
+
+    def inspection_coverage(self) -> tuple[torch.Tensor, torch.Tensor]:
+        """((N, C) geometric, (N, C) accepted): per component of Christian's task, the share of its external area his
+        ledgers credit over the views taken so far (episodes with inspection evidence only)."""
+        return (self.ins_geometric_seen.double() @ self.ins_weights, self.ins_accepted_seen.double() @ self.ins_weights)
 
     def mission_coverage(self) -> torch.Tensor:
         """(N,) the share of the mission's coverage patches seen so far (tracked episodes only)."""

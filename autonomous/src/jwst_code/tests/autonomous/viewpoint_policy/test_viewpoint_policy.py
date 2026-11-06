@@ -2,6 +2,7 @@
 attitude, observations that never carry the truth, the expert, and BC/PPO training and paired evaluation (CPU)."""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 
@@ -15,6 +16,7 @@ from autonomous.viewpoint_policy import learn  # noqa: E402
 from autonomous.viewpoint_policy.atlas import CLASSES, FEATURE_SIZE, Atlas, mask_features  # noqa: E402
 from autonomous.viewpoint_policy.env import (  # noqa: E402
     CANDIDATE_SIZE, FAMILIES, GLOBAL_SIZE, EpisodeSettings, FeatureNoise, ViewpointEpisodes, random_rotation)
+from autonomous.viewpoint_policy.inspection import InspectionEvidence  # noqa: E402
 from autonomous.viewpoint_policy.policy import PolicyEnsemble, SetPolicy  # noqa: E402
 
 
@@ -600,3 +602,121 @@ def test_mask_features_after_cleanup_lose_the_specks_only():
     assert plain[3 * 6] > 0 and cleaned[3 * 6:3 * 7].tolist() == [0.0, 0.0, 0.0]     # the sensor speck is gone
     assert cleaned[3 * 2] == pytest.approx(2400 / mask.size)                          # the sunshield regains it
     assert np.array_equal(mask_features(mask, 0), plain)
+
+
+# ========================================================================================================
+# CHRISTIAN'S INSPECTION LEDGERS (inspection.py): reported per episode, never used
+# ========================================================================================================
+def synthetic_evidence(atlas, seed=5, variants=("raster", "rt", "pt")) -> InspectionEvidence:
+    """Four components over seven families (the eighth outside them), most samples external, geometric masks within
+    the atlas's visibility and accepted masks within those."""
+    rng = np.random.default_rng(seed)
+    region = np.asarray(atlas.sample_region)
+    component = np.array([0, 0, 1, 1, 2, 2, 3, -1])[region]
+    external = rng.random(len(region)) < 0.9
+    geometric = atlas.visible & (external & (component >= 0))[None] & (rng.random(atlas.visible.shape) < 0.8)
+    accepted = {v: geometric & (rng.random(geometric.shape) < p) for v, p in zip(variants, (0.5, 0.4, 0.3))}
+    names = ("a", "b", "c", "d")
+    targets = {name: {"geometric_fraction": 0.5, "accepted_fraction": 0.2} for name in names}
+    return InspectionEvidence(np.asarray(atlas.directions), region, component, names,
+                              rng.uniform(0.5, 2.0, len(region)), external, geometric, accepted, targets,
+                              {"kind": "synthetic"})
+
+
+def test_inspection_ledgers_are_the_area_union_over_the_views_taken():
+    atlas = synthetic_atlas(noise=0.1)
+    evidence = synthetic_evidence(atlas)
+    names = ("rt", "pt")
+    env = ViewpointEpisodes(atlas, "m", settings(variants=names), inspection=evidence)
+    run(env, [3, 4, 5], lambda e: e.expert_actions())
+    geometric, accepted = (x.numpy() for x in env.inspection_coverage())
+    weights = evidence.weights()
+    assert np.allclose(weights.sum(0), 1.0) and not weights[evidence.component < 0].any()
+    subset, variant = env.subset.numpy(), env.variant.numpy()
+    rows = learn.episode_results(env)
+    for n in range(env.n):
+        seen_g = np.zeros(atlas.visible.shape[1], dtype=bool)
+        seen_a = seen_g.copy()
+        for k in env.path[n]:                        # every view taken, read in its own variant
+            seen_g |= evidence.geometric[subset[n, k]]
+            seen_a |= evidence.accepted[names[variant[n, k]]][subset[n, k]]
+        assert np.allclose(geometric[n], seen_g @ weights) and np.allclose(accepted[n], seen_a @ weights)
+        assert np.all(accepted[n] <= geometric[n] + 1e-12)
+        met = sum((seen_g @ weights)[c] >= 0.5 and (seen_a @ weights)[c] >= 0.2 for c in range(4))
+        assert rows[n]["geometric_coverage"] == pytest.approx((seen_g @ weights).mean())
+        assert rows[n]["accepted_d"] == pytest.approx((seen_a @ weights)[3])
+        assert rows[n]["targets_met"] == met and rows[n]["all_targets_met"] == int(met == 4)
+
+
+def test_inspection_ledgers_change_no_episode():
+    atlas = synthetic_atlas(noise=0.1)
+    plain = ViewpointEpisodes(atlas, "m", settings(variants=("rt",)))
+    scored = ViewpointEpisodes(atlas, "m", settings(variants=("rt",)), inspection=synthetic_evidence(atlas))
+    plain.reset([1, 2])
+    scored.reset([1, 2])
+    while not bool(plain.done.all()):
+        for x, y in zip(plain.observe(), scored.observe()):
+            assert torch.equal(x, y)
+        action = plain.expert_actions()
+        assert torch.equal(action, scored.expert_actions())
+        r1, _ = plain.step(action)
+        r2, _ = scored.step(action)
+        assert torch.equal(r1, r2)
+    for x, y in zip(learn.episode_results(plain), learn.episode_results(scored)):
+        assert {key: value for key, value in y.items() if key in x} == x
+        assert "geometric_coverage" in y and "geometric_coverage" not in x
+
+
+def test_accepted_coverage_reads_each_view_in_its_own_variant():
+    atlas = synthetic_atlas(noise=0.1)
+    evidence = synthetic_evidence(atlas)
+    evidence.accepted["rt"] = evidence.geometric.copy()          # every geometric sample accepted in real time
+    evidence.accepted["pt"] = np.zeros_like(evidence.geometric)  # none under path tracing
+    rt = ViewpointEpisodes(atlas, "m", settings(variants=("rt",)), inspection=evidence)
+    pt = ViewpointEpisodes(atlas, "m", settings(variants=("pt",)), inspection=evidence)
+    run(rt, [6, 7], first_allowed)
+    run(pt, [6, 7], first_allowed)                               # the same views: first_allowed reads no image
+    (g_rt, a_rt), (g_pt, a_pt) = rt.inspection_coverage(), pt.inspection_coverage()
+    assert torch.allclose(g_rt, g_pt) and torch.allclose(a_rt, g_rt) and not bool(a_pt.any())
+
+
+def test_inspection_reaches_evaluation_and_never_training(tmp_path, capsys):
+    path, evidence_path = tmp_path / "atlas.npz", tmp_path / "evidence.npz"
+    atlas = synthetic_atlas(noise=0.1)
+    atlas.save(path)
+    synthetic_evidence(atlas).save(evidence_path)
+    common = ["--atlas", str(path), "--model", "m", "--candidates", "24", "--budget-m", "150", "--device", "cpu"]
+    assert learn.main(["expert", *common, "--variants", "pt", "--episodes", "4", "--inspection", str(evidence_path),
+                       "--out", str(tmp_path / "e.csv")]) == 0
+    record = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert 0.0 < record["geometric_coverage"] <= 1.0 and 0.0 <= record["accepted_coverage"] <= record["geometric_coverage"]
+    assert record["inspection"]["sha256"] == hashlib.sha256(evidence_path.read_bytes()).hexdigest()
+    header = (tmp_path / "e.csv").read_text(encoding="utf-8").splitlines()[0].split(",")
+    assert {"geometric_a", "accepted_d", "targets_met", "all_targets_met"} <= set(header)
+    with pytest.raises(SystemExit):
+        learn.main(["bc", *common, "--inspection", str(evidence_path), "--bc-iterations", "1", "--out",
+                    str(tmp_path / "run")])
+
+
+def test_inspection_evidence_is_checked_against_the_atlas_and_itself(tmp_path):
+    atlas = synthetic_atlas(noise=0.1)
+    evidence = synthetic_evidence(atlas)
+    evidence.save(tmp_path / "evidence.npz")
+    again = InspectionEvidence.load(tmp_path / "evidence.npz")
+    assert np.array_equal(again.geometric, evidence.geometric) and np.array_equal(again.accepted["pt"],
+                                                                                 evidence.accepted["pt"])
+    assert again.components == evidence.components and again.targets == evidence.targets
+    assert again.provenance["kind"] == "synthetic" and len(again.provenance["sha256"]) == 64
+    with pytest.raises(ValueError):                              # built for another atlas
+        ViewpointEpisodes(synthetic_atlas(directions=48, noise=0.1), "m", settings(), inspection=evidence)
+    partial = synthetic_evidence(atlas, variants=("raster", "rt"))
+    with pytest.raises(ValueError):                              # no accepted masks of a variant the episodes read
+        ViewpointEpisodes(atlas, "m", settings(variants=("pt",)), inspection=partial)
+    fields = (evidence.directions, evidence.sample_region, evidence.component, evidence.components, evidence.area_m2,
+              evidence.external)
+    with pytest.raises(ValueError):                              # accepted outside geometric
+        InspectionEvidence(*fields, evidence.geometric, {"pt": evidence.geometric | atlas.visible}, evidence.targets)
+    outside = evidence.geometric.copy()
+    outside[:, np.flatnonzero(evidence.component < 0)[0]] = True
+    with pytest.raises(ValueError):                              # a sample outside the components never counts
+        InspectionEvidence(*fields, outside, {}, evidence.targets)
