@@ -10,6 +10,9 @@ capture-source schema and lighting checks. With --normal-maps the Inspector's Om
 each target material's MDL normal image (Group 1's membrane wrinkle and MLI crinkle detail maps) is wired into its
 preview normal exactly as the MDL reads it (detail_normal_plan); the Inspector's OmniSurface normal image stays
 omitted (NORMAL_MAP_SCOPE, in the receipt). Without it no preview normal is connected.
+With --scene-version v3 or v4 the capture's v2 scene first takes that Group 1 version's changes (capture.scene_versions:
+v3 reads the detail normal images raw, v4 also rebinds the silver-MLI parts to black Kapton), so the later version's
+appearance renders from the v2 captures; the receipt records every change and the derivation files.
 
 Writes <output>/raster_material_stage.usdc, then material_recovery.json last: the receipt is the only completion
 marker. A stage without a receipt is an interrupted attempt and is rebuilt, so a requeued job simply reruns; an output
@@ -30,6 +33,7 @@ import sys
 import uuid
 
 from autonomous.evaluation.artifact_io import atomic_json
+from G2_benchmark.capture import scene_versions
 from G2_benchmark.capture.source_index import file_sha256, load_source
 
 
@@ -91,8 +95,13 @@ NORMAL_MAP_SCOPE = ("target materials: each MDL normal image as materials[].deta
 # ========================================================================================================
 # ENTRY POINTS: RECOVER ONE CAPTURE SOURCE, OPEN A COMPLETED STAGE AND COMMAND LINE
 # ========================================================================================================
-def recover_preview_materials(source_dir, output_dir, *, normal_maps: bool = False) -> dict:
+def recover_preview_materials(source_dir, output_dir, *, normal_maps: bool = False, scene_version: str | None = None,
+                              scenes=scene_versions.SCENES) -> dict:
     """Write the Raster material stage, then its receipt, for one capture source; return the receipt.
+
+    scene_version (v3 or v4) applies that Group 1 version's changes to the capture's v2 scene first
+    (capture.scene_versions, read from scenes; the RTX scene-version check applies the same), so the materials
+    recovered are those version's bindings and normal-image colour spaces; the receipt records every change.
 
     normal_maps keeps the Inspector's authored OmniPBR normal textures and wires each target material's MDL normal
     image into its preview normal (recorded per material as 'detail_normal'); off, no preview normal is connected
@@ -115,6 +124,8 @@ def recover_preview_materials(source_dir, output_dir, *, normal_maps: bool = Fal
     session = Sdf.Layer.CreateAnonymous("raster_material_session.usda")
     stage = Usd.Stage.Open(Sdf.Layer.FindOrOpen(str(scene_path)), session)
     stage.SetEditTarget(session)
+    changes = scene_versions.corrections(scene_version, scenes) if scene_version else None
+    applied = scene_versions.apply(stage, changes) if changes else []
     before = _nonmaterial_sha256(stage)
     recovered = [_recover_material(stage, destination, material, candidates, inspector_asset=assets[1],
                                    bindings=bindings, normal_maps=normal_maps)
@@ -134,6 +145,8 @@ def recover_preview_materials(source_dir, output_dir, *, normal_maps: bool = Fal
         "source_scene_sha256": manifest["scene_sha256"], "source_capture_run_id": manifest["capture_run_id"],
         "requires_visual_qualification": True, "appearance_equivalent_to_mdl": False,
         "normal_maps": bool(normal_maps), "normal_map_scope": NORMAL_MAP_SCOPE if normal_maps else None,
+        "scene_version": scene_version, "scene_changes": applied,
+        "scene_derivations": changes["derivations"] if changes else [],
         "nonmaterial_sha256_before": before, "nonmaterial_sha256_after": after,
         "materials": recovered, "count": len(recovered),
         "private_stage": str(stage_path), "private_stage_sha256": stage_sha256,
@@ -168,9 +181,15 @@ def main(argv=None) -> int:
     parser.add_argument("--normal-maps", action="store_true",
                         help="keep the Inspector's normal textures and wire the targets' MDL detail normal maps "
                              "(default: off)")
+    parser.add_argument("--scene-version", choices=sorted(set(scene_versions.DERIVATIONS) - {"v2"}),
+                        help="apply this Group 1 scene version's changes to the capture's v2 scene first "
+                             "(default: the capture's own scene)")
+    parser.add_argument("--scenes", type=Path, default=scene_versions.SCENES,
+                        help="Group 1's scene versions folder (each holds DERIVATION.json)")
     args = parser.parse_args(argv)
     try:
-        receipt = recover_preview_materials(args.source, args.output, normal_maps=args.normal_maps)
+        receipt = recover_preview_materials(args.source, args.output, normal_maps=args.normal_maps,
+                                            scene_version=args.scene_version, scenes=args.scenes)
     except (OSError, ValueError, KeyError, RuntimeError) as error:  # pxr Tf.ErrorException is a RuntimeError.
         parser.exit(1, f"Material recovery: {error}\n")
     print(json.dumps({key: receipt[key] for key in ("private_stage", "private_stage_sha256", "count")}))

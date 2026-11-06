@@ -702,3 +702,65 @@ def test_mdl_preview_plan_maps_only_explicit_inputs():
         mdl_preview_plan("OmniGlass", surface_inputs, normal_maps=False)
     with pytest.raises(ValueError, match="Missing authored core material parameters"):
         mdl_preview_plan("OmniPBR", {"metallic_constant": 1.0}, normal_maps=False)
+
+
+# ========================================================================================================
+# SCENE VERSIONS: GROUP 1'S LATER CHANGES APPLIED BEFORE RECOVERY
+# ========================================================================================================
+def write_derivations(folder):
+    """v3 and v4 DERIVATION.json records in the publications' format, naming this fixture's prims: v3 tags the
+    membrane's normal image raw, v4 rebinds the gold panel to the black Kapton tape."""
+    (folder / "v3").mkdir(parents=True)
+    (folder / "v4").mkdir(parents=True)
+    (folder / "v3" / "DERIVATION.json").write_text(json.dumps({"tagged_inputs": [{
+        "path": "/World/Looks/MeasuredMaterials/aluminised_kapton_membrane{materialModel=mdl}MdlShader"
+                ".inputs:geometry_normal_image", "input": "geometry_normal_image"}]}), encoding="utf-8")
+    (folder / "v4" / "DERIVATION.json").write_text(json.dumps({"corrections": [{
+        "prim": "/World/Structure/GoldPanel", "from": "/World/Looks/MeasuredMaterials/gold_overcoated",
+        "to": "/World/Looks/MeasuredMaterials/black_kapton_tape"}]}), encoding="utf-8")
+    return folder
+
+
+def bound_material(stage, path):
+    material, _ = UsdShade.MaterialBindingAPI(stage.GetPrimAtPath(path)).ComputeBoundMaterial()
+    return str(material.GetPath())
+
+
+def test_a_scene_version_rebinds_and_retags_before_recovery_and_records_it(capture, tmp_path):
+    scenes = write_derivations(tmp_path / "versions")
+    receipt = recover_preview_materials(capture.source, capture.output, normal_maps=True, scene_version="v4",
+                                        scenes=scenes)
+    stage = Usd.Stage.Open(str(capture.output / STAGE_FILE))
+    assert bound_material(stage, f"{ENV}/Structure/GoldPanel") == TAPE        # v4: the panel wears the tape
+    assert bound_material(stage, f"{ENV}/Structure/TapedPanel") == GOLD       # gold stays where v4 leaves it
+    assert surface(stage, TAPE).GetInput("diffuseColor").Get() == Gf.Vec3f(*TAPE_PREVIEW["diffuseColor"])
+    texture, _, _, _ = normal_network(stage, KAPTON)                         # v3: the image is read raw, as RTX does
+    assert texture.GetInput("sourceColorSpace").Get() == "raw"
+    rows = {row["destination"]: row for row in receipt["materials"]}
+    assert (rows[KAPTON]["detail_normal"]["color_space"], rows[KAPTON]["detail_normal"]["source_color_space"]) == (
+        "raw", "raw")
+    assert receipt["scene_version"] == "v4"
+    assert [(c["kind"], c["prim"]) for c in receipt["scene_changes"]] == [
+        ("tag raw", f"{KAPTON}/MdlShader"), ("rebind", f"{ENV}/Structure/GoldPanel")]
+    assert receipt["scene_changes"][1]["from"] == [GOLD] and receipt["scene_changes"][1]["to"] == TAPE
+    assert [d["version"] for d in receipt["scene_derivations"]] == ["v3", "v4"]
+    assert receipt["nonmaterial_sha256_before"] == receipt["nonmaterial_sha256_after"]   # recovery adds no change
+    assert stage_receipt(capture.output / STAGE_FILE) == receipt
+    # The capture's own scene: nothing applied, the panel keeps its gold, the image is read as sRGB.
+    plain = recover_preview_materials(capture.source, tmp_path / "plain", normal_maps=True)
+    assert plain["scene_version"] is None and plain["scene_changes"] == [] and plain["scene_derivations"] == []
+    stage = Usd.Stage.Open(str(tmp_path / "plain" / STAGE_FILE))
+    assert bound_material(stage, f"{ENV}/Structure/GoldPanel") == GOLD
+    assert normal_network(stage, KAPTON)[0].GetInput("sourceColorSpace").Get() == "sRGB"
+
+
+def test_a_scene_version_that_does_not_match_the_capture_is_refused(capture, tmp_path):
+    scenes = write_derivations(tmp_path / "versions")
+    record = json.loads((scenes / "v4" / "DERIVATION.json").read_text(encoding="utf-8"))
+    record["corrections"][0]["from"] = "/World/Looks/MeasuredMaterials/aluminised_kapton_membrane"   # not its own
+    (scenes / "v4" / "DERIVATION.json").write_text(json.dumps(record), encoding="utf-8")
+    with pytest.raises(ValueError, match="bound to"):
+        recover_preview_materials(capture.source, capture.output, scene_version="v4", scenes=scenes)
+    assert not (capture.output / material_stage.RECEIPT_FILE).exists()
+    with pytest.raises(ValueError, match="Unknown scene version"):
+        recover_preview_materials(capture.source, tmp_path / "other", scene_version="v9", scenes=scenes)

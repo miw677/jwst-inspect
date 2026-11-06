@@ -1,6 +1,7 @@
 """Scene-version check (G2_benchmark.raster.scene_version_check, G2_benchmark.eval.scene_version_score): Group 1's
 recorded changes applied to a capture's scene by unique path suffix, with every mismatch refused, and the paired
 per-frame difference with its bootstrap interval."""
+import csv
 import json
 
 import numpy as np
@@ -85,3 +86,18 @@ def test_the_paired_difference_skips_undefined_frames_and_brackets_its_mean():
     assert result["mean"] == pytest.approx(np.nanmean(a - b))
     assert result["ci95"][0] < result["mean"] < result["ci95"][1] and result["ci95"][0] > 0
     assert paired_difference(a, b, draws) == result                  # the same draws, the same interval
+
+
+def test_the_frames_are_one_splits_rt_frames_of_the_capture_every_kth(tmp_path):
+    check = scene_version_module()
+    rows = [{"split": split, "renderer": renderer, "capture_run_id": capture, "frame_id": frame}
+            for capture in ("capture_a", "capture_b") for split, frames in (("val", (5, 1, 3, 9)), ("test", (2, 4)))
+            for frame in frames for renderer in ("rt", "pt", "raster")]
+    with (tmp_path / "rows.csv").open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    assert check.val_frames(tmp_path, "capture_a", 1) == [1, 3, 5, 9]          # val, every frame, in order
+    assert check.val_frames(tmp_path, "capture_a", 2) == [1, 5]
+    assert check.val_frames(tmp_path, "capture_b", 1, "test") == [2, 4]
+    assert check.val_frames(tmp_path, "capture_c", 1) == []

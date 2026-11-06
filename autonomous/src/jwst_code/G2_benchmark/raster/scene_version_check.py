@@ -6,7 +6,8 @@ as the two publications' DERIVATION.json records list them (matched by path suff
 scene under its own root; every match must be unique). Real time (4 subframes) and path traced (128 samples, denoiser
 off, 4 bounces), as the atlas renders.
 
-Frames: the dataset's val frames of the capture, every --every-th of them in frame order (deterministic).
+Frames: the dataset's frames of the capture in one split (--split, default val), every --every-th of them in frame
+order (deterministic); --versions v4 renders v4 alone (every frame of a split, for a v4 dataset).
 Writes OUT/<capture>/{v2,v4}/{rt,pt}/frame_<id>.png and OUT/<capture>/renders.json (frames, settings, every
 override applied with its from and to). The originals and the labels stay in the capture source.
 
@@ -14,7 +15,8 @@ Scored by G2_benchmark.eval.scene_version_score. First used 2026-11-06 on two va
 frames): the changes show in the pixels, and no model's accuracy moved by more than about 1.3 points.
 
 Usage (package root, Isaac Lab python, GPU):
-  python -m G2_benchmark.raster.scene_version_check OUT CAPTURE_RUN --every K [--g2-root DIR] [--dataset DIR] [--scenes DIR]
+  python -m G2_benchmark.raster.scene_version_check OUT CAPTURE_RUN --every K [--split val] [--versions v2 v4]
+      [--g2-root DIR] [--dataset DIR] [--scenes DIR]
 (--g2-root: the G2_model_output folder holding datasets/ and captures/sources/; default under default_output_root())
 """
 import argparse
@@ -27,6 +29,7 @@ import numpy as np
 from PIL import Image
 
 from autonomous.evaluation.artifact_io import atomic_json
+from G2_benchmark.capture.scene_versions import SCENES, apply, corrections, unique_suffix  # noqa: F401 (its API)
 from G2_benchmark.capture.source_index import load_source
 from G2_benchmark.raster import rtx_calibration as C
 
@@ -35,7 +38,6 @@ def g2_root() -> Path:
     from interface.task_storage import default_output_root
 
     return Path(default_output_root()) / "G2_model_output"
-SCENES = Path("/data/shared/assets/digital_twin/jwst_inspect_scene/versions")
 PT_SETTINGS = {"/rtx/pathtracing/optixDenoiser/enabled": False, "/rtx/pathtracing/spp": 128,
                "/rtx/pathtracing/totalSpp": 128, "/rtx/pathtracing/maxBounces": 4}
 MODES = {"rt": "RealTimePathTracing", "pt": "PathTracing"}
@@ -56,47 +58,16 @@ def set_mode(session, mode):
         session.app.update()
 
 
-def unique_suffix(paths: list[str], published: str) -> str:
-    suffix = published[len("/World"):] if published.startswith("/World/") else published
-    hits = [p for p in paths if p.endswith(suffix)]
-    if len(hits) != 1:
-        raise ValueError(f"{published}: {len(hits)} prims end with {suffix} in the capture's scene")
-    return hits[0]
-
-
 def apply_v4(stage, scenes: Path) -> list[dict]:
-    """v3's tagged inputs and v4's rebinds, authored in the stage's current edit target (the session layer)."""
-    v3 = json.loads((scenes / "v3" / "DERIVATION.json").read_text(encoding="utf-8"))
-    v4 = json.loads((scenes / "v4" / "DERIVATION.json").read_text(encoding="utf-8"))
-    paths = [str(prim.GetPath()) for prim in stage.Traverse()]
-    applied = []
-    for tag in v3.get("tagged_inputs", []):
-        material, rest = tag["path"].split("{", 1)
-        shader = rest.split("}", 1)[1].split(".inputs:")[0]
-        prim_path = unique_suffix(paths, f"{material}/{shader}")
-        attribute = stage.GetPrimAtPath(prim_path).GetAttribute(f"inputs:{tag['input']}")
-        if not attribute or not attribute.IsValid():
-            raise ValueError(f"{prim_path} has no inputs:{tag['input']}")
-        before = attribute.GetColorSpace()
-        attribute.SetColorSpace("raw")
-        applied.append({"kind": "tag raw", "prim": prim_path, "input": tag["input"], "from": before, "to": "raw"})
-    for correction in v4.get("corrections", []):
-        prim_path = unique_suffix(paths, correction["prim"])
-        target = unique_suffix(paths, correction["to"])
-        relationship = stage.GetPrimAtPath(prim_path).GetRelationship("material:binding")
-        if not relationship:
-            raise ValueError(f"{prim_path} has no material:binding")
-        before = [str(t) for t in relationship.GetTargets()]
-        if not before or not before[0].endswith(correction["from"][len("/World"):]):
-            raise ValueError(f"{prim_path} is bound to {before}, not {correction['from']}")
-        relationship.SetTargets([target])
-        applied.append({"kind": "rebind", "prim": prim_path, "from": before, "to": target})
-    return applied
+    """v3's tagged inputs and v4's rebinds, authored in the stage's current edit target (the session layer); the
+    changes are capture.scene_versions' (the Raster material stage applies the same)."""
+    return apply(stage, corrections("v4", scenes))
 
 
-def val_frames(dataset: Path, capture: str, every: int) -> list[int]:
+def val_frames(dataset: Path, capture: str, every: int, split: str = "val") -> list[int]:
+    """The capture's frames of one split (its RT rows), every every-th of them in frame order."""
     rows = [r for r in csv.DictReader(open(dataset / "rows.csv", encoding="utf-8"))
-            if r["split"] == "val" and r["renderer"] == "rt" and r["capture_run_id"] == capture]
+            if r["split"] == split and r["renderer"] == "rt" and r["capture_run_id"] == capture]
     frames = sorted({int(r["frame_id"]) for r in rows})
     return frames[::every]
 
@@ -106,12 +77,16 @@ def main():
     parser.add_argument("out", type=Path)
     parser.add_argument("capture")
     parser.add_argument("--every", type=int, default=10)
+    parser.add_argument("--split", default="val", help="the dataset split whose frames are rendered (default val)")
+    parser.add_argument("--versions", nargs="+", choices=("v2", "v4"), default=["v2", "v4"],
+                        help="the scene versions rendered, in order (default both; v4 alone for a v4 dataset)")
     parser.add_argument("--g2-root", type=Path, help="G2_model_output folder (default: under default_output_root())")
     parser.add_argument("--dataset", type=Path, help="dataset folder (default: G2_ROOT/datasets/g2seg_v1)")
     parser.add_argument("--scenes", type=Path, default=SCENES)
     parser.add_argument("--rt-subframes", type=int, default=4)
     parser.add_argument("--pt-subframes", type=int, default=1)
     args = parser.parse_args()
+    args.versions = sorted(set(args.versions))           # v2 before v4: v4's changes stay applied once made
     g2 = args.g2_root or g2_root()
     args.dataset = args.dataset or g2 / "datasets" / "g2seg_v1"
     source = g2 / "captures" / "sources" / args.capture
@@ -119,22 +94,23 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     manifest, rows = load_source(source)
     by_id = {row["frame"]["frame_id"]: row for row in rows}
-    frames = val_frames(args.dataset, args.capture, args.every)
+    frames = val_frames(args.dataset, args.capture, args.every, args.split)
     missing = [f for f in frames if f not in by_id]
     if missing:
-        raise SystemExit(f"{len(missing)} val frames are not in {source}: {missing[:5]}")
+        raise SystemExit(f"{len(missing)} {args.split} frames are not in {source}: {missing[:5]}")
     session_args = argparse.Namespace(output=out, open_updates=60, settle_updates=8, timeout_s=900.0,
                                       rt_subframes=args.rt_subframes, warmup_steps=3)
     started = time.monotonic()
     app, runtime = C.start_app()
     exit_code = 1
-    report = {"capture": args.capture, "frames": frames, "pt_settings": PT_SETTINGS, "scenes": str(args.scenes),
+    report = {"capture": args.capture, "split": args.split, "versions": args.versions, "frames": frames,
+              "pt_settings": PT_SETTINGS, "scenes": str(args.scenes),
               "rt_subframes": args.rt_subframes, "pt_subframes": args.pt_subframes, "wall_s": {}}
     try:
         session = C.RtxSession(app, session_args, manifest)
         session.prepare(source / manifest["scene_file"], rows[0]["frame"]["camera_prim"], runtime)
         session.warm_up()
-        for version in ("v2", "v4"):
+        for version in args.versions:
             if version == "v4":
                 report["applied"] = apply_v4(session.stage, args.scenes)
                 for _ in range(30):
