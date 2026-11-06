@@ -138,6 +138,13 @@ REFLECTION_DEFAULTS = {"p": 0.0, "parts": ["mirror", "sunshield"], "blobs": [1, 
                        "bands_p": 0.5, "band_period": [0.05, 0.5], "strength": [0.15, 0.9], "dark_p": 0.3,
                        "tint": 0.25}
 REFLECTION_STREAM = 6
+# Clean views (Raster-only training): with probability p a view's crop keeps its nominal Raster rendering: no reflections,
+# background stars, part or camera randomization (flips, turns, moves and copy-paste still apply, as they do not change
+# how the scene renders). The item says so ("clean"), so the trainer can distil that crop from a clean-image teacher.
+# It draws from its own stream (CLEAN_STREAM), so with p 0 every item is unchanged and every randomized item is the
+# one drawn without it.
+CLEAN_DEFAULTS = {"p": 0.0}
+CLEAN_STREAM = 7
 
 
 # aug "strong": wider camera randomization, and the appearance randomization drawn before it (STRONG_RANDOMIZATION):
@@ -264,6 +271,15 @@ def load_copy_paste(config) -> dict:
     parts = values["max_parts"]
     if not isinstance(parts, int) or isinstance(parts, bool) or not 1 <= parts <= len(PART_NAMES):
         raise ValueError(f"copy-paste max_parts must be an integer in 1..{len(PART_NAMES)}, not {parts!r}")
+    return values
+
+
+def load_clean(config) -> dict:
+    """CLEAN_DEFAULTS with the given values, checked: p in [0, 1]."""
+    values = {**CLEAN_DEFAULTS, **dict(config or {})}
+    if unknown := sorted(set(values) - set(CLEAN_DEFAULTS)):
+        raise ValueError(f"unknown clean-view keys: {unknown}")
+    values["p"] = _probability(values["p"], "clean p")
     return values
 
 
@@ -461,7 +477,7 @@ class ViewDataset(torch.utils.data.Dataset):
     """Deduplicated views of one split; item (i, epoch) -> crops of every renderer of view i.
 
     Returns {"images": uint8 [R,3,c,c], "targets": uint8 [R,c,c] (loss_target, 255 ignore), "same_label": uint8
-    [c,c] (Raster GT == RT GT; all ones without Raster), "renderers": list, "view_id": str}, R being the trained
+    [c,c] (Raster GT == RT GT; all ones without Raster), "renderers": list, "view_id": str, "clean": bool}, R being the trained
     renderers (train_renderers, default every renderer present). late_crop (> 0) is used from epoch late_start on.
     Both crop sizes are checked against the first view's frame here, so a late crop that does not fit fails at start
     rather than hours in; so do train_renderers outside renderers and a view without randomized variants.
@@ -472,7 +488,8 @@ class ViewDataset(torch.utils.data.Dataset):
                  allow_uncached: bool = False, train_renderers=None, raster_variants: dict | None = None,
                  sensor: dict | None = None, appearance: dict | None = None, parts: dict | None = None,
                  ramp: dict | None = None, copy_paste: dict | None = None, geometry: dict | None = None,
-                 affine: dict | None = None, background: dict | None = None, reflection: dict | None = None):
+                 affine: dict | None = None, background: dict | None = None, reflection: dict | None = None,
+                 clean: dict | None = None):
         if aug not in AUGMENTATIONS:
             raise ValueError(f"Unknown augmentation {aug!r}; expected one of {AUGMENTATIONS}")
         if sensor is not None and aug not in ("sensor", "strong"):
@@ -487,12 +504,17 @@ class ViewDataset(torch.utils.data.Dataset):
             raise ValueError("copy-paste needs train_renderers ['raster'] (Raster-only training)")
         if geometry is not None and aug == "geo_photo":
             raise ValueError("aug 'geo_photo' turns and flips the view itself; flips and turns would do it twice")
+        if clean is not None and list(train_renderers or []) != ["raster"]:
+            raise ValueError("clean views need train_renderers ['raster'] (Raster-only training)")
+        if clean is not None and aug == "geo_photo":
+            raise ValueError("aug 'geo_photo' randomizes inside its flips and turns; it has no clean view")
         self.ramp = load_ramp(ramp) if ramp is not None else None
         self.copy_paste = load_copy_paste(copy_paste) if copy_paste is not None else None
         self.geometry = load_geometry(geometry) if geometry is not None else None
         self.affine = load_affine(affine) if affine is not None else None
         self.background = load_background(background) if background is not None else None
         self.reflection = load_reflection(reflection) if reflection is not None else None
+        self.clean = load_clean(clean) if clean is not None else None
         self._ramped: dict[int, tuple] = {}
         rows, meta = read_dataset(dataset_dir)
         self.table, self.roots, self.cache_root = class_table(meta["classes"]), roots(meta), cache_root
@@ -590,7 +612,8 @@ class ViewDataset(torch.utils.data.Dataset):
             targets, rt_crop = labels[:count].astype(targets.dtype), labels[count].astype(rt_crop.dtype)
             raster_gt = None if raster_gt is None else labels[count + 1].astype(raster_gt.dtype)
             same = 1 - _move((1 - same)[None], move)[0]          # agreement where background comes in from outside
-        if self.reflection is not None or self.background is not None:
+        clean = self.is_clean(index, epoch)
+        if not clean and (self.reflection is not None or self.background is not None):
             ids = raster_gt if raster_gt is not None else rt_crop
             if self.reflection is not None:
                 draw = np.random.default_rng([self.seed, int(epoch), int(index), REFLECTION_STREAM])
@@ -599,7 +622,9 @@ class ViewDataset(torch.utils.data.Dataset):
                 draw = np.random.default_rng([self.seed, int(epoch), int(index), BACKGROUND_STREAM])
                 images = _background(images, ids, draw, self.background)
         sensor, parts = self._configs(epoch)
-        if self.aug == "geo_photo":
+        if clean:
+            pass                                          # the nominal rendering: no photometric randomization
+        elif self.aug == "geo_photo":
             images, targets, same = _augment(images, targets, same, rng)
         elif self.aug == "sensor" and parts is not None:
             ids = raster_gt if raster_gt is not None else rt_crop
@@ -613,7 +638,12 @@ class ViewDataset(torch.utils.data.Dataset):
         return {"images": torch.from_numpy(np.ascontiguousarray(images.transpose(0, 3, 1, 2))),
                 "targets": torch.from_numpy(np.ascontiguousarray(targets)),
                 "same_label": torch.from_numpy(np.ascontiguousarray(same)),
-                "renderers": [row["renderer"] for row in trained], "view_id": view_id}
+                "renderers": [row["renderer"] for row in trained], "view_id": view_id, "clean": clean}
+
+    def is_clean(self, index: int, epoch: int) -> bool:
+        """Whether this item keeps its nominal rendering (clean views; its own stream, CLEAN_STREAM)."""
+        return self.clean is not None and bool(
+            np.random.default_rng([self.seed, int(epoch), int(index), CLEAN_STREAM]).random() < self.clean["p"])
 
     def _configs(self, epoch: int) -> tuple[dict | None, dict | None]:
         """(sensor, parts) at this epoch's ramp strength; the loaded configurations themselves without a ramp."""

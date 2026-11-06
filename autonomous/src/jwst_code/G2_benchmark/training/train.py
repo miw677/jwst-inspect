@@ -48,6 +48,11 @@ them, the variant runs by their index digests and the teachers by their sha256.
 A smaller student, off by default: --width W (unet_ft only) trains models.unet_width.UNetWidth, Group 2's UNet layout
 with W channels at its first level (Group 2's is 32), built fresh from --seed; config.json and every snapshot record
 the width (arch UNetWidth), and a resume with another width is refused.
+Clean views, off by default (to keep Raster accuracy under randomization): with --train-renderers raster, --clean-p p
+keeps a view's Raster crop at its nominal rendering with probability p (no reflections, background stars, part or
+camera randomization; training.data CLEAN_DEFAULTS, its own random stream, so the other views are unchanged), and
+--clean-teacher distils those views from other snapshots, for example the no-DR model, instead of --teacher (the
+--kd-weight and --kd-temperature apply to both); config.json records both under clean.
 
 Usage from the package root (sbatch/train_segmentation.sbatch runs it under srun):
     python -m G2_benchmark.training.train --model unet_ft --dataset <dataset> --out <run folder> --resume auto
@@ -103,7 +108,7 @@ MAX_CROP = min(infer.NATIVE_RESOLUTION)
 RESUME_KEYS = ("model", "dataset_id", "train_fingerprint", "recipe", "shared", "seed", "init_seed", "width", "epochs",
                "bn", "consistency", "consistency_weight", "aug", "crop", "late_crop", "late_epochs", "train_renderers",
                "raster_variants", "sensor", "appearance", "parts", "ramp", "copy_paste", "distill", "geometry",
-               "affine", "background", "reflection")
+               "affine", "background", "reflection", "clean")
 # Distillation weight and temperature when --teacher is given without them.
 KD_DEFAULTS = {"weight": 1.0, "temperature": 1.0}
 
@@ -172,15 +177,28 @@ def parse_args(argv=None) -> argparse.Namespace:
                         help="paint reflections on the mirror and the sunshield with this probability (0: off)")
     parser.add_argument("--reflection-config", type=Path,
                         help="JSON overriding training.data.REFLECTION_DEFAULTS keys")
+    parser.add_argument("--clean-p", type=float, default=0.0,
+                        help="share of views whose Raster crop keeps its nominal rendering, no photometric "
+                             "randomization (training.data CLEAN_DEFAULTS; Raster-only training; 0: off)")
+    parser.add_argument("--clean-teacher", type=Path, nargs="+", metavar="SNAPSHOT",
+                        help="distil the clean views from these snapshots (e.g. the no-DR model) instead of --teacher")
     parser.add_argument("--teacher", type=Path, nargs="+", metavar="SNAPSHOT",
                         help="EMA snapshots whose mean softmax on the student's crops the student is pulled toward")
     parser.add_argument("--kd-weight", type=float, help=f"distillation weight (default {KD_DEFAULTS['weight']})")
     parser.add_argument("--kd-temperature", type=float,
                         help=f"distillation temperature (default {KD_DEFAULTS['temperature']})")
     args = parser.parse_args(argv)
-    if (args.kd_weight is not None or args.kd_temperature is not None) and not args.teacher:
-        parser.error("--kd-weight and --kd-temperature need --teacher")
-    if args.teacher:
+    if (args.kd_weight is not None or args.kd_temperature is not None) and not (args.teacher or args.clean_teacher):
+        parser.error("--kd-weight and --kd-temperature need --teacher or --clean-teacher")
+    if not (math.isfinite(args.clean_p) and 0.0 <= args.clean_p <= 1.0):
+        parser.error("--clean-p must be a probability")
+    if args.clean_p and list(args.train_renderers or []) != ["raster"]:
+        parser.error("--clean-p needs --train-renderers raster")
+    if args.clean_p and args.aug == "geo_photo":
+        parser.error("--aug geo_photo randomizes inside its flips and turns; it has no clean view")
+    if args.clean_teacher and not args.clean_p:
+        parser.error("--clean-teacher needs --clean-p")
+    if args.teacher or args.clean_teacher:
         args.kd_weight = KD_DEFAULTS["weight"] if args.kd_weight is None else args.kd_weight
         args.kd_temperature = KD_DEFAULTS["temperature"] if args.kd_temperature is None else args.kd_temperature
         if not (math.isfinite(args.kd_weight) and args.kd_weight > 0):
@@ -358,6 +376,7 @@ class Run:
                                            betas=SHARED["betas"])
         self.ema = make_ema(self.model)
         self.teachers: list = []                         # distillation teachers (eval mode, no gradients)
+        self.clean_teachers: list = []                   # the clean views' teachers, when given
         self.step, self.skipped, self.nonfinite_run = 0, 0, 0
         self.schedule = (1, 1)                           # (warm-up steps, total steps), set once the data is known
         self.epoch_rows: list[dict] = []
@@ -477,8 +496,16 @@ def train(args, *, stop_event: threading.Event | None = None, on_step=None) -> i
     # Loaded before Run, whose torch.manual_seed then gives the student the same start as without teachers.
     distill, teachers = (load_teachers(args.teacher, meta, device, args.kd_weight, args.kd_temperature)
                          if getattr(args, "teacher", None) else (None, []))
+    clean_distill, clean_teachers = (
+        load_teachers(args.clean_teacher, meta, device, args.kd_weight, args.kd_temperature)
+        if getattr(args, "clean_teacher", None) else (None, []))
+    clean = None
+    if getattr(args, "clean_p", 0.0):
+        clean = {**D.load_clean({"p": args.clean_p}), "teachers": None, "weight": None, "temperature": None}
+        if clean_distill is not None:
+            clean.update(clean_distill)
     config = _config(args, meta, variant_summary, sensor, appearance, parts, ramp, copy_paste, distill, geometry,
-                     affine, background, reflection)
+                     affine, background, reflection, clean)
     previous = load_last(args.out) if args.resume == "auto" else None
     if args.resume == "never" and args.out.exists() and any(args.out.iterdir()):
         raise FileExistsError(f"--resume never but the run folder is not empty: {args.out}")
@@ -495,7 +522,7 @@ def train(args, *, stop_event: threading.Event | None = None, on_step=None) -> i
     args.out.mkdir(parents=True, exist_ok=True)
 
     run = Run(args, config, table, device)
-    run.teachers = teachers
+    run.teachers, run.clean_teachers = teachers, clean_teachers
     start_epoch, start_view = 0, 0
     if previous is not None:
         run.model.load_state_dict(previous["model"])
@@ -520,7 +547,7 @@ def train(args, *, stop_event: threading.Event | None = None, on_step=None) -> i
                             allow_uncached=args.allow_uncached, train_renderers=args.train_renderers,
                             raster_variants=variants, sensor=sensor, appearance=appearance, parts=parts, ramp=ramp,
                             copy_paste=copy_paste, geometry=geometry, affine=affine, background=background,
-                            reflection=reflection)
+                            reflection=reflection, clean=None if clean is None else {"p": clean["p"]})
     sampler = D.EpochSampler(len(dataset), args.seed)
     steps_per_epoch = math.ceil(len(dataset) / SHARED["views_per_step"])
     run.schedule = (steps_per_epoch * SHARED["warmup_epochs"], steps_per_epoch * args.epochs)
@@ -630,13 +657,15 @@ def _micro_step(run: Run, item: dict, epoch: int) -> dict | None:
     scale = 1.0 / (SHARED["views_per_step"] * len(chunks))
     totals = {"loss": 0.0, "ce": 0.0, "dice": 0.0, "consistency": 0.0, "kd": 0.0}
     autocast = torch.autocast("cuda", dtype=torch.bfloat16) if device.type == "cuda" else nullcontext()
-    distill = run.config.get("distill")
+    distill, teachers = run.config.get("distill"), run.teachers
+    if item.get("clean") and run.clean_teachers:         # a clean view: distilled from the clean-image teachers
+        distill, teachers = run.config["clean"], run.clean_teachers
     for chunk in chunks:
         teacher_probs = None
-        if run.teachers:                                 # first, so their activations are freed before the student's
+        if teachers:                                     # first, so their activations are freed before the student's
             with torch.no_grad():
                 with autocast:
-                    teacher_logits = [teacher(images[chunk]) for teacher in run.teachers]
+                    teacher_logits = [teacher(images[chunk]) for teacher in teachers]
                 teacher_probs = teacher_probabilities(teacher_logits, distill["temperature"])
             del teacher_logits
         with autocast:
@@ -755,7 +784,8 @@ def _provenance(run: Run, epoch: int) -> dict:
 def _config(args, meta: dict, variant_summary: dict | None = None, sensor: dict | None = None,
             appearance: dict | None = None, parts: dict | None = None, ramp: dict | None = None,
             copy_paste: dict | None = None, distill: dict | None = None, geometry: dict | None = None,
-            affine: dict | None = None, background: dict | None = None, reflection: dict | None = None) -> dict:
+            affine: dict | None = None, background: dict | None = None, reflection: dict | None = None,
+            clean: dict | None = None) -> dict:
     g2_root = Path(getattr(args, "g2_root", None) or meta["roots"]["g2"])
     cache_root = args.cache_root or g2_root / "datasets" / "cache"
     train_renderers = getattr(args, "train_renderers", None)
@@ -771,9 +801,9 @@ def _config(args, meta: dict, variant_summary: dict | None = None, sensor: dict 
             "train_renderers": None if not train_renderers else [name for name in RENDERERS if name in train_renderers],
             "raster_variants": variant_summary, "sensor": sensor, "appearance": appearance, "parts": parts,
             "ramp": ramp, "copy_paste": copy_paste, "distill": distill, "geometry": geometry, "affine": affine,
-            "background": background, "reflection": reflection,
+            "background": background, "reflection": reflection, "clean": clean,
             "args": {key: [str(item) for item in value] if isinstance(value, list) and key in ("raster_variants",
-                                                                                                "teacher")
+                                                                                                "teacher", "clean_teacher")
                      else str(value) if isinstance(value, Path) else value for key, value in vars(args).items()},
             "code_sha256": checkpoints.code_hashes("models", "training", "eval", "dataset"),
             "environment": _environment()}

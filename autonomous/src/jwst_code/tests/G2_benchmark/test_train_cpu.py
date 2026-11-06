@@ -10,6 +10,7 @@ import torch
 from G2_benchmark.dataset.build import build_dataset, load_split_spec, write_dataset
 from G2_benchmark.dataset.images import build_cache
 from G2_benchmark.models.checkpoints import load_checkpoint
+from G2_benchmark.models.group2_nets import UNet
 from G2_benchmark.training import data as D, select, train
 from tests.G2_benchmark.dataset_fixtures import write_g2_root, write_originals
 
@@ -610,3 +611,55 @@ def test_parse_args_refuses_a_width_out_of_place(dataset, tmp_path):
     with pytest.raises(SystemExit):
         train.parse_args(["--model", "deeplab_ft", "--dataset", str(dataset), "--out", str(tmp_path / "c"),
                           "--width", "8"])
+
+
+def test_clean_views_are_distilled_from_the_clean_teacher_and_recorded(dataset, tmp_path):
+    """--clean-p 1: every view is clean, so the KD target is the clean teacher's. With the student's own start as the
+    clean teacher and another network as the DR teacher, the first step's distillation costs nothing only if the clean
+    teacher, not the DR teacher, saw the student's crops."""
+    from G2_benchmark.capture.source_index import file_sha256
+    from G2_benchmark.dataset.tables import read_dataset
+    from G2_benchmark.models import checkpoints
+
+    start = _teacher(dataset, tmp_path / "start.pt")                     # the student's own start
+    _, meta = read_dataset(dataset)
+    torch.manual_seed(9)
+    other = tmp_path / "other.pt"
+    checkpoints.save_checkpoint(other, "unet_ft", UNet(10).state_dict(), classes=meta["classes"],
+                                provenance={"train_fingerprint": meta["train_fingerprint"]})
+    randomized = ["--init-seed", "3", "--train-renderers", "raster", "--aug", "sensor"]
+    first = []
+    out = tmp_path / "clean"
+    assert train.train(_args(dataset, out, *randomized, "--clean-p", "1", "--teacher", str(other),
+                             "--clean-teacher", str(start)), on_step=_first_step_kd(first)) == 0
+    assert len(first) == 1 and first[0] < 1e-6
+    config = json.loads((out / train.CONFIG_NAME).read_text(encoding="utf-8"))
+    assert config["clean"] == {"p": 1.0, "teachers": [{"path": str(start), "sha256": file_sha256(start),
+                                                       "run_dir": None, "epoch": None}],
+                               "weight": 1.0, "temperature": 1.0}
+    assert config["distill"]["teachers"][0]["path"] == str(other)
+    # The same run with the DR teacher on every view pays for the other network's predictions.
+    dr_only = []
+    assert train.train(_args(dataset, tmp_path / "dr", *randomized, "--clean-p", "1", "--teacher", str(other)),
+                       on_step=_first_step_kd(dr_only)) == 0
+    assert dr_only[0] > 1e-3
+    assert json.loads((tmp_path / "dr" / train.CONFIG_NAME).read_text(encoding="utf-8"))["clean"]["teachers"] is None
+    with pytest.raises(ValueError, match="clean"):                       # another share is another run
+        train.train(_args(dataset, out, *randomized, "--clean-p", "0.5", "--teacher", str(other),
+                          "--clean-teacher", str(start)))
+
+
+def test_parse_args_refuses_clean_views_out_of_place(dataset, tmp_path):
+    raster = ["--train-renderers", "raster"]
+    with pytest.raises(SystemExit):
+        _args(dataset, tmp_path / "a", "--clean-p", "0.5")                   # Raster-only training
+    with pytest.raises(SystemExit):
+        _args(dataset, tmp_path / "b", *raster, "--clean-p", "1.5")
+    with pytest.raises(SystemExit):
+        _args(dataset, tmp_path / "c", *raster, "--clean-teacher", str(tmp_path / "t.pt"))   # needs --clean-p
+    with pytest.raises(SystemExit):
+        _args(dataset, tmp_path / "d", *raster, "--aug", "geo_photo", "--clean-p", "0.5")
+    with pytest.raises(SystemExit):
+        _args(dataset, tmp_path / "e", *raster, "--clean-p", "0.5", "--kd-weight", "2")      # nothing to distil
+    args = _args(dataset, tmp_path / "f", *raster, "--clean-p", "0.5", "--clean-teacher", str(tmp_path / "t.pt"))
+    assert args.kd_weight == train.KD_DEFAULTS["weight"] and args.kd_temperature == train.KD_DEFAULTS["temperature"]

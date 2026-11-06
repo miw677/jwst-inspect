@@ -747,3 +747,38 @@ def test_moves_background_and_reflections_refuse_bad_settings():
     assert D.load_affine({}) == D.AFFINE_DEFAULTS and D.load_background({}) == D.BACKGROUND_DEFAULTS
     assert D.load_reflection({}) == D.REFLECTION_DEFAULTS and D.load_reflection({"parts": ("bus",)})["parts"] == ["bus"]
     assert all(defaults["p"] == 0.0 for defaults in (D.AFFINE_DEFAULTS, D.BACKGROUND_DEFAULTS, D.REFLECTION_DEFAULTS))
+
+
+def test_clean_views_keep_the_nominal_rendering_and_leave_every_other_view_unchanged(dataset):
+    """A clean view is the crop without photometric randomization (moves and copy-paste still apply); clean views
+    draw from their own stream, so every randomized view is the one drawn without the option, and p 0 changes nothing."""
+    parts = {"sunshield_brightness": [1.5, 3.0], "mirror_shadow_p": 1.0}
+    sensor = {**SENSOR_IDENTITY, "gain": [0.5, 2.0], "read_noise": [0.01, 0.02]}
+    randomization = {"train_renderers": ["raster"], "aug": "sensor", "sensor": sensor, "parts": parts,
+                     "background": {"p": 1.0}, "reflection": {"p": 1.0}, "geometry": {"p": 1.0},
+                     "copy_paste": {"p": 1.0, "max_parts": 2}}
+    unrandomized = {"train_renderers": ["raster"], "geometry": {"p": 1.0}, "copy_paste": {"p": 1.0, "max_parts": 2}}
+    plain = D.ViewDataset(dataset, crop=32, seed=50, **randomization)
+    off = D.ViewDataset(dataset, crop=32, seed=50, **randomization, clean={"p": 0.0})
+    nominal = D.ViewDataset(dataset, crop=32, seed=50, **unrandomized)
+    every = D.ViewDataset(dataset, crop=32, seed=50, **randomization, clean={"p": 1.0})
+    half, again = (D.ViewDataset(dataset, crop=32, seed=50, **randomization, clean={"p": 0.5}) for _ in range(2))
+    keys = [(index, epoch) for index in range(len(plain)) for epoch in range(3)]
+    flags = []
+    for key in keys:
+        assert _same(off[key], plain[key]) and off[key]["clean"] is False and plain[key]["clean"] is False
+        assert _same(every[key], nominal[key]) and every[key]["clean"] is True
+        item = half[key]
+        assert _same(item, again[key]) and item["clean"] == again[key]["clean"]
+        assert _same(item, nominal[key] if item["clean"] else plain[key])
+        assert torch.equal(item["targets"], plain[key]["targets"])          # labels never change
+        flags.append(item["clean"])
+    assert 0 < sum(flags) < len(flags)                                     # p 0.5 draws both kinds
+    assert sum(not _same(plain[key], nominal[key]) for key in keys) == len(keys)   # the randomization acts
+    with pytest.raises(ValueError, match="raster"):
+        D.ViewDataset(dataset, crop=32, aug="sensor", clean={"p": 0.5})
+    with pytest.raises(ValueError, match="geo_photo"):
+        D.ViewDataset(dataset, crop=32, train_renderers=["raster"], aug="geo_photo", clean={"p": 0.5})
+    for bad, match in (({"p": 1.5}, r"\[0, 1\]"), ({"share": 0.5}, "unknown")):
+        with pytest.raises(ValueError, match=match):
+            D.load_clean(bad)
