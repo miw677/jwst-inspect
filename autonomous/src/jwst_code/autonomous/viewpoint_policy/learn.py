@@ -11,6 +11,10 @@ default, plays them all at once). --feature-noise (a FeatureNoise JSON) applies 
 --inspection (an InspectionEvidence, inspection.py) adds Christian's geometric and accepted coverage, per component
 and against his targets, to every evaluated episode (evaluate and expert; it changes no episode). --reward geometric
 or christian trains on his ledgers instead of the 8-part coverage (the reward and the expert; it needs --inspection).
+--critic truth gives PPO a value function that also reads the truth the policy never sees (policy.TruthCritic: the
+true reward coverage so far and each candidate's true new reward), an asymmetric actor-critic; the policy still
+chooses from images and state alone, and its checkpoint holds the policy only. The default, shared, keeps the
+policy's own value head.
 
 CLI (from the package root):
     python -m autonomous.viewpoint_policy.learn bc --atlas A --model M --variants raster ... --out RUN
@@ -40,7 +44,7 @@ from autonomous.evaluation.artifact_io import atomic_json
 from autonomous.viewpoint_policy.atlas import CLASSES, Atlas
 from autonomous.viewpoint_policy.env import REWARDS, EpisodeSettings, FeatureNoise, ViewpointEpisodes
 from autonomous.viewpoint_policy.inspection import InspectionEvidence
-from autonomous.viewpoint_policy.policy import PolicyEnsemble, SetPolicy
+from autonomous.viewpoint_policy.policy import PolicyEnsemble, SetPolicy, TruthCritic
 
 
 TRAIN_SEEDS = 0
@@ -48,7 +52,8 @@ EVAL_SEEDS = 10_000_000
 BC_DEFAULTS = {"iterations": 6, "episodes": 1024, "epochs": 4, "batch": 512, "lr": 1e-3, "hidden": 128}
 PPO_DEFAULTS = {"updates": 150, "episodes": 512, "epochs": 4, "batch": 2048, "lr": 1e-4, "clip": 0.2,
                 "value_coef": 0.5, "entropy_coef": 0.003, "gae_lambda": 0.95, "target_kl": 0.02, "critic_warmup": 5,
-                "grad_clip": 0.5}
+                "grad_clip": 0.5, "critic": "shared"}
+CRITICS = ("shared", "truth")          # the policy's own value head, or TruthCritic (asymmetric, training only)
 
 
 # ========================================================================================================
@@ -174,17 +179,26 @@ def _agreement(policy, data, batch=4096) -> float:
 def train_ppo(env: ViewpointEpisodes, policy: SetPolicy, *, seed: int = 0, log=print, chunk: int = 0, **overrides):
     """Clipped PPO on the episode reward (new true coverage), from a cloned policy; a critic warm-up comes first."""
     settings = {**PPO_DEFAULTS, **overrides}
+    if settings["critic"] not in CRITICS:
+        raise ValueError(f"critic must be one of {CRITICS}, not {settings['critic']!r}")
     torch.manual_seed(seed)
     rng = np.random.default_rng([seed, 2])
-    optimizer = torch.optim.Adam(policy.parameters(), lr=settings["lr"])
-    critic_optimizer = torch.optim.Adam(policy.value.parameters(), lr=1e-3)
+    critic = None
+    if settings["critic"] == "truth":                    # asymmetric: a value function that also reads the truth
+        critic = TruthCritic(policy.hidden, policy.global_size, policy.candidate_size).to(
+            next(policy.parameters()).device)
+    trained = list(policy.parameters()) + (list(critic.parameters()) if critic is not None else [])
+    optimizer = torch.optim.Adam(trained, lr=settings["lr"])
+    critic_optimizer = torch.optim.Adam(critic.parameters() if critic is not None else policy.value.parameters(),
+                                        lr=1e-3)
     history = []
     for update in range(settings["critic_warmup"] + settings["updates"]):
         warm = update < settings["critic_warmup"]
         seeds = TRAIN_SEEDS + 500_000_000 + seed * 1_000_000 + update * settings["episodes"] + \
             np.arange(settings["episodes"])
-        batch = _ppo_rollout(env, policy, seeds, settings["gae_lambda"], chunk=chunk)
-        stats = _ppo_update(policy, critic_optimizer if warm else optimizer, batch, settings, rng, critic_only=warm)
+        batch = _ppo_rollout(env, policy, seeds, settings["gae_lambda"], chunk=chunk, critic=critic)
+        stats = _ppo_update(policy, critic_optimizer if warm else optimizer, batch, settings, rng, critic_only=warm,
+                            critic=critic)
         stats.update(update=update, critic_warmup=warm, coverage=float(batch["final_coverage"].mean()))
         history.append(stats)
         log(f"[ppo] update {update}{' (critic)' if warm else ''} coverage {stats['coverage']:.4f} "
@@ -192,20 +206,25 @@ def train_ppo(env: ViewpointEpisodes, policy: SetPolicy, *, seed: int = 0, log=p
     return policy, history
 
 
-def _ppo_rollout(env, policy, seeds, gae_lambda, chunk: int = 0) -> dict:
+def _ppo_rollout(env, policy, seeds, gae_lambda, chunk: int = 0, critic=None) -> dict:
     """Sample every episode to its end; advantages by GAE with gamma 1 over (time, episode) arrays. chunk > 0 plays
-    the episodes that many at a time (each chunk's advantages are its own episodes', as without chunks)."""
+    the episodes that many at a time (each chunk's advantages are its own episodes', as without chunks). With a
+    critic (TruthCritic) the values are its own, from the observation and the truth it reads, which the steps keep."""
     seeds = np.asarray(seeds)
     if 0 < chunk < len(seeds):
-        parts = [_ppo_rollout(env, policy, seeds[start:start + chunk], gae_lambda)
+        parts = [_ppo_rollout(env, policy, seeds[start:start + chunk], gae_lambda, critic=critic)
                  for start in range(0, len(seeds), chunk)]
         return {key: torch.cat([part[key] for part in parts]) for key in parts[0]}
     env.reset(seeds)
     steps = []
     while not bool(env.done.all()):
         glob, cand, mask = env.observe()
+        truth = {}
         with torch.no_grad():
             logits, value = policy(glob, cand, mask)
+            if critic is not None:
+                truth = {"covered": env.reward_coverage(), "gain": env.candidate_gain()}
+                value = critic(glob, cand, mask, truth["covered"], truth["gain"])
             safe = torch.where(mask.any(1, keepdim=True), logits, torch.zeros_like(logits))
             dist = torch.distributions.Categorical(logits=safe)
             action = dist.sample()
@@ -213,7 +232,7 @@ def _ppo_rollout(env, policy, seeds, gae_lambda, chunk: int = 0) -> dict:
         running = ~env.done
         reward, _ = env.step(torch.where(running, action, torch.zeros_like(action)))
         steps.append({"glob": glob, "cand": cand, "mask": mask, "action": action, "logprob": logprob,
-                      "value": value, "reward": reward, "running": running})
+                      "value": value, "reward": reward, "running": running, **truth})
     running = torch.stack([s["running"] for s in steps])                                   # (T, N)
     reward = torch.stack([s["reward"] for s in steps])
     value = torch.stack([s["value"] for s in steps])
@@ -226,15 +245,15 @@ def _ppo_rollout(env, policy, seeds, gae_lambda, chunk: int = 0) -> dict:
         last = delta + gae_lambda * follows * last
         advantage[t] = last
     keep = running.reshape(-1)
-    flat = {key: torch.cat([s[key] for s in steps])[keep] for key in ("glob", "cand", "mask", "action", "logprob",
-                                                                        "value")}
+    kept = ("glob", "cand", "mask", "action", "logprob", "value") + (("covered", "gain") if critic is not None else ())
+    flat = {key: torch.cat([s[key] for s in steps])[keep] for key in kept}
     flat["advantage"] = advantage.reshape(-1)[keep]
     flat["returns"] = flat["advantage"] + flat["value"]
     flat["final_coverage"] = env.coverage()
     return flat
 
 
-def _ppo_update(policy, optimizer, data, settings, rng, *, critic_only) -> dict:
+def _ppo_update(policy, optimizer, data, settings, rng, *, critic_only, critic=None) -> dict:
     count = len(data["action"])
     advantage = (data["advantage"] - data["advantage"].mean()) / (data["advantage"].std() + 1e-8)
     stats = {"kl": 0.0, "entropy": 0.0, "value_loss": 0.0, "policy_loss": 0.0}
@@ -244,6 +263,9 @@ def _ppo_update(policy, optimizer, data, settings, rng, *, critic_only) -> dict:
         for start in range(0, count, settings["batch"]):
             index = order[start:start + settings["batch"]]
             logits, value = policy(data["glob"][index], data["cand"][index], data["mask"][index])
+            if critic is not None:                       # the policy's own value head is not trained then
+                value = critic(data["glob"][index], data["cand"][index], data["mask"][index],
+                               data["covered"][index], data["gain"][index])
             dist = torch.distributions.Categorical(logits=logits)
             logprob = dist.log_prob(data["action"][index])
             ratio = torch.exp(logprob - data["logprob"][index])
@@ -255,7 +277,8 @@ def _ppo_update(policy, optimizer, data, settings, rng, *, critic_only) -> dict:
                                                    - settings["entropy_coef"] * entropy)
             optimizer.zero_grad(set_to_none=True)
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(policy.parameters(), settings["grad_clip"])
+            torch.nn.utils.clip_grad_norm_(list(policy.parameters()) + (list(critic.parameters()) if critic is not None
+                                                                        else []), settings["grad_clip"])
             optimizer.step()
             with torch.no_grad():
                 kls.append(float((data["logprob"][index] - logprob).mean()))
@@ -352,6 +375,8 @@ def main(argv=None) -> int:
     parser.add_argument("--ppo-episodes", type=int, default=PPO_DEFAULTS["episodes"], help="episodes per update")
     parser.add_argument("--ppo-batch", type=int, default=PPO_DEFAULTS["batch"], help="steps per PPO minibatch")
     parser.add_argument("--critic-warmup", type=int, default=PPO_DEFAULTS["critic_warmup"], help="critic updates")
+    parser.add_argument("--critic", choices=CRITICS, default=PPO_DEFAULTS["critic"],
+                        help="PPO's value function: the policy's own (shared) or TruthCritic (truth, training only)")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
@@ -391,7 +416,7 @@ def main(argv=None) -> int:
             blob = torch.load(args.init, map_location=args.device, weights_only=False)
             policy = SetPolicy.from_checkpoint(blob).to(args.device)
             sizes = {"updates": args.ppo_updates, "episodes": args.ppo_episodes, "critic_warmup": args.critic_warmup,
-                     "batch": args.ppo_batch}
+                     "batch": args.ppo_batch, "critic": args.critic}
             policy, history = train_ppo(env, policy, seed=args.seed, log=log, chunk=args.chunk, **sizes)
         meta.update(command=args.command, init=str(args.init) if args.init else None, sizes=sizes, chunk=args.chunk,
                     seconds=round(time.perf_counter() - started, 1), history=history)

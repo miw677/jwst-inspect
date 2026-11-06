@@ -56,6 +56,29 @@ class SetPolicy(nn.Module):
         return net
 
 
+class TruthCritic(nn.Module):
+    """PPO's value function from the observation plus truth the policy never reads (an asymmetric actor-critic, Pinto
+    et al. 2018): the true reward coverage so far, and per candidate the true new reward it would add
+    (ViewpointEpisodes.reward_coverage and candidate_gain, what the expert knows). Training only: the policy's own
+    network still chooses every viewpoint, and a checkpoint holds the policy alone."""
+
+    def __init__(self, hidden: int = 128, global_size: int = GLOBAL_SIZE, candidate_size: int = CANDIDATE_SIZE):
+        super().__init__()
+        self.encoder = nn.Sequential(nn.Linear(global_size + 1 + candidate_size + 1, hidden), nn.Tanh(),
+                                     nn.Linear(hidden, hidden), nn.Tanh())
+        self.value = nn.Sequential(nn.Linear(global_size + 1 + 2 * hidden, hidden), nn.Tanh(), nn.Linear(hidden, 1))
+
+    def forward(self, glob, cand, mask, covered, gain) -> torch.Tensor:
+        """(N,) values; covered (N,) the true reward coverage so far, gain (N, K) each candidate's true new reward."""
+        k = cand.shape[1]
+        state = torch.cat([glob, covered[:, None]], -1)
+        embedded = self.encoder(torch.cat([state[:, None, :].expand(-1, k, -1), cand, gain[:, :, None]], -1))
+        weights = mask.float()[:, :, None]
+        mean = (embedded * weights).sum(1) / weights.sum(1).clamp_min(1.0)
+        peak = embedded.masked_fill(~mask[:, :, None], -1.0).max(1).values
+        return self.value(torch.cat([state, mean, peak], -1)).squeeze(-1)
+
+
 class PolicyEnsemble:
     """Several trained policies choosing together (a seed ensemble at evaluation, no training): each candidate's
     probability is the mean of the members' softmax probabilities, and the choice is its argmax (or a draw from it)."""

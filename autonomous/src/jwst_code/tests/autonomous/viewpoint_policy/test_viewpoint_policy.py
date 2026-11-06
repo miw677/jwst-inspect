@@ -451,6 +451,58 @@ def test_chunks_play_the_same_episodes_a_few_at_a_time():
     assert len(ppo_history) == 2 and all(math.isfinite(h["value_loss"]) for h in ppo_history)
 
 
+def test_a_truth_critic_values_the_rollout_from_the_truth_and_trains_ppo():
+    """--critic truth (an asymmetric actor-critic): the rollout's values are TruthCritic's, from the observation plus
+    the true reward coverage so far and each candidate's true new reward, which the steps keep; PPO trains through it
+    to another policy than the shared value head gives from the same start and seed; any other critic is refused."""
+    import copy
+
+    from autonomous.viewpoint_policy.policy import TruthCritic
+
+    atlas = synthetic_atlas(noise=0.1)
+    env = ViewpointEpisodes(atlas, "m", settings())
+    torch.manual_seed(5)
+    start, critic = SetPolicy(32), TruthCritic(32)
+    seeds = np.arange(12)
+    batch = learn._ppo_rollout(env, start, seeds, 0.95, critic=critic)
+    with torch.no_grad():
+        again = critic(batch["glob"], batch["cand"], batch["mask"], batch["covered"], batch["gain"])
+        _, own = start(batch["glob"], batch["cand"], batch["mask"])
+    assert torch.allclose(batch["value"], again, atol=1e-6) and not torch.allclose(batch["value"], own, atol=1e-3)
+    env.reset(seeds)                                          # the first steps keep the episodes' starting truth
+    assert torch.allclose(batch["covered"][:len(seeds)], env.reward_coverage())
+    assert torch.allclose(batch["gain"][:len(seeds)], env.candidate_gain())
+    assert float(batch["gain"].max()) > 0
+    sizes = {"updates": 2, "episodes": 32, "critic_warmup": 1, "batch": 256}
+    shared, _ = learn.train_ppo(env, copy.deepcopy(start), seed=0, log=lambda line: None, **sizes)
+    truth, history = learn.train_ppo(env, copy.deepcopy(start), seed=0, log=lambda line: None, critic="truth",
+                                     **sizes)
+    assert len(history) == 3 and history[0]["critic_warmup"] and all(math.isfinite(h["value_loss"]) for h in history)
+    assert any(not torch.equal(a, b) for a, b in zip(shared.state_dict().values(), truth.state_dict().values()))
+    with pytest.raises(ValueError, match="critic"):
+        learn.train_ppo(env, copy.deepcopy(start), seed=0, log=lambda line: None, critic="oracle", **sizes)
+
+
+def test_the_ppo_command_records_its_critic_and_keeps_the_policy_alone(tmp_path):
+    """learn.py ppo --critic truth: the run records the critic in its sizes, and its checkpoint is the policy alone,
+    which evaluates from images and state like any other."""
+    atlas = synthetic_atlas(noise=0.1)
+    path = tmp_path / "atlas.npz"
+    atlas.save(path)
+    torch.manual_seed(5)
+    torch.save(SetPolicy(32).checkpoint(settings={}), tmp_path / "bc.pt")
+    common = ["--atlas", str(path), "--model", "m", "--candidates", "24", "--budget-m", "150", "--device", "cpu"]
+    assert learn.main(["ppo", *common, "--init", str(tmp_path / "bc.pt"), "--ppo-updates", "1", "--ppo-episodes", "8",
+                       "--critic-warmup", "1", "--ppo-batch", "64", "--critic", "truth",
+                       "--out", str(tmp_path / "run")]) == 0
+    meta = json.loads((tmp_path / "run" / "ppo.json").read_text(encoding="utf-8"))
+    assert meta["sizes"]["critic"] == "truth"
+    blob = torch.load(tmp_path / "run" / "ppo.pt", weights_only=False)
+    assert set(blob["state_dict"]) == set(SetPolicy(32).state_dict())
+    policy = SetPolicy.from_checkpoint(blob).eval()
+    assert len(learn.evaluate(ViewpointEpisodes(atlas, "m", settings(variants=("pt",))), policy, 4)) == 4
+
+
 def test_a_seed_ensemble_averages_its_members_probabilities(tmp_path, capsys):
     atlas = synthetic_atlas(noise=0.1)
     env = ViewpointEpisodes(atlas, "m", settings())
