@@ -44,6 +44,7 @@ VERDICT_SCHEMA = "g3-seg-campaign-verdict-v1"
 EXIT_HARD_STOP = 3
 EXIT_INTERRUPTED = 75
 TRAIN_SAVED = 75                                         # train.py's exit after a SIGTERM save
+KILLED_EXITS = (137, 143, -9, -15)                       # srun after SIGKILL or SIGTERM of the step
 ECC_FIELDS = ("uuid", "name", "utilization.gpu", "memory.used", "memory.total", "ecc.mode.current",
               "ecc.errors.corrected.volatile.total", "ecc.errors.uncorrected.volatile.total",
               "remapped_rows.uncorrectable", "remapped_rows.pending", "remapped_rows.failure")
@@ -542,21 +543,32 @@ class Campaign:
                   flush=True)
             return
         if run.state == "training":
-            if run.stop_sent_at is not None and code in (0, TRAIN_SAVED) and run.restart_pending \
-                    and run.epoch() < run.target:
+            # srun ends the step when it gets our SIGTERM: the trainer gets SIGTERM and, unless it saves and exits
+            # within the cluster's KillWait (about 30 s, longer while it finishes an epoch), SIGKILL (srun exits 137).
+            # After our own stop request that costs at most the steps since its last ckpt_last.pt (written every
+            # epoch), and nothing at a target whose snapshot is on disk.
+            stopped = run.stop_sent_at is not None
+            killed = stopped and code in KILLED_EXITS
+            if stopped and (code in (0, TRAIN_SAVED) or killed) and run.restart_pending and run.epoch() < run.target:
                 run.restart_pending = False
-                print(f"[campaign] {run.name}: saved at epoch {run.epoch()}; resuming with {run.cpus} CPUs and "
+                how = f"killed (exit {code}) after the stop, resuming from its last checkpoint" if killed else "saved"
+                print(f"[campaign] {run.name}: {how} at epoch {run.epoch()}; resuming with {run.cpus} CPUs and "
                       f"{run.workers} workers", flush=True)
                 run.start_training()
                 return
-            if run.stop_sent_at is not None and code in (0, TRAIN_SAVED):
+            if stopped and (code in (0, TRAIN_SAVED) or (killed and run.snapshot(run.target).is_file())):
                 run.restart_pending = False
                 self.evidence.gate("target", "pass", run.name, detected=run.epoch(), configured=run.target,
-                                   detail=f"training saved and exited {code}")
+                                   detail=(f"training killed (exit {code}) after the stop request; its epoch "
+                                           f"{run.target} snapshot is on disk") if killed
+                                   else f"training saved and exited {code}")
                 run.start_scoring()
                 return
             self.evidence.gate("training_step", "stop_all", run.name, detected=code, configured=[0, TRAIN_SAVED],
-                               detail=f"exited at epoch {run.epoch()} without a stop request; see {run.log('train')}")
+                               detail=(f"exited at epoch {run.epoch()} after the stop request without its epoch "
+                                       f"{run.target} snapshot" if stopped
+                                       else f"exited at epoch {run.epoch()} without a stop request")
+                               + f"; see {run.log('train')}")
             self.error = f"{run.name}: training exit {code}"
             run.state = "error"
             return

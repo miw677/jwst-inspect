@@ -158,3 +158,69 @@ def test_campaign_inputs_list_what_a_raster_run_opens(trained):
     rt_cache = {cache_file(g2_root / "datasets" / "cache", row["image_sha256"]) for row in rows
                 if row["split"] == "train" and row["renderer"] == "rt" and row["image_sha256"]}
     assert not (rt_cache - expected_cache) & set(paths)
+
+
+class ExitedStep:
+    """A finished srun step as subprocess.Popen reports it (exit 137: srun after the step's SIGKILL, job 39099)."""
+
+    def __init__(self, code):
+        self.returncode, self.pid = code, 0
+
+    def poll(self):
+        return self.returncode
+
+
+def stopped_step(tmp_path, *, epoch, target, code, stop_sent=True, restart_pending=False, snapshot=True):
+    """A one-run campaign whose training step has exited at `epoch`; runs one poll of the loop on it and returns the
+    campaign, the run and the steps it launched next."""
+    root = tmp_path / "campaign"
+    out = root / "models" / "r1"
+    (out / "snapshots").mkdir(parents=True)
+    with (out / "epochs.csv").open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=["epoch", "wall_s", "skipped_steps"])
+        writer.writeheader()
+        for e in range(1, epoch + 1):
+            writer.writerow({"epoch": e, "wall_s": 100.0, "skipped_steps": 0})
+    if snapshot:
+        (out / "snapshots" / f"epoch_{target:03d}_ema.pt").write_bytes(b"snapshot")
+    spec = {"schema": C.CAMPAIGN_SCHEMA, "root": str(root), "model": "unet_ft", "dataset": str(tmp_path / "d.json"),
+            "score_set": "val", "train_renderers": ["raster"], "doublings": [target], "rule": RULE,
+            "runs": [{"name": "r1", "target": target}]}
+    (tmp_path / "campaign.json").write_text(json.dumps(spec), encoding="utf-8")
+    campaign = C.Campaign(tmp_path / "campaign.json")
+    run, launched = campaign.runs[0], []
+    run.start_training = lambda: launched.append("train")
+    run.start_scoring = lambda: launched.append("score")
+    run.state, run.proc, run.restart_pending = "training", ExitedStep(code), restart_pending
+    run.stop_sent_at = 1.0 if stop_sent else None
+    campaign._step(run)
+    gates = [json.loads(line) for line in (root / "monitor" / "gates.jsonl").read_text().splitlines()] \
+        if (root / "monitor" / "gates.jsonl").exists() else []
+    return campaign, run, launched, gates
+
+
+def test_a_step_killed_after_its_target_stop_is_scored(tmp_path):
+    # srun ends the step on our SIGTERM and kills a trainer still finishing its epoch (39099: exit 137 at its target)
+    campaign, run, launched, gates = stopped_step(tmp_path, epoch=120, target=120, code=137)
+    assert launched == ["score"] and campaign.error is None
+    assert gates[-1]["gate"] == "target" and gates[-1]["decision"] == "pass" and "killed (exit 137)" in gates[-1]["detail"]
+
+
+def test_a_step_killed_at_its_target_without_the_snapshot_stops_the_campaign(tmp_path):
+    campaign, run, launched, gates = stopped_step(tmp_path, epoch=120, target=120, code=137, snapshot=False)
+    assert launched == [] and run.state == "error" and campaign.error == "r1: training exit 137"
+    assert gates[-1]["gate"] == "training_step" and "after the stop request" in gates[-1]["detail"]
+
+
+def test_a_step_killed_after_a_rebalance_stop_resumes(tmp_path):
+    campaign, run, launched, _ = stopped_step(tmp_path, epoch=150, target=240, code=137, restart_pending=True)
+    assert launched == ["train"] and campaign.error is None and not run.restart_pending
+
+
+def test_saved_exits_and_unrequested_exits_keep_their_meaning(tmp_path):
+    _, _, launched, _ = stopped_step(tmp_path / "a", epoch=120, target=120, code=C.TRAIN_SAVED)
+    assert launched == ["score"]
+    _, _, launched, _ = stopped_step(tmp_path / "b", epoch=150, target=240, code=0, restart_pending=True)
+    assert launched == ["train"]
+    campaign, run, launched, gates = stopped_step(tmp_path / "c", epoch=150, target=240, code=137, stop_sent=False)
+    assert launched == [] and run.state == "error" and "without a stop request" in gates[-1]["detail"]
