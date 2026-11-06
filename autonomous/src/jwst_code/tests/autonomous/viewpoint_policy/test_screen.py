@@ -55,9 +55,11 @@ def scores(path):
                 for r in csv.DictReader(stream)}
 
 
-def test_a_screen_trains_evaluates_compares_and_resumes(tmp_path):
+def test_a_screen_trains_evaluates_compares_and_resumes(tmp_path, capsys):
     spec, out = write_spec(tmp_path), tmp_path / "screen"
     assert screen.main([str(spec), str(out), "--jobs", "2", "--device", "cpu"]) == 0
+    lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("[screen]")]
+    assert len(lines) == 4 and "0 of 4 left" in lines[-1]                     # one per arm and seed, as each ends
     for arm in ("baseline", "floor"):
         for seed in (0, 1):
             run = out / "runs" / arm / f"s{seed}"

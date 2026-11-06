@@ -27,13 +27,14 @@ summary.json and summary.md. Finished files are kept, so a rerun only does what 
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import csv
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 import numpy as np
 
@@ -199,9 +200,20 @@ def main(argv=None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "spec.json").write_text(json.dumps(spec, indent=1) + "\n", encoding="utf-8")
     tasks = [(arm, seed) for arm in spec["arms"] for seed in spec["seeds"]]
+    started = time.perf_counter()
+
+    def timed(arm, seed):
+        begun = time.perf_counter()
+        train_and_evaluate(spec, args.out, arm, seed, args.device)
+        return time.perf_counter() - begun
+
     with ThreadPoolExecutor(max(1, args.jobs)) as pool:
-        for future in [pool.submit(train_and_evaluate, spec, args.out, arm, seed, args.device) for arm, seed in tasks]:
-            future.result()
+        futures = {pool.submit(timed, arm, seed): (arm, seed) for arm, seed in tasks}
+        for done, future in enumerate(as_completed(futures), 1):     # throughput, for sizing the next screen
+            arm, seed = futures[future]
+            print(f"[screen] {arm} s{seed}: trained and evaluated in {future.result() / 60:.1f} min; "
+                  f"{len(tasks) - done} of {len(tasks)} left; {(time.perf_counter() - started) / 60:.1f} min in, "
+                  f"{args.jobs} at a time", flush=True)
         jobs = [pool.submit(evaluate, spec, args.out, arm, "ensemble",
                             [args.out / "runs" / arm / f"s{seed}" / f"{stage}.pt" for seed in spec["seeds"]], stage,
                             args.device) for arm in spec["arms"] for stage in spec["stages"]]
