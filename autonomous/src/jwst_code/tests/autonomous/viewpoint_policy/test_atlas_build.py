@@ -233,6 +233,45 @@ def test_features_stopped_part_way_resume_to_the_same_atlas_and_a_built_atlas_is
         build()
 
 
+def test_an_atlas_file_in_another_folder_keeps_its_partial_file_and_summary_beside_it(tmp_path):
+    """--out at an absolute path (an AWS job's declared output folder, which the lane creates as a folder): the partial
+    file, the atlas and its summary go there, a stopped run resumes from there, and the atlas folder gets none of
+    them."""
+    poses, randomized, models = 5, 1, ["base_s50"]
+    directions, _, _ = atlas_truth.shell_poses(Geometry(), 27.4, poses)
+    atlas_dir, out = tmp_path / "atlas", tmp_path / "out" / "ens" / "atlas_ens.npz"
+    atlas_dir.mkdir()
+    np.savez(atlas_dir / "truth.npz", directions=directions, standoff_m=27.4, visible=np.ones((poses, 16), dtype=bool),
+             sample_region=np.arange(16) % len(CLASSES), table_sha256="table")
+    write_images(atlas_dir, poses, randomized)
+    checkpoint = tmp_path / "models" / "base_s50" / "snapshots" / "epoch_020_ema.pt"
+    checkpoint.parent.mkdir(parents=True)
+    checkpoint.write_bytes(b"base")
+    segmented = []
+
+    def counting_segmenter(path, device):
+        segment = stand_in_segmenter(path, device)
+
+        def counted(rgb):
+            segmented.append(path)
+            return segment(rgb)
+        return counted
+
+    def build(**options):
+        return atlas_features.build(atlas_dir, tmp_path / "models", models, randomized=randomized, keep_images=0,
+                                    device="cpu", segmenter=counting_segmenter, log=lambda line: None,
+                                    out_name=str(out), **options)
+
+    per_pose = 3 + randomized + 1
+    result = build(save_every=2, stop=lambda: len(segmented) >= 2 * per_pose + 1)
+    assert result["stopped"] and result["done"] == 2 and (out.parent / "atlas_ens_partial.npz").is_file()
+    segmented.clear()
+    result = build()
+    assert result["resumed_from"] == 2 and len(segmented) == (poses - 2) * per_pose
+    assert result["atlas"] == str(out) and out.is_file() and (out.parent / "atlas_ens_features_summary.json").is_file()
+    assert not (out.parent / "atlas_ens_partial.npz").exists() and not any(atlas_dir.glob("atlas_ens*"))
+
+
 def test_sigterm_makes_the_features_command_save_and_exit_75(tmp_path, monkeypatch):
     seen = {}
 

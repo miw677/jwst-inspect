@@ -15,7 +15,9 @@ that ensemble; any other folder through its --snapshot checkpoint.
 
 A run resumes: the finished poses' features are saved to <atlas file stem>_partial.npz every --save-every poses and
 on SIGTERM (a Slurm time limit or scancel; the run then exits 75), the next run with the same settings continues
-after them, and a run that finds the atlas built with the same settings exits at once (build has the details).
+after them, and a run that finds the atlas built with the same settings exits at once (build has the details). The
+partial file and the summary sit beside the atlas file, so an --out in its own folder (an AWS job's declared output
+folder) keeps everything the run writes there except the kept masks and images, which stay under ATLAS.
 
     python -m autonomous.viewpoint_policy.atlas_features ATLAS --models-dir DIR MODEL [MODEL ...]
         [--snapshot snapshots/epoch_020_ema.pt] [--dr-name raster_dr] [--out atlas.npz] [--save-every 16]
@@ -107,9 +109,10 @@ def build(atlas_dir: Path, models_dir: Path, models: list[str], *, randomized: i
                               for name, path in checkpoints.items()},
         "variants": variants, "randomized_renders": dr_name, "sensor_randomization": sensor,
         "sensor_seed": [seed, SENSOR_STREAM], "table_sha256": str(truth["table_sha256"]), "poses": count}))
-    out_path = atlas_dir / out_name
-    summary_path = atlas_dir / f"{Path(out_name).stem}_features_summary.json"
-    partial_path = atlas_dir / f"{Path(out_name).stem}_partial.npz"
+    out_path = atlas_dir / out_name                      # an absolute out_name puts the atlas file in another folder
+    summary_path = out_path.with_name(f"{out_path.stem}_features_summary.json")
+    partial_path = out_path.with_name(f"{out_path.stem}_partial.npz")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     if out_path.is_file() and summary_path.is_file() and not partial_path.exists():
         built = json.loads(summary_path.read_text(encoding="utf-8"))
         if built.get("settings") == settings and built.get("sha256") == file_sha256(out_path):
@@ -205,7 +208,8 @@ def main(argv=None) -> int:
     parser.add_argument("--models-dir", type=Path, required=True)
     parser.add_argument("--snapshot", default="snapshots/epoch_020_ema.pt", help="checkpoint inside a model folder")
     parser.add_argument("--dr-name", default=DR_NAME, help="folder of the randomized Raster renders")
-    parser.add_argument("--out", default="atlas.npz", help="atlas file written in ATLAS")
+    parser.add_argument("--out", default="atlas.npz",
+                        help="atlas file, in ATLAS or at an absolute path; its summary and partial file go beside it")
     parser.add_argument("--randomized", type=int, default=4, help="randomized Raster renders per pose")
     parser.add_argument("--seed", type=int, default=50, help="seed of the camera randomization draws")
     parser.add_argument("--keep-masks-suffix", default="_s50", help="keep the masks of models ending with this")
