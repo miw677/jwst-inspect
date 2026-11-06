@@ -5,17 +5,23 @@ Training episodes use seeds from TRAIN_SEEDS and evaluation episodes from EVAL_S
 episode (subset, rotation, start) was ever trained on. Everything is seeded and deterministic on the CPU; on CUDA the
 data and episodes are identical and only floating-point reduction order may differ.
 
+Large tasks (every atlas pose a candidate) hold (episodes, candidates, candidates) arrays in each environment pass;
+--chunk plays the same episodes that many at a time, so memory follows the chunk rather than the batch (0, the
+default, plays them all at once). --feature-noise (a FeatureNoise JSON) applies to the training commands only.
+
 CLI (from the package root):
     python -m autonomous.viewpoint_policy.learn bc --atlas A --model M --variants raster ... --out RUN
     python -m autonomous.viewpoint_policy.learn ppo --atlas A --model M --variants raster ... --init RUN/bc.pt --out RUN
     python -m autonomous.viewpoint_policy.learn evaluate --atlas A --model M --variants pt --policy RUN/ppo.pt \
         --episodes 1000 --out EVAL.csv
+    (evaluate with several --policy files: a seed ensemble, the mean of their action probabilities)
 """
 from __future__ import annotations
 
 import argparse
 import csv
 from dataclasses import asdict, replace
+import hashlib
 import io
 import json
 import math
@@ -29,8 +35,8 @@ import torch
 
 from autonomous.evaluation.artifact_io import atomic_json
 from autonomous.viewpoint_policy.atlas import CLASSES, Atlas
-from autonomous.viewpoint_policy.env import EpisodeSettings, ViewpointEpisodes
-from autonomous.viewpoint_policy.policy import SetPolicy
+from autonomous.viewpoint_policy.env import EpisodeSettings, FeatureNoise, ViewpointEpisodes
+from autonomous.viewpoint_policy.policy import PolicyEnsemble, SetPolicy
 
 
 TRAIN_SEEDS = 0
@@ -45,12 +51,23 @@ PPO_DEFAULTS = {"updates": 150, "episodes": 512, "epochs": 4, "batch": 2048, "lr
 # ROLLOUTS
 # ========================================================================================================
 def rollout(env: ViewpointEpisodes, seeds, *, policy: SetPolicy | None = None, beta: float = 1.0,
-            sample: bool = False, rng: np.random.Generator | None = None, record: bool = True):
+            sample: bool = False, rng: np.random.Generator | None = None, record: bool = True, chunk: int = 0):
     """Run episodes to the end; return the recorded steps (observations, expert labels, actions) and the episodes.
 
     Each step acts as the expert with probability beta (per episode and step), otherwise as the policy (greedy, or
-    sampled). Every recorded state carries the expert's label, which is what DAgger trains on.
+    sampled). Every recorded state carries the expert's label, which is what DAgger trains on. chunk > 0 plays the
+    episodes that many at a time; the recorded steps then come back on the host.
     """
+    seeds = np.asarray(seeds)
+    if 0 < chunk < len(seeds):
+        rng = rng or np.random.default_rng(0)
+        parts = [rollout(env, seeds[start:start + chunk], policy=policy, beta=beta, sample=sample, rng=rng,
+                         record=record) for start in range(0, len(seeds), chunk)]
+        datas = [{key: value.cpu() for key, value in data.items()} for data, _ in parts if data is not None]
+        for start, data in zip(range(0, len(seeds), chunk), datas):
+            data["row"] = data["row"] + start                                   # rows of the whole seed list
+        data = {key: torch.cat([d[key] for d in datas]) for key in datas[0]} if record and datas else None
+        return data, [row for _, results in parts for row in results]
     env.reset(seeds)
     steps = {"glob": [], "cand": [], "mask": [], "expert": [], "action": [], "row": []}
     rng = rng or np.random.default_rng(0)
@@ -89,7 +106,7 @@ def episode_results(env: ViewpointEpisodes) -> list[dict]:
 # ========================================================================================================
 def train_bc(env: ViewpointEpisodes, *, iterations=BC_DEFAULTS["iterations"], episodes=BC_DEFAULTS["episodes"],
              epochs=BC_DEFAULTS["epochs"], batch=BC_DEFAULTS["batch"], lr=BC_DEFAULTS["lr"],
-             hidden=BC_DEFAULTS["hidden"], seed: int = 0, log=print):
+             hidden=BC_DEFAULTS["hidden"], seed: int = 0, log=print, chunk: int = 0):
     """Iteration 0 records the expert; iteration i records the policy mixed with the expert at beta = 0.5^i."""
     torch.manual_seed(seed)
     policy = SetPolicy(hidden).to(env.device)
@@ -99,7 +116,8 @@ def train_bc(env: ViewpointEpisodes, *, iterations=BC_DEFAULTS["iterations"], ep
     for iteration in range(iterations + 1):
         beta = 0.5 ** iteration
         seeds = TRAIN_SEEDS + seed * 1_000_000 + iteration * episodes + np.arange(episodes)
-        data, results = rollout(env, seeds, policy=None if iteration == 0 else policy, beta=beta, rng=rng)
+        data, results = rollout(env, seeds, policy=None if iteration == 0 else policy, beta=beta, rng=rng,
+                                chunk=chunk)
         data = {key: value.cpu() for key, value in data.items() if key != "row"}   # host memory; batches move
         dataset = data if dataset is None else {key: torch.cat([dataset[key], data[key]]) for key in data}
         loss = _fit(policy, optimizer, dataset, epochs=epochs, batch=batch, rng=rng)
@@ -145,7 +163,7 @@ def _agreement(policy, data, batch=4096) -> float:
 # ========================================================================================================
 # PPO FINE-TUNING
 # ========================================================================================================
-def train_ppo(env: ViewpointEpisodes, policy: SetPolicy, *, seed: int = 0, log=print, **overrides):
+def train_ppo(env: ViewpointEpisodes, policy: SetPolicy, *, seed: int = 0, log=print, chunk: int = 0, **overrides):
     """Clipped PPO on the episode reward (new true coverage), from a cloned policy; a critic warm-up comes first."""
     settings = {**PPO_DEFAULTS, **overrides}
     torch.manual_seed(seed)
@@ -157,7 +175,7 @@ def train_ppo(env: ViewpointEpisodes, policy: SetPolicy, *, seed: int = 0, log=p
         warm = update < settings["critic_warmup"]
         seeds = TRAIN_SEEDS + 500_000_000 + seed * 1_000_000 + update * settings["episodes"] + \
             np.arange(settings["episodes"])
-        batch = _ppo_rollout(env, policy, seeds, settings["gae_lambda"])
+        batch = _ppo_rollout(env, policy, seeds, settings["gae_lambda"], chunk=chunk)
         stats = _ppo_update(policy, critic_optimizer if warm else optimizer, batch, settings, rng, critic_only=warm)
         stats.update(update=update, critic_warmup=warm, coverage=float(batch["final_coverage"].mean()))
         history.append(stats)
@@ -166,8 +184,14 @@ def train_ppo(env: ViewpointEpisodes, policy: SetPolicy, *, seed: int = 0, log=p
     return policy, history
 
 
-def _ppo_rollout(env, policy, seeds, gae_lambda) -> dict:
-    """Sample every episode to its end; advantages by GAE with gamma 1 over (time, episode) arrays."""
+def _ppo_rollout(env, policy, seeds, gae_lambda, chunk: int = 0) -> dict:
+    """Sample every episode to its end; advantages by GAE with gamma 1 over (time, episode) arrays. chunk > 0 plays
+    the episodes that many at a time (each chunk's advantages are its own episodes', as without chunks)."""
+    seeds = np.asarray(seeds)
+    if 0 < chunk < len(seeds):
+        parts = [_ppo_rollout(env, policy, seeds[start:start + chunk], gae_lambda)
+                 for start in range(0, len(seeds), chunk)]
+        return {key: torch.cat([part[key] for part in parts]) for key in parts[0]}
     env.reset(seeds)
     steps = []
     while not bool(env.done.all()):
@@ -238,26 +262,35 @@ def _ppo_update(policy, optimizer, data, settings, rng, *, critic_only) -> dict:
 # ========================================================================================================
 # EVALUATION
 # ========================================================================================================
-def evaluate(env: ViewpointEpisodes, policy: SetPolicy | None, episodes: int, *, expert: bool = False) -> list[dict]:
-    """Greedy episodes on EVAL_SEEDS (the expert's when expert is true); one result row per episode."""
+def evaluate(env: ViewpointEpisodes, policy: SetPolicy | PolicyEnsemble | None, episodes: int, *,
+             expert: bool = False, chunk: int = 0) -> list[dict]:
+    """Greedy episodes on EVAL_SEEDS (the expert's when expert is true); one result row per episode. chunk > 0 plays
+    them that many at a time; the rows are the same."""
     seeds = EVAL_SEEDS + np.arange(episodes)
     if expert:
-        _, results = rollout(env, seeds, record=False)
+        _, results = rollout(env, seeds, record=False, chunk=chunk)
         return results
-    env.reset(seeds)
-    while not bool(env.done.all()):
-        glob, cand, mask = env.observe()
-        env.step(policy.act(glob, cand, mask))
-    return episode_results(env)
+    results, step = [], chunk if 0 < chunk < len(seeds) else len(seeds)
+    for start in range(0, len(seeds), step):
+        env.reset(seeds[start:start + step])
+        while not bool(env.done.all()):
+            glob, cand, mask = env.observe()
+            env.step(policy.act(glob, cand, mask))
+        results += episode_results(env)
+    return results
 
 
 # ========================================================================================================
 # CLI
 # ========================================================================================================
 def _settings(args) -> EpisodeSettings:
+    """The episodes' settings; the feature noise reaches the training commands only."""
+    noise = None
+    if args.feature_noise is not None and args.command in ("bc", "ppo"):
+        noise = FeatureNoise.from_config(json.loads(args.feature_noise.read_text(encoding="utf-8")))
     return EpisodeSettings(candidates=args.candidates, travel_budget_m=args.budget_m, view_cost_m=args.view_cost_m,
                            kernel_deg=args.kernel_deg, rotate=not args.no_rotation, variants=tuple(args.variants),
-                           blind=args.blind, feature_floor=args.feature_floor)
+                           blind=args.blind, feature_floor=args.feature_floor, noise=noise)
 
 
 def main(argv=None) -> int:
@@ -274,25 +307,37 @@ def main(argv=None) -> int:
     parser.add_argument("--blind", action="store_true", help="blank every image feature (the state-only control)")
     parser.add_argument("--feature-floor", type=float, default=EpisodeSettings.feature_floor,
                         help="a family below this fraction of an image reads as absent (0, the default: off)")
+    parser.add_argument("--feature-noise", type=Path,
+                        help="FeatureNoise JSON (per-family drop, extra, centroid_sd, fraction_log_sd and "
+                             "extra_fraction); the training commands only")
     parser.add_argument("--init", type=Path, help="policy checkpoint to start PPO from")
-    parser.add_argument("--policy", type=Path, help="policy checkpoint to evaluate")
+    parser.add_argument("--policy", type=Path, nargs="+",
+                        help="policy checkpoint to evaluate; several make a seed ensemble (mean action probabilities)")
     parser.add_argument("--episodes", type=int, default=1000, help="evaluation episodes")
+    parser.add_argument("--chunk", type=int, default=0,
+                        help="episodes per environment pass (0, the default: all at once)")
     parser.add_argument("--bc-iterations", type=int, default=BC_DEFAULTS["iterations"], help="DAgger iterations")
     parser.add_argument("--bc-episodes", type=int, default=BC_DEFAULTS["episodes"], help="episodes per iteration")
     parser.add_argument("--bc-epochs", type=int, default=BC_DEFAULTS["epochs"])
     parser.add_argument("--ppo-updates", type=int, default=PPO_DEFAULTS["updates"])
     parser.add_argument("--ppo-episodes", type=int, default=PPO_DEFAULTS["episodes"], help="episodes per update")
+    parser.add_argument("--ppo-batch", type=int, default=PPO_DEFAULTS["batch"], help="steps per PPO minibatch")
     parser.add_argument("--critic-warmup", type=int, default=PPO_DEFAULTS["critic_warmup"], help="critic updates")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = parser.parse_args(argv)
+    if args.chunk < 0:
+        parser.error("--chunk must be 0 (all at once) or a positive number of episodes")
     atlas = Atlas.load(args.atlas)
     settings = _settings(args)
     env = ViewpointEpisodes(atlas, args.model, settings, args.device)
     started = time.perf_counter()
     meta = {"atlas": atlas.provenance.get("file"), "atlas_sha256": atlas.provenance.get("sha256"),
             "model": args.model, "settings": asdict(settings), "seed": args.seed, "device": args.device}
+    if settings.noise is not None:
+        meta["feature_noise"] = {"file": str(args.feature_noise.resolve()),
+                                 "sha256": hashlib.sha256(args.feature_noise.read_bytes()).hexdigest()}
     if args.command in ("bc", "ppo"):
         args.out.mkdir(parents=True, exist_ok=True)
         log_lines = []
@@ -303,13 +348,14 @@ def main(argv=None) -> int:
 
         if args.command == "bc":
             sizes = {"iterations": args.bc_iterations, "episodes": args.bc_episodes, "epochs": args.bc_epochs}
-            policy, history = train_bc(env, seed=args.seed, log=log, **sizes)
+            policy, history = train_bc(env, seed=args.seed, log=log, chunk=args.chunk, **sizes)
         else:
             blob = torch.load(args.init, map_location=args.device, weights_only=False)
             policy = SetPolicy.from_checkpoint(blob).to(args.device)
-            sizes = {"updates": args.ppo_updates, "episodes": args.ppo_episodes, "critic_warmup": args.critic_warmup}
-            policy, history = train_ppo(env, policy, seed=args.seed, log=log, **sizes)
-        meta.update(command=args.command, init=str(args.init) if args.init else None, sizes=sizes,
+            sizes = {"updates": args.ppo_updates, "episodes": args.ppo_episodes, "critic_warmup": args.critic_warmup,
+                     "batch": args.ppo_batch}
+            policy, history = train_ppo(env, policy, seed=args.seed, log=log, chunk=args.chunk, **sizes)
+        meta.update(command=args.command, init=str(args.init) if args.init else None, sizes=sizes, chunk=args.chunk,
                     seconds=round(time.perf_counter() - started, 1), history=history)
         buffer = io.BytesIO()
         torch.save(policy.checkpoint(**meta), buffer)
@@ -318,16 +364,20 @@ def main(argv=None) -> int:
         return 0
     policy = None
     if args.command == "evaluate":
-        blob = torch.load(args.policy, map_location=args.device, weights_only=False)
-        policy = SetPolicy.from_checkpoint(blob).to(args.device)
-    results = evaluate(env, policy, args.episodes, expert=args.command == "expert")
+        if not args.policy:
+            parser.error("evaluate needs --policy")
+        members = [SetPolicy.from_checkpoint(torch.load(path, map_location=args.device, weights_only=False))
+                   .to(args.device).eval() for path in args.policy]
+        policy = members[0] if len(members) == 1 else PolicyEnsemble(members)
+    results = evaluate(env, policy, args.episodes, expert=args.command == "expert", chunk=args.chunk)
     stream = io.StringIO()
     writer = csv.DictWriter(stream, fieldnames=list(results[0]), lineterminator="\n")
     writer.writeheader()
     writer.writerows(results)
     _atomic_bytes(args.out, stream.getvalue().encode("utf-8"))
+    label = (str(args.policy[0]) if len(args.policy) == 1 else [str(p) for p in args.policy]) if policy else args.command
     print(json.dumps({"episodes": len(results), "coverage": float(np.mean([r["coverage"] for r in results])),
-                      "policy": str(args.policy) if policy else args.command, **meta}), flush=True)
+                      "policy": label, **meta}), flush=True)
     return 0
 
 

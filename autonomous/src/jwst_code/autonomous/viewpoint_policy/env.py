@@ -15,6 +15,9 @@ One episode, fully determined by its seed:
 - feature_floor (off at 0): a family covering less than this fraction of an image reads as absent, fraction and
   centroid 0, in every image the episodes read (training, evaluation and every variant alike). Stray pixels of a family
   otherwise count as a sighting and place a centroid.
+- noise (off, None): a FeatureNoise on every candidate's features, drawn from the episode's seed on its own stream,
+  so the candidates, attitude and variants are those of the same episode without it. learn.py sets it for training
+  only; evaluation reads the features as they are.
 
 Observation, image plus state and no truth (global_size and candidate_size give the widths):
 - global: budget left, views taken, the current image's features, and per family the largest fraction seen so far,
@@ -42,6 +45,72 @@ from autonomous.viewpoint_policy.atlas import CLASSES, FEATURE_SIZE, Atlas
 FAMILIES = len(CLASSES)
 GLOBAL_SIZE = 2 + FEATURE_SIZE + FAMILIES * 5
 CANDIDATE_SIZE = 3 + 1 + 1 + 1 + FAMILIES + 1 + FAMILIES
+NOISE_STREAM = 7_013
+
+
+@dataclass(frozen=True)
+class FeatureNoise:
+    """Noise on the image features of training episodes, standing in for what a renderer change does to a perception
+    model's masks; it is sized by measuring that model's Raster and path-traced predictions of the same views.
+
+    Per family: drop, the chance that a present family reads absent; extra, the chance that an absent family reads
+    present, as a false part with a fraction log-uniform in extra_fraction and a uniform centroid; centroid_sd, the
+    standard deviation of a present family's centroid change on each axis (image units, 2 = the width); and
+    fraction_log_sd, the standard deviation of its log fraction.
+    """
+
+    drop: tuple[float, ...] = (0.0,) * FAMILIES
+    extra: tuple[float, ...] = (0.0,) * FAMILIES
+    extra_fraction: tuple[float, float] = (1e-5, 1e-3)
+    centroid_sd: tuple[float, ...] = (0.0,) * FAMILIES
+    fraction_log_sd: tuple[float, ...] = (0.0,) * FAMILIES
+
+    def __post_init__(self):
+        for name in ("drop", "extra", "centroid_sd", "fraction_log_sd"):
+            values = getattr(self, name)
+            if len(values) != FAMILIES or not all(math.isfinite(v) and v >= 0.0 for v in values):
+                raise ValueError(f"Feature noise {name} needs {FAMILIES} finite values of at least 0")
+        if any(v > 1.0 for v in (*self.drop, *self.extra)):
+            raise ValueError("Feature noise drop and extra are probabilities")
+        low, high = self.extra_fraction
+        if not 0.0 < low <= high < 1.0:
+            raise ValueError("Feature noise extra_fraction must satisfy 0 < low <= high < 1")
+
+    @classmethod
+    def from_config(cls, config: dict) -> "FeatureNoise":
+        """From a JSON object with per-family values keyed by family name (a family left out gets 0) and
+        extra_fraction as [low, high]; other keys (schema, source) are ignored."""
+        values = {}
+        for key in ("drop", "extra", "centroid_sd", "fraction_log_sd"):
+            if key in config:
+                if unknown := sorted(set(config[key]) - set(CLASSES)):
+                    raise ValueError(f"Unknown families in feature noise {key}: {unknown}")
+                values[key] = tuple(float(config[key].get(name, 0.0)) for name in CLASSES)
+        if "extra_fraction" in config:
+            values["extra_fraction"] = tuple(float(v) for v in config["extra_fraction"])
+        return cls(**values)
+
+    def apply(self, features, rng: np.random.Generator) -> np.ndarray:
+        """(K, F) features with the noise drawn from rng; every draw is made whatever the features hold, so one
+        episode's stream stays aligned."""
+        out = np.array(features, dtype=np.float32, copy=True)
+        shape = (out.shape[0], FAMILIES)
+        u_drop, u_extra = rng.random(shape), rng.random(shape)
+        false_fraction = np.exp(rng.uniform(*np.log(self.extra_fraction), shape))
+        false_x, false_y = rng.uniform(-1.0, 1.0, shape), rng.uniform(-1.0, 1.0, shape)
+        jitter_x, jitter_y, jitter_f = rng.normal(size=shape), rng.normal(size=shape), rng.normal(size=shape)
+        fraction, x, y = out[:, 0::3], out[:, 1::3], out[:, 2::3]            # views of out
+        present = fraction > 0.0
+        dropped = present & (u_drop < np.asarray(self.drop))
+        added = ~present & (u_extra < np.asarray(self.extra))
+        kept = present & ~dropped
+        centroid_sd, fraction_sd = np.asarray(self.centroid_sd), np.asarray(self.fraction_log_sd)
+        fraction[kept] = np.minimum(fraction * np.exp(fraction_sd * jitter_f), 1.0)[kept]
+        x[kept] = np.clip(x + centroid_sd * jitter_x, -1.0, 1.0)[kept]
+        y[kept] = np.clip(y + centroid_sd * jitter_y, -1.0, 1.0)[kept]
+        fraction[dropped], x[dropped], y[dropped] = 0.0, 0.0, 0.0
+        fraction[added], x[added], y[added] = false_fraction[added], false_x[added], false_y[added]
+        return out
 
 
 @dataclass(frozen=True)
@@ -56,6 +125,7 @@ class EpisodeSettings:
     variants: tuple[str, ...] = ("raster",)
     blind: bool = False
     feature_floor: float = 0.0
+    noise: FeatureNoise | None = None
 
     def __post_init__(self):
         if self.candidates < 2 or self.travel_budget_m <= 0 or self.view_cost_m < 0 or self.kernel_deg <= 0:
@@ -64,6 +134,8 @@ class EpisodeSettings:
             raise ValueError("Give at least one image variant")
         if not (math.isfinite(self.feature_floor) and 0.0 <= self.feature_floor < 1.0):
             raise ValueError("The feature floor must be a fraction in [0, 1)")
+        if self.noise is not None and not isinstance(self.noise, FeatureNoise):
+            raise ValueError("noise must be a FeatureNoise or None")
 
 
 def floor_features(features, floor: float):
@@ -129,6 +201,11 @@ class ViewpointEpisodes:
         self.rotation = torch.as_tensor(np.stack(rotations), dtype=torch.float32, device=self.device)
         variant = torch.as_tensor(np.stack(variants), device=self.device)
         self.cand_features = self.features[variant, self.subset]                          # (N, K, F)
+        if settings.noise is not None:          # its own stream: the same episode with and without the noise
+            noisy = np.stack([settings.noise.apply(features, np.random.default_rng([int(seed), NOISE_STREAM]))
+                              for seed, features in zip(self.seeds, self.cand_features.cpu().numpy())])
+            noisy = floor_features(noisy.reshape(-1, FEATURE_SIZE), settings.feature_floor).reshape(noisy.shape)
+            self.cand_features = torch.as_tensor(noisy, dtype=torch.float32, device=self.device)
         if settings.blind:                      # the control: the same policy and state with every image blanked
             self.cand_features = torch.zeros_like(self.cand_features)
         directions = self.directions[self.subset]                                          # (N, K, 3)

@@ -36,7 +36,16 @@ much they help.
   randomized training images `dr0` to `dr4`.
 - Optionally a floor on family area (`--feature-floor`, off by default): a family covering less than that fraction of
   an image reads as absent, in training and evaluation alike.
+- Optionally feature noise in training (`--feature-noise NOISE.json`, off by default; never in evaluation): per family,
+  the chance a present family reads absent (`drop`), the chance an absent one reads present as a small false part
+  (`extra`, its fraction log-uniform in `extra_fraction`), and the spread of centroids and log fractions
+  (`centroid_sd`, `fraction_log_sd`). It stands in for what a renderer change does to the masks, so it is sized from a
+  perception model's Raster and path-traced predictions of the same validation views, never from the atlas.
 - Reward: the new true coverage, the mean over the eight families of the share of samples seen.
+
+Larger tasks (`--candidates 512 --budget-m 800`: every atlas pose a candidate) keep (episodes, candidates, candidates)
+arrays in each environment pass; `--chunk N` plays the same episodes N at a time. `evaluate` with several `--policy`
+files plays a seed ensemble (the mean of their action probabilities).
 - Observation, never the truth: budget, views taken, the current image's features, what has been seen and from
   where; per candidate its direction, distance, reachability, the classes seen around it and the image direction
   evidence (in the views around it, how far each family's mask centroid lies toward the candidate).

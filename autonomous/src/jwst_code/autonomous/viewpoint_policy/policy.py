@@ -54,3 +54,29 @@ class SetPolicy(nn.Module):
         net = cls(blob["hidden"], blob["global_size"], blob["candidate_size"])
         net.load_state_dict(blob["state_dict"])
         return net
+
+
+class PolicyEnsemble:
+    """Several trained policies choosing together (a seed ensemble at evaluation, no training): each candidate's
+    probability is the mean of the members' softmax probabilities, and the choice is its argmax (or a draw from it)."""
+
+    def __init__(self, members):
+        self.members = list(members)
+        if not self.members:
+            raise ValueError("An ensemble needs at least one policy")
+
+    def probabilities(self, glob, cand, mask) -> torch.Tensor:
+        """(N, K) mean probabilities; rows with nothing to choose are uniform, as in SetPolicy.act."""
+        with torch.no_grad():
+            allowed = mask.any(1, keepdim=True)
+            total = 0.0
+            for member in self.members:
+                logits, _ = member(glob, cand, mask)
+                total = total + torch.softmax(torch.where(allowed, logits, torch.zeros_like(logits)), 1)
+            return total / len(self.members)
+
+    def act(self, glob, cand, mask, *, greedy: bool = True, generator=None) -> torch.Tensor:
+        probabilities = self.probabilities(glob, cand, mask)
+        if greedy:
+            return probabilities.argmax(1)
+        return torch.multinomial(probabilities, 1, generator=generator).squeeze(1)

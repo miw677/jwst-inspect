@@ -14,8 +14,8 @@ from autonomous.environment.flight_math import fibonacci_sphere  # noqa: E402
 from autonomous.viewpoint_policy import learn  # noqa: E402
 from autonomous.viewpoint_policy.atlas import CLASSES, FEATURE_SIZE, Atlas, mask_features  # noqa: E402
 from autonomous.viewpoint_policy.env import (  # noqa: E402
-    CANDIDATE_SIZE, FAMILIES, GLOBAL_SIZE, EpisodeSettings, ViewpointEpisodes, random_rotation)
-from autonomous.viewpoint_policy.policy import SetPolicy  # noqa: E402
+    CANDIDATE_SIZE, FAMILIES, GLOBAL_SIZE, EpisodeSettings, FeatureNoise, ViewpointEpisodes, random_rotation)
+from autonomous.viewpoint_policy.policy import PolicyEnsemble, SetPolicy  # noqa: E402
 
 
 def synthetic_atlas(directions=60, samples_per_family=24, noise=0.0, seed=3) -> Atlas:
@@ -236,6 +236,101 @@ def test_the_feature_floor_reaches_the_episodes_from_the_command_line(tmp_path, 
         learn.main([*common, "--feature-floor", "-0.1"])
 
 
+def one_family(value, family=0):
+    return tuple(value if f == family else 0.0 for f in range(FAMILIES))
+
+
+def test_feature_noise_drops_adds_and_jitters_families_and_repeats_per_episode():
+    """Training noise at its configured rates, drawn from each episode's seed on its own stream: the same
+    candidates, attitude and variants as without it; zero noise changes nothing; the same seeds repeat it."""
+    atlas = synthetic_atlas(noise=0.2)
+    seeds = list(range(16))
+    plain = ViewpointEpisodes(atlas, "m", settings(variants=("raster", "pt")))
+    plain.reset(seeds)
+    zero = ViewpointEpisodes(atlas, "m", settings(variants=("raster", "pt"), noise=FeatureNoise()))
+    zero.reset(seeds)
+    assert torch.equal(zero.cand_features, plain.cand_features)
+
+    noise = FeatureNoise(drop=one_family(1.0, 0), extra=one_family(1.0, 1), extra_fraction=(1e-4, 1e-3))
+    noisy = ViewpointEpisodes(atlas, "m", settings(variants=("raster", "pt"), noise=noise))
+    noisy.reset(seeds)
+    assert torch.equal(noisy.subset, plain.subset) and torch.equal(noisy.rotation, plain.rotation)
+    before = plain.cand_features.reshape(len(seeds), -1, FAMILIES, 3)
+    after = noisy.cand_features.reshape(len(seeds), -1, FAMILIES, 3)
+    assert bool((before[..., 0, 0] > 0).any()) and torch.all(after[..., 0, :] == 0)       # family 0 always dropped
+    absent = before[..., 1, 0] == 0
+    assert bool(absent.any()) and bool((~absent).any())
+    false = after[..., 1, :][absent]                                                       # family 1 always added
+    assert torch.all((false[:, 0] >= 1e-4 - 1e-9) & (false[:, 0] <= 1e-3 + 1e-9))
+    assert torch.all(false[:, 1:].abs() <= 1.0)
+    assert torch.equal(after[..., 1, :][~absent], before[..., 1, :][~absent])           # present: no jitter set
+    assert torch.equal(after[..., 2:, :], before[..., 2:, :])                             # other families untouched
+    noisy.reset(seeds)
+    assert torch.equal(noisy.cand_features.reshape(after.shape), after)                  # the same episodes repeat
+
+    centroids = {k: v.copy() for k, v in atlas.features["m"].items()}
+    for values in centroids.values():
+        values[:, 1::3] = np.where(values[:, 0::3] > 0, 0.9, 0.0)
+    placed = Atlas(atlas.directions, atlas.standoff_m, atlas.visible, atlas.sample_region, {"m": centroids})
+    jitter = FeatureNoise(centroid_sd=(0.3,) * FAMILIES, fraction_log_sd=(0.5,) * FAMILIES)
+    still = ViewpointEpisodes(placed, "m", settings())
+    moved = ViewpointEpisodes(placed, "m", settings(noise=jitter))
+    still.reset(seeds)
+    moved.reset(seeds)
+    was, now = still.cand_features.reshape(-1, 3), moved.cand_features.reshape(-1, 3)
+    present = was[:, 0] > 0
+    assert torch.all(now[~present] == 0)                                                  # nothing appears
+    assert torch.all((now[present, 0] > 0) & (now[present, 0] <= 1.0)) and torch.all(now[:, 1:].abs() <= 1.0)
+    assert not torch.equal(now[present], was[present])
+
+    # false parts smaller than the floor read as absent like any other: the floor applies after the noise
+    floor = {"variants": ("raster", "pt"), "feature_floor": 0.01}
+    reference = ViewpointEpisodes(atlas, "m", settings(**floor))
+    floored = ViewpointEpisodes(atlas, "m", settings(noise=FeatureNoise(extra=one_family(1.0, 1)), **floor))
+    reference.reset(seeds)
+    floored.reset(seeds)
+    assert torch.equal(floored.cand_features, reference.cand_features)
+
+
+def test_feature_noise_configuration_is_checked():
+    config = {"schema": "jwst-viewpoint-feature-noise-v1", "drop": {"mirror": 0.2}, "extra": {"antenna": 0.5},
+              "centroid_sd": {"bus": 0.1}, "fraction_log_sd": {}, "extra_fraction": [1e-5, 1e-3]}
+    noise = FeatureNoise.from_config(config)
+    assert noise.drop == one_family(0.2, CLASSES.index("mirror")) and noise.extra[CLASSES.index("antenna")] == 0.5
+    assert noise.centroid_sd[CLASSES.index("bus")] == 0.1 and noise.extra_fraction == (1e-5, 1e-3)
+    with pytest.raises(ValueError, match="Unknown families"):
+        FeatureNoise.from_config({"drop": {"mirrors": 0.1}})
+    for bad in ({"drop": one_family(1.5)}, {"extra": (0.1,) * (FAMILIES - 1)}, {"centroid_sd": one_family(-0.1)},
+                {"fraction_log_sd": one_family(float("nan"))}, {"extra_fraction": (1e-3, 1e-4)},
+                {"extra_fraction": (0.0, 1e-3)}):
+        with pytest.raises(ValueError):
+            FeatureNoise(**bad)
+    with pytest.raises(ValueError, match="FeatureNoise"):
+        settings(noise={"drop": one_family(0.1)})
+
+
+def test_feature_noise_reaches_training_from_the_command_line_and_never_evaluation(tmp_path, capsys):
+    path = tmp_path / "atlas.npz"
+    synthetic_atlas(noise=0.2).save(path)
+    noise_file = tmp_path / "noise.json"
+    noise_file.write_text(json.dumps({"drop": {"mirror": 0.5}, "extra": {"structure": 0.5}}), encoding="utf-8")
+    common = ["--atlas", str(path), "--model", "m", "--candidates", "24", "--budget-m", "150", "--device", "cpu"]
+    assert learn.main(["bc", *common, "--bc-iterations", "0", "--bc-episodes", "8", "--bc-epochs", "1",
+                       "--feature-noise", str(noise_file), "--out", str(tmp_path / "run")]) == 0
+    meta = json.loads((tmp_path / "run" / "bc.json").read_text(encoding="utf-8"))
+    assert meta["settings"]["noise"]["drop"][CLASSES.index("mirror")] == 0.5
+    assert len(meta["feature_noise"]["sha256"]) == 64
+    capsys.readouterr()
+    evaluate = ["evaluate", *common, "--policy", str(tmp_path / "run" / "bc.pt"), "--episodes", "6"]
+    assert learn.main([*evaluate, "--feature-noise", str(noise_file), "--out", str(tmp_path / "a.csv")]) == 0
+    with_noise = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert learn.main([*evaluate, "--out", str(tmp_path / "b.csv")]) == 0
+    without = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert with_noise["settings"]["noise"] is None and "feature_noise" not in with_noise
+    assert (tmp_path / "a.csv").read_bytes() == (tmp_path / "b.csv").read_bytes()
+    assert with_noise["coverage"] == without["coverage"]
+
+
 def test_the_image_direction_evidence_points_where_a_family_appears():
     """Every view shows the mirror at the right of its image: candidates to the right of the start view (along its
     camera right) get positive mirror evidence, candidates to its left negative, and no other family any."""
@@ -324,3 +419,61 @@ def test_bc_learns_the_expert_and_ppo_and_evaluation_run():
         seen = atlas.visible[poses].any(0)
         coverage = np.mean([seen[atlas.sample_region == r].mean() for r in range(len(CLASSES))])
         assert coverage == pytest.approx(row["coverage"], abs=1e-6)
+
+
+def test_chunks_play_the_same_episodes_a_few_at_a_time():
+    """--chunk bounds memory: evaluation and the expert's episodes come back the same, and the expert's recorded
+    steps match the whole batch's; BC and PPO train through chunks."""
+    atlas = synthetic_atlas(noise=0.1)
+    env = ViewpointEpisodes(atlas, "m", settings())
+    torch.manual_seed(5)
+    policy = SetPolicy(32).eval()
+    whole, parts = learn.evaluate(env, policy, 20), learn.evaluate(env, policy, 20, chunk=7)
+    assert [r["seed"] for r in parts] == [r["seed"] for r in whole]
+    assert [r["poses"] for r in parts] == [r["poses"] for r in whole]
+    assert [r["coverage"] for r in parts] == pytest.approx([r["coverage"] for r in whole], abs=1e-6)
+    assert learn.evaluate(env, None, 20, expert=True, chunk=6) == learn.evaluate(env, None, 20, expert=True)
+    seeds = np.arange(13)
+    data, results = learn.rollout(env, seeds)
+    chunked, chunked_results = learn.rollout(env, seeds, chunk=5)
+    assert results == chunked_results
+    # the same steps in another order: by chunk, then time, instead of by time; per episode they keep their order
+    order, chunked_order = (torch.argsort(d["row"].cpu(), stable=True) for d in (data, chunked))
+    for key in ("row", "expert", "action", "mask"):
+        assert torch.equal(chunked[key][chunked_order], data[key].cpu()[order])
+    bc, history = learn.train_bc(env, iterations=1, episodes=24, epochs=2, batch=64, hidden=32, seed=0,
+                                 log=lambda line: None, chunk=10)
+    assert len(history) == 2 and history[0]["samples"] > 0
+    tuned, ppo_history = learn.train_ppo(env, bc, seed=0, log=lambda line: None, updates=1, episodes=24,
+                                         critic_warmup=1, batch=128, chunk=10)
+    assert len(ppo_history) == 2 and all(math.isfinite(h["value_loss"]) for h in ppo_history)
+
+
+def test_a_seed_ensemble_averages_its_members_probabilities(tmp_path, capsys):
+    atlas = synthetic_atlas(noise=0.1)
+    env = ViewpointEpisodes(atlas, "m", settings())
+    env.reset([1, 2, 3])
+    glob, cand, mask = env.observe()
+    torch.manual_seed(0)
+    a, b = SetPolicy(32).eval(), SetPolicy(32).eval()
+    assert torch.equal(PolicyEnsemble([a]).act(glob, cand, mask), a.act(glob, cand, mask))
+    pair = PolicyEnsemble([a, b])
+    expected = (torch.softmax(a(glob, cand, mask)[0], 1) + torch.softmax(b(glob, cand, mask)[0], 1)) / 2
+    probabilities = pair.probabilities(glob, cand, mask)
+    assert torch.allclose(probabilities, expected, atol=1e-6) and torch.all(probabilities[~mask] == 0)
+    assert torch.allclose(probabilities.sum(1), torch.ones(3), atol=1e-5)
+    assert mask[torch.arange(3), pair.act(glob, cand, mask)].all()
+    with pytest.raises(ValueError):
+        PolicyEnsemble([])
+    path = tmp_path / "atlas.npz"
+    atlas.save(path)
+    for name, member in (("a.pt", a), ("b.pt", b)):
+        torch.save(member.checkpoint(), tmp_path / name)
+    common = ["evaluate", "--atlas", str(path), "--model", "m", "--candidates", "24", "--budget-m", "150",
+              "--device", "cpu", "--episodes", "5"]
+    assert learn.main([*common, "--policy", str(tmp_path / "a.pt"), str(tmp_path / "b.pt"),
+                       "--out", str(tmp_path / "pair.csv")]) == 0
+    record = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert record["policy"] == [str(tmp_path / "a.pt"), str(tmp_path / "b.pt")] and record["episodes"] == 5
+    assert learn.main([*common, "--policy", str(tmp_path / "a.pt"), "--out", str(tmp_path / "a.csv")]) == 0
+    assert json.loads(capsys.readouterr().out.strip().splitlines()[-1])["policy"] == str(tmp_path / "a.pt")
