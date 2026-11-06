@@ -10,6 +10,9 @@ Images per pose:
   randomization's renders to another folder), each with one draw of the training camera randomization
   (SENSOR_RANDOMIZATION), seeded per (seed, pose, image).
 
+A model folder that holds ensemble.json (segmenters.py: a flip-averaged ensemble of several checkpoints) is read as
+that ensemble; any other folder through its --snapshot checkpoint.
+
 A run resumes: the finished poses' features are saved to <atlas file stem>_partial.npz every --save-every poses and
 on SIGTERM (a Slurm time limit or scancel; the run then exits 75), the next run with the same settings continues
 after them, and a run that finds the atlas built with the same settings exits at once (build has the details).
@@ -84,9 +87,7 @@ def build(atlas_dir: Path, models_dir: Path, models: list[str], *, randomized: i
     from G2_benchmark.training.data import load_sensor
 
     if segmenter is None:
-        from G2_benchmark.models.infer import Segmenter
-
-        segmenter = Segmenter.from_checkpoint
+        from autonomous.viewpoint_policy.segmenters import load_segmenter as segmenter
     stop = stop or (lambda: False)
     truth = np.load(atlas_dir / "truth.npz")
     count = len(truth["directions"])
@@ -98,7 +99,8 @@ def build(atlas_dir: Path, models_dir: Path, models: list[str], *, randomized: i
     kept_images = atlas_dir / ("dr_images" if dr_name == DR_NAME else f"dr_images_{dr_name}")
     if missing:
         raise FileNotFoundError(f"{len(missing)} atlas images are missing, e.g. {missing[0]}")
-    checkpoints = {name: models_dir / name / snapshot for name in models}
+    checkpoints = {name: (models_dir / name / "ensemble.json" if (models_dir / name / "ensemble.json").is_file()
+                          else models_dir / name / snapshot) for name in models}
     settings = json.loads(json.dumps({
         "models": list(models), "snapshot": snapshot,
         "checkpoint_sha256": {name: file_sha256(path) if path.is_file() else None

@@ -310,3 +310,24 @@ def test_parity_measures_noise_and_shift_and_refuses_another_size():
         pytest.approx(5.0)
     with pytest.raises(ValueError, match="differ in size"):
         atlas_rtx.parity(original[:10], original)
+
+
+def test_a_model_folder_with_an_ensemble_manifest_is_read_as_that_ensemble(tmp_path):
+    poses = 4
+    directions, _, _ = atlas_truth.shell_poses(Geometry(), 27.4, poses)
+    np.savez(tmp_path / "truth.npz", directions=directions, standoff_m=27.4, visible=np.ones((poses, 16), dtype=bool),
+             sample_region=np.arange(16) % len(CLASSES), table_sha256="table")
+    write_images(tmp_path, poses, 1)
+    manifest = tmp_path / "models" / "ens_s50" / "ensemble.json"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text(json.dumps({"schema": "g3-segmenter-ensemble-v1", "members": ["a.pt", "b.pt"]}))
+    seen = []
+
+    def recording(checkpoint, device):
+        seen.append(checkpoint)
+        return stand_in_segmenter(checkpoint, device)
+
+    atlas_features.build(tmp_path, tmp_path / "models", ["base_s50", "ens_s50"], randomized=1, keep_images=0,
+                         device="cpu", segmenter=recording, log=lambda line: None)
+    assert seen == [tmp_path / "models" / "base_s50" / "snapshots" / "epoch_020_ema.pt", manifest]
+    assert sorted(Atlas.load(tmp_path / "atlas.npz").features) == ["base_s50", "ens_s50"]
