@@ -44,7 +44,10 @@ and the sunshield (REFLECTION_DEFAULTS), each before any photometric randomizati
 Distillation, off by default: --teacher takes EMA snapshots (ours, trained on this dataset's training split) that see
 the student's own crops, and adds --kd-weight x T^2 x KL(teachers' mean softmax || student) at --kd-temperature T on
 the pixels the cross-entropy sees (training.losses.distillation; loss_kd in epochs.csv). config.json records all of
-them, the variant runs by their index digests and the teachers by their sha256.
+them, the variant runs by their index digests and the teachers by their sha256. --teacher-flips, off by default,
+averages each teacher's softmax over the crop and its horizontal, vertical and both flips, each prediction flipped
+back, as the scored ensembles read their members (eval.ensembles.FLIPS); config.json records the flips in distill
+(and in clean, for the clean-view teachers).
 A smaller student, off by default: --width W (unet_ft only) trains models.unet_width.UNetWidth, Group 2's UNet layout
 with W channels at its first level (Group 2's is 32), built fresh from --seed; config.json and every snapshot record
 the width (arch UNetWidth), and a resume with another width is refused.
@@ -196,7 +199,11 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--kd-weight", type=float, help=f"distillation weight (default {KD_DEFAULTS['weight']})")
     parser.add_argument("--kd-temperature", type=float,
                         help=f"distillation temperature (default {KD_DEFAULTS['temperature']})")
+    parser.add_argument("--teacher-flips", action="store_true",
+                        help="average each teacher's softmax over the crop and its flips, as the scored ensembles do")
     args = parser.parse_args(argv)
+    if args.teacher_flips and not (args.teacher or args.clean_teacher):
+        parser.error("--teacher-flips needs --teacher or --clean-teacher")
     if (args.kd_weight is not None or args.kd_temperature is not None) and not (args.teacher or args.clean_teacher):
         parser.error("--kd-weight and --kd-temperature need --teacher or --clean-teacher")
     if not (math.isfinite(args.clean_p) and 0.0 <= args.clean_p <= 1.0):
@@ -539,6 +546,12 @@ def train(args, *, stop_event: threading.Event | None = None, on_step=None) -> i
     clean_distill, clean_teachers = (
         load_teachers(args.clean_teacher, meta, device, args.kd_weight, args.kd_temperature)
         if getattr(args, "clean_teacher", None) else (None, []))
+    if getattr(args, "teacher_flips", False):           # the teachers as the scored ensembles read them
+        from G2_benchmark.eval.ensembles import FLIPS
+
+        for record in (distill, clean_distill):
+            if record is not None:
+                record["flips"] = [list(dims) for dims in FLIPS]
     clean = None
     if getattr(args, "clean_p", 0.0):
         clean = {**D.load_clean({"p": args.clean_p}), "teachers": None, "weight": None, "temperature": None}
@@ -688,6 +701,11 @@ def _new_acc() -> dict:
             "wall_s": 0.0, "stall_s": 0.0}
 
 
+def flipped(net, images: torch.Tensor, dims) -> torch.Tensor:
+    """net's logits for images flipped over dims, flipped back (dims empty: the images as they are)."""
+    return torch.flip(net(torch.flip(images, list(dims))), list(dims)) if dims else net(images)
+
+
 def _micro_step(run: Run, item: dict, epoch: int) -> dict | None:
     """Forward/backward one view (one crop at a time in late epochs); None when a loss was not finite."""
     args, device = run.args, run.device
@@ -706,7 +724,8 @@ def _micro_step(run: Run, item: dict, epoch: int) -> dict | None:
         if teachers:                                     # first, so their activations are freed before the student's
             with torch.no_grad():
                 with autocast:
-                    teacher_logits = [teacher(images[chunk]) for teacher in teachers]
+                    teacher_logits = [flipped(teacher, images[chunk], dims) for teacher in teachers
+                                      for dims in distill.get("flips") or [[]]]
                 teacher_probs = teacher_probabilities(teacher_logits, distill["temperature"])
             del teacher_logits
         with autocast:

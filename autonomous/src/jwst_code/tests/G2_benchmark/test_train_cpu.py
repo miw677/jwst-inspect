@@ -665,6 +665,66 @@ def test_parse_args_refuses_clean_views_out_of_place(dataset, tmp_path):
     assert args.kd_weight == train.KD_DEFAULTS["weight"] and args.kd_temperature == train.KD_DEFAULTS["temperature"]
 
 
+def _sharp_start(dataset, path, *, equivariant):
+    """A UNet with Kaiming-normal kernels, saved as one of our snapshots: its activations keep their scale through
+    the layers, so its predictions change across a crop and move when the crop is flipped (Group 2's trained UNet
+    and PyTorch's default start predict nearly the same everywhere on these synthetic crops). equivariant averages
+    every kernel over its flips, kept at its norm, so its prediction on a flipped crop is its prediction flipped.
+    Both properties are checked here."""
+    from G2_benchmark.dataset.tables import read_dataset
+    from G2_benchmark.models import checkpoints
+
+    _, meta = read_dataset(dataset)
+    torch.manual_seed(11)
+    model = UNet(10)
+    state = model.state_dict()
+    for key, value in state.items():
+        if value.dim() == 4:
+            kernel = torch.nn.init.kaiming_normal_(torch.empty_like(value), nonlinearity="relu")
+            if equivariant:
+                symmetric = (kernel + kernel.flip(-1) + kernel.flip(-2) + kernel.flip(-2, -1)) / 4
+                kernel = symmetric * kernel.norm() / symmetric.norm()
+            state[key] = kernel
+    model.load_state_dict(state)
+    model.eval()
+    image = torch.rand(1, 3, 32, 32, generator=torch.Generator().manual_seed(5))
+    with torch.no_grad():
+        probs = torch.softmax(model(image), 1)
+        for dims in ([3], [2], [2, 3]):
+            back = torch.flip(torch.softmax(model(torch.flip(image, dims)), 1), dims)
+            assert float((torch.flip(probs, dims) - probs).abs().max()) > 0.1     # flips move the predictions
+            assert (float((back - probs).abs().max()) < 1e-4) == equivariant      # undone only when equivariant
+    checkpoints.save_checkpoint(path, "unet_ft", state, classes=meta["classes"],
+                                provenance={"train_fingerprint": meta["train_fingerprint"]})
+    return path
+
+
+def test_teacher_flips_average_each_teacher_over_the_crops_flips(dataset, tmp_path):
+    """--teacher-flips: each teacher's softmax is the mean over the crop and its horizontal, vertical and both flips,
+    each prediction flipped back, as the scored ensembles read their members. With the student's own start as the
+    teacher, the first step's distillation costs nothing without flips; with flips it still costs nothing for a
+    flip-equivariant start (so every flip is undone) and costs something for an ordinary one (so the flips change the
+    target). config.json records the flips; a resume without them, and the option without a teacher, are refused."""
+    equivariant = _sharp_start(dataset, tmp_path / "equivariant.pt", equivariant=True)
+    ordinary = _sharp_start(dataset, tmp_path / "ordinary.pt", equivariant=False)
+    first = {}
+    for name, start, flips in (("equivariant", equivariant, True), ("plain", ordinary, False),
+                               ("ordinary", ordinary, True)):
+        record = []
+        assert train.train(_args(dataset, tmp_path / name, "--init-checkpoint", str(start), "--teacher", str(start),
+                                 *(["--teacher-flips"] if flips else [])), on_step=_first_step_kd(record)) == 0
+        first[name] = record[0]
+    assert first["equivariant"] < 1e-6 and first["plain"] < 1e-6 and first["ordinary"] > 1e-3
+    config = json.loads((tmp_path / "equivariant" / train.CONFIG_NAME).read_text(encoding="utf-8"))
+    assert config["distill"]["flips"] == [[], [3], [2], [2, 3]]
+    assert "flips" not in json.loads((tmp_path / "plain" / train.CONFIG_NAME).read_text(encoding="utf-8"))["distill"]
+    with pytest.raises(ValueError, match="cannot resume"):
+        train.train(_args(dataset, tmp_path / "equivariant", "--init-checkpoint", str(equivariant), "--teacher",
+                          str(equivariant)))
+    with pytest.raises(SystemExit):
+        _args(dataset, tmp_path / "none", "--teacher-flips")
+
+
 def test_a_run_starts_from_our_snapshot_keeps_its_network_and_refuses_other_starts(dataset, tmp_path):
     from G2_benchmark.capture.source_index import file_sha256
 
