@@ -224,3 +224,18 @@ def test_saved_exits_and_unrequested_exits_keep_their_meaning(tmp_path):
     assert launched == ["train"]
     campaign, run, launched, gates = stopped_step(tmp_path / "c", epoch=150, target=240, code=137, stop_sent=False)
     assert launched == [] and run.state == "error" and "without a stop request" in gates[-1]["detail"]
+
+
+def test_campaign_inputs_carry_every_snapshot_a_run_reads(trained, tmp_path):
+    dataset, _, campaign_root = trained
+    snapshots = {flag: tmp_path / f"{flag.strip('-')}.pt" for flag in R.START_FLAGS}
+    for path in snapshots.values():
+        path.write_bytes(b"snapshot")
+    args = ["--train-renderers", "raster", "--teacher", str(snapshots["--teacher"]), "--clean-p", "0.25",
+            "--clean-teacher", str(snapshots["--clean-teacher"]),
+            "--init-checkpoint", str(snapshots["--init-checkpoint"])]
+    campaign = {"schema": C.CAMPAIGN_SCHEMA, "root": str(campaign_root), "dataset": str(dataset), "model": "unet_ft",
+                "train_renderers": ["raster"], "score_set": "val", "doublings": [1, 2], "rule": RULE,
+                "runs": [{"name": "r1", "target": 2, "args": args}]}
+    paths, totals = R.campaign_inputs(campaign)
+    assert set(snapshots.values()) <= set(paths) and totals["teachers"]["files"] == 3

@@ -6,8 +6,9 @@ row's label and the RT row's label (the crop window); the Group 2 original check
 manifest checks the bytes on every start, resumes included); the probe frames of the trained renderers; and, for the
 in-training screens and the doubling scores (eval.score at fp32, every renderer), every row of the score set: image and
 labels. The campaign root (run folders, configs, the campaign file) travels whole and comes back as the output, and
-distillation teachers travel by their recorded paths, which a resume checks. A campaign's cache_root and g2_root (a
-mirror the node can create, passed to the runs as --cache-root and --g2-root) replace the runs' recorded ones.
+distillation teachers, clean-view teachers and a run's own start snapshot (START_FLAGS) travel by their recorded paths,
+which a resume checks. A campaign's cache_root and g2_root (a mirror the node can create, passed to the runs as
+--cache-root and --g2-root) replace the runs' recorded ones.
 
 Usage from the package root:
     python -m G2_benchmark.training.run_inputs <campaign.json> --out <plan.json>
@@ -27,6 +28,8 @@ from G2_benchmark.models.checkpoints import CONTENDER_INIT, ORIGINAL_MANIFEST, o
 
 PLAN_SCHEMA = "g3-seg-campaign-plan-v1"
 LABEL_KEYS = ("gt_path", "gt_rt_path")
+# Snapshots a run reads besides the data: distillation teachers, clean-view teachers and its own start.
+START_FLAGS = ("--teacher", "--clean-teacher", "--init-checkpoint")
 
 
 def read_campaign(path) -> dict:
@@ -108,7 +111,8 @@ def campaign_inputs(campaign: dict) -> tuple[list[Path], dict]:
         groups["frames"].add(data_roots[row["image_root"]] / row["image_path"])
         groups["labels"] |= labels(row)
     for run in campaign["runs"]:
-        groups["teachers"] |= {Path(path) for path in option_values(run.get("args", []), "--teacher")}
+        for flag in START_FLAGS:
+            groups["teachers"] |= {Path(path) for path in option_values(run.get("args", []), flag)}
     groups["campaign"].add(Path(campaign["root"]))
     totals, missing = {}, []
     for name, paths in groups.items():
