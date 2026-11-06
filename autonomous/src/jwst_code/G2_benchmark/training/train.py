@@ -15,7 +15,9 @@ Run folder (--out, normally <G2>/models/<model>/run_<SLURM_JOB_ID>, which a requ
 ckpt_last.pt (every epoch before its scoring, every --ckpt-minutes and on SIGTERM, always at an optimizer-step
 boundary, with model, EMA, optimizer, RNG states, the epoch position and the partial epoch's sums, so a resume
 continues bitwise), snapshots/epoch_NNN_ema.pt (EMA only, our checkpoint format), epochs.csv, and probe.json with
---probe-steps (peak memory and throughput for jwst-gpu-plan; the run stops after those steps). Validation runs in
+--probe-steps (peak memory and throughput for jwst-gpu-plan; the run stops after those steps). A resume given
+--cache-root or --g2-root reads its data there instead of the recorded locations (config.json lists the moves under
+relocations), so a run can continue on another machine. Validation runs in
 training only when the dataset's val split is final, as a screen (every 2nd view, bf16, scored_by
 in_training_screen); training/select.py rescores at fp32 and fills the same columns when val arrives later. probe_*
 columns score 48 fixed training views at full frame: they track fit and catch bugs, and are never used for selection.
@@ -111,6 +113,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--dataset", type=Path, required=True, help="dataset folder (rows.csv, dataset.json)")
     parser.add_argument("--out", type=Path, required=True, help="run folder")
     parser.add_argument("--cache-root", type=Path, help="RGB cache (default <G2 root>/datasets/cache)")
+    parser.add_argument("--g2-root", type=Path, help="Group 2 root holding the originals (default the dataset's)")
     parser.add_argument("--resume", choices=("auto", "never"), default="auto")
     parser.add_argument("--epochs", type=int, default=SHARED["epochs"])
     parser.add_argument("--seed", type=int, default=SHARED["seed"])
@@ -261,6 +264,20 @@ def set_determinism(deterministic: bool) -> None:
     torch.backends.cudnn.benchmark = not deterministic
     torch.backends.cudnn.deterministic = deterministic
     torch.use_deterministic_algorithms(deterministic, warn_only=True)
+
+
+def relocate(config: dict, paths: dict, *, epoch: int, step: int) -> list[dict]:
+    """Point a resumed run's recorded data locations (cache_root, g2_root) at the given ones, for a run continued on
+    another machine. Cache entries are named by their image's sha256 and the originals are checked against their
+    manifest, so only where the same bytes are read changes; each move is appended to config['relocations']."""
+    moves = []
+    for key, value in paths.items():
+        if value is not None and str(value) != config.get(key):
+            moves.append({"key": key, "from": config.get(key), "to": str(value), "epoch": int(epoch), "step": int(step)})
+            config[key] = str(value)
+    if moves:
+        config.setdefault("relocations", []).extend(moves)
+    return moves
 
 
 def require_slices(min_slices: int, environ=os.environ) -> None:
@@ -454,6 +471,11 @@ def train(args, *, stop_event: threading.Event | None = None, on_step=None) -> i
         if changed:
             raise ValueError(f"{args.out}: cannot resume, the run was started with other {changed}")
         config = previous["config"]
+        moves = relocate(config, {"cache_root": args.cache_root, "g2_root": getattr(args, "g2_root", None)},
+                         epoch=previous["epoch"], step=previous["step"])
+        if moves:
+            write_json(args.out / CONFIG_NAME, config)
+            print(f"[g3-seg train] {args.out} reads its data from {[(m['key'], m['to']) for m in moves]}", flush=True)
     args.out.mkdir(parents=True, exist_ok=True)
 
     run = Run(args, config, table, device)
@@ -712,7 +734,7 @@ def _config(args, meta: dict, variant_summary: dict | None = None, sensor: dict 
             appearance: dict | None = None, parts: dict | None = None, ramp: dict | None = None,
             copy_paste: dict | None = None, distill: dict | None = None, geometry: dict | None = None,
             affine: dict | None = None, background: dict | None = None, reflection: dict | None = None) -> dict:
-    g2_root = Path(meta["roots"]["g2"])
+    g2_root = Path(getattr(args, "g2_root", None) or meta["roots"]["g2"])
     cache_root = args.cache_root or g2_root / "datasets" / "cache"
     train_renderers = getattr(args, "train_renderers", None)
     return {"schema": "g3-seg-train-config-v1", "model": args.model, "dataset": str(args.dataset),

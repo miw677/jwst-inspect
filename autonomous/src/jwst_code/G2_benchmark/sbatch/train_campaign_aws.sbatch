@@ -12,8 +12,10 @@
 # pull request; the plan written by
 # G2_benchmark.training.run_inputs declares what travels to the AWS node and back:
 #   python -m G2_benchmark.training.run_inputs <root>/campaign.json --out <root>/plan.json
-#   sbatch -p aws --gres=shard:aws:12 -c 30 --mem=80G -o <root>/logs/campaign_%j.log \
+#   sbatch -p aws --gres=shard:aws:12 -c 16 --mem=110G --time=3-00:00:00 -o <root>/logs/campaign_%j.log \
 #       --comment="plan=<root>/plan.json" G2_benchmark/sbatch/train_campaign_aws.sbatch <root>/campaign.json
+# The aws QoS refuses a job with no time limit. Inputs must sit where the node can create them as the job's owner (its
+# /data/scratch2/<user>, home or a team run folder): mirror other accounts' data there (campaign cache_root, g2_root).
 # Knobs: TRAIN_PYTHON (default the shared jwst-base interpreter) and the CAMPAIGN_* variables of training/campaign.py.
 # A member stops one run with scancel <job>.<step> (squeue -s -j <job> lists the train:<run> steps), all of it with
 # scancel <job>; every training step saves at an optimizer step first.

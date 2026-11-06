@@ -99,6 +99,37 @@ def trained(tmp_path_factory):
     return dataset, root, campaign_root
 
 
+def test_a_resume_reading_relocated_data_continues_bitwise(trained, tmp_path):
+    import shutil
+
+    import torch
+
+    dataset, g2_root, _ = trained
+    mirror = tmp_path / "mirror"
+    shutil.copytree(g2_root, mirror)
+
+    def args(out, epochs, *extra):
+        return train.parse_args(["--model", "unet_ft", "--dataset", str(dataset), "--out", str(out), "--device", "cpu",
+                                 "--crop", "32", "--workers", "4", "--eval-workers", "0", "--epochs", str(epochs),
+                                 "--val-every", "0", "--probe-every", "0", "--train-renderers", "raster", *extra])
+
+    straight, moved = tmp_path / "straight", tmp_path / "moved"
+    assert train.train(args(straight, 2)) == 0
+    stop_after_one = __import__("threading").Event()
+    assert train.train(args(moved, 2), stop_event=stop_after_one,
+                       on_step=lambda run: stop_after_one.set() if run.step == 3 else None) == train.EXIT_INTERRUPTED
+    assert train.train(args(moved, 2, "--cache-root", str(mirror / "datasets" / "cache"),
+                            "--g2-root", str(mirror))) == 0
+    config = json.loads((moved / train.CONFIG_NAME).read_text())
+    assert config["cache_root"] == str(mirror / "datasets" / "cache") and config["g2_root"] == str(mirror)
+    assert [move["key"] for move in config["relocations"]] == ["cache_root", "g2_root"]
+    a = torch.load(straight / train.CKPT_LAST, map_location="cpu", weights_only=True)
+    b = torch.load(moved / train.CKPT_LAST, map_location="cpu", weights_only=True)
+    assert a["step"] == b["step"]
+    for part in ("model", "ema"):
+        assert all(torch.equal(a[part][key], b[part][key]) for key in a[part])
+
+
 def test_campaign_inputs_list_what_a_raster_run_opens(trained):
     dataset, g2_root, campaign_root = trained
     campaign = {"schema": C.CAMPAIGN_SCHEMA, "root": str(campaign_root), "dataset": str(dataset), "model": "unet_ft",

@@ -335,9 +335,14 @@ AWS lane stages:
 
 ```
 python -m G2_benchmark.training.run_inputs <root>/campaign.json --out <root>/plan.json
-sbatch -p aws --gres=shard:aws:12 -c 30 --mem=80G -o <root>/logs/campaign_%j.log \
+sbatch -p aws --gres=shard:aws:12 -c 16 --mem=110G --time=3-00:00:00 -o <root>/logs/campaign_%j.log \
   --comment="plan=<root>/plan.json" G2_benchmark/sbatch/train_campaign_aws.sbatch <root>/campaign.json
 ```
+
+An AWS node can place inputs only under the job owner's `/data/scratch2/<user>`, home and the team run folders; a
+dataset under another account's `/data/scratch` is copied to a mirror there first, and the campaign file's `cache_root`
+and `g2_root` point the runs at it (`--cache-root` and `--g2-root`; a resume records the move in `config.json` under
+`relocations`). The aws QoS refuses a job without a time limit, so give `--time`.
 
 Slices, CPUs, loader workers and memory per run come from the run's entry (`slices`, `cpus`, `workers`, `mem_gb`) or
 the `CAMPAIGN_RUN_*` knobs; size the job to their sum plus one CPU. The gates' thresholds are the other `CAMPAIGN_*`

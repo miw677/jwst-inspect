@@ -6,7 +6,8 @@ row's label and the RT row's label (the crop window); the Group 2 original check
 manifest checks the bytes on every start, resumes included); the probe frames of the trained renderers; and, for the
 in-training screens and the doubling scores (eval.score at fp32, every renderer), every row of the score set: image and
 labels. The campaign root (run folders, configs, the campaign file) travels whole and comes back as the output, and
-distillation teachers travel by their recorded paths, which a resume checks.
+distillation teachers travel by their recorded paths, which a resume checks. A campaign's cache_root and g2_root (a
+mirror the node can create, passed to the runs as --cache-root and --g2-root) replace the runs' recorded ones.
 
 Usage from the package root:
     python -m G2_benchmark.training.run_inputs <campaign.json> --out <plan.json>
@@ -68,10 +69,10 @@ def campaign_inputs(campaign: dict) -> tuple[list[Path], dict]:
     data_roots = roots(meta)
     trained = set(campaign["train_renderers"])
     configs = [run_config(campaign, run) for run in campaign["runs"]]
-    caches = {config["cache_root"] for config in configs}
-    g2_roots = {config["g2_root"] for config in configs}
+    caches = {campaign.get("cache_root") or config["cache_root"] for config in configs}
+    g2_roots = {campaign.get("g2_root") or config["g2_root"] for config in configs}
     if len(caches) != 1 or len(g2_roots) != 1:
-        raise ValueError(f"the campaign's runs record several caches {sorted(caches)} or G2 roots {sorted(g2_roots)}")
+        raise ValueError(f"the campaign's runs read several caches {sorted(caches)} or G2 roots {sorted(g2_roots)}")
     cache_root, g2_root = Path(caches.pop()), Path(g2_roots.pop())
     groups: dict[str, set[Path]] = {name: set() for name in ("tables", "original", "cache", "labels", "frames",
                                                               "teachers", "campaign")}

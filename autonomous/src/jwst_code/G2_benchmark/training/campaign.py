@@ -292,6 +292,9 @@ class Run:
         argv = [PYTHON, "-u", "-B", "-m", "G2_benchmark.training.train", "--model", self.campaign["model"],
                 "--dataset", self.campaign["dataset"], "--out", str(self.out), "--resume", "auto",
                 "--workers", str(self.workers), *self.campaign.get("base_args", []), *self.spec.get("args", [])]
+        for key, flag in (("cache_root", "--cache-root"), ("g2_root", "--g2-root")):
+            if self.campaign.get(key):
+                argv += [flag, str(self.campaign[key])]
         self.state, self.stop_sent_at = "training", None
         self._launch("train", self.slices, self.cpus, self.mem_gb, argv)
 
