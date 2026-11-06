@@ -663,3 +663,37 @@ def test_parse_args_refuses_clean_views_out_of_place(dataset, tmp_path):
         _args(dataset, tmp_path / "e", *raster, "--clean-p", "0.5", "--kd-weight", "2")      # nothing to distil
     args = _args(dataset, tmp_path / "f", *raster, "--clean-p", "0.5", "--clean-teacher", str(tmp_path / "t.pt"))
     assert args.kd_weight == train.KD_DEFAULTS["weight"] and args.kd_temperature == train.KD_DEFAULTS["temperature"]
+
+
+def test_a_run_starts_from_our_snapshot_keeps_its_network_and_refuses_other_starts(dataset, tmp_path):
+    from G2_benchmark.capture.source_index import file_sha256
+
+    narrow = tmp_path / "narrow"
+    assert train.train(_args(dataset, narrow, "--width", "8", "--bn", "train")) == 0
+    start = narrow / train.SNAPSHOT_DIR / "epoch_001_ema.pt"
+    first = []
+    out = tmp_path / "started"
+    # The start as the teacher too: the first step's distillation costs nothing only if the student begins there.
+    assert train.train(_args(dataset, out, "--init-checkpoint", str(start), "--teacher", str(start)),
+                       on_step=_first_step_kd(first)) == 0
+    assert len(first) == 1 and first[0] < 1e-6
+    config = json.loads((out / train.CONFIG_NAME).read_text(encoding="utf-8"))
+    assert config["init_checkpoint"]["path"] == str(start.resolve())
+    assert config["init_checkpoint"]["sha256"] == file_sha256(start) and config["width"] is None
+    net, meta = load_checkpoint(out / train.SNAPSHOT_DIR / "epoch_001_ema.pt")
+    assert meta["arch"] == {"class": "UNetWidth", "kwargs": {"nc": 10, "width": 8}} and net.width == 8
+    assert meta["provenance"]["init_kind"] == "snapshot" and meta["provenance"]["init_sha256"] == file_sha256(start)
+    other = _teacher(dataset, tmp_path / "group2_start.pt")
+    with pytest.raises(ValueError, match="init_checkpoint"):                # another start is another run
+        train.train(_args(dataset, out, "--init-checkpoint", str(other), "--teacher", str(start)))
+    foreign = _teacher(dataset, tmp_path / "foreign.pt", fingerprint="another split")
+    with pytest.raises(ValueError, match="another split"):
+        train.train(_args(dataset, tmp_path / "foreign_start", "--init-checkpoint", str(foreign)))
+    for extra in (["--init-seed", "3"], ["--width", "8"]):
+        with pytest.raises(SystemExit):
+            _args(dataset, tmp_path / "x", "--init-checkpoint", str(start), *extra)
+
+
+def test_the_split_family_admits_the_parent_of_a_scene_version_dataset():
+    assert train.split_family({"train_fingerprint": "a"}) == {"a"}
+    assert train.split_family({"train_fingerprint": "a", "derived_from": {"train_fingerprint": "b"}}) == {"a", "b"}

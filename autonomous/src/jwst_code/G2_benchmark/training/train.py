@@ -48,6 +48,10 @@ them, the variant runs by their index digests and the teachers by their sha256.
 A smaller student, off by default: --width W (unet_ft only) trains models.unet_width.UNetWidth, Group 2's UNet layout
 with W channels at its first level (Group 2's is 32), built fresh from --seed; config.json and every snapshot record
 the width (arch UNetWidth), and a resume with another width is refused.
+A start of our own, off by default: --init-checkpoint SNAPSHOT begins from that snapshot's network and weights
+instead of Group 2's checkpoint (for example a trained model fine-tuned on a dataset of the same views on another
+scene version); it must be this model, score these classes and be trained on this dataset's training split or its
+parent's (split_family, which also admits such teachers), and snapshots keep its network.
 Clean views, off by default (to keep Raster accuracy under randomization): with --train-renderers raster, --clean-p p
 keeps a view's Raster crop at its nominal rendering with probability p (no reflections, background stars, part or
 camera randomization; training.data CLEAN_DEFAULTS, its own random stream, so the other views are unchanged), and
@@ -105,7 +109,8 @@ EXIT_CONFIG = 64
 CROP_MULTIPLE = 8
 MAX_CROP = min(infer.NATIVE_RESOLUTION)
 # Config keys that must match for a resume to continue the same run.
-RESUME_KEYS = ("model", "dataset_id", "train_fingerprint", "recipe", "shared", "seed", "init_seed", "width", "epochs",
+RESUME_KEYS = ("model", "dataset_id", "train_fingerprint", "recipe", "shared", "seed", "init_seed", "width",
+               "init_checkpoint", "epochs",
                "bn", "consistency", "consistency_weight", "aug", "crop", "late_crop", "late_epochs", "train_renderers",
                "raster_variants", "sensor", "appearance", "parts", "ramp", "copy_paste", "distill", "geometry",
                "affine", "background", "reflection", "clean")
@@ -130,6 +135,10 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--width", type=int,
                         help="train a UNet of this first-level width (Group 2's is 32) built fresh from --seed instead "
                              "of Group 2's checkpoint (models.unet_width; unet_ft only): the smaller distilled student")
+    parser.add_argument("--init-checkpoint", type=Path, metavar="SNAPSHOT",
+                        help="start from one of our snapshots (its network, any width, and weights) instead of "
+                             "Group 2's checkpoint, e.g. to fine-tune a trained model on another dataset of the same "
+                             "views")
     parser.add_argument("--workers", type=int, default=8, help=f"loader workers (at least {D.MIN_WORKERS})")
     parser.add_argument("--eval-workers", type=int, default=4, help="loader workers for probe/val scoring")
     parser.add_argument("--bn", choices=("frozen", "train"), default="frozen", help="train: UNet only")
@@ -211,6 +220,8 @@ def parse_args(argv=None) -> argparse.Namespace:
         parser.error("--width is a positive UNet width (unet_ft only)")
     if args.width is not None and args.init_seed is not None:
         parser.error("--width builds the network fresh; --init-seed names a Group 2 start")
+    if args.init_checkpoint is not None and (args.init_seed is not None or args.width is not None):
+        parser.error("--init-checkpoint is the start; --init-seed and --width name other starts")
     if args.sensor_config is not None and args.aug not in ("sensor", "strong"):
         parser.error("--sensor-config needs --aug sensor or strong")
     if args.appearance_config is not None and args.aug != "strong":
@@ -334,6 +345,29 @@ def _option(args, name: str, loader):
     return loader({**given, "p": p})
 
 
+def split_family(meta: dict) -> set:
+    """The training splits whose models may teach or start a run on this dataset: its own, and its parent's when it
+    re-renders the parent's views and labels on another scene version (dataset.json derived_from)."""
+    parent = (meta.get("derived_from") or {}).get("train_fingerprint")
+    return {meta["train_fingerprint"], *([parent] if parent else [])}
+
+
+def load_start(path, meta: dict, model_name: str) -> dict:
+    """config.json's record of an --init-checkpoint: one of our snapshots of this model, scoring this dataset's
+    classes, trained on a split of split_family (so it has seen no val or test image of this dataset)."""
+    blob = torch.load(path, map_location="cpu", weights_only=True)
+    if blob.get("schema") != checkpoints.CHECKPOINT_SCHEMA or blob.get("model") != model_name:
+        raise ValueError(f"{path}: not a {checkpoints.CHECKPOINT_SCHEMA} checkpoint of {model_name}")
+    if blob.get("classes") != meta["classes"]:
+        raise ValueError(f"{path}: the start scores other classes")
+    fingerprint = (blob.get("provenance") or {}).get("train_fingerprint")
+    if fingerprint not in split_family(meta):
+        raise ValueError(f"{path}: start trained on another split ({fingerprint}, this dataset's is "
+                         f"{meta['train_fingerprint']})")
+    return {"path": str(Path(path).resolve()), "sha256": file_sha256(path), "arch": blob["arch"],
+            "train_fingerprint": fingerprint}
+
+
 def load_teachers(paths, meta: dict, device: torch.device, weight: float, temperature: float
                   ) -> tuple[dict, list]:
     """The distillation teachers on the device (eval mode, no gradients) and config.json's record of them.
@@ -345,7 +379,7 @@ def load_teachers(paths, meta: dict, device: torch.device, weight: float, temper
     for path in paths:
         net, blob = checkpoints.load_checkpoint(path)
         provenance = blob.get("provenance") or {}
-        if provenance.get("train_fingerprint") != meta["train_fingerprint"]:
+        if provenance.get("train_fingerprint") not in split_family(meta):
             raise ValueError(f"{path}: teacher trained on another split ({provenance.get('train_fingerprint')}, "
                              f"this dataset's is {meta['train_fingerprint']})")
         if blob.get("classes") != meta["classes"]:
@@ -365,7 +399,12 @@ class Run:
     def __init__(self, args, config: dict, table: dict, device: torch.device):
         self.args, self.config, self.table, self.device = args, config, table, device
         torch.manual_seed(args.seed)
-        if getattr(args, "width", None):                 # fresh, from the seed above (no Group 2 checkpoint fits)
+        if config.get("init_checkpoint"):                # one of our snapshots, network and weights
+            self.model = checkpoints.load_checkpoint(config["init_checkpoint"]["path"])[0]
+            start = config["init_checkpoint"]
+            self.init = {"init_kind": "snapshot", "init_seed": None, "init_checkpoint": start["path"],
+                         "init_sha256": start["sha256"]}
+        elif getattr(args, "width", None):               # fresh, from the seed above (no Group 2 checkpoint fits)
             self.model = UNetWidth(NUM_CLASSES, args.width)
             self.init = {"init_kind": "fresh", "init_seed": None, "init_checkpoint": None, "init_sha256": None,
                          "width": int(args.width)}
@@ -493,6 +532,7 @@ def train(args, *, stop_event: threading.Event | None = None, on_step=None) -> i
     affine, background, reflection = (_option(args, name, loader) for name, loader in
                                       (("affine", D.load_affine), ("background", D.load_background),
                                        ("reflection", D.load_reflection)))
+    start = load_start(args.init_checkpoint, meta, args.model) if getattr(args, "init_checkpoint", None) else None
     # Loaded before Run, whose torch.manual_seed then gives the student the same start as without teachers.
     distill, teachers = (load_teachers(args.teacher, meta, device, args.kd_weight, args.kd_temperature)
                          if getattr(args, "teacher", None) else (None, []))
@@ -505,7 +545,7 @@ def train(args, *, stop_event: threading.Event | None = None, on_step=None) -> i
         if clean_distill is not None:
             clean.update(clean_distill)
     config = _config(args, meta, variant_summary, sensor, appearance, parts, ramp, copy_paste, distill, geometry,
-                     affine, background, reflection, clean)
+                     affine, background, reflection, clean, start)
     previous = load_last(args.out) if args.resume == "auto" else None
     if args.resume == "never" and args.out.exists() and any(args.out.iterdir()):
         raise FileExistsError(f"--resume never but the run folder is not empty: {args.out}")
@@ -574,7 +614,8 @@ def train(args, *, stop_event: threading.Event | None = None, on_step=None) -> i
         row = _epoch_row(run, epoch)
         snapshot = Path(SNAPSHOT_DIR) / f"epoch_{epoch + 1:03d}_ema.pt"
         checkpoints.save_checkpoint(args.out / snapshot, args.model, run.ema.module.state_dict(),
-                                    classes=meta["classes"], provenance=_provenance(run, epoch + 1), arch=_arch(args))
+                                    classes=meta["classes"], provenance=_provenance(run, epoch + 1),
+                                    arch=_arch(run.config))
         row["snapshot"] = snapshot.as_posix()
         run.epoch_rows.append(row)
         write_epochs(args.out, run.epoch_rows, fields)
@@ -769,9 +810,12 @@ def _epoch_row(run: Run, epoch: int) -> dict:
             "peak_reserved_mib": peak}
 
 
-def _arch(args) -> dict | None:
-    """The network snapshots record: UNetWidth for a run at another width, else the model's own (None)."""
-    width = getattr(args, "width", None)
+def _arch(config: dict) -> dict | None:
+    """The network snapshots record: the start snapshot's, UNetWidth for a run at another width, else the model's own
+    (None)."""
+    if config.get("init_checkpoint"):
+        return config["init_checkpoint"]["arch"]
+    width = config.get("width")
     return {"class": "UNetWidth", "kwargs": {"nc": NUM_CLASSES, "width": int(width)}} if width else None
 
 
@@ -785,7 +829,7 @@ def _config(args, meta: dict, variant_summary: dict | None = None, sensor: dict 
             appearance: dict | None = None, parts: dict | None = None, ramp: dict | None = None,
             copy_paste: dict | None = None, distill: dict | None = None, geometry: dict | None = None,
             affine: dict | None = None, background: dict | None = None, reflection: dict | None = None,
-            clean: dict | None = None) -> dict:
+            clean: dict | None = None, start: dict | None = None) -> dict:
     g2_root = Path(getattr(args, "g2_root", None) or meta["roots"]["g2"])
     cache_root = args.cache_root or g2_root / "datasets" / "cache"
     train_renderers = getattr(args, "train_renderers", None)
@@ -794,7 +838,7 @@ def _config(args, meta: dict, variant_summary: dict | None = None, sensor: dict 
             "train_seeds": [int(seed) for seed in meta["splits"]["train"]["seeds"]],
             "g2_root": str(g2_root), "cache_root": str(cache_root), "recipe": RECIPES[args.model],
             "shared": {**SHARED, "betas": list(SHARED["betas"])}, "seed": args.seed, "init_seed": args.init_seed,
-            "width": getattr(args, "width", None),
+            "width": getattr(args, "width", None), "init_checkpoint": start,
             "epochs": args.epochs, "bn": args.bn, "consistency": args.consistency,
             "consistency_weight": args.consistency_weight, "aug": args.aug, "crop": args.crop,
             "late_crop": args.late_crop, "late_epochs": args.late_epochs, "workers": args.workers,
@@ -802,8 +846,8 @@ def _config(args, meta: dict, variant_summary: dict | None = None, sensor: dict 
             "raster_variants": variant_summary, "sensor": sensor, "appearance": appearance, "parts": parts,
             "ramp": ramp, "copy_paste": copy_paste, "distill": distill, "geometry": geometry, "affine": affine,
             "background": background, "reflection": reflection, "clean": clean,
-            "args": {key: [str(item) for item in value] if isinstance(value, list) and key in ("raster_variants",
-                                                                                                "teacher", "clean_teacher")
+            "args": {key: [str(item) for item in value]
+                     if isinstance(value, list) and key in ("raster_variants", "teacher", "clean_teacher")
                      else str(value) if isinstance(value, Path) else value for key, value in vars(args).items()},
             "code_sha256": checkpoints.code_hashes("models", "training", "eval", "dataset"),
             "environment": _environment()}
