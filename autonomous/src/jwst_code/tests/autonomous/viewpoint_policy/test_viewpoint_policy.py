@@ -720,3 +720,74 @@ def test_inspection_evidence_is_checked_against_the_atlas_and_itself(tmp_path):
     outside[:, np.flatnonzero(evidence.component < 0)[0]] = True
     with pytest.raises(ValueError):                              # a sample outside the components never counts
         InspectionEvidence(*fields, outside, {}, evidence.targets)
+
+
+# ========================================================================================================
+# CHRISTIAN'S LEDGERS AS THE REWARD (reward="geometric" or "christian")
+# ========================================================================================================
+def test_ledger_rewards_add_up_to_the_ledger_gain_and_the_expert_follows_them():
+    atlas = synthetic_atlas(noise=0.1)
+    evidence = synthetic_evidence(atlas)
+    share = evidence.weights().sum(1) / len(evidence.components)
+    for reward in ("geometric", "christian"):
+        env = ViewpointEpisodes(atlas, "m", settings(reward=reward, variants=("rt",)), inspection=evidence,
+                                report=False)
+        env.reset([3, 4])
+        start, total = env.reward_coverage().clone(), torch.zeros(2)
+        while not bool(env.done.all()):
+            gain, cost = env.candidate_gain(), env.move_cost()
+            score = torch.where(env.mask(), gain / cost.clamp_min(1e-6), torch.full_like(gain, -1.0))
+            action = env.expert_actions()
+            useful = score.max(1).values > 0                     # the most new ledger per metre
+            assert torch.equal(action[useful], score.argmax(1)[useful])
+            running, before = ~env.done, env.reward_coverage().clone()
+            expected = gain[torch.arange(2), action]
+            reward_now, _ = env.step(action)
+            assert torch.allclose(reward_now[running], (env.reward_coverage() - before)[running], atol=1e-6)
+            assert torch.allclose(reward_now[running], expected[running], atol=1e-5)
+            total += reward_now
+        assert torch.allclose(total, env.reward_coverage() - start, atol=1e-5)
+        subset = env.subset.numpy()
+        for n in range(2):                                       # the raster masks, whichever image was read
+            seen_g = np.zeros(atlas.visible.shape[1], dtype=bool)
+            seen_a = seen_g.copy()
+            for k in env.path[n]:
+                seen_g |= evidence.geometric[subset[n, k]]
+                seen_a |= evidence.accepted["raster"][subset[n, k]]
+            value = seen_g @ share if reward == "geometric" else 0.5 * (seen_g @ share + seen_a @ share)
+            assert env.reward_coverage()[n].item() == pytest.approx(value, abs=1e-6)
+
+
+def test_the_parts_reward_is_the_default_and_unchanged_by_the_evidence():
+    atlas = synthetic_atlas(noise=0.1)
+    plain = ViewpointEpisodes(atlas, "m", settings())
+    with_evidence = ViewpointEpisodes(atlas, "m", settings(), inspection=synthetic_evidence(atlas), report=False)
+    assert EpisodeSettings().reward == "parts" and not with_evidence.ledger_reward and with_evidence.inspection is None
+    assert torch.equal(run(plain, [8, 9], lambda e: e.expert_actions()),
+                       run(with_evidence, [8, 9], lambda e: e.expert_actions()))
+    with pytest.raises(ValueError):
+        EpisodeSettings(reward="area")
+    with pytest.raises(ValueError):                              # a ledger reward needs the evidence
+        ViewpointEpisodes(atlas, "m", settings(reward="geometric"))
+    with pytest.raises(ValueError):                              # and the accepted masks it counts
+        ViewpointEpisodes(atlas, "m", settings(reward="christian", reward_accepted_variant="dr0"),
+                          inspection=synthetic_evidence(atlas))
+
+
+def test_ledger_rewards_train_from_the_command_line(tmp_path, capsys):
+    path, evidence_path = tmp_path / "atlas.npz", tmp_path / "evidence.npz"
+    atlas = synthetic_atlas(noise=0.1)
+    atlas.save(path)
+    synthetic_evidence(atlas).save(evidence_path)
+    common = ["--atlas", str(path), "--model", "m", "--candidates", "24", "--budget-m", "150", "--device", "cpu"]
+    assert learn.main(["bc", *common, "--reward", "christian", "--inspection", str(evidence_path), "--bc-iterations",
+                       "1", "--bc-episodes", "16", "--bc-epochs", "1", "--out", str(tmp_path / "run")]) == 0
+    capsys.readouterr()
+    blob = torch.load(tmp_path / "run" / "bc.pt", weights_only=False)
+    assert blob["provenance"]["settings"]["reward"] == "christian"
+    assert learn.main(["evaluate", *common, "--variants", "pt", "--episodes", "4", "--policy",
+                       str(tmp_path / "run" / "bc.pt"), "--inspection", str(evidence_path),
+                       "--out", str(tmp_path / "e.csv")]) == 0
+    assert 0.0 < json.loads(capsys.readouterr().out.strip().splitlines()[-1])["geometric_coverage"] <= 1.0
+    with pytest.raises(SystemExit):                              # no ledger without the evidence
+        learn.main(["bc", *common, "--reward", "geometric", "--bc-iterations", "1", "--out", str(tmp_path / "r2")])

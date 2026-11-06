@@ -29,6 +29,11 @@ One episode, fully determined by its seed:
   task, the external area his geometric rule credits over the views taken, and the area his RGB assessor accepts in
   the image each view was read from (the candidate's own variant). Reporting only: observations, rewards, the expert
   and every episode are the same with and without it.
+- reward ("parts" by default): what the reward and the expert count. "parts" is the 8-part coverage below;
+  "geometric" is Christian's geometric coverage (the mean over his components of the external area seen) and
+  "christian" the mean of his geometric and accepted coverage, with the accepted masks of reward_accepted_variant (the
+  raster images by default: the truth of how inspectable a view is, whichever randomized image the policy reads).
+  Both need the inspection evidence. Observations never change.
 
 Observation, image plus state and no truth (global_size and candidate_size give the widths):
 - global: budget left, views taken, the current image's features, and per family the largest fraction seen so far,
@@ -59,6 +64,7 @@ FAMILIES = len(CLASSES)
 GLOBAL_SIZE = 2 + FEATURE_SIZE + FAMILIES * 5
 CANDIDATE_SIZE = 3 + 1 + 1 + 1 + FAMILIES + 1 + FAMILIES
 NOISE_STREAM = 7_013
+REWARDS = ("parts", "geometric", "christian")
 
 
 @dataclass(frozen=True)
@@ -143,8 +149,12 @@ class EpisodeSettings:
     mission_track: bool = False
     mission_patches: int = 256
     mission_half_angle_deg: float = 40.0
+    reward: str = "parts"
+    reward_accepted_variant: str = "raster"
 
     def __post_init__(self):
+        if self.reward not in REWARDS:
+            raise ValueError(f"reward must be one of {REWARDS}")
         if self.candidates < 2 or self.travel_budget_m <= 0 or self.view_cost_m < 0 or self.kernel_deg <= 0:
             raise ValueError("Invalid episode settings")
         if not (math.isfinite(self.mission_weight) and self.mission_weight >= 0.0):
@@ -212,7 +222,7 @@ class ViewpointEpisodes:
     """N episodes in parallel on one atlas and one perception model's features (torch, any device)."""
 
     def __init__(self, atlas: Atlas, model: str, settings: EpisodeSettings, device="cpu",
-                 inspection: InspectionEvidence | None = None):
+                 inspection: InspectionEvidence | None = None, report: bool = True):
         if model not in atlas.features:
             raise ValueError(f"The atlas holds no features of perception model {model!r}")
         missing = [v for v in settings.variants if v not in atlas.features[model]]
@@ -242,8 +252,24 @@ class ViewpointEpisodes:
             arcs = arc_coverage(atlas.directions, fibonacci_sphere(settings.mission_patches),
                                 settings.mission_half_angle_deg)
             self.mission_arc = torch.as_tensor(arcs, device=self.device)                   # (D, D, P) bool
-        self.inspection = inspection
-        if inspection is not None:                           # Christian's ledgers: reported, never used
+        self.ledger_reward = settings.reward != "parts"
+        if self.ledger_reward:                               # Christian's ledgers as the reward and the expert's score
+            if inspection is None:
+                raise ValueError(f"The {settings.reward!r} reward needs the inspection evidence")
+            inspection.check_atlas(atlas)
+            if settings.reward_accepted_variant not in inspection.accepted:
+                raise ValueError(f"The inspection evidence holds no accepted masks of "
+                                 f"{settings.reward_accepted_variant!r}")
+            self.rw_geometric = torch.as_tensor(inspection.geometric, device=self.device)                # (D, S)
+            self.rw_accepted = torch.as_tensor(inspection.accepted[settings.reward_accepted_variant],
+                                               device=self.device)
+            self.rw_geometric_t = self.rw_geometric.double().T                                          # (S, D)
+            self.rw_accepted_t = self.rw_accepted.double().T
+            # A sample's share of the mean over his components (each component's external area sums to one).
+            self.rw_share = torch.as_tensor(inspection.weights().sum(1) / len(inspection.components),
+                                            dtype=torch.float64, device=self.device)
+        self.inspection = inspection if report else None
+        if self.inspection is not None:                      # Christian's ledgers: reported, never used
             inspection.check_atlas(atlas)
             missing = [v for v in settings.variants if v not in inspection.accepted]
             if missing:
@@ -297,6 +323,9 @@ class ViewpointEpisodes:
         if self.inspection is not None:
             self.ins_geometric_seen = torch.zeros(self.n, self.visible.shape[1], dtype=torch.bool, device=self.device)
             self.ins_accepted_seen = torch.zeros_like(self.ins_geometric_seen)
+        if self.ledger_reward:
+            self.rw_geometric_seen = torch.zeros(self.n, self.visible.shape[1], dtype=torch.bool, device=self.device)
+            self.rw_accepted_seen = torch.zeros_like(self.rw_geometric_seen)
         self.budget = torch.full((self.n,), float(settings.travel_budget_m), device=self.device)
         self.steps = torch.zeros(self.n, dtype=torch.long, device=self.device)
         self.travel = torch.zeros(self.n, device=self.device)
@@ -317,7 +346,7 @@ class ViewpointEpisodes:
         chosen = mask[torch.arange(self.n, device=self.device), actions]
         if bool((running & ~chosen).any()):
             raise ValueError("An action chose a visited or unreachable candidate")
-        before = self.coverage()
+        before = self.reward_coverage()
         arange = torch.arange(self.n, device=self.device)
         cost = self.move_cost()[arange, actions]
         mission_before = self.mission_coverage() if self.mission_tracked else None
@@ -330,7 +359,7 @@ class ViewpointEpisodes:
         self._arrive(running, torch.where(running, actions, self.current))
         for n in torch.nonzero(running).flatten().tolist():
             self.path[n].append(int(actions[n]))
-        gained = self.coverage() - before
+        gained = self.reward_coverage() - before
         if self.mission_on:
             gained = gained + self.settings.mission_weight * (self.mission_coverage() - mission_before)
         reward = torch.where(running, gained, torch.zeros_like(before))
@@ -346,6 +375,9 @@ class ViewpointEpisodes:
         if self.inspection is not None:                      # each view is a capture read in its own variant
             self.ins_geometric_seen |= self.ins_geometric[pose] & rows[:, None]
             self.ins_accepted_seen |= self.ins_accepted[self.variant[arange, index], pose] & rows[:, None]
+        if self.ledger_reward:                               # the reward's truth, the same for every variant
+            self.rw_geometric_seen |= self.rw_geometric[pose] & rows[:, None]
+            self.rw_accepted_seen |= self.rw_accepted[pose] & rows[:, None]
         self.steps = self.steps + rows.long()
 
     def move_cost(self) -> torch.Tensor:
@@ -363,8 +395,23 @@ class ViewpointEpisodes:
     def coverage(self) -> torch.Tensor:
         return self.region_coverage().mean(1)
 
+    def reward_coverage(self) -> torch.Tensor:
+        """(N,) what the reward counts: the 8-part coverage ("parts"), Christian's geometric coverage ("geometric"),
+        or the mean of his geometric and accepted coverage ("christian")."""
+        if not self.ledger_reward:
+            return self.coverage()
+        geometric = self.rw_geometric_seen.double() @ self.rw_share
+        if self.settings.reward == "geometric":
+            return geometric.float()
+        return (0.5 * (geometric + self.rw_accepted_seen.double() @ self.rw_share)).float()
+
     def candidate_gain(self) -> torch.Tensor:
-        """(N, K) the true new coverage each candidate would add (the truth: the expert's, never observed)."""
+        """(N, K) the true new reward coverage each candidate would add (the truth: the expert's, never observed)."""
+        if self.ledger_reward:
+            every = ((~self.rw_geometric_seen).double() * self.rw_share) @ self.rw_geometric_t             # (N, D)
+            if self.settings.reward == "christian":
+                every = 0.5 * (every + ((~self.rw_accepted_seen).double() * self.rw_share) @ self.rw_accepted_t)
+            return torch.gather(every.float(), 1, self.subset)
         share = (self.onehot @ (1.0 / self.counts)) / FAMILIES                            # (S,): a sample's coverage
         every = ((1.0 - self.covered) * share) @ self.visible.T                           # (N, D): every atlas pose
         return torch.gather(every, 1, self.subset)

@@ -9,7 +9,8 @@ Large tasks (every atlas pose a candidate) hold (episodes, candidates, candidate
 --chunk plays the same episodes that many at a time, so memory follows the chunk rather than the batch (0, the
 default, plays them all at once). --feature-noise (a FeatureNoise JSON) applies to the training commands only.
 --inspection (an InspectionEvidence, inspection.py) adds Christian's geometric and accepted coverage, per component
-and against his targets, to every evaluated episode (evaluate and expert only; it changes no episode).
+and against his targets, to every evaluated episode (evaluate and expert; it changes no episode). --reward geometric
+or christian trains on his ledgers instead of the 8-part coverage (the reward and the expert; it needs --inspection).
 
 CLI (from the package root):
     python -m autonomous.viewpoint_policy.learn bc --atlas A --model M --variants raster ... --out RUN
@@ -37,7 +38,7 @@ import torch
 
 from autonomous.evaluation.artifact_io import atomic_json
 from autonomous.viewpoint_policy.atlas import CLASSES, Atlas
-from autonomous.viewpoint_policy.env import EpisodeSettings, FeatureNoise, ViewpointEpisodes
+from autonomous.viewpoint_policy.env import REWARDS, EpisodeSettings, FeatureNoise, ViewpointEpisodes
 from autonomous.viewpoint_policy.inspection import InspectionEvidence
 from autonomous.viewpoint_policy.policy import PolicyEnsemble, SetPolicy
 
@@ -299,7 +300,8 @@ def _settings(args) -> EpisodeSettings:
                            kernel_deg=args.kernel_deg, rotate=not args.no_rotation, variants=tuple(args.variants),
                            blind=args.blind, feature_floor=args.feature_floor, noise=noise,
                            mission_weight=args.mission_weight, mission_track=args.mission_track,
-                           mission_patches=args.mission_patches, mission_half_angle_deg=args.mission_half_angle_deg)
+                           mission_patches=args.mission_patches, mission_half_angle_deg=args.mission_half_angle_deg,
+                           reward=args.reward, reward_accepted_variant=args.reward_accepted_variant)
 
 
 def main(argv=None) -> int:
@@ -330,7 +332,13 @@ def main(argv=None) -> int:
                              "extra_fraction); the training commands only")
     parser.add_argument("--inspection", type=Path,
                         help="InspectionEvidence of this atlas (inspection.py): report Christian's geometric and "
-                             "accepted coverage of every episode (evaluate and expert only)")
+                             "accepted coverage of every evaluated episode; with a ledger --reward, its truth")
+    parser.add_argument("--reward", choices=REWARDS, default=EpisodeSettings.reward,
+                        help="what the reward and the expert count: the 8-part coverage (parts, the default), "
+                             "Christian's geometric coverage, or the mean of his geometric and accepted coverage "
+                             "(christian); the ledgers need --inspection")
+    parser.add_argument("--reward-accepted-variant", default=EpisodeSettings.reward_accepted_variant,
+                        help="the images whose accepted masks the christian reward counts (raster, the default)")
     parser.add_argument("--init", type=Path, help="policy checkpoint to start PPO from")
     parser.add_argument("--policy", type=Path, nargs="+",
                         help="policy checkpoint to evaluate; several make a seed ensemble (mean action probabilities)")
@@ -350,12 +358,16 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     if args.chunk < 0:
         parser.error("--chunk must be 0 (all at once) or a positive number of episodes")
-    if args.inspection is not None and args.command not in ("evaluate", "expert"):
-        parser.error("--inspection reports evaluated episodes (evaluate and expert); training never reads it")
+    training = args.command in ("bc", "ppo")
+    if args.inspection is not None and training and args.reward == "parts":
+        parser.error("--inspection reports evaluated episodes (evaluate and expert); training reads it only for a "
+                     "ledger --reward")
+    if args.reward != "parts" and args.inspection is None:
+        parser.error(f"--reward {args.reward} needs --inspection")
     atlas = Atlas.load(args.atlas)
     settings = _settings(args)
     inspection = InspectionEvidence.load(args.inspection) if args.inspection is not None else None
-    env = ViewpointEpisodes(atlas, args.model, settings, args.device, inspection=inspection)
+    env = ViewpointEpisodes(atlas, args.model, settings, args.device, inspection=inspection, report=not training)
     started = time.perf_counter()
     meta = {"atlas": atlas.provenance.get("file"), "atlas_sha256": atlas.provenance.get("sha256"),
             "model": args.model, "settings": asdict(settings), "seed": args.seed, "device": args.device}
