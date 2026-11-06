@@ -7,6 +7,9 @@ real-time mIoU more than rule.other_gain_pts. A run continues to the next doubli
 run's max_epoch allows; a first decision point (no earlier doubling) is scored and continues. A run's share of the
 allocation (slices, cpus, workers, mem_gb in its entry, else the CAMPAIGN_RUN_* knobs) follows its randomization's
 CPU cost; workers never change what a run learns (training.data draws every crop from the seed, epoch and view).
+When a run finishes, its CPUs go one at a time to the CPU-starved runs (loader stall above
+CAMPAIGN_REBALANCE_MIN_STALL) with the longest projected remaining time, each stopped with a save and resumed with the
+larger share (CAMPAIGN_REBALANCE=0 keeps the shares fixed).
 
 Hard stops (every running step is stopped, saving first, and the job exits 3): a training or scoring step that exits
 with an error; more non-finite (skipped) optimizer steps in one epoch than CAMPAIGN_MAX_SKIPPED_PER_EPOCH; a run that
@@ -75,6 +78,8 @@ RUN_MEM_GB = knob("CAMPAIGN_RUN_MEM_GB", 16, int)
 SCORE_CPUS = knob("CAMPAIGN_SCORE_CPUS", 4, int)
 SCORE_WORKERS = knob("CAMPAIGN_SCORE_WORKERS", 4, int)
 SCORE_MEM_GB = knob("CAMPAIGN_SCORE_MEM_GB", 8, int)
+REBALANCE = knob("CAMPAIGN_REBALANCE", 1, int)
+REBALANCE_MIN_STALL = knob("CAMPAIGN_REBALANCE_MIN_STALL", 0.10)
 STEP_GRES = os.environ.get("CAMPAIGN_STEP_GRES", "shard:{slices}")
 PYTHON = os.environ.get("TRAIN_PYTHON", sys.executable)
 
@@ -121,6 +126,17 @@ def collapsed(screens: list[float], start: float | None, drop_pts: float, count:
     if start is None or len(screens) < count:
         return False
     return all(value < start - drop_pts / 100.0 for value in screens[-count:])
+
+
+def allocate(freed: int, runs: list[dict], min_stall: float) -> dict:
+    """{run: extra CPUs} for freed CPUs: one at a time to the CPU-starved run (loader stall above min_stall) whose
+    projected remaining time, remaining_s x cpus / (cpus + extra), is longest. runs: name, cpus, remaining_s, stall."""
+    starved = [run for run in runs if run["stall"] is not None and run["stall"] > min_stall and run["remaining_s"] > 0]
+    extra = {run["name"]: 0 for run in starved}
+    for _ in range(max(0, int(freed)) if starved else 0):
+        pick = max(starved, key=lambda run: run["remaining_s"] * run["cpus"] / (run["cpus"] + extra[run["name"]]))
+        extra[pick["name"]] += 1
+    return {name: count for name, count in extra.items() if count}
 
 
 def stall_window(epoch_walls: list[float], factor: float, minimum: float) -> float:
@@ -238,6 +254,7 @@ class Run:
         self.cpus = int(spec.get("cpus", RUN_CPUS))
         self.workers = int(spec.get("workers", RUN_WORKERS))
         self.mem_gb = int(spec.get("mem_gb", RUN_MEM_GB))
+        self.restart_pending = False                     # stopped to resume with a larger CPU share
         self.state = "pending"
         self.proc: subprocess.Popen | None = None
         self.stop_sent_at: float | None = None
@@ -265,6 +282,14 @@ class Run:
 
     def epoch(self) -> int:
         return int(self.rows[-1]["epoch"]) if self.rows else 0
+
+    def remaining_s(self) -> float:
+        """Projected training time to the target at the recent epoch times (this campaign's, else the last row's)."""
+        walls = self.walls[-5:] or [w for w in [_float(self.rows[-1].get("wall_s")) if self.rows else None] if w]
+        return max(0, self.target - self.epoch()) * (statistics.median(walls) if walls else 0.0)
+
+    def stall(self) -> float | None:
+        return _float(self.rows[-1].get("loader_stall_frac")) if self.rows else None
 
     def last_progress(self) -> float:
         paths = [self.out / "epochs.csv", self.out / "ckpt_last.pt"]
@@ -409,6 +434,7 @@ class Campaign:
         self.interrupted = False
         self.error: str | None = None
         self.gpu_utils: list[float] = []
+        self.free_cpus = 0                              # CPUs of finished runs not yet given to running ones
         self.ecc_start = query_gpu()
         signal.signal(signal.SIGTERM, self._on_term)
 
@@ -460,10 +486,40 @@ class Campaign:
                                         configured=MIN_GPU_UTIL, detail=f"median of the last {GPU_WINDOW} polls")
         return now
 
+    def release(self, run: Run) -> None:
+        """A finished run's CPUs go to the running ones (allocate): each run given more is stopped with a save and
+        resumed with the larger share and as many more loader workers."""
+        self.free_cpus += run.cpus
+        if not REBALANCE:
+            return
+        running = [r for r in self.runs if r.state == "training" and r.stop_sent_at is None]
+        extra = allocate(self.free_cpus, [{"name": r.name, "cpus": r.cpus, "remaining_s": r.remaining_s(),
+                                           "stall": r.stall()} for r in running], REBALANCE_MIN_STALL)
+        for r in running:
+            if extra.get(r.name):
+                before = (r.cpus, r.workers)
+                r.cpus += extra[r.name]
+                r.workers += extra[r.name]
+                self.free_cpus -= extra[r.name]
+                r.restart_pending = True
+                r.signal_stop()
+                self.evidence.gate("rebalance", "pass", r.name, detected={"cpus": r.cpus, "workers": r.workers},
+                                   configured={"cpus": before[0], "workers": before[1]},
+                                   detail=f"{run.name} finished; stall {r.stall()}, about {round(r.remaining_s())} s left")
+        self.evidence.write("shares.json", {"runs": {r.name: {"slices": r.slices, "cpus": r.cpus, "workers": r.workers,
+                                                              "mem_gb": r.mem_gb, "state": r.state} for r in self.runs},
+                                            "free_cpus": self.free_cpus, "utc": utc()})
+
     def step(self, run: Run) -> None:
         """Advance one run by one poll: gates on its new rows, its stop at target, its step's end, its liveness."""
         if run.state in ("done", "failed", "error"):
             return
+        before = run.state
+        self._step(run)
+        if before not in ("done", "failed") and run.state in ("done", "failed"):
+            self.release(run)
+
+    def _step(self, run: Run) -> None:
         previous_skipped = int(_float(run.rows[-1].get("skipped_steps")) or 0) if run.rows else 0
         fresh = run.new_rows() if run.state == "training" else []
         outcome = run.check_rows(fresh, previous_skipped)
@@ -486,7 +542,15 @@ class Campaign:
                   flush=True)
             return
         if run.state == "training":
+            if run.stop_sent_at is not None and code in (0, TRAIN_SAVED) and run.restart_pending \
+                    and run.epoch() < run.target:
+                run.restart_pending = False
+                print(f"[campaign] {run.name}: saved at epoch {run.epoch()}; resuming with {run.cpus} CPUs and "
+                      f"{run.workers} workers", flush=True)
+                run.start_training()
+                return
             if run.stop_sent_at is not None and code in (0, TRAIN_SAVED):
+                run.restart_pending = False
                 self.evidence.gate("target", "pass", run.name, detected=run.epoch(), configured=run.target,
                                    detail=f"training saved and exited {code}")
                 run.start_scoring()
@@ -582,6 +646,9 @@ class Campaign:
             if index:
                 time.sleep(START_STAGGER_S)
             self.resume_state(run)
+        for run in self.runs:
+            if run.state in ("done", "failed"):
+                self.release(run)
         while not self.interrupted and self.error is None:
             if all(run.state in ("done", "failed", "error") for run in self.runs):
                 break

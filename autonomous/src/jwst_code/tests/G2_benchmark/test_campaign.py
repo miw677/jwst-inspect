@@ -74,6 +74,18 @@ def test_gates_collapse_stall_window_doublings_and_step_start(tmp_path):
     assert C.step_wrote(log, offset)
 
 
+def test_allocate_gives_freed_cpus_to_the_longest_starved_runs():
+    runs = [{"name": "base", "cpus": 2, "remaining_s": 0.0, "stall": 0.16},
+            {"name": "cp", "cpus": 3, "remaining_s": 30000.0, "stall": 0.70},
+            {"name": "shape2", "cpus": 5, "remaining_s": 80000.0, "stall": 0.66},
+            {"name": "kd", "cpus": 5, "remaining_s": 82000.0, "stall": 0.59},
+            {"name": "fed", "cpus": 4, "remaining_s": 90000.0, "stall": 0.02}]
+    extra = C.allocate(3, runs, 0.10)
+    assert sum(extra.values()) == 3 and set(extra) <= {"shape2", "kd"} and extra["kd"] >= 1
+    assert C.allocate(2, [runs[0], runs[4]], 0.10) == {}
+    assert C.allocate(0, runs, 0.10) == {}
+
+
 def test_option_values_reads_teacher_paths():
     args = ["--aug", "sensor", "--teacher", "/a/e240.pt", "/b/e240.pt", "--geometry-p", "1"]
     assert R.option_values(args, "--teacher") == ["/a/e240.pt", "/b/e240.pt"]
