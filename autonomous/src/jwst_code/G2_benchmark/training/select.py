@@ -130,7 +130,8 @@ def write_best(run_dir, epoch: int, bias, selection: dict) -> Path:
     checkpoints.save_checkpoint(run_dir / BEST_NAME, meta["model"], net.state_dict(), classes=meta["classes"],
                                 provenance={**meta["provenance"], "selected_epoch": epoch,
                                             "snapshot": snapshot.name},
-                                logit_bias=None if bias is None else [float(value) for value in bias])
+                                logit_bias=None if bias is None else [float(value) for value in bias],
+                                arch=meta["arch"])
     write_json(run_dir / SELECTION_NAME, {**selection, "epoch": epoch, "best": BEST_NAME,
                                           "logit_bias": None if bias is None else [float(v) for v in bias]})
     return run_dir / BEST_NAME

@@ -577,3 +577,36 @@ def test_moves_background_and_reflections_with_every_targeted_option_and_distill
     with (out / train.EPOCHS_NAME).open(encoding="utf-8", newline="") as stream:
         row = next(csv.DictReader(stream))
     assert float(row["loss_kd"]) > 0 and row["val_mIoU_8class_raster"]
+
+
+def test_a_narrower_unet_trains_fresh_distils_records_its_width_and_refuses_another(dataset, tmp_path):
+    out = tmp_path / "narrow"
+    teacher = _teacher(dataset, tmp_path / "teacher.pt")             # Group 2's full-width UNet as the teacher
+    assert train.train(_args(dataset, out, "--width", "8", "--bn", "train", "--teacher", str(teacher))) == 0
+    config = json.loads((out / train.CONFIG_NAME).read_text(encoding="utf-8"))
+    assert config["width"] == 8 and config["init_seed"] is None and config["bn"] == "train"
+    with (out / train.EPOCHS_NAME).open(encoding="utf-8", newline="") as stream:
+        assert float(next(csv.DictReader(stream))["loss_kd"]) > 0
+    net, meta = load_checkpoint(out / train.SNAPSHOT_DIR / "epoch_001_ema.pt")
+    assert meta["arch"] == {"class": "UNetWidth", "kwargs": {"nc": 10, "width": 8}}
+    assert meta["provenance"]["init_kind"] == "fresh" and meta["provenance"]["width"] == 8
+    assert net.d1[0].weight.shape == (8, 3, 3, 3) and net.out.weight.shape == (10, 8, 1, 1)
+    best, best_meta = load_checkpoint(select.write_best(out, 1, None, {}))     # selection keeps the network
+    assert best_meta["arch"] == meta["arch"] and best.width == 8
+    with pytest.raises(ValueError, match="width"):
+        train.train(_args(dataset, out, "--width", "16", "--bn", "train", "--teacher", str(teacher)))
+    # Without --width the same seed still starts from Group 2's UNet and records no width.
+    plain = tmp_path / "plain"
+    assert train.train(_args(dataset, plain, "--init-seed", "3")) == 0
+    assert json.loads((plain / train.CONFIG_NAME).read_text(encoding="utf-8"))["width"] is None
+    assert load_checkpoint(plain / train.SNAPSHOT_DIR / "epoch_001_ema.pt")[1]["arch"]["class"] == "UNet"
+
+
+def test_parse_args_refuses_a_width_out_of_place(dataset, tmp_path):
+    with pytest.raises(SystemExit):
+        _args(dataset, tmp_path / "a", "--width", "8", "--init-seed", "3")      # a fresh network has no Group 2 start
+    with pytest.raises(SystemExit):
+        _args(dataset, tmp_path / "b", "--width", "0")
+    with pytest.raises(SystemExit):
+        train.parse_args(["--model", "deeplab_ft", "--dataset", str(dataset), "--out", str(tmp_path / "c"),
+                          "--width", "8"])

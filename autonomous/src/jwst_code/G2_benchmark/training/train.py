@@ -45,6 +45,9 @@ Distillation, off by default: --teacher takes EMA snapshots (ours, trained on th
 the student's own crops, and adds --kd-weight x T^2 x KL(teachers' mean softmax || student) at --kd-temperature T on
 the pixels the cross-entropy sees (training.losses.distillation; loss_kd in epochs.csv). config.json records all of
 them, the variant runs by their index digests and the teachers by their sha256.
+A smaller student, off by default: --width W (unet_ft only) trains models.unet_width.UNetWidth, Group 2's UNet layout
+with W channels at its first level (Group 2's is 32), built fresh from --seed; config.json and every snapshot record
+the width (arch UNetWidth), and a resume with another width is refused.
 
 Usage from the package root (sbatch/train_segmentation.sbatch runs it under srun):
     python -m G2_benchmark.training.train --model unet_ft --dataset <dataset> --out <run folder> --resume auto
@@ -74,7 +77,8 @@ from G2_benchmark.dataset.variants import read_variants
 from G2_benchmark.eval import summary as S
 from G2_benchmark.eval.score import SCREEN_FRAME_STRIDE, ModelSpec, ScoringInterrupted, eval_rows, score_frames
 from G2_benchmark.models import checkpoints, infer
-from G2_benchmark.models.taxonomy import class_table
+from G2_benchmark.models.taxonomy import NUM_CLASSES, class_table
+from G2_benchmark.models.unet_width import UNetWidth
 from G2_benchmark.training import data as D
 from G2_benchmark.training.losses import ce_dice, distillation, renderer_consistency, teacher_probabilities
 
@@ -96,8 +100,8 @@ EXIT_CONFIG = 64
 CROP_MULTIPLE = 8
 MAX_CROP = min(infer.NATIVE_RESOLUTION)
 # Config keys that must match for a resume to continue the same run.
-RESUME_KEYS = ("model", "dataset_id", "train_fingerprint", "recipe", "shared", "seed", "init_seed", "epochs", "bn",
-               "consistency", "consistency_weight", "aug", "crop", "late_crop", "late_epochs", "train_renderers",
+RESUME_KEYS = ("model", "dataset_id", "train_fingerprint", "recipe", "shared", "seed", "init_seed", "width", "epochs",
+               "bn", "consistency", "consistency_weight", "aug", "crop", "late_crop", "late_epochs", "train_renderers",
                "raster_variants", "sensor", "appearance", "parts", "ramp", "copy_paste", "distill", "geometry",
                "affine", "background", "reflection")
 # Distillation weight and temperature when --teacher is given without them.
@@ -118,6 +122,9 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--epochs", type=int, default=SHARED["epochs"])
     parser.add_argument("--seed", type=int, default=SHARED["seed"])
     parser.add_argument("--init-seed", type=int, help="Group 2 seed to start from (default per model)")
+    parser.add_argument("--width", type=int,
+                        help="train a UNet of this first-level width (Group 2's is 32) built fresh from --seed instead "
+                             "of Group 2's checkpoint (models.unet_width; unet_ft only): the smaller distilled student")
     parser.add_argument("--workers", type=int, default=8, help=f"loader workers (at least {D.MIN_WORKERS})")
     parser.add_argument("--eval-workers", type=int, default=4, help="loader workers for probe/val scoring")
     parser.add_argument("--bn", choices=("frozen", "train"), default="frozen", help="train: UNet only")
@@ -182,6 +189,10 @@ def parse_args(argv=None) -> argparse.Namespace:
             parser.error("--kd-temperature must be a positive number")
     if args.bn == "train" and args.model != "unet_ft":
         parser.error("--bn train is the UNet-only ablation")
+    if args.width is not None and (args.model != "unet_ft" or args.width < 1):
+        parser.error("--width is a positive UNet width (unet_ft only)")
+    if args.width is not None and args.init_seed is not None:
+        parser.error("--width builds the network fresh; --init-seed names a Group 2 start")
     if args.sensor_config is not None and args.aug not in ("sensor", "strong"):
         parser.error("--sensor-config needs --aug sensor or strong")
     if args.appearance_config is not None and args.aug != "strong":
@@ -336,7 +347,12 @@ class Run:
     def __init__(self, args, config: dict, table: dict, device: torch.device):
         self.args, self.config, self.table, self.device = args, config, table, device
         torch.manual_seed(args.seed)
-        self.model, self.init = checkpoints.build_contender(args.model, config["g2_root"], args.init_seed)
+        if getattr(args, "width", None):                 # fresh, from the seed above (no Group 2 checkpoint fits)
+            self.model = UNetWidth(NUM_CLASSES, args.width)
+            self.init = {"init_kind": "fresh", "init_seed": None, "init_checkpoint": None, "init_sha256": None,
+                         "width": int(args.width)}
+        else:
+            self.model, self.init = checkpoints.build_contender(args.model, config["g2_root"], args.init_seed)
         self.model = self.model.to(device).to(memory_format=torch.channels_last)
         self.optimizer = torch.optim.AdamW(param_groups(self.model, args.model, RECIPES[args.model]),
                                            betas=SHARED["betas"])
@@ -531,7 +547,7 @@ def train(args, *, stop_event: threading.Event | None = None, on_step=None) -> i
         row = _epoch_row(run, epoch)
         snapshot = Path(SNAPSHOT_DIR) / f"epoch_{epoch + 1:03d}_ema.pt"
         checkpoints.save_checkpoint(args.out / snapshot, args.model, run.ema.module.state_dict(),
-                                    classes=meta["classes"], provenance=_provenance(run, epoch + 1))
+                                    classes=meta["classes"], provenance=_provenance(run, epoch + 1), arch=_arch(args))
         row["snapshot"] = snapshot.as_posix()
         run.epoch_rows.append(row)
         write_epochs(args.out, run.epoch_rows, fields)
@@ -724,6 +740,12 @@ def _epoch_row(run: Run, epoch: int) -> dict:
             "peak_reserved_mib": peak}
 
 
+def _arch(args) -> dict | None:
+    """The network snapshots record: UNetWidth for a run at another width, else the model's own (None)."""
+    width = getattr(args, "width", None)
+    return {"class": "UNetWidth", "kwargs": {"nc": NUM_CLASSES, "width": int(width)}} if width else None
+
+
 def _provenance(run: Run, epoch: int) -> dict:
     return {**run.init, "dataset_id": run.config["dataset_id"], "train_fingerprint": run.config["train_fingerprint"],
             "train_seeds": run.config["train_seeds"], "epoch": epoch, "step": run.step, "run_dir": str(run.args.out),
@@ -742,6 +764,7 @@ def _config(args, meta: dict, variant_summary: dict | None = None, sensor: dict 
             "train_seeds": [int(seed) for seed in meta["splits"]["train"]["seeds"]],
             "g2_root": str(g2_root), "cache_root": str(cache_root), "recipe": RECIPES[args.model],
             "shared": {**SHARED, "betas": list(SHARED["betas"])}, "seed": args.seed, "init_seed": args.init_seed,
+            "width": getattr(args, "width", None),
             "epochs": args.epochs, "bn": args.bn, "consistency": args.consistency,
             "consistency_weight": args.consistency_weight, "aug": args.aug, "crop": args.crop,
             "late_crop": args.late_crop, "late_epochs": args.late_epochs, "workers": args.workers,

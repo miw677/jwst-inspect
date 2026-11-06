@@ -11,8 +11,9 @@ so their comparison isolates the decoder. deeplabv3plus copies the DeepLab backb
 decoder fresh.
 
 Our format (g3-seg-checkpoint-v1, torch.save of plain containers, loadable with weights_only=True): schema, model,
-arch {class, kwargs}, state_dict (the EMA weights, fp32), classes, input (infer.input_contract), logit_bias (10
-floats or None) and provenance. Usage on the workstation (prints JSON):
+arch {class, kwargs} (the model's own class, or UNetWidth for a run trained at another width), state_dict (the EMA
+weights, fp32), classes, input (infer.input_contract), logit_bias (10 floats or None) and provenance. Usage on the
+workstation (prints JSON):
     python -m G2_benchmark.models.checkpoints --signature <ckpt> ...     key -> shape per kind, sha256 and bytes
     python -m G2_benchmark.models.checkpoints --logits <G2 root>         logit sums of the six on a fixed input
 """
@@ -31,6 +32,7 @@ from G2_benchmark.capture.source_index import file_sha256
 from G2_benchmark.models import infer
 from G2_benchmark.models.deeplabv3plus import DeepLabV3Plus
 from G2_benchmark.models.group2_nets import DeepLabR50, UNet
+from G2_benchmark.models.unet_width import UNetWidth
 from G2_benchmark.models.taxonomy import NUM_CLASSES
 
 
@@ -42,7 +44,7 @@ ORIGINAL_KINDS = ("unet", "deeplabv3_r50")
 ORIGINAL_SEEDS = (1, 2, 3)
 CONTENDER_INIT = {"unet_ft": ("unet", 3), "deeplab_ft": ("deeplabv3_r50", 1), "deeplabv3plus": ("deeplabv3_r50", 1)}
 CONTENDERS = tuple(CONTENDER_INIT)
-ARCHS = {"UNet": UNet, "DeepLabR50": DeepLabR50, "DeepLabV3Plus": DeepLabV3Plus}
+ARCHS = {"UNet": UNet, "DeepLabR50": DeepLabR50, "DeepLabV3Plus": DeepLabV3Plus, "UNetWidth": UNetWidth}
 KIND_ARCH = {"unet": "UNet", "deeplabv3_r50": "DeepLabR50"}
 MODEL_ARCH = {"unet_ft": "UNet", "deeplab_ft": "DeepLabR50", "deeplabv3plus": "DeepLabV3Plus"}
 # DeepLabV3Plus sub-module <- DeepLabR50 state-dict prefix; m.classifier.{1,2,4} (the old 3x3 head) stays unused.
@@ -135,10 +137,14 @@ def build_contender(model_name: str, g2_root, init_seed: int | None = None) -> t
 # OUR CHECKPOINT FORMAT
 # ========================================================================================================
 def save_checkpoint(path, model_name: str, state_dict: dict, *, classes: dict, provenance: dict,
-                    logit_bias=None) -> None:
-    """Atomically write one g3-seg-checkpoint-v1 file (fp32 tensors on the CPU)."""
+                    logit_bias=None, arch: dict | None = None) -> None:
+    """Atomically write one g3-seg-checkpoint-v1 file (fp32 tensors on the CPU). arch (class and kwargs) defaults to
+    the model's own network; a run trained at another width passes UNetWidth's."""
     if model_name not in MODEL_ARCH:
         raise ValueError(f"Unknown contender {model_name!r}")
+    arch = {"class": MODEL_ARCH[model_name], "kwargs": {"nc": NUM_CLASSES}} if arch is None else dict(arch)
+    if arch.get("class") not in ARCHS or not isinstance(arch.get("kwargs"), dict):
+        raise ValueError(f"Unknown network {arch!r}; expected a class of {sorted(ARCHS)} with its kwargs")
     if logit_bias is not None:
         logit_bias = [float(value) for value in logit_bias]
         if len(logit_bias) != NUM_CLASSES:
@@ -146,7 +152,7 @@ def save_checkpoint(path, model_name: str, state_dict: dict, *, classes: dict, p
     state = {key: (value.detach().to("cpu", torch.float32) if value.is_floating_point() else value.detach().cpu())
              for key, value in state_dict.items()}
     blob = {"schema": CHECKPOINT_SCHEMA, "model": model_name,
-            "arch": {"class": MODEL_ARCH[model_name], "kwargs": {"nc": NUM_CLASSES}}, "state_dict": state,
+            "arch": {"class": arch["class"], "kwargs": dict(arch["kwargs"])}, "state_dict": state,
             "classes": dict(classes), "input": infer.input_contract("native"), "logit_bias": logit_bias,
             "provenance": provenance}
     atomic_torch_save(path, blob)
