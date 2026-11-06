@@ -572,3 +572,31 @@ def test_mission_aware_policies_train_evaluate_and_refuse_other_inputs(tmp_path,
                     "--out", str(tmp_path / "eval2.csv")])
     with pytest.raises(ValueError):
         learn.main(["expert", *common, "--mission-weight", "-1", "--episodes", "4", "--out", str(tmp_path / "e.csv")])
+
+
+# ========================================================================================================
+# STRAY-PIXEL CLEANUP BEFORE THE FEATURES (clean_mask, mask_features min_patch_px)
+# ========================================================================================================
+def test_clean_mask_removes_small_islands_and_keeps_everything_larger():
+    from autonomous.viewpoint_policy.atlas import clean_mask
+    mask = np.zeros((60, 80), dtype=np.uint8)
+    mask[10:50, 10:70] = 3                            # sunshield, 2,400 pixels
+    mask[20:23, 30:33] = 7                            # a 9-pixel speck of sensor inside it
+    mask[2:4, 2:4] = 1                                # a 4-pixel speck of mirror on empty space
+    mask[55, 5:75] = 2                                # a thin 70-pixel strut of structure
+    cleaned = clean_mask(mask, 50)
+    assert np.all(cleaned[20:23, 30:33] == 3) and np.all(cleaned[2:4, 2:4] == 0)
+    assert np.all(cleaned[55, 5:75] == 2)             # long thin parts are patches of 70: kept
+    assert np.array_equal(cleaned[10:50, 10:70] == 3, np.ones((40, 60), dtype=bool))
+    assert np.array_equal(clean_mask(mask, 0), mask) and cleaned.dtype == mask.dtype
+    assert np.array_equal(clean_mask(mask, 5)[20:23, 30:33], mask[20:23, 30:33])   # 9 >= 5: kept
+
+
+def test_mask_features_after_cleanup_lose_the_specks_only():
+    mask = np.zeros((60, 80), dtype=np.uint8)
+    mask[10:50, 10:70] = 3
+    mask[20:23, 30:33] = 7
+    plain, cleaned = mask_features(mask), mask_features(mask, min_patch_px=50)
+    assert plain[3 * 6] > 0 and cleaned[3 * 6:3 * 7].tolist() == [0.0, 0.0, 0.0]     # the sensor speck is gone
+    assert cleaned[3 * 2] == pytest.approx(2400 / mask.size)                          # the sunshield regains it
+    assert np.array_equal(mask_features(mask, 0), plain)

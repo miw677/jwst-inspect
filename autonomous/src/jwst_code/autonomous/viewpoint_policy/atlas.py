@@ -27,9 +27,39 @@ FEATURE_SIZE = 3 * len(CLASSES)
 RASTER, RT, PT = "raster", "rt", "pt"
 
 
-def mask_features(mask) -> np.ndarray:
-    """(24,) float32 features of one family-id mask (ids 1..8 are the scored families; other ids are ignored)."""
+def clean_mask(mask, min_patch_px: int) -> np.ndarray:
+    """The mask with every connected patch of one id smaller than min_patch_px pixels given the most common other id
+    around it (counted in a window sized to the limit, from pixels outside such patches), so specks and islands of a
+    wrong family vanish while everything larger keeps its place; 0 returns the mask unchanged."""
     mask = np.asarray(mask)
+    if min_patch_px <= 0:
+        return mask
+    from scipy import ndimage
+
+    small = np.zeros(mask.shape, dtype=bool)
+    for label in np.unique(mask):
+        patches, count = ndimage.label(mask == label)
+        if count:
+            sizes = np.bincount(patches.ravel())
+            tiny = sizes < min_patch_px
+            tiny[0] = False
+            small |= tiny[patches]
+    if not small.any():
+        return mask
+    window = 2 * int(np.ceil(np.sqrt(min_patch_px))) + 1
+    best = np.full(mask.shape, -1.0, dtype=np.float32)
+    fill = mask.copy()
+    for label in np.unique(mask[~small]):
+        share = ndimage.uniform_filter(((mask == label) & ~small).astype(np.float32), size=window, mode="nearest")
+        better = share > best
+        fill[better], best[better] = label, share[better]
+    return np.where(small, fill, mask).astype(mask.dtype)
+
+
+def mask_features(mask, min_patch_px: int = 0) -> np.ndarray:
+    """(24,) float32 features of one family-id mask (ids 1..8 are the scored families; other ids are ignored), after
+    clean_mask with min_patch_px (0, the default: as segmented)."""
+    mask = clean_mask(mask, min_patch_px)
     if mask.ndim != 2 or not mask.size:
         raise ValueError("A feature mask must be a non-empty 2-D array of family ids")
     height, width = mask.shape
