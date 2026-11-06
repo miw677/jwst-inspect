@@ -322,6 +322,27 @@ RASTER_PYTHON=<raster-nvdiffrast venv>/bin/python LIST=<file> VARIANTS=4 SEED=50
 `training/select.py` scores every renderer of the val split. A run whose RT and PT images must stay unseen is scored
 at its final epoch instead.
 
+**Campaigns on one card** (`training/campaign.py`, `sbatch/train_campaign_aws.sbatch`). Several long runs share one
+allocation: each trains as its own Slurm step (`train:<run>`) to its next doubling, is stopped there with a save, and
+its snapshot is scored with `eval.score` (fp32, every renderer of the score set) beside the previous doubling's. The
+campaign file's rule continues it only when path-traced mIoU gains more than `pt_gain_pts` or Raster or real-time mIoU
+more than `other_gain_pts`, up to the run's `max_epoch`. Errors, non-finite steps, a stalled run and an ECC rise stop
+every step (each saves first, exit 3); a collapse of a run's in-training screen stops that run alone. Evidence lands
+under the campaign root: `monitor/heartbeat.csv`, `monitor/gates.jsonl`, `monitor/ecc_*.json`, `monitor/summary.json`,
+`verdicts/` and `eval/`. `training/run_inputs.py` lists what the runs read (the trained renderers' cache entries and
+labels, the probe and score frames, the Group 2 original checkpoint, the teachers, the campaign root) as the plan the
+AWS lane stages:
+
+```
+python -m G2_benchmark.training.run_inputs <root>/campaign.json --out <root>/plan.json
+sbatch -p aws --gres=shard:aws:12 -c 30 --mem=80G -o <root>/logs/campaign_%j.log \
+  --comment="plan=<root>/plan.json" G2_benchmark/sbatch/train_campaign_aws.sbatch <root>/campaign.json
+```
+
+Slices, CPUs, loader workers and memory per run come from the run's entry (`slices`, `cpus`, `workers`, `mem_gb`) or
+the `CAMPAIGN_RUN_*` knobs; size the job to their sum plus one CPU. The gates' thresholds are the other `CAMPAIGN_*`
+knobs at the top of `training/campaign.py`. `scancel <job>.<step>` stops one run with a save.
+
 **The perception R2P gap** (`eval/r2p_gap.py`). From `eval.score`'s `per_frame.csv`, per eval set:
 - each model's score per renderer and its gaps PT − Raster, RT − Raster and PT − RT;
 - arm means over training seeds, and each arm minus a reference arm;

@@ -8,7 +8,8 @@ import pytest
 
 G2 = Path(__file__).resolve().parents[2] / "G2_benchmark"
 SCRIPTS = [G2 / "sbatch" / name for name in ("build_dataset.sbatch", "train_segmentation.sbatch",
-                                             "eval_segmentation.sbatch", "render_randomized.sbatch")]
+                                             "eval_segmentation.sbatch", "render_randomized.sbatch",
+                                             "train_campaign_aws.sbatch")]
 SOURCES = [*SCRIPTS, *(path for package in ("models", "dataset", "training", "eval")
                        for path in sorted((G2 / package).glob("*.py")) if path.name != "metrics.py")]
 # A home folder, a scratch folder named other than by $USER, ${USER}, %u, a placeholder or a format field, or a

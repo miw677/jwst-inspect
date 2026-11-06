@@ -53,6 +53,9 @@ values, render-product records and the L0 lighting hash that `G2_benchmark/raste
   Moves, background stars and reflections (2026-11-04): `--affine-p`, `--background-p`, `--reflection-p` (and their
   `--*-config`) in `train.py`, `AFFINE_DEFAULTS`, `BACKGROUND_DEFAULTS`, `REFLECTION_DEFAULTS`, `ViewDataset.move`,
   `_move`, `_background` and `_reflections` in `G2_benchmark/training/data.py`.
+- Several long trainings on one card, stopped and scored at each doubling (2026-11-05):
+  `G2_benchmark/training/campaign.py` (`decide`, the gates), the staged inputs `G2_benchmark/training/run_inputs.py`,
+  job script `G2_benchmark/sbatch/train_campaign_aws.sbatch`; tests `tests/G2_benchmark/test_campaign.py`.
 - Usage: `G2_benchmark/README.md` ("Domain randomization and the perception R2P gap"). Tests:
   `tests/G2_benchmark/test_randomize.py`, `tests/G2_benchmark/test_r2p_gap.py`, `tests/G2_benchmark/test_camera_model.py`,
   and the randomization tests at the end of `tests/G2_benchmark/test_training_data.py` and
