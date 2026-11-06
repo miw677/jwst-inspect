@@ -18,6 +18,13 @@ One episode, fully determined by its seed:
 - noise (off, None): a FeatureNoise on every candidate's features, drawn from the episode's seed on its own stream,
   so the candidates, attitude and variants are those of the same episode without it. learn.py sets it for training
   only; evaluation reads the features as they are.
+- the mission's coverage (tracked when mission_weight > 0 or mission_track): the share of the flight's coverage
+  patches (mission_patches directions on the unit sphere, FreeFlyerConfig.coverage_patches) seen within
+  mission_half_angle_deg (FreeFlyerConfig.coverage_half_angle_deg) of the inspector's direction from the target, along
+  the whole path flown on the shell, as the flight's unique_coverage_fraction counts it (the mission's task target).
+  It is geometry only: the start pose and every great-circle arc flown add the patches within the angle of them.
+  With mission_weight > 0 it also enters the reward (weight x new share) and the expert's score, and the policy
+  observes the mission coverage so far (global) and each candidate's new share along the arc to it (candidate).
 
 Observation, image plus state and no truth (global_size and candidate_size give the widths):
 - global: budget left, views taken, the current image's features, and per family the largest fraction seen so far,
@@ -28,8 +35,9 @@ Observation, image plus state and no truth (global_size and candidate_size give 
   (the candidate's direction in each view's image, from the view's camera right and up, dotted with the centroid).
   Only dot products enter it, so it carries no more of the hidden attitude than the images do.
 
-Reward: the increase of coverage, the mean over the eight families of the fraction of the family's samples seen.
-The expert (expert_actions) knows the truth and picks the reachable candidate with the most new coverage per metre.
+Reward: the increase of coverage, the mean over the eight families of the fraction of the family's samples seen,
+plus mission_weight times the increase of the mission's coverage. The expert (expert_actions) knows the truth and
+picks the reachable candidate with the most new reward per metre.
 """
 from __future__ import annotations
 
@@ -126,10 +134,18 @@ class EpisodeSettings:
     blind: bool = False
     feature_floor: float = 0.0
     noise: FeatureNoise | None = None
+    mission_weight: float = 0.0
+    mission_track: bool = False
+    mission_patches: int = 256
+    mission_half_angle_deg: float = 40.0
 
     def __post_init__(self):
         if self.candidates < 2 or self.travel_budget_m <= 0 or self.view_cost_m < 0 or self.kernel_deg <= 0:
             raise ValueError("Invalid episode settings")
+        if not (math.isfinite(self.mission_weight) and self.mission_weight >= 0.0):
+            raise ValueError("mission_weight must be a finite number of at least 0")
+        if self.mission_patches < 1 or not 0.0 < self.mission_half_angle_deg < 90.0:
+            raise ValueError("mission_patches must be positive and mission_half_angle_deg in (0, 90)")
         if not self.variants:
             raise ValueError("Give at least one image variant")
         if not (math.isfinite(self.feature_floor) and 0.0 <= self.feature_floor < 1.0):
@@ -146,6 +162,34 @@ def floor_features(features, floor: float):
     values = np.asarray(features)
     out = values.copy()
     out[np.repeat(values[:, 0::3] < floor, 3, axis=1)] = 0.0
+    return out
+
+
+def arc_coverage(directions, normals, half_angle_deg: float, chunk: int = 16) -> np.ndarray:
+    """(D, D, P) bool: patch p lies within half_angle_deg of the minor great-circle arc from direction a to b (a == b:
+    of a). The angle to the arc is the angle to its circle where the patch's nearest circle point falls between a and
+    b, else the angle to the nearer end."""
+    d = np.asarray(directions, dtype=np.float64)
+    d = d / np.linalg.norm(d, axis=1, keepdims=True)
+    n = np.asarray(normals, dtype=np.float64)
+    n = n / np.linalg.norm(n, axis=1, keepdims=True)
+    limit = math.radians(half_angle_deg)
+    to_pose = np.arccos(np.clip(d @ n.T, -1.0, 1.0))                                       # (D, P)
+    out = np.zeros((len(d), len(d), len(n)), dtype=bool)
+    for start in range(0, len(d), chunk):
+        a = d[start:start + chunk]                                                         # (A, 3)
+        pole = np.cross(a[:, None, :], d[None, :, :])                                      # (A, D, 3)
+        size = np.linalg.norm(pole, axis=2)
+        degenerate = size < 1e-9
+        pole = pole / np.where(degenerate, 1.0, size)[..., None]
+        height = np.einsum("adi,pi->adp", pole, n)                                         # (A, D, P): n . pole
+        foot = n[None, None, :, :] - height[..., None] * pole[:, :, None, :]               # nearest circle points
+        between = ((np.einsum("adpi,adi->adp", np.cross(a[:, None, None, :], foot), pole) >= 0.0)
+                   & (np.einsum("adpi,adi->adp", np.cross(foot, d[None, :, None, :]), pole) >= 0.0))
+        to_circle = np.arcsin(np.clip(np.abs(height), 0.0, 1.0))
+        to_ends = np.minimum(to_pose[start:start + chunk, None, :], to_pose[None, :, :])
+        angle = np.where(between & ~degenerate[..., None], to_circle, to_ends)
+        out[start:start + chunk] = angle <= limit
     return out
 
 
@@ -183,6 +227,15 @@ class ViewpointEpisodes:
                                      for v in settings.variants])                          # (V, D, F)
         self.axes = t(atlas.camera_axes)                                                   # (D, 2, 3)
         self.kernel_rad = math.radians(settings.kernel_deg)
+        self.mission_on = settings.mission_weight > 0.0       # reward, expert and observation
+        self.mission_tracked = self.mission_on or settings.mission_track
+        self.global_size = GLOBAL_SIZE + (1 if self.mission_on else 0)
+        self.candidate_size = CANDIDATE_SIZE + (1 if self.mission_on else 0)
+        if self.mission_tracked:
+            from autonomous.environment.flight_math import fibonacci_sphere
+            arcs = arc_coverage(atlas.directions, fibonacci_sphere(settings.mission_patches),
+                                settings.mission_half_angle_deg)
+            self.mission_arc = torch.as_tensor(arcs, device=self.device)                   # (D, D, P) bool
 
     # ----------------------------------------------------------------------------------------------------
     # Reset, step and the truth
@@ -230,6 +283,9 @@ class ViewpointEpisodes:
         self.done = torch.zeros(self.n, dtype=torch.bool, device=self.device)
         self.current = torch.zeros(self.n, dtype=torch.long, device=self.device)
         self.path = [[0] for _ in range(self.n)]
+        if self.mission_tracked:                             # the start pose's own patches
+            start = self.subset[:, 0]
+            self.mission_covered = self.mission_arc[start, start].clone()                  # (N, P)
         self._arrive(torch.ones(self.n, dtype=torch.bool, device=self.device), self.current)
         self.done = ~self.mask().any(1)
 
@@ -242,13 +298,22 @@ class ViewpointEpisodes:
         if bool((running & ~chosen).any()):
             raise ValueError("An action chose a visited or unreachable candidate")
         before = self.coverage()
-        cost = self.move_cost()[torch.arange(self.n, device=self.device), actions]
+        arange = torch.arange(self.n, device=self.device)
+        cost = self.move_cost()[arange, actions]
+        mission_before = self.mission_coverage() if self.mission_tracked else None
+        if self.mission_tracked:                             # the arc flown, before the current pose moves
+            target = torch.where(running, actions, self.current)
+            arc = self.mission_arc[self.subset[arange, self.current], self.subset[arange, target]]
+            self.mission_covered = self.mission_covered | (arc & running[:, None])
         self.budget = torch.where(running, self.budget - cost, self.budget)
         self.travel = torch.where(running, self.travel + cost, self.travel)
         self._arrive(running, torch.where(running, actions, self.current))
         for n in torch.nonzero(running).flatten().tolist():
             self.path[n].append(int(actions[n]))
-        reward = torch.where(running, self.coverage() - before, torch.zeros_like(before))
+        gained = self.coverage() - before
+        if self.mission_on:
+            gained = gained + self.settings.mission_weight * (self.mission_coverage() - mission_before)
+        reward = torch.where(running, gained, torch.zeros_like(before))
         self.done = self.done | ~self.mask().any(1)
         return reward, self.done.clone()
 
@@ -281,9 +346,22 @@ class ViewpointEpisodes:
         every = ((1.0 - self.covered) * share) @ self.visible.T                           # (N, D): every atlas pose
         return torch.gather(every, 1, self.subset)
 
+    def mission_coverage(self) -> torch.Tensor:
+        """(N,) the share of the mission's coverage patches seen so far (tracked episodes only)."""
+        return self.mission_covered.float().mean(1)
+
+    def mission_gain(self) -> torch.Tensor:
+        """(N, K) the share of the mission's patches the arc to each candidate would add (geometry, observable)."""
+        arange = torch.arange(self.n, device=self.device)
+        arcs = self.mission_arc[self.subset[arange, self.current][:, None], self.subset]   # (N, K, P)
+        return (arcs & ~self.mission_covered[:, None, :]).float().mean(2)
+
     def expert_actions(self) -> torch.Tensor:
-        """The truth-informed greedy choice: most new coverage per metre, the nearest when nothing new is in reach."""
+        """The truth-informed greedy choice: most new reward per metre (new coverage, plus the mission's weighted when
+        it is on), the nearest when nothing new is in reach."""
         gain = self.candidate_gain()
+        if self.mission_on:
+            gain = gain + self.settings.mission_weight * self.mission_gain()
         cost = self.move_cost()
         mask = self.mask()
         score = torch.where(mask, gain / cost.clamp_min(1e-6), torch.full_like(gain, -1.0))
@@ -318,4 +396,7 @@ class ViewpointEpisodes:
         mask = self.mask()
         cand = torch.cat([self.rotated, distance[:, :, None], mask[:, :, None].float(),
                           self.visited[:, :, None].float(), nearby, torch.log1p(weight_sum)[:, :, None], evidence], 2)
+        if self.mission_on:                                   # the mission's coverage: geometry the flight knows
+            glob = torch.cat([glob, self.mission_coverage()[:, None]], 1)
+            cand = torch.cat([cand, self.mission_gain()[:, :, None]], 2)
         return glob, cand, mask

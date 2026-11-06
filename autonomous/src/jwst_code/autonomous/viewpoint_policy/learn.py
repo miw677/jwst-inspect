@@ -94,9 +94,11 @@ def episode_results(env: ViewpointEpisodes) -> list[dict]:
     """One row per episode; poses lists the atlas poses flown, in order (the start pose first)."""
     regions = env.region_coverage().cpu().numpy()
     subset = env.subset.cpu().numpy()
+    mission = env.mission_coverage().cpu().numpy() if env.mission_tracked else None
     return [{"seed": int(env.seeds[n]), "coverage": float(regions[n].mean()), "views": int(env.steps[n]),
              "travel_m": float(env.travel[n]), **{f"coverage_{name}": float(regions[n, r])
                                                     for r, name in enumerate(CLASSES)},
+             **({"mission_coverage": float(mission[n])} if mission is not None else {}),
              "poses": " ".join(str(int(subset[n, k])) for k in env.path[n])}
             for n in range(env.n)]
 
@@ -109,7 +111,7 @@ def train_bc(env: ViewpointEpisodes, *, iterations=BC_DEFAULTS["iterations"], ep
              hidden=BC_DEFAULTS["hidden"], seed: int = 0, log=print, chunk: int = 0):
     """Iteration 0 records the expert; iteration i records the policy mixed with the expert at beta = 0.5^i."""
     torch.manual_seed(seed)
-    policy = SetPolicy(hidden).to(env.device)
+    policy = SetPolicy(hidden, env.global_size, env.candidate_size).to(env.device)
     optimizer = torch.optim.Adam(policy.parameters(), lr=lr)
     rng = np.random.default_rng([seed, 1])
     dataset, history = None, []
@@ -290,7 +292,9 @@ def _settings(args) -> EpisodeSettings:
         noise = FeatureNoise.from_config(json.loads(args.feature_noise.read_text(encoding="utf-8")))
     return EpisodeSettings(candidates=args.candidates, travel_budget_m=args.budget_m, view_cost_m=args.view_cost_m,
                            kernel_deg=args.kernel_deg, rotate=not args.no_rotation, variants=tuple(args.variants),
-                           blind=args.blind, feature_floor=args.feature_floor, noise=noise)
+                           blind=args.blind, feature_floor=args.feature_floor, noise=noise,
+                           mission_weight=args.mission_weight, mission_track=args.mission_track,
+                           mission_patches=args.mission_patches, mission_half_angle_deg=args.mission_half_angle_deg)
 
 
 def main(argv=None) -> int:
@@ -307,6 +311,15 @@ def main(argv=None) -> int:
     parser.add_argument("--blind", action="store_true", help="blank every image feature (the state-only control)")
     parser.add_argument("--feature-floor", type=float, default=EpisodeSettings.feature_floor,
                         help="a family below this fraction of an image reads as absent (0, the default: off)")
+    parser.add_argument("--mission-weight", type=float, default=EpisodeSettings.mission_weight,
+                        help="weight of the mission's own coverage in the reward, the expert and the observation "
+                             "(0, the default: off)")
+    parser.add_argument("--mission-track", action="store_true",
+                        help="report the mission's coverage of every episode without using it (any policy)")
+    parser.add_argument("--mission-patches", type=int, default=EpisodeSettings.mission_patches,
+                        help="the flight's coverage patches (FreeFlyerConfig.coverage_patches)")
+    parser.add_argument("--mission-half-angle-deg", type=float, default=EpisodeSettings.mission_half_angle_deg,
+                        help="the flight's coverage half angle (FreeFlyerConfig.coverage_half_angle_deg)")
     parser.add_argument("--feature-noise", type=Path,
                         help="FeatureNoise JSON (per-family drop, extra, centroid_sd, fraction_log_sd and "
                              "extra_fraction); the training commands only")
@@ -368,6 +381,10 @@ def main(argv=None) -> int:
             parser.error("evaluate needs --policy")
         members = [SetPolicy.from_checkpoint(torch.load(path, map_location=args.device, weights_only=False))
                    .to(args.device).eval() for path in args.policy]
+        for path, member in zip(args.policy, members):
+            if (member.global_size, member.candidate_size) != (env.global_size, env.candidate_size):
+                parser.error(f"{path} reads {member.global_size} + {member.candidate_size} inputs, these episodes "
+                             f"give {env.global_size} + {env.candidate_size}: match its --mission-weight")
         policy = members[0] if len(members) == 1 else PolicyEnsemble(members)
     results = evaluate(env, policy, args.episodes, expert=args.command == "expert", chunk=args.chunk)
     stream = io.StringIO()
@@ -376,8 +393,10 @@ def main(argv=None) -> int:
     writer.writerows(results)
     _atomic_bytes(args.out, stream.getvalue().encode("utf-8"))
     label = (str(args.policy[0]) if len(args.policy) == 1 else [str(p) for p in args.policy]) if policy else args.command
+    mission = ({"mission_coverage": float(np.mean([r["mission_coverage"] for r in results]))}
+               if "mission_coverage" in results[0] else {})
     print(json.dumps({"episodes": len(results), "coverage": float(np.mean([r["coverage"] for r in results])),
-                      "policy": label, **meta}), flush=True)
+                      **mission, "policy": label, **meta}), flush=True)
     return 0
 
 

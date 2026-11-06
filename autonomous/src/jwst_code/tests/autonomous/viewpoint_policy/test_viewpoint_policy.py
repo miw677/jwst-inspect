@@ -477,3 +477,98 @@ def test_a_seed_ensemble_averages_its_members_probabilities(tmp_path, capsys):
     assert record["policy"] == [str(tmp_path / "a.pt"), str(tmp_path / "b.pt")] and record["episodes"] == 5
     assert learn.main([*common, "--policy", str(tmp_path / "a.pt"), "--out", str(tmp_path / "a.csv")]) == 0
     assert json.loads(capsys.readouterr().out.strip().splitlines()[-1])["policy"] == str(tmp_path / "a.pt")
+
+
+# ========================================================================================================
+# THE MISSION'S OWN COVERAGE (mission_weight, mission_track)
+# ========================================================================================================
+def test_an_arc_covers_the_patches_near_its_path_and_only_those():
+    from autonomous.viewpoint_policy.env import arc_coverage
+    a, b, c = np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0]), np.array([0.0, 0.0, 1.0])
+    mid = (a + b) / np.linalg.norm(a + b)
+    patches = np.stack([mid, c, -a, a, (mid + 0.2 * c) / np.linalg.norm(mid + 0.2 * c)])
+    arcs = arc_coverage(np.stack([a, b]), patches, 20.0)
+    assert arcs[0, 1].tolist() == [True, False, False, True, True]   # the middle, its end, near the middle
+    assert np.array_equal(arcs[0, 1], arcs[1, 0])                   # either way along the arc
+    assert arcs[0, 0].tolist() == [False, False, False, True, False]   # staying put: what the pose itself sees
+    directions = np.asarray(fibonacci_sphere(40))
+    normals = np.asarray(fibonacci_sphere(64))
+    arcs = arc_coverage(directions, normals, 30.0)
+    near = (directions @ normals.T) >= math.cos(math.radians(30.0)) - 1e-12
+    assert np.array_equal(np.diagonal(arcs, axis1=0, axis2=1).T, near)    # a == b
+    assert np.all(arcs >= near[:, None, :]) and np.all(arcs >= near[None, :, :])   # both ends are on the arc
+
+
+def test_mission_off_leaves_observations_rewards_and_the_expert_unchanged():
+    atlas = synthetic_atlas(noise=0.1)
+    plain = ViewpointEpisodes(atlas, "m", settings())
+    tracked = ViewpointEpisodes(atlas, "m", settings(mission_track=True))
+    assert (plain.global_size, plain.candidate_size) == (GLOBAL_SIZE, CANDIDATE_SIZE)
+    assert (tracked.global_size, tracked.candidate_size) == (GLOBAL_SIZE, CANDIDATE_SIZE)
+    plain.reset([4, 5])
+    tracked.reset([4, 5])
+    while not bool(plain.done.all()):
+        for x, y in zip(plain.observe(), tracked.observe()):
+            assert torch.equal(x, y)
+        assert torch.equal(plain.expert_actions(), tracked.expert_actions())
+        action = plain.expert_actions()
+        r1, _ = plain.step(action)
+        r2, _ = tracked.step(action)
+        assert torch.equal(r1, r2)
+    assert "mission_coverage" not in learn.episode_results(plain)[0]
+    assert 0.0 < learn.episode_results(tracked)[0]["mission_coverage"] <= 1.0
+
+
+def test_mission_on_rewards_its_coverage_and_shows_each_candidates_gain():
+    atlas = synthetic_atlas(noise=0.1)
+    weight = 0.5
+    env = ViewpointEpisodes(atlas, "m", settings(mission_weight=weight, mission_patches=64))
+    assert (env.global_size, env.candidate_size) == (GLOBAL_SIZE + 1, CANDIDATE_SIZE + 1)
+    env.reset([7, 8, 9])
+    start = env.mission_coverage().clone()
+    assert torch.all(start > 0)                                        # the start pose's own patches
+    total, surface = torch.zeros(3), env.coverage().clone()
+    while not bool(env.done.all()):
+        glob, cand, mask = env.observe()
+        assert glob.shape[1] == env.global_size and cand.shape[2] == env.candidate_size
+        assert torch.allclose(glob[:, -1], env.mission_coverage())
+        gain = env.mission_gain()
+        assert torch.allclose(cand[:, :, -1], gain)
+        action = env.expert_actions()
+        running = ~env.done
+        before = env.mission_coverage().clone()
+        expected = gain[torch.arange(3), action]
+        reward, _ = env.step(action)
+        total += reward
+        assert torch.allclose((env.mission_coverage() - before)[running], expected[running], atol=1e-6)
+    assert torch.allclose(total, env.coverage() - surface + weight * (env.mission_coverage() - start), atol=1e-5)
+
+
+def test_the_mission_aware_expert_scores_both_gains_per_metre():
+    atlas = synthetic_atlas(noise=0.1)
+    env = ViewpointEpisodes(atlas, "m", settings(mission_weight=2.0, mission_patches=64))
+    env.reset([11, 12])
+    score = (env.candidate_gain() + 2.0 * env.mission_gain()) / env.move_cost().clamp_min(1e-6)
+    score = torch.where(env.mask(), score, torch.full_like(score, -1.0))
+    assert torch.equal(env.expert_actions(), score.argmax(1))
+
+
+def test_mission_aware_policies_train_evaluate_and_refuse_other_inputs(tmp_path, capsys):
+    path = tmp_path / "atlas.npz"
+    synthetic_atlas(noise=0.1).save(path)
+    common = ["--atlas", str(path), "--model", "m", "--candidates", "24", "--budget-m", "150", "--device", "cpu"]
+    mission = ["--mission-weight", "0.5", "--mission-patches", "64"]
+    assert learn.main(["bc", *common, *mission, "--bc-iterations", "1", "--bc-episodes", "16", "--bc-epochs", "1",
+                       "--out", str(tmp_path / "run")]) == 0
+    capsys.readouterr()
+    blob = torch.load(tmp_path / "run" / "bc.pt", weights_only=False)
+    assert blob["candidate_size"] == CANDIDATE_SIZE + 1 and blob["provenance"]["settings"]["mission_weight"] == 0.5
+    assert learn.main(["evaluate", *common, *mission, "--episodes", "4", "--policy", str(tmp_path / "run" / "bc.pt"),
+                       "--out", str(tmp_path / "eval.csv")]) == 0
+    record = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert 0.0 < record["mission_coverage"] <= 1.0 and record["episodes"] == 4
+    with pytest.raises(SystemExit):                                    # a mission-aware policy needs its inputs
+        learn.main(["evaluate", *common, "--episodes", "4", "--policy", str(tmp_path / "run" / "bc.pt"),
+                    "--out", str(tmp_path / "eval2.csv")])
+    with pytest.raises(ValueError):
+        learn.main(["expert", *common, "--mission-weight", "-1", "--episodes", "4", "--out", str(tmp_path / "e.csv")])
