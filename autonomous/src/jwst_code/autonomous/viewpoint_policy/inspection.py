@@ -27,8 +27,16 @@ writes EVIDENCE.npz: per atlas view the geometric mask and, per image variant, t
 hash, the agreement with the atlas truth's own visibility, and (with --pred-model) how often a sample projects onto
 its own family in that model's predicted masks, which checks the camera model against the images.
 
+--external-directions N tests externality along N Fibonacci directions instead of the kit's (42). His count misses
+narrow openings: on the JWST scene 53 of the 2,997 samples on his components (2.3 % more area) have no free ray in
+his 42 directions, yet every one of them is in view, within his incidence and ground-sample limits, from the mission's
+standoff band with the camera aimed at it (Gwen, 2026-11-06: "if we can image it, but the current thing defines it so
+we cant, please update those definitions instead of removing those from possible coverage"). With 4,096 every sample
+on his components is external, so the denominator is all of their area; the default keeps his count, so his missions'
+numbers stay comparable. The evidence records the count used.
+
     python -m autonomous.viewpoint_policy.inspection build OUT.npz --truth TRUTH.npz --atlas-dir DIR --kit O2
-        [--variants raster rt pt] [--workers 8] [--views D] [--pred-model base120_s50]
+        [--variants raster rt pt] [--workers 8] [--views D] [--pred-model base120_s50] [--external-directions N]
 A python with pxr, numpy and Pillow (the Isaac Lab environment), a CPU job: about a minute to compose the scene, then
 the masks.
 """
@@ -392,9 +400,11 @@ def build(args) -> int:
     rotations = np.einsum("dij,jk->dik", bodies, np.asarray(geometry.camera_rotation))
     origins = positions + np.einsum("dij,j->di", bodies, np.asarray(geometry.camera_offset_m))
     clear = geometry.visibility.clear
-    external = external_mask(geometry.points, clear, rule.external_directions)
-    log(f"external: {int(external.sum())} of {len(external)} samples ({int((external & inside).sum())} of "
-        f"{int(inside.sum())} on his components); camera {camera}")
+    directions = args.external_directions or rule.external_directions
+    external = external_mask(geometry.points, clear, directions)
+    log(f"external ({directions} directions, the kit's {rule.external_directions}): {int(external.sum())} of "
+        f"{len(external)} samples ({int((external & inside).sum())} of {int(inside.sum())} on his components); "
+        f"camera {camera}")
     _WORK.update(points=np.asarray(geometry.points, dtype=float), normals=np.asarray(geometry.normals, dtype=float),
                  external=external & inside, origins=origins, rotations=rotations, camera=camera, rule=rule,
                  clear=clear, assessor=assessor, atlas_dir=args.atlas_dir, groups=np.maximum(component, 0),
@@ -454,7 +464,8 @@ def build(args) -> int:
         "composition_check_max_abs": checks, "scene_mode": args.scene_mode,
         "camera": camera, "atlas_dir": str(Path(args.atlas_dir).resolve()), "views": views,
         "images_sha256": {v: hashlib.sha256("".join(image_hashes[v]).encode()).hexdigest() for v in args.variants},
-        "external_samples": int(external.sum()), "samples_by_component_and_part": parts,
+        "external_samples": int(external.sum()), "external_directions": int(directions),
+        "samples_by_component_and_part": parts,
         "component_external_area_m2": {}, "assessor_reasons": {
             v: dict(zip(reason_names, reasons[v].tolist())) for v in args.variants},
         "agreement_with_truth_visible": agreement, "projection_check": projection,
@@ -502,10 +513,14 @@ def main(argv=None) -> int:
     b.add_argument("--views", type=int, help="the first views only (a measuring run)")
     b.add_argument("--pred-model", help="check the camera model against this model's predicted raster masks")
     b.add_argument("--scene-mode", default="jwst")
+    b.add_argument("--external-directions", type=int,
+                   help="directions of the external test (default: the kit's); a finer count finds samples his misses")
     d = sub.add_parser("describe", help="the scene parts under each family's samples")
     d.add_argument("--scene-mode", default="jwst")
     d.add_argument("--depth", type=int, default=4, help="mesh path components to group by")
     args = parser.parse_args(argv)
+    if args.command == "build" and args.external_directions is not None and args.external_directions < 1:
+        parser.error("--external-directions must be a positive number of directions")
     return build(args) if args.command == "build" else describe(args)
 
 

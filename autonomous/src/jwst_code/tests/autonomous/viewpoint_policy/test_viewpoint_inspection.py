@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from autonomous.environment.surface_survey import TriangleVisibility
+from autonomous.viewpoint_policy import inspection  # noqa: E402
 from autonomous.viewpoint_policy.inspection import (
     ASSESSOR, InspectionRule, accepted_mask, assign_components, external_mask, geometric_mask, intrinsics,
     load_assessor)
@@ -74,6 +75,34 @@ def test_external_samples_have_a_free_ray_out_of_the_target():
     inside = np.array([[0.1, 0.2, 0.0], [-0.3, 0.0, 0.0]])
     found = external_mask(np.concatenate([on_faces, inside]), clear, RULE.external_directions)
     assert found.tolist() == [True, True, True, False, False]
+
+
+def well(half=0.1, depth=2.0):
+    """An open-topped square well in the ground: a floor at -depth, four walls up to 0 and, just under the floor, a
+    plate wider than the external test's reach, so nothing leaves the floor downward."""
+    walls = []
+    for x in (-half, half):
+        walls += [((x, -half, -depth), (x, half, -depth), (x, half, 0.0)), ((x, -half, -depth), (x, half, 0.0),
+                                                                             (x, -half, 0.0))]
+    for y in (-half, half):
+        walls += [((-half, y, -depth), (half, y, -depth), (half, y, 0.0)), ((-half, y, -depth), (half, y, 0.0),
+                                                                             (-half, y, 0.0))]
+    ground = square(-600, 600, -600, 600, -depth - 0.05)
+    return np.asarray(square(-half, half, -half, half, -depth) + walls + ground, dtype=float)
+
+
+def test_a_finer_external_test_finds_the_floor_of_a_narrow_well():
+    """--external-directions: the floor of a deep narrow well has a free ray out only within 3 degrees of straight
+    up, which his 42 directions (and 168) miss and 4,096 find; a sample outside the well is external either way. A
+    command with a count below 1 is refused before anything is built."""
+    clear = TriangleVisibility(well()).clear
+    samples = np.array([[0.0, 0.0, -2.0], [0.1, 0.0, -1.0]])        # the well's floor; the outside of a wall
+    assert external_mask(samples, clear, RULE.external_directions).tolist() == [False, True]
+    assert external_mask(samples, clear, 4 * RULE.external_directions).tolist() == [False, True]
+    assert external_mask(samples, clear, 4096).tolist() == [True, True]
+    with pytest.raises(SystemExit):
+        inspection.main(["build", "out.npz", "--truth", "t.npz", "--atlas-dir", ".", "--kit", ".",
+                         "--external-directions", "0"])
 
 
 def test_components_follow_his_part_prefixes_and_leave_other_parts_out():
