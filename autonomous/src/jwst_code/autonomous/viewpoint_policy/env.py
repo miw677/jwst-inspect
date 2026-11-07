@@ -282,12 +282,23 @@ class ViewpointEpisodes:
     # ----------------------------------------------------------------------------------------------------
     # Reset, step and the truth
     # ----------------------------------------------------------------------------------------------------
-    def reset(self, seeds) -> None:
+    def reset(self, seeds, first=None) -> None:
+        """New episodes, one per seed. first (optional, one atlas pose per seed) starts each episode at that pose
+        instead of the first one drawn: the two swap places among the candidates, and every other draw is unchanged
+        (a live mission's chooser starts where the flight arrived first). The pose must be among the drawn candidates."""
         settings, k = self.settings, self.settings.candidates
+        if first is not None and len(first) != len(seeds):
+            raise ValueError("first needs one pose per seed")
         subsets, rotations, variants = [], [], []
-        for seed in seeds:
+        for i, seed in enumerate(seeds):
             rng = np.random.default_rng([int(seed), 7_011])
-            subsets.append(rng.choice(self.atlas.size, size=k, replace=False))
+            subset = rng.choice(self.atlas.size, size=k, replace=False)
+            if first is not None:
+                where = np.flatnonzero(subset == int(first[i]))
+                if not len(where):
+                    raise ValueError(f"pose {first[i]} is not among episode {seed}'s candidates")
+                subset[[0, where[0]]] = subset[[where[0], 0]]
+            subsets.append(subset)
             rotations.append(random_rotation(rng) if settings.rotate else np.eye(3))
             variants.append(rng.integers(len(settings.variants), size=k))
         self.seeds = np.asarray(seeds)

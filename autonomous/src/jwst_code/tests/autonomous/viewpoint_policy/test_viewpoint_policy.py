@@ -98,6 +98,28 @@ def first_allowed(env):
     return env.mask().float().argmax(1)
 
 
+def test_an_episode_can_start_at_a_given_pose_and_keeps_its_other_draws():
+    """reset(seeds, first): each episode starts at the given pose (taken at once, so its coverage counts) with the same
+    candidates and attitude as without it; a pose outside the episode's candidates is refused."""
+    atlas = synthetic_atlas()
+    env = ViewpointEpisodes(atlas, "m", settings())
+    env.reset([3, 4])
+    subset, rotation = env.subset.clone(), env.rotation.clone()
+    targets = [int(subset[0, 5]), int(subset[1, 9])]
+    env.reset([3, 4], first=targets)
+    assert [int(env.subset[n, 0]) for n in range(2)] == targets and torch.equal(env.rotation, rotation)
+    assert all(sorted(env.subset[n].tolist()) == sorted(subset[n].tolist()) for n in range(2))
+    for n, pose in enumerate(targets):
+        seen = atlas.visible[pose]
+        expected = np.mean([seen[atlas.sample_region == r].mean() for r in range(len(CLASSES))])
+        assert float(env.coverage()[n]) == pytest.approx(expected, abs=1e-6)
+    outside = next(p for p in range(atlas.size) if p not in subset[0].tolist())
+    with pytest.raises(ValueError, match="not among"):
+        env.reset([3], first=[outside])
+    with pytest.raises(ValueError, match="one pose per seed"):
+        env.reset([3, 4], first=[targets[0]])
+
+
 def test_episodes_repeat_per_seed_and_hide_the_attitude():
     atlas = synthetic_atlas()
     a, b = ViewpointEpisodes(atlas, "m", settings()), ViewpointEpisodes(atlas, "m", settings())
