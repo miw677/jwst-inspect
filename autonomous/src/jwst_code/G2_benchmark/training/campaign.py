@@ -41,6 +41,7 @@ import time
 
 CAMPAIGN_SCHEMA = "g3-seg-campaign-v1"
 VERDICT_SCHEMA = "g3-seg-campaign-verdict-v1"
+RULE_RENDERERS = ("pt", "raster", "rt")          # what a doubling rule judges unless its "renderers" name fewer
 EXIT_HARD_STOP = 3
 EXIT_INTERRUPTED = 75
 TRAIN_SAVED = 75                                         # train.py's exit after a SIGTERM save
@@ -88,24 +89,41 @@ PYTHON = os.environ.get("TRAIN_PYTHON", sys.executable)
 # ========================================================================================================
 # PURE PARTS: THE DECISION RULE, SCORE READING AND GATES (tested on the CPU)
 # ========================================================================================================
+def rule_renderers(rule: dict) -> tuple[str, ...]:
+    """The renderers a doubling rule judges: rule["renderers"] when it names them (a score set without path-traced
+    views, such as one built on Christian's scene, is judged on Raster and real time), else all three."""
+    names = tuple(rule.get("renderers", RULE_RENDERERS))
+    if not names or set(names) - set(RULE_RENDERERS):
+        raise ValueError(f"rule renderers must be among {RULE_RENDERERS}, not {list(names)}")
+    return names
+
+
 def decide(current: dict, previous: dict | None, rule: dict) -> dict:
     """The doubling rule on {renderer: mIoU fraction}: continue when PT gains more than pt_gain_pts or Raster or RT
-    more than other_gain_pts (points of mIoU); a first decision point has no previous and continues."""
+    more than other_gain_pts (points of mIoU), over the renderers the rule judges (rule_renderers); a first decision
+    point has no previous and continues."""
     if previous is None:
         return {"decision": "continue", "reason": "first decision point: scored, nothing earlier to compare",
                 "gains_pts": {}, "passed": []}
-    missing = ({"pt", "raster", "rt"} - set(current)) | ({"pt", "raster", "rt"} - set(previous))
+    names = rule_renderers(rule)
+    missing = (set(names) - set(current)) | (set(names) - set(previous))
     if missing:
         raise ValueError(f"scores lack renderers {sorted(missing)}")
-    gains = {name: round(100.0 * (current[name] - previous[name]), 3) for name in ("pt", "raster", "rt")}
-    passed = [f"pt +{gains['pt']} > {rule['pt_gain_pts']}"] if gains["pt"] > rule["pt_gain_pts"] else []
+    gains = {name: round(100.0 * (current[name] - previous[name]), 3) for name in names}
+    pt_passed = "pt" in gains and gains["pt"] > rule["pt_gain_pts"]
+    passed = [f"pt +{gains['pt']} > {rule['pt_gain_pts']}"] if pt_passed else []
     passed += [f"{name} +{gains[name]} > {rule['other_gain_pts']}" for name in ("raster", "rt")
-               if gains[name] > rule["other_gain_pts"]]
+               if name in gains and gains[name] > rule["other_gain_pts"]]
     if passed:
         return {"decision": "continue", "reason": "; ".join(passed), "gains_pts": gains, "passed": passed}
-    return {"decision": "stop", "reason": f"no gain past the rule (pt {gains['pt']} <= {rule['pt_gain_pts']}, raster "
-                                          f"{gains['raster']} and rt {gains['rt']} <= {rule['other_gain_pts']})",
-            "gains_pts": gains, "passed": []}
+    if names == RULE_RENDERERS:
+        reason = (f"no gain past the rule (pt {gains['pt']} <= {rule['pt_gain_pts']}, raster {gains['raster']} and rt "
+                  f"{gains['rt']} <= {rule['other_gain_pts']})")
+    else:
+        reason = "no gain past the rule (" + ", ".join(
+            f"{name} {gains[name]} <= {rule['pt_gain_pts'] if name == 'pt' else rule['other_gain_pts']}"
+            for name in names) + ")"
+    return {"decision": "stop", "reason": reason, "gains_pts": gains, "passed": []}
 
 
 def read_scores(eval_root: Path, model_id: str, rule: dict) -> dict:
@@ -359,7 +377,8 @@ class Run:
         previous_epoch = previous_doubling(self.target, self.campaign["doublings"])
         previous = (read_scores(self.eval_root(), f"{self.campaign['model']}/{self.tag(previous_epoch)}", rule)
                     if previous_epoch is not None else None)
-        if set(current) != {"pt", "raster", "rt"} or (previous is not None and set(previous) != {"pt", "raster", "rt"}):
+        judged = set(rule_renderers(rule))
+        if not judged <= set(current) or (previous is not None and not judged <= set(previous)):
             raise ValueError(f"{self.name}: scores incomplete (current {current}, previous {previous})")
         result = decide(current, previous, rule)
         verdict = {"schema": VERDICT_SCHEMA, "utc": utc(), "run": self.name, "epoch": self.target,

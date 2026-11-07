@@ -38,6 +38,22 @@ def test_rule_first_decision_point_continues_and_missing_renderers_refused():
         C.decide({"pt": 0.4, "raster": 0.6}, {"pt": 0.3, "raster": 0.5, "rt": 0.4}, RULE)
 
 
+def test_a_rule_naming_its_renderers_judges_only_those():
+    """rule["renderers"]: a score set without path-traced views (Christian's scene) is judged on Raster and real time;
+    the default still needs all three, and a renderer outside the three is refused."""
+    rule = {**RULE, "renderers": ["raster", "rt"]}
+    previous = {"raster": 0.600, "rt": 0.500}
+    assert C.decide({"raster": 0.640, "rt": 0.500}, previous, rule)["decision"] == "continue"
+    stop = C.decide({"raster": 0.620, "rt": 0.520}, previous, rule)
+    assert stop["decision"] == "stop" and set(stop["gains_pts"]) == {"raster", "rt"} and stop["passed"] == []
+    with pytest.raises(ValueError, match="renderers"):
+        C.decide({"raster": 0.640, "rt": 0.500}, previous, RULE)
+    with pytest.raises(ValueError, match="renderers"):
+        C.decide({"raster": 0.640}, previous, rule)
+    with pytest.raises(ValueError, match="renderers"):
+        C.decide({"raster": 0.640, "rt": 0.500}, previous, {**RULE, "renderers": ["real"]})
+
+
 def test_read_scores_takes_the_rule_row_of_each_renderer(tmp_path):
     path = tmp_path / "eval" / "unet_ft" / "val" / "summary.csv"
     path.parent.mkdir(parents=True)
