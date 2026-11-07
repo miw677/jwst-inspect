@@ -47,6 +47,16 @@ Observation, image plus state and no truth (global_size and candidate_size give 
 Reward: the increase of coverage, the mean over the eight families of the fraction of the family's samples seen,
 plus mission_weight times the increase of the mission's coverage. The expert (expert_actions) knows the truth and
 picks the reachable candidate with the most new reward per metre.
+
+Path efficiency (Gwen, 2026-11-06: "why are the paths so unoptimal?"), both off by default:
+- early_weight (0 to 1): a view's reward is its new coverage times (1 - w) + w x (budget left after the move over the
+  travel budget), so coverage gained early in the budget counts more; at 1 an episode's return is the area under its
+  coverage-against-distance curve over the budget. Episodes, the budget and what ends them do not change (every
+  episode still flies its budget out): only what a view is worth changes, and with it the expert's choice.
+- expert_lookahead (1 or 2): 1 is the greedy expert above; 2 scores each of the greedy expert's best
+  LOOKAHEAD_CANDIDATES first views by the best two-view sequence starting with it (both views' weighted new reward over
+  both moves' metres, the second view's reward counted after the first's coverage), so a view that opens a cheap,
+  rich next view can win over a slightly richer dead end.
 """
 from __future__ import annotations
 
@@ -65,6 +75,7 @@ GLOBAL_SIZE = 2 + FEATURE_SIZE + FAMILIES * 5
 CANDIDATE_SIZE = 3 + 1 + 1 + 1 + FAMILIES + 1 + FAMILIES
 NOISE_STREAM = 7_013
 REWARDS = ("parts", "geometric", "christian")
+LOOKAHEAD_CANDIDATES = 8          # the first views a two-step expert scores (its greedy best ones)
 
 
 @dataclass(frozen=True)
@@ -151,6 +162,8 @@ class EpisodeSettings:
     mission_half_angle_deg: float = 40.0
     reward: str = "parts"
     reward_accepted_variant: str = "raster"
+    early_weight: float = 0.0
+    expert_lookahead: int = 1
 
     def __post_init__(self):
         if self.reward not in REWARDS:
@@ -167,6 +180,13 @@ class EpisodeSettings:
             raise ValueError("The feature floor must be a fraction in [0, 1)")
         if self.noise is not None and not isinstance(self.noise, FeatureNoise):
             raise ValueError("noise must be a FeatureNoise or None")
+        if not (isinstance(self.early_weight, (int, float)) and math.isfinite(self.early_weight)
+                and 0.0 <= self.early_weight <= 1.0):
+            raise ValueError("early_weight must be a number in [0, 1]")
+        if self.expert_lookahead not in (1, 2):
+            raise ValueError("expert_lookahead must be 1 (greedy) or 2 (two views)")
+        if self.expert_lookahead == 2 and self.mission_weight > 0.0:
+            raise ValueError("expert_lookahead 2 does not score the mission's coverage; use mission_weight 0")
 
 
 def floor_features(features, floor: float):
@@ -373,6 +393,8 @@ class ViewpointEpisodes:
         gained = self.reward_coverage() - before
         if self.mission_on:
             gained = gained + self.settings.mission_weight * (self.mission_coverage() - mission_before)
+        if self.settings.early_weight > 0.0:                 # coverage gained early in the budget counts more
+            gained = gained * self.early_factor(self.budget)
         reward = torch.where(running, gained, torch.zeros_like(before))
         self.done = self.done | ~self.mask().any(1)
         return reward, self.done.clone()
@@ -442,19 +464,69 @@ class ViewpointEpisodes:
         arcs = self.mission_arc[self.subset[arange, self.current][:, None], self.subset]   # (N, K, P)
         return (arcs & ~self.mission_covered[:, None, :]).float().mean(2)
 
+    def early_factor(self, budget_left: torch.Tensor) -> torch.Tensor:
+        """What a view's new coverage is worth when it arrives with budget_left metres to spare: (1 - w) + w x the
+        share of the travel budget left (early_weight w; 1 everywhere at w = 0)."""
+        w = self.settings.early_weight
+        return (1.0 - w) + w * (budget_left / self.settings.travel_budget_m).clamp(0.0, 1.0)
+
     def expert_actions(self) -> torch.Tensor:
-        """The truth-informed greedy choice: most new reward per metre (new coverage, plus the mission's weighted when
-        it is on), the nearest when nothing new is in reach."""
+        """The truth-informed choice: most new reward per metre (new coverage, plus the mission's weighted when it is
+        on, times the early factor at its arrival), the nearest when nothing new is in reach; with expert_lookahead
+        2, the first view of the best two-view sequence among the greedy best LOOKAHEAD_CANDIDATES."""
         gain = self.candidate_gain()
         if self.mission_on:
             gain = gain + self.settings.mission_weight * self.mission_gain()
         cost = self.move_cost()
         mask = self.mask()
+        if self.settings.early_weight > 0.0:
+            gain = gain * self.early_factor(self.budget[:, None] - cost)
         score = torch.where(mask, gain / cost.clamp_min(1e-6), torch.full_like(gain, -1.0))
         nearest = torch.where(mask, -cost, torch.full_like(cost, -1e9)).argmax(1)
         best = score.argmax(1)
+        if self.settings.expert_lookahead == 2:
+            best = self._lookahead(score, gain, cost)
         useful = score.max(1).values > 0
         return torch.where(useful, best, nearest)
+
+    def _lookahead(self, score, gain, cost) -> torch.Tensor:
+        """(N,) the first view of each episode's best two-view sequence: of its LOOKAHEAD_CANDIDATES best first views
+        by score, the one whose best reachable second view gives the most weighted new reward over both moves'
+        metres (a first view with no second in reach scores alone)."""
+        n, k = score.shape
+        arange = torch.arange(n, device=self.device)
+        first = score.topk(min(LOOKAHEAD_CANDIDATES, k), dim=1).indices                   # (N, M)
+        valid = torch.gather(score, 1, first) > -1.0                                       # masked first views out
+        g1, c1 = torch.gather(gain, 1, first).float(), torch.gather(cost, 1, first)       # (N, M)
+        c2 = self.angle[arange[:, None], first] * self.atlas.standoff_m + self.settings.view_cost_m   # (N, M, K)
+        left = self.budget[:, None, None] - c1[:, :, None] - c2
+        reach = ((~self.visited)[:, None, :] & (left >= 0.0)
+                 & (torch.arange(k, device=self.device)[None, None, :] != first[:, :, None]))
+        g2 = self._gain_after(first)                                                       # (N, M, K)
+        if self.settings.early_weight > 0.0:
+            g2 = g2 * self.early_factor(left)
+        pair = torch.where(reach, (g1[:, :, None] + g2) / (c1[:, :, None] + c2).clamp_min(1e-6),
+                           torch.full_like(g2, -1.0)).max(2).values
+        value = torch.where(reach.any(2), pair, g1 / c1.clamp_min(1e-6))
+        value = torch.where(valid, value, torch.full_like(value, float("-inf")))
+        return first[arange, value.argmax(1)]
+
+    def _gain_after(self, first) -> torch.Tensor:
+        """(N, M, K) the true new reward of every candidate once candidate first[n, m] has been viewed (float32)."""
+        n, m = first.shape
+        pose = self.subset[torch.arange(n, device=self.device)[:, None], first]          # (N, M) atlas poses
+        if self.ledger_reward:
+            share = self.rw_share.float()
+            seen = self.rw_geometric_seen[:, None, :] | self.rw_geometric[pose]          # (N, M, S)
+            every = ((~seen).float() * share) @ self.rw_geometric_t.float()               # (N, M, D)
+            if self.settings.reward == "christian":
+                seen = self.rw_accepted_seen[:, None, :] | self.rw_accepted[pose]
+                every = 0.5 * (every + ((~seen).float() * share) @ self.rw_accepted_t.float())
+        else:
+            share = (self.onehot @ (1.0 / self.counts)) / FAMILIES                       # (S,)
+            covered = torch.maximum(self.covered[:, None, :], self.visible[pose])          # (N, M, S)
+            every = ((1.0 - covered) * share) @ self.visible.T                            # (N, M, D)
+        return torch.gather(every, 2, self.subset[:, None, :].expand(-1, m, -1))
 
     # ----------------------------------------------------------------------------------------------------
     # Observation

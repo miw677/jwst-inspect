@@ -865,3 +865,166 @@ def test_ledger_rewards_train_from_the_command_line(tmp_path, capsys):
     assert 0.0 < json.loads(capsys.readouterr().out.strip().splitlines()[-1])["geometric_coverage"] <= 1.0
     with pytest.raises(SystemExit):                              # no ledger without the evidence
         learn.main(["bc", *common, "--reward", "geometric", "--bc-iterations", "1", "--out", str(tmp_path / "r2")])
+
+
+# ========================================================================================================
+# PATH EFFICIENCY: EARLY-WEIGHTED REWARD, TWO-VIEW EXPERT, NEAREST LIKELY CHOICE, SCORES PART-WAY
+# ========================================================================================================
+def trace(env, seeds, chooser):
+    """Fly episodes with chooser; per step the rewards, and per episode the (travel, coverage) after every view."""
+    env.reset(seeds)
+    points = [[(0.0, float(env.coverage()[n]))] for n in range(env.n)]
+    rewards = []
+    while not bool(env.done.all()):
+        running = ~env.done
+        reward, _ = env.step(chooser(env))
+        rewards.append(reward)
+        for n in torch.nonzero(running).flatten().tolist():
+            points[n].append((float(env.travel[n]), float(env.coverage()[n])))
+    return torch.stack(rewards), points
+
+
+def test_early_weight_values_each_view_by_the_budget_left_and_at_one_returns_the_area_under_coverage():
+    atlas, seeds = synthetic_atlas(), [1, 2, 3, 4]
+    plain = ViewpointEpisodes(atlas, "m", settings())
+    plain_rewards, points = trace(plain, seeds, first_allowed)
+    budget = settings().travel_budget_m
+    for weight in (0.5, 1.0):
+        env = ViewpointEpisodes(atlas, "m", settings(early_weight=weight))
+        rewards, again = trace(env, seeds, first_allowed)
+        assert again == points                                   # the same episodes: only what a view is worth
+        for n in range(len(seeds)):
+            for t, (travel, _) in enumerate(points[n][1:]):
+                factor = (1 - weight) + weight * (budget - travel) / budget
+                assert float(rewards[t, n]) == pytest.approx(float(plain_rewards[t, n]) * factor, abs=1e-6)
+    # weight 1: the return is the area under the coverage-against-travel curve over the budget, less the start's
+    for n in range(len(seeds)):
+        steps = points[n] + [(budget, points[n][-1][1])]
+        area = sum(c * (steps[i + 1][0] - d) for i, (d, c) in enumerate(steps[:-1]))
+        assert float(rewards[:, n].sum()) == pytest.approx(area / budget - points[n][0][1], abs=1e-5)
+
+
+def test_the_early_weighted_expert_follows_the_weighted_reward_and_values_are_checked():
+    env = ViewpointEpisodes(synthetic_atlas(noise=0.2), "m", settings(early_weight=0.7))
+    env.reset(list(range(12)))
+    arange = torch.arange(env.n)
+    while not bool(env.done.all()):                          # the expert's weighted gain of its choice is the reward
+        running = ~env.done
+        action = env.expert_actions()
+        cost = env.move_cost()[arange, action]
+        expected = env.candidate_gain()[arange, action] * env.early_factor(env.budget - cost)
+        reward, _ = env.step(action)
+        assert torch.allclose(reward[running], expected[running], atol=1e-6)
+    for bad in ({"early_weight": -0.1}, {"early_weight": 1.5}, {"early_weight": float("nan")},
+                {"expert_lookahead": 3}, {"expert_lookahead": 2, "mission_weight": 0.5}):
+        with pytest.raises(ValueError):
+            settings(**bad)
+
+
+def best_two_view_first(env, n):
+    """Brute force on copies of the episode (env holds one): of the greedy expert's best LOOKAHEAD_CANDIDATES first
+    views, the one whose best reachable second view gives the most reward over both moves' metres."""
+    import copy
+
+    from autonomous.viewpoint_policy.env import LOOKAHEAD_CANDIDATES
+
+    gain = env.candidate_gain()[0]
+    cost = env.move_cost()[0]
+    if env.settings.early_weight > 0:
+        gain = gain * env.early_factor(env.budget[0] - cost)
+    score = torch.where(env.mask()[0], gain / cost, torch.full_like(gain, -1.0))
+    best, best_value = None, -float("inf")
+    for first in score.topk(LOOKAHEAD_CANDIDATES).indices.tolist():
+        if score[first] <= -1.0:
+            continue
+        after_first = copy.deepcopy(env)
+        reward_1, _ = after_first.step(torch.tensor([first]))
+        values = []
+        for second in torch.nonzero(after_first.mask()[0]).flatten().tolist():
+            after_second = copy.deepcopy(after_first)
+            reward_2, _ = after_second.step(torch.tensor([second]))
+            values.append(float(reward_1[0] + reward_2[0]) / float(cost[first] + after_first.move_cost()[0, second]))
+        value = max(values) if values else float(reward_1[0]) / float(cost[first])
+        if value > best_value + 1e-9:
+            best, best_value = first, value
+    return best
+
+
+@pytest.mark.parametrize("early_weight", [0.0, 0.5])
+def test_the_two_view_expert_picks_the_first_view_of_the_best_two_view_sequence(early_weight):
+    atlas = synthetic_atlas(noise=0.2)
+    picks, greedy_differs = 0, 0
+    for seed in range(6):
+        env = ViewpointEpisodes(atlas, "m", settings(expert_lookahead=2, early_weight=early_weight))
+        greedy = ViewpointEpisodes(atlas, "m", settings(early_weight=early_weight))
+        env.reset([seed])
+        greedy.reset([seed])
+        for _ in range(3):                                    # a few decisions into each episode
+            if bool(env.done.all()):
+                break
+            choice = int(env.expert_actions()[0])
+            assert choice == best_two_view_first(env, 0)
+            greedy_differs += int(choice != int(greedy.expert_actions()[0]))
+            env.step(torch.tensor([choice]))
+            greedy.step(torch.tensor([choice]))
+            picks += 1
+    assert picks >= 12 and greedy_differs >= 1               # it is not the greedy expert under another name
+
+
+def test_the_nearest_likely_choice_and_the_scores_part_way_through_the_budget():
+    atlas = synthetic_atlas(noise=0.1)
+    env = ViewpointEpisodes(atlas, "m", settings())
+    env.reset([5, 6])
+    glob, cand, mask = env.observe()
+    probabilities = torch.zeros(mask.shape)
+    allowed = [torch.nonzero(mask[n]).flatten() for n in range(2)]
+    for n in range(2):                                         # the farthest allowed is the most likely
+        order = allowed[n][torch.argsort(env.move_cost()[n, allowed[n]], descending=True)]
+        probabilities[n, order[0]], probabilities[n, order[1]], probabilities[n, order[2]] = 0.5, 0.3, 0.2
+    near = learn.near_choice(env, probabilities, mask, 0.5)   # 0.3 >= 0.25 qualifies, 0.2 does not
+    for n in range(2):
+        order = allowed[n][torch.argsort(env.move_cost()[n, allowed[n]], descending=True)]
+        assert int(near[n]) == int(order[1])
+        assert int(learn.near_choice(env, probabilities, mask, 1.0)[n]) == int(order[0])
+        assert int(learn.near_choice(env, probabilities, mask, 0.3)[n]) == int(order[2])
+    # The scores at each share of the budget: the coverage after the last view within it, from the same episodes.
+    rows = learn.evaluate(env, None, 8, expert=True)
+    _, points = trace(env, learn.EVAL_SEEDS + np.arange(8), lambda e: e.expert_actions())
+    budget = settings().travel_budget_m
+    for row, steps in zip(rows, points):
+        for share in learn.EVAL_CHECKPOINTS:
+            expected = [c for d, c in steps if d <= share * budget][-1]
+            assert row[f"coverage_at_{round(100 * share)}"] == pytest.approx(expected, abs=1e-6)
+        assert row["coverage_at_25"] <= row["coverage_at_85"] <= row["coverage"] + 1e-9
+    policy = SetPolicy(16, env.global_size, env.candidate_size)
+    plain = learn.evaluate(env, policy, 8)
+    nearest = learn.evaluate(env, policy, 8, near_ratio=0.5)
+    assert [r["seed"] for r in plain] == [r["seed"] for r in nearest]
+    assert learn.evaluate(env, policy, 8, near_ratio=1.0) == plain       # ratio 1: the most likely, as without it
+    assert nearest != plain                                              # a wider choice flies other paths
+    with pytest.raises(ValueError):
+        learn.evaluate(env, None, 4, expert=True, near_ratio=0.5)
+    with pytest.raises(ValueError):
+        learn.evaluate(env, policy, 4, near_ratio=1.5)
+
+
+def test_path_options_reach_training_and_evaluation_from_the_command_line(tmp_path, capsys):
+    atlas_path = tmp_path / "atlas.npz"
+    synthetic_atlas(noise=0.1).save(atlas_path)
+    task = ["--atlas", str(atlas_path), "--model", "m", "--candidates", "24", "--budget-m", "150", "--device", "cpu"]
+    assert learn.main(["bc", *task, "--early-weight", "0.5", "--expert-lookahead", "2", "--bc-iterations", "1",
+                       "--bc-episodes", "8", "--bc-epochs", "1", "--out", str(tmp_path / "run")]) == 0
+    settings_used = json.loads((tmp_path / "run" / "bc.json").read_text(encoding="utf-8"))["settings"]
+    assert settings_used["early_weight"] == 0.5 and settings_used["expert_lookahead"] == 2
+    capsys.readouterr()
+    assert learn.main(["evaluate", *task, "--policy", str(tmp_path / "run" / "bc.pt"), "--episodes", "4",
+                       "--near-ratio", "0.5", "--out", str(tmp_path / "eval.csv")]) == 0
+    record = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert record["near_ratio"] == 0.5
+    header = (tmp_path / "eval.csv").read_text(encoding="utf-8").splitlines()[0].split(",")
+    assert {f"coverage_at_{round(100 * s)}" for s in learn.EVAL_CHECKPOINTS} <= set(header)
+    for bad in (["bc", *task, "--near-ratio", "0.5", "--out", str(tmp_path / "x")],
+                ["evaluate", *task, "--policy", str(tmp_path / "run" / "bc.pt"), "--near-ratio", "2",
+                 "--out", str(tmp_path / "y.csv")]):
+        with pytest.raises(SystemExit):
+            learn.main(bad)

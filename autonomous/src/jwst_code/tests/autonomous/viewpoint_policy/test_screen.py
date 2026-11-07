@@ -103,3 +103,39 @@ def test_the_spec_is_checked(tmp_path):
     with pytest.raises(ValueError, match="unknown keys"):
         screen.read_spec(write_spec(tmp_path, arms={"baseline": {"training": []}}))
     assert screen.read_spec(write_spec(tmp_path, inspection=None))["score"] == "coverage"
+
+
+def test_a_reusing_arm_evaluates_another_arms_policies_and_the_path_rule_compares_part_way_scores(tmp_path, capsys):
+    near = {"reuse": "baseline", "evaluate": ["--near-ratio", "0.5"]}
+    spec = write_spec(tmp_path, arms={"baseline": {}, "near": near}, path_rule={"at": 0.75, "tolerance": 0.01})
+    out = tmp_path / "screen"
+    assert screen.main([str(spec), str(out), "--jobs", "2", "--device", "cpu"]) == 0
+    assert not (out / "runs" / "near").exists()                         # the reusing arm trains nothing
+    for label in ("s0", "s1", "ensemble"):
+        record = json.loads((out / "evals" / "near" / label / "ppo_pt.log").read_text(encoding="utf-8")
+                            .strip().splitlines()[-1])
+        policies = record["policy"] if isinstance(record["policy"], list) else [record["policy"]]
+        assert record["near_ratio"] == 0.5 and all(f"{out}/runs/baseline/" in p for p in policies)
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    rows = {r["candidate"]: r for r in summary["stages"]["ppo"]["candidates"]}
+    # the path rule's first difference, recomputed: per episode, the seed mean of the near arm's score after 75 % of
+    # the budget, minus the seed mean of the baseline's final score
+    seeds = sorted(scores(out / "evals" / "baseline" / "s0" / "ppo_pt.csv"))
+    early = np.mean([[screen.episode_scores(out / "evals" / "near" / f"s{s}" / "ppo_pt.csv", "ledger", 0.75)[e]
+                      for e in seeds] for s in (0, 1)], axis=0)
+    final = np.mean([[scores(out / "evals" / "baseline" / f"s{s}" / "ppo_pt.csv")[e] for e in seeds] for s in (0, 1)],
+                    axis=0)
+    path = rows["near"]["path"]
+    assert path["early"]["gain"] == pytest.approx(float((early - final).mean()))
+    assert path["early_mean"] == pytest.approx(float(early.mean()))
+    assert rows["near"]["path_passes"] == (path["early"]["low"] > -0.01 and path["final"]["low"] > -0.01)
+    assert not rows["baseline"]["path_passes"]
+    assert "Path rule" in (out / "summary.md").read_text(encoding="utf-8")
+    for arms, match in (({"baseline": {}, "near": {"reuse": "missing"}}, "reuses"),
+                        ({"baseline": {}, "near": {"reuse": "baseline", "train": ["--blind"]}}, "reuses"),
+                        ({"baseline": {}, "a": {"reuse": "baseline"}, "b": {"reuse": "a"}}, "reuses")):
+        with pytest.raises(ValueError, match=match):
+            screen.read_spec(write_spec(tmp_path, arms=arms))
+    for path_rule in ({"renderer": "rt"}, {"at": 1.0}, {"tolerance": 0.0}):
+        with pytest.raises(ValueError, match="path_rule"):
+            screen.read_spec(write_spec(tmp_path, path_rule=path_rule))

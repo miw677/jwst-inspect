@@ -15,6 +15,12 @@ or christian trains on his ledgers instead of the 8-part coverage (the reward an
 true reward coverage so far and each candidate's true new reward), an asymmetric actor-critic; the policy still
 chooses from images and state alone, and its checkpoint holds the policy only. The default, shared, keeps the
 policy's own value head.
+Path efficiency (env.py): --early-weight makes coverage gained early in the travel budget count more (training: the
+reward and the expert), --expert-lookahead 2 gives BC a two-view expert, and --near-ratio r (evaluate) flies to the
+nearest candidate whose probability is at least r times the most likely one's, a choice made without retraining
+(0, the default: the most likely). Every evaluated episode also records its scores at EVAL_CHECKPOINTS shares of the
+travel budget (coverage_at_<percent>, and with --inspection the ledgers' geometric_coverage_at_<percent> and
+accepted_coverage_at_<percent>), so how fast a policy covers can be compared, not only where it ends.
 
 CLI (from the package root):
     python -m autonomous.viewpoint_policy.learn bc --atlas A --model M --variants raster ... --out RUN
@@ -54,6 +60,7 @@ PPO_DEFAULTS = {"updates": 150, "episodes": 512, "epochs": 4, "batch": 2048, "lr
                 "value_coef": 0.5, "entropy_coef": 0.003, "gae_lambda": 0.95, "target_kl": 0.02, "critic_warmup": 5,
                 "grad_clip": 0.5, "critic": "shared"}
 CRITICS = ("shared", "truth")          # the policy's own value head, or TruthCritic (asymmetric, training only)
+EVAL_CHECKPOINTS = (0.25, 0.5, 0.75, 0.85)   # shares of the travel budget at which evaluate records the scores
 
 
 # ========================================================================================================
@@ -293,21 +300,68 @@ def _ppo_update(policy, optimizer, data, settings, rng, *, critic_only, critic=N
 # ========================================================================================================
 # EVALUATION
 # ========================================================================================================
+class Checkpoints:
+    """Each episode's scores at EVAL_CHECKPOINTS shares of its travel budget: after every move, the episodes whose
+    travel is still within a share write their scores over that share's, so each share ends with the scores after
+    the last view within it (the start pose's own when no move fits)."""
+
+    def __init__(self, env: ViewpointEpisodes):
+        self.env = env
+        self.limits = torch.tensor(EVAL_CHECKPOINTS, device=env.device) * env.settings.travel_budget_m
+        self.values = {name: torch.zeros(env.n, len(EVAL_CHECKPOINTS), device=env.device)
+                       for name in self.current()}
+        self.update()
+
+    def current(self) -> dict:
+        scores = {"coverage": self.env.coverage()}
+        if self.env.inspection is not None:                  # the ledgers' means over the components, as reported
+            geometric, accepted = self.env.inspection_coverage()
+            scores.update(geometric_coverage=geometric.mean(1).float(), accepted_coverage=accepted.mean(1).float())
+        return scores
+
+    def update(self) -> None:
+        within = self.env.travel[:, None] <= self.limits[None, :]                            # (N, shares)
+        for name, value in self.current().items():
+            self.values[name] = torch.where(within, value[:, None], self.values[name])
+
+    def columns(self) -> list[dict]:
+        tables = {name: table.cpu().numpy() for name, table in self.values.items()}
+        return [{f"{name}_at_{round(100 * share)}": float(table[n, s]) for name, table in tables.items()
+                 for s, share in enumerate(EVAL_CHECKPOINTS)} for n in range(self.env.n)]
+
+
+def near_choice(env: ViewpointEpisodes, probabilities: torch.Tensor, mask: torch.Tensor, ratio: float) -> torch.Tensor:
+    """(N,) the nearest candidate whose probability is at least ratio times the most likely one's (ratio 1: the most
+    likely, ties to the nearest)."""
+    likely = mask & (probabilities >= ratio * probabilities.max(1, keepdim=True).values)
+    cost = env.move_cost()
+    return torch.where(likely, -cost, torch.full_like(cost, -1e9)).argmax(1)
+
+
 def evaluate(env: ViewpointEpisodes, policy: SetPolicy | PolicyEnsemble | None, episodes: int, *,
-             expert: bool = False, chunk: int = 0) -> list[dict]:
-    """Greedy episodes on EVAL_SEEDS (the expert's when expert is true); one result row per episode. chunk > 0 plays
-    them that many at a time; the rows are the same."""
+             expert: bool = False, chunk: int = 0, near_ratio: float = 0.0) -> list[dict]:
+    """Greedy episodes on EVAL_SEEDS (the expert's when expert is true); one result row per episode, with its scores
+    at the checkpoints. near_ratio > 0 flies the nearest of the likely candidates (near_choice). chunk > 0 plays them
+    that many at a time; the rows are the same."""
+    if not 0.0 <= near_ratio <= 1.0:
+        raise ValueError("near_ratio must be in [0, 1]")
+    if expert and near_ratio > 0.0:
+        raise ValueError("near_ratio chooses among a policy's likely candidates; the expert has none")
     seeds = EVAL_SEEDS + np.arange(episodes)
-    if expert:
-        _, results = rollout(env, seeds, record=False, chunk=chunk)
-        return results
     results, step = [], chunk if 0 < chunk < len(seeds) else len(seeds)
     for start in range(0, len(seeds), step):
         env.reset(seeds[start:start + step])
+        marks = Checkpoints(env)
         while not bool(env.done.all()):
-            glob, cand, mask = env.observe()
-            env.step(policy.act(glob, cand, mask))
-        results += episode_results(env)
+            if expert:
+                action = env.expert_actions()
+            else:
+                glob, cand, mask = env.observe()
+                action = (near_choice(env, policy.probabilities(glob, cand, mask), mask, near_ratio)
+                          if near_ratio > 0.0 else policy.act(glob, cand, mask))
+            env.step(action)
+            marks.update()
+        results += [{**row, **marked} for row, marked in zip(episode_results(env), marks.columns())]
     return results
 
 
@@ -324,7 +378,8 @@ def _settings(args) -> EpisodeSettings:
                            blind=args.blind, feature_floor=args.feature_floor, noise=noise,
                            mission_weight=args.mission_weight, mission_track=args.mission_track,
                            mission_patches=args.mission_patches, mission_half_angle_deg=args.mission_half_angle_deg,
-                           reward=args.reward, reward_accepted_variant=args.reward_accepted_variant)
+                           reward=args.reward, reward_accepted_variant=args.reward_accepted_variant,
+                           early_weight=args.early_weight, expert_lookahead=args.expert_lookahead)
 
 
 def main(argv=None) -> int:
@@ -362,6 +417,13 @@ def main(argv=None) -> int:
                              "(christian); the ledgers need --inspection")
     parser.add_argument("--reward-accepted-variant", default=EpisodeSettings.reward_accepted_variant,
                         help="the images whose accepted masks the christian reward counts (raster, the default)")
+    parser.add_argument("--early-weight", type=float, default=EpisodeSettings.early_weight,
+                        help="0 to 1: coverage gained early in the travel budget counts more (reward and expert)")
+    parser.add_argument("--expert-lookahead", type=int, choices=(1, 2), default=EpisodeSettings.expert_lookahead,
+                        help="the expert BC learns from: 1 greedy, 2 the first view of the best two-view sequence")
+    parser.add_argument("--near-ratio", type=float, default=0.0,
+                        help="evaluate: fly the nearest candidate whose probability is at least this share of the "
+                             "most likely one's (0: the most likely)")
     parser.add_argument("--init", type=Path, help="policy checkpoint to start PPO from")
     parser.add_argument("--policy", type=Path, nargs="+",
                         help="policy checkpoint to evaluate; several make a seed ensemble (mean action probabilities)")
@@ -389,6 +451,10 @@ def main(argv=None) -> int:
                      "ledger --reward")
     if args.reward != "parts" and args.inspection is None:
         parser.error(f"--reward {args.reward} needs --inspection")
+    if args.near_ratio and args.command != "evaluate":
+        parser.error("--near-ratio chooses among a policy's likely candidates: evaluate only")
+    if not 0.0 <= args.near_ratio <= 1.0:
+        parser.error("--near-ratio is a share in [0, 1]")
     atlas = Atlas.load(args.atlas)
     settings = _settings(args)
     inspection = InspectionEvidence.load(args.inspection) if args.inspection is not None else None
@@ -436,7 +502,9 @@ def main(argv=None) -> int:
                 parser.error(f"{path} reads {member.global_size} + {member.candidate_size} inputs, these episodes "
                              f"give {env.global_size} + {env.candidate_size}: match its --mission-weight")
         policy = members[0] if len(members) == 1 else PolicyEnsemble(members)
-    results = evaluate(env, policy, args.episodes, expert=args.command == "expert", chunk=args.chunk)
+    meta["near_ratio"] = args.near_ratio
+    results = evaluate(env, policy, args.episodes, expert=args.command == "expert", chunk=args.chunk,
+                       near_ratio=args.near_ratio)
     stream = io.StringIO()
     writer = csv.DictWriter(stream, fieldnames=list(results[0]), lineterminator="\n")
     writer.writeheader()

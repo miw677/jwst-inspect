@@ -33,6 +33,12 @@ class SetPolicy(nn.Module):
         value = self.value(torch.cat([glob, mean, peak], -1)).squeeze(-1)
         return logits, value
 
+    def probabilities(self, glob, cand, mask) -> torch.Tensor:
+        """(N, K) action probabilities; rows with nothing to choose are uniform, as in act."""
+        with torch.no_grad():
+            logits, _ = self(glob, cand, mask)
+            return torch.softmax(torch.where(mask.any(1, keepdim=True), logits, torch.zeros_like(logits)), 1)
+
     def act(self, glob, cand, mask, *, greedy: bool = True, generator=None) -> torch.Tensor:
         """Actions for every row; rows with nothing to choose return 0 (the environment ignores finished rows)."""
         with torch.no_grad():
