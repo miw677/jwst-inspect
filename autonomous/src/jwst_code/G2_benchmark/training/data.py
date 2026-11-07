@@ -145,6 +145,18 @@ REFLECTION_STREAM = 6
 # one drawn without it.
 CLEAN_DEFAULTS = {"p": 0.0}
 CLEAN_STREAM = 7
+# Fourier amplitude mixing (Raster-only training; the amplitude mix of Xu et al. 2021, FACT): with probability p each
+# image of the crop has its per-channel amplitude spectrum moved toward that of another training view's Raster crop by
+# a factor drawn from lambda, its own phase kept, so the shapes stay where they are and the texture, contrast and colour
+# statistics change. Applied after every other randomization, never to clean views; its own stream (AMP_MIX_STREAM).
+AMP_MIX_DEFAULTS = {"p": 0.0, "lambda": [0.0, 1.0]}
+AMP_MIX_STREAM = 8
+# Random convolution (Raster-only training; Xu et al. 2021, RandConv): with probability p the crop passes through one
+# random k x k convolution (k drawn from kernels; Kaiming-normal weights mixing the three channels), rescaled to the
+# crop's own per-channel mean and spread and blended with it at a weight drawn from alpha (the share of the original).
+# Applied after amplitude mixing, never to clean views; its own stream (RANDCONV_STREAM).
+RANDCONV_DEFAULTS = {"p": 0.0, "kernels": [1, 3, 5, 7], "alpha": [0.0, 1.0]}
+RANDCONV_STREAM = 9
 
 
 # aug "strong": wider camera randomization, and the appearance randomization drawn before it (STRONG_RANDOMIZATION):
@@ -281,6 +293,60 @@ def load_clean(config) -> dict:
         raise ValueError(f"unknown clean-view keys: {unknown}")
     values["p"] = _probability(values["p"], "clean p")
     return values
+
+
+def load_amp_mix(config) -> dict:
+    """AMP_MIX_DEFAULTS with the given values, checked: p in [0, 1], lambda a pair within [0, 1]."""
+    values = {**AMP_MIX_DEFAULTS, **dict(config or {})}
+    if unknown := sorted(set(values) - set(AMP_MIX_DEFAULTS)):
+        raise ValueError(f"unknown amplitude-mix keys: {unknown}")
+    values["p"] = _probability(values["p"], "amplitude-mix p")
+    values["lambda"] = _pair(values["lambda"], "amplitude-mix lambda", positive=False, top=1.0)
+    return values
+
+
+def load_randconv(config) -> dict:
+    """RANDCONV_DEFAULTS with the given values, checked: p in [0, 1], odd kernel sizes from 1 to 15, alpha a pair
+    within [0, 1]."""
+    values = {**RANDCONV_DEFAULTS, **dict(config or {})}
+    if unknown := sorted(set(values) - set(RANDCONV_DEFAULTS)):
+        raise ValueError(f"unknown random-convolution keys: {unknown}")
+    values["p"] = _probability(values["p"], "random-convolution p")
+    kernels = values["kernels"]
+    if (not isinstance(kernels, (list, tuple)) or not kernels
+            or not all(isinstance(k, int) and not isinstance(k, bool) and 1 <= k <= 15 and k % 2 for k in kernels)):
+        raise ValueError(f"random-convolution kernels must be odd sizes from 1 to 15, not {kernels!r}")
+    values["kernels"] = [int(k) for k in kernels]
+    values["alpha"] = _pair(values["alpha"], "random-convolution alpha", positive=False, top=1.0)
+    return values
+
+
+def _amp_mix(images: np.ndarray, donor: np.ndarray, lam: float) -> np.ndarray:
+    """(R, H, W, 3) uint8 images whose per-channel amplitude spectra moved toward the (H, W, 3) donor's by lam, each
+    image's phase kept."""
+    donor_amplitude = np.abs(np.fft.fft2(donor.astype(np.float64), axes=(0, 1)))
+    out = []
+    for image in images:
+        spectrum = np.fft.fft2(image.astype(np.float64), axes=(0, 1))
+        amplitude = (1.0 - lam) * np.abs(spectrum) + lam * donor_amplitude
+        mixed = np.real(np.fft.ifft2(amplitude * np.exp(1j * np.angle(spectrum)), axes=(0, 1)))
+        out.append(np.clip(np.rint(mixed), 0, 255).astype(np.uint8))
+    return np.stack(out)
+
+
+def _randconv(images: np.ndarray, rng: np.random.Generator, config: dict) -> np.ndarray:
+    """(R, H, W, 3) uint8 images through one random convolution drawn from rng, each rescaled to its own per-channel
+    mean and spread, then blended with the original at a weight drawn from alpha."""
+    k = int(rng.choice(config["kernels"]))
+    weight = rng.normal(0.0, math.sqrt(2.0 / (3 * k * k)), size=(3, 3, k, k)).astype(np.float32)
+    alpha = float(rng.uniform(*config["alpha"]))
+    x = torch.from_numpy(images.astype(np.float32).transpose(0, 3, 1, 2))
+    with torch.no_grad():
+        y = torch.nn.functional.conv2d(x, torch.from_numpy(weight), padding=k // 2)
+    mean, spread = x.mean((2, 3), keepdim=True), x.std((2, 3), keepdim=True)
+    y = (y - y.mean((2, 3), keepdim=True)) / (y.std((2, 3), keepdim=True) + 1e-6) * spread + mean
+    out = alpha * x + (1.0 - alpha) * y
+    return np.clip(np.rint(out.numpy()), 0, 255).astype(np.uint8).transpose(0, 2, 3, 1)
 
 
 def load_geometry(config) -> dict:
@@ -489,7 +555,7 @@ class ViewDataset(torch.utils.data.Dataset):
                  sensor: dict | None = None, appearance: dict | None = None, parts: dict | None = None,
                  ramp: dict | None = None, copy_paste: dict | None = None, geometry: dict | None = None,
                  affine: dict | None = None, background: dict | None = None, reflection: dict | None = None,
-                 clean: dict | None = None):
+                 clean: dict | None = None, amp_mix: dict | None = None, randconv: dict | None = None):
         if aug not in AUGMENTATIONS:
             raise ValueError(f"Unknown augmentation {aug!r}; expected one of {AUGMENTATIONS}")
         if sensor is not None and aug not in ("sensor", "strong"):
@@ -508,6 +574,10 @@ class ViewDataset(torch.utils.data.Dataset):
             raise ValueError("clean views need train_renderers ['raster'] (Raster-only training)")
         if clean is not None and aug == "geo_photo":
             raise ValueError("aug 'geo_photo' randomizes inside its flips and turns; it has no clean view")
+        if (amp_mix is not None or randconv is not None) and list(train_renderers or []) != ["raster"]:
+            raise ValueError("amplitude mixing and random convolution need train_renderers ['raster'] (Raster-only)")
+        self.amp_mix = load_amp_mix(amp_mix) if amp_mix is not None else None
+        self.randconv = load_randconv(randconv) if randconv is not None else None
         self.ramp = load_ramp(ramp) if ramp is not None else None
         self.copy_paste = load_copy_paste(copy_paste) if copy_paste is not None else None
         self.geometry = load_geometry(geometry) if geometry is not None else None
@@ -635,6 +705,15 @@ class ViewDataset(torch.utils.data.Dataset):
             ids = raster_gt if raster_gt is not None else rt_crop
             images = np.stack([_sensor(_appearance(image, ids, rng, self.appearance), rng, self.sensor)
                                for image in images])
+        if not clean and self.amp_mix is not None:
+            draw = np.random.default_rng([self.seed, int(epoch), int(index), AMP_MIX_STREAM])
+            if draw.random() < self.amp_mix["p"]:
+                lam = float(draw.uniform(*self.amp_mix["lambda"]))
+                images = _amp_mix(images, self._amplitude_donor(index, images.shape[1], images.shape[2], draw), lam)
+        if not clean and self.randconv is not None:
+            draw = np.random.default_rng([self.seed, int(epoch), int(index), RANDCONV_STREAM])
+            if draw.random() < self.randconv["p"]:
+                images = _randconv(images, draw, self.randconv)
         return {"images": torch.from_numpy(np.ascontiguousarray(images.transpose(0, 3, 1, 2))),
                 "targets": torch.from_numpy(np.ascontiguousarray(targets)),
                 "same_label": torch.from_numpy(np.ascontiguousarray(same)),
@@ -709,6 +788,15 @@ class ViewDataset(torch.utils.data.Dataset):
         scale = math.exp(rng.uniform(*np.log(self.affine["scale"])))
         angle = float(rng.uniform(-self.affine["rotate_deg"], self.affine["rotate_deg"]))
         return (dy, dx, scale, angle) if fires else None
+
+    def _amplitude_donor(self, index: int, height: int, width: int, rng: np.random.Generator) -> np.ndarray:
+        """A height x width window, at a random place, of another training view's nominal Raster image."""
+        donor = int(rng.integers(len(self.views) - 1))
+        donor += donor >= index                                   # any view but this one
+        row = next(row for row in self.views[donor][1] if row["renderer"] == "raster")
+        image = open_rgb(row, self.roots, self.cache_root)
+        y0, x0 = int(rng.integers(image.shape[0] - height + 1)), int(rng.integers(image.shape[1] - width + 1))
+        return np.array(image[y0:y0 + height, x0:x0 + width], dtype=np.uint8)
 
     def _raster_image(self, row: dict, view_id: str, epoch: int, index: int) -> np.ndarray:
         choice = self.raster_choice(view_id, epoch, index)

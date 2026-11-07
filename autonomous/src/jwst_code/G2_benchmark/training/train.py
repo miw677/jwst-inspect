@@ -60,6 +60,10 @@ keeps a view's Raster crop at its nominal rendering with probability p (no refle
 camera randomization; training.data CLEAN_DEFAULTS, its own random stream, so the other views are unchanged), and
 --clean-teacher distils those views from other snapshots, for example the no-DR model, instead of --teacher (the
 --kd-weight and --kd-temperature apply to both); config.json records both under clean.
+Appearance mixing, off by default (Raster-only training): --amp-mix-p moves each crop's amplitude spectrum toward
+another training view's Raster crop, its phase kept (training.data AMP_MIX_DEFAULTS, --amp-mix-config), and
+--randconv-p passes the crop through a random convolution blended with it (RANDCONV_DEFAULTS, --randconv-config),
+after every other randomization and never on clean views; config.json records both.
 
 Usage from the package root (sbatch/train_segmentation.sbatch runs it under srun):
     python -m G2_benchmark.training.train --model unet_ft --dataset <dataset> --out <run folder> --resume auto
@@ -116,7 +120,7 @@ RESUME_KEYS = ("model", "dataset_id", "train_fingerprint", "recipe", "shared", "
                "init_checkpoint", "epochs",
                "bn", "consistency", "consistency_weight", "aug", "crop", "late_crop", "late_epochs", "train_renderers",
                "raster_variants", "sensor", "appearance", "parts", "ramp", "copy_paste", "distill", "geometry",
-               "affine", "background", "reflection", "clean")
+               "affine", "background", "reflection", "clean", "amp_mix", "randconv")
 # Distillation weight and temperature when --teacher is given without them.
 KD_DEFAULTS = {"weight": 1.0, "temperature": 1.0}
 
@@ -189,6 +193,13 @@ def parse_args(argv=None) -> argparse.Namespace:
                         help="paint reflections on the mirror and the sunshield with this probability (0: off)")
     parser.add_argument("--reflection-config", type=Path,
                         help="JSON overriding training.data.REFLECTION_DEFAULTS keys")
+    parser.add_argument("--amp-mix-p", type=float, default=0.0,
+                        help="move the crop's amplitude spectrum toward another view's Raster crop with this "
+                             "probability (Raster-only training; 0: off)")
+    parser.add_argument("--amp-mix-config", type=Path, help="JSON overriding training.data.AMP_MIX_DEFAULTS keys")
+    parser.add_argument("--randconv-p", type=float, default=0.0,
+                        help="pass the crop through a random convolution with this probability (Raster-only; 0: off)")
+    parser.add_argument("--randconv-config", type=Path, help="JSON overriding training.data.RANDCONV_DEFAULTS keys")
     parser.add_argument("--clean-p", type=float, default=0.0,
                         help="share of views whose Raster crop keeps its nominal rendering, no photometric "
                              "randomization (training.data CLEAN_DEFAULTS; Raster-only training; 0: off)")
@@ -241,9 +252,11 @@ def parse_args(argv=None) -> argparse.Namespace:
         parser.error("--copy-paste-p needs --train-renderers raster")
     if args.geometry_p and args.aug == "geo_photo":
         parser.error("--aug geo_photo turns and flips the view itself; --geometry-p would do it twice")
-    for name in ("affine", "background", "reflection"):
+    for name in ("affine", "background", "reflection", "amp_mix", "randconv"):
         if getattr(args, f"{name}_config") is not None and not getattr(args, f"{name}_p"):
-            parser.error(f"--{name}-config needs --{name}-p")
+            parser.error(f"--{name.replace('_', '-')}-config needs --{name.replace('_', '-')}-p")
+    if (args.amp_mix_p or args.randconv_p) and list(args.train_renderers or []) != ["raster"]:
+        parser.error("--amp-mix-p and --randconv-p need --train-renderers raster")
     if args.raster_variants and args.train_renderers and "raster" not in args.train_renderers:
         parser.error("--raster-variants needs raster among --train-renderers")
     if args.train_renderers and len(set(args.train_renderers)) != len(args.train_renderers):
@@ -536,9 +549,10 @@ def train(args, *, stop_event: threading.Event | None = None, on_step=None) -> i
     copy_paste = (D.load_copy_paste({"p": args.copy_paste_p, "max_parts": args.copy_paste_max_parts})
                   if getattr(args, "copy_paste_p", 0.0) else None)
     geometry = D.load_geometry({"p": args.geometry_p}) if getattr(args, "geometry_p", 0.0) else None
-    affine, background, reflection = (_option(args, name, loader) for name, loader in
-                                      (("affine", D.load_affine), ("background", D.load_background),
-                                       ("reflection", D.load_reflection)))
+    affine, background, reflection, amp_mix, randconv = (
+        _option(args, name, loader) for name, loader in
+        (("affine", D.load_affine), ("background", D.load_background), ("reflection", D.load_reflection),
+         ("amp_mix", D.load_amp_mix), ("randconv", D.load_randconv)))
     start = load_start(args.init_checkpoint, meta, args.model) if getattr(args, "init_checkpoint", None) else None
     # Loaded before Run, whose torch.manual_seed then gives the student the same start as without teachers.
     distill, teachers = (load_teachers(args.teacher, meta, device, args.kd_weight, args.kd_temperature)
@@ -558,7 +572,7 @@ def train(args, *, stop_event: threading.Event | None = None, on_step=None) -> i
         if clean_distill is not None:
             clean.update(clean_distill)
     config = _config(args, meta, variant_summary, sensor, appearance, parts, ramp, copy_paste, distill, geometry,
-                     affine, background, reflection, clean, start)
+                     affine, background, reflection, clean, start, amp_mix=amp_mix, randconv=randconv)
     previous = load_last(args.out) if args.resume == "auto" else None
     if args.resume == "never" and args.out.exists() and any(args.out.iterdir()):
         raise FileExistsError(f"--resume never but the run folder is not empty: {args.out}")
@@ -600,7 +614,8 @@ def train(args, *, stop_event: threading.Event | None = None, on_step=None) -> i
                             allow_uncached=args.allow_uncached, train_renderers=args.train_renderers,
                             raster_variants=variants, sensor=sensor, appearance=appearance, parts=parts, ramp=ramp,
                             copy_paste=copy_paste, geometry=geometry, affine=affine, background=background,
-                            reflection=reflection, clean=None if clean is None else {"p": clean["p"]})
+                            reflection=reflection, clean=None if clean is None else {"p": clean["p"]},
+                            amp_mix=amp_mix, randconv=randconv)
     sampler = D.EpochSampler(len(dataset), args.seed)
     steps_per_epoch = math.ceil(len(dataset) / SHARED["views_per_step"])
     run.schedule = (steps_per_epoch * SHARED["warmup_epochs"], steps_per_epoch * args.epochs)
@@ -848,7 +863,8 @@ def _config(args, meta: dict, variant_summary: dict | None = None, sensor: dict 
             appearance: dict | None = None, parts: dict | None = None, ramp: dict | None = None,
             copy_paste: dict | None = None, distill: dict | None = None, geometry: dict | None = None,
             affine: dict | None = None, background: dict | None = None, reflection: dict | None = None,
-            clean: dict | None = None, start: dict | None = None) -> dict:
+            clean: dict | None = None, start: dict | None = None, amp_mix: dict | None = None,
+            randconv: dict | None = None) -> dict:
     g2_root = Path(getattr(args, "g2_root", None) or meta["roots"]["g2"])
     cache_root = args.cache_root or g2_root / "datasets" / "cache"
     train_renderers = getattr(args, "train_renderers", None)
@@ -864,7 +880,8 @@ def _config(args, meta: dict, variant_summary: dict | None = None, sensor: dict 
             "train_renderers": None if not train_renderers else [name for name in RENDERERS if name in train_renderers],
             "raster_variants": variant_summary, "sensor": sensor, "appearance": appearance, "parts": parts,
             "ramp": ramp, "copy_paste": copy_paste, "distill": distill, "geometry": geometry, "affine": affine,
-            "background": background, "reflection": reflection, "clean": clean,
+            "background": background, "reflection": reflection, "clean": clean, "amp_mix": amp_mix,
+            "randconv": randconv,
             "args": {key: [str(item) for item in value]
                      if isinstance(value, list) and key in ("raster_variants", "teacher", "clean_teacher")
                      else str(value) if isinstance(value, Path) else value for key, value in vars(args).items()},

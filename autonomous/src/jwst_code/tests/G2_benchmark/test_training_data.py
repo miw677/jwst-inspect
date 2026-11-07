@@ -782,3 +782,149 @@ def test_clean_views_keep_the_nominal_rendering_and_leave_every_other_view_uncha
     for bad, match in (({"p": 1.5}, r"\[0, 1\]"), ({"share": 0.5}, "unknown")):
         with pytest.raises(ValueError, match=match):
             D.load_clean(bad)
+
+
+# ========================================================================================================
+# APPEARANCE MIXING: FOURIER AMPLITUDE MIXING AND RANDOM CONVOLUTION (RASTER-ONLY TRAINING)
+# ========================================================================================================
+def _textured(seed, shape):
+    """uint8 images of grey levels 100 to 156: textured, and far enough from 0 and 255 that no mix here clips."""
+    return np.random.default_rng(seed).integers(100, 157, size=shape).astype(np.uint8)
+
+
+def _spectrum(images):
+    return np.fft.fft2(images.astype(np.float64), axes=(-3, -2))
+
+
+def _phase_agreement(a, b):
+    """The amplitude-weighted mean cosine of the phase difference of spectra a and b over every frequency but the
+    mean's: 1 for the same phases, near 0 for unrelated ones."""
+    weights = np.abs(a) * np.abs(b)
+    weights[..., 0, 0, :] = 0.0
+    return float((weights * np.cos(np.angle(a) - np.angle(b))).sum() / weights.sum())
+
+
+def test_amplitude_mixing_keeps_each_images_phase_and_moves_its_amplitude_to_the_donors():
+    images, donor = _textured(1, (2, 24, 20, 3)), _textured(2, (24, 20, 3))
+    assert np.array_equal(D._amp_mix(images, donor, 0.0), images)               # lambda 0: the image itself
+    assert np.array_equal(D._amp_mix(images[:1], images[0], 1.0), images[:1])   # its own amplitude: the image itself
+    own, target = _spectrum(images), np.abs(_spectrum(donor))[None]
+    assert abs(_phase_agreement(_spectrum(np.stack([donor, donor])), own)) < 0.2   # the measure tells phases apart
+    distances = []
+    for lam in (0.0, 0.25, 0.5, 0.75, 1.0):
+        mixed = D._amp_mix(images, donor, lam)
+        assert mixed.dtype == np.uint8 and mixed.shape == images.shape
+        spectrum = _spectrum(mixed)
+        assert _phase_agreement(spectrum, own) > 0.999, lam               # each image's own phase, but for rounding
+        distances.append(float(np.linalg.norm(np.abs(spectrum) - target) / np.linalg.norm(target)))
+    assert all(a > b for a, b in zip(distances, distances[1:]))                 # closer to the donor as lambda grows
+    assert distances[-1] < 0.01 < distances[0]
+    full = D._amp_mix(images, donor, 1.0).astype(float)
+    assert np.allclose(full.mean((1, 2)), donor.astype(float).mean((0, 1))[None], atol=0.5)   # the donor's colour
+
+
+def test_random_convolution_keeps_each_channels_mean_and_spread_and_blends_at_alpha():
+    images = _textured(3, (2, 24, 20, 3))
+    full, half = ({**D.RANDCONV_DEFAULTS, "p": 1.0, "alpha": [a, a]} for a in (0.0, 0.5))
+    assert np.array_equal(D._randconv(images, np.random.default_rng(0), {**full, "alpha": [1.0, 1.0]}), images)
+    for seed in range(5):
+        out = D._randconv(images, np.random.default_rng(seed), full)
+        assert out.dtype == np.uint8 and out.shape == images.shape and not np.array_equal(out, images)
+        assert np.array_equal(out, D._randconv(images, np.random.default_rng(seed), full))       # the draw repeats
+        for a, b in zip(out.astype(float), images.astype(float)):                                # each image
+            assert np.allclose(a.mean((0, 1)), b.mean((0, 1)), atol=0.5)
+            assert np.allclose(a.std((0, 1)), b.std((0, 1)), rtol=0.02)
+        # alpha is the original's share: the same kernel blended at 0.5 is the mean of the image and its full mix.
+        blend = D._randconv(images, np.random.default_rng(seed), half).astype(float)
+        assert np.abs(blend - (images.astype(float) + out.astype(float)) / 2).max() <= 1.0
+    # A 1 x 1 kernel mixes the colours of each pixel and moves nothing: each image's output is an affine function of
+    # its own pixel's three channels.
+    out = D._randconv(images, np.random.default_rng(7), {**full, "kernels": [1]}).astype(float)
+    for a, b in zip(out, images.astype(float)):
+        x = np.concatenate([b.reshape(-1, 3), np.ones((b.shape[0] * b.shape[1], 1))], 1)
+        fit = np.linalg.lstsq(x, a.reshape(-1, 3), rcond=None)[0]
+        assert np.abs(a.reshape(-1, 3) - x @ fit).max() <= 1.0
+
+
+APPEARANCE_MIXES = {"amp_mix": {"p": 1.0, "lambda": [0.5, 1.0]}, "randconv": {"p": 1.0, "alpha": [0.0, 0.5]}}
+
+
+def test_amplitude_mixing_and_random_convolution_change_only_the_images_of_randomized_views(dataset):
+    """Each draws from its own stream: with p 0 every item is the item without it, with p 1 every view has new images
+    and the same labels, the draw repeats, and p 0.5 draws both."""
+    raster = {"train_renderers": ["raster"]}
+    plain = D.ViewDataset(dataset, crop=32, seed=50, **raster)
+    keys = [(index, epoch) for index in range(len(plain)) for epoch in range(3)]
+    for chosen in (["amp_mix"], ["randconv"], ["amp_mix", "randconv"]):
+        on = {name: APPEARANCE_MIXES[name] for name in chosen}
+        data, again = (D.ViewDataset(dataset, crop=32, seed=50, **raster, **on) for _ in range(2))
+        off = D.ViewDataset(dataset, crop=32, seed=50, **raster, **{name: {**on[name], "p": 0.0} for name in on})
+        for key in keys:
+            base, item = plain[key], data[key]
+            assert _same(off[key], base) and _same(item, again[key]), (chosen, key)
+            assert torch.equal(item["targets"], base["targets"]) and torch.equal(item["same_label"], base["same_label"])
+            assert not torch.equal(item["images"], base["images"]), (chosen, key)
+    for name, config in APPEARANCE_MIXES.items():
+        rare = D.ViewDataset(dataset, crop=32, seed=50, **raster, **{name: {**config, "p": 0.5}})
+        fired = sum(not _same(rare[(index, epoch)], plain[(index, epoch)])
+                    for index in range(len(plain)) for epoch in range(10))
+        assert 0.3 < fired / (10 * len(plain)) < 0.7, name
+
+
+def test_amplitude_mixing_and_random_convolution_leave_clean_views_and_need_raster_only_training(dataset):
+    raster = {"train_renderers": ["raster"]}
+    plain = D.ViewDataset(dataset, crop=32, seed=50, **raster)
+    mixed = D.ViewDataset(dataset, crop=32, seed=50, **raster, **APPEARANCE_MIXES)
+    every = D.ViewDataset(dataset, crop=32, seed=50, **raster, **APPEARANCE_MIXES, clean={"p": 1.0})
+    half = D.ViewDataset(dataset, crop=32, seed=50, **raster, **APPEARANCE_MIXES, clean={"p": 0.5})
+    flags = []
+    for key in [(index, epoch) for index in range(len(plain)) for epoch in range(3)]:
+        assert _same(every[key], plain[key]) and every[key]["clean"] is True
+        item = half[key]
+        assert _same(item, plain[key] if item["clean"] else mixed[key])
+        flags.append(item["clean"])
+    assert 0 < sum(flags) < len(flags)
+    for name, config in APPEARANCE_MIXES.items():
+        for renderers in (None, ["raster", "pt"], ["rt"]):
+            with pytest.raises(ValueError, match="raster"):
+                D.ViewDataset(dataset, crop=32, train_renderers=renderers, **{name: config})
+
+
+def test_amplitude_mixing_and_random_convolution_with_every_other_option(dataset, variants):
+    """Alone and together, with each other option: the same labels, agreement and clean flags as without them, new
+    images on every view that is not clean, the clean views' images unchanged, and the draws repeat."""
+    parts = {"sunshield_brightness": [0.5, 2.0], "mirror_shadow_p": 1.0}
+    others = [{"aug": "sensor", "sensor": {**SENSOR_IDENTITY, "haze": [0.0, 0.05], "jpeg_p": 0.5}, "parts": parts,
+               "ramp": {"epochs": 3, "start": 0.25}},
+              {"aug": "strong"}, {"aug": "geo_photo"},
+              {"raster_variants": variants, "copy_paste": {"p": 1.0, "max_parts": 2}, "geometry": {"p": 1.0},
+               "affine": {"p": 1.0}, "background": {"p": 1.0}, "reflection": {"p": 1.0}, "clean": {"p": 0.5},
+               "aug": "sensor", "sensor": SENSOR_IDENTITY, "parts": parts}]
+    for options in others:
+        kwargs = {"train_renderers": ["raster"], **options}
+        without = D.ViewDataset(dataset, crop=32, seed=50, **kwargs)
+        for chosen in (["amp_mix"], ["randconv"], ["amp_mix", "randconv"]):
+            data, again = (D.ViewDataset(dataset, crop=32, seed=50, **kwargs,
+                                         **{name: APPEARANCE_MIXES[name] for name in chosen}) for _ in range(2))
+            for key in KEYS:
+                item, base = data[key], without[key]
+                assert _same(item, again[key]) and item["clean"] == base["clean"], (options, chosen, key)
+                assert torch.equal(item["targets"], base["targets"]) and torch.equal(item["same_label"],
+                                                                                     base["same_label"])
+                assert torch.equal(item["images"], base["images"]) == item["clean"], (options, chosen, key)
+
+
+def test_amplitude_mixing_and_random_convolution_refuse_bad_settings():
+    cases = ((D.load_amp_mix, {"p": 1.5}, r"\[0, 1\]"), (D.load_amp_mix, {"lambda": [0.5, 1.5]}, "lambda"),
+             (D.load_amp_mix, {"lambda": [0.8, 0.2]}, "lambda"), (D.load_amp_mix, {"lambda": [-0.1, 0.5]}, "lambda"),
+             (D.load_amp_mix, {"lambda": 0.5}, "lambda"), (D.load_amp_mix, {"beta": 1.0}, "unknown"),
+             (D.load_randconv, {"p": -0.1}, r"\[0, 1\]"), (D.load_randconv, {"kernels": [2]}, "kernels"),
+             (D.load_randconv, {"kernels": []}, "kernels"), (D.load_randconv, {"kernels": [17]}, "kernels"),
+             (D.load_randconv, {"kernels": [True]}, "kernels"), (D.load_randconv, {"kernels": 3}, "kernels"),
+             (D.load_randconv, {"alpha": [0.0, 2.0]}, "alpha"), (D.load_randconv, {"size": 3}, "unknown"))
+    for loader, bad, match in cases:
+        with pytest.raises(ValueError, match=match):
+            loader(bad)
+    assert D.load_amp_mix({}) == D.AMP_MIX_DEFAULTS and D.load_randconv({}) == D.RANDCONV_DEFAULTS
+    assert D.load_randconv({"kernels": (3, 5)})["kernels"] == [3, 5]
+    assert D.AMP_MIX_DEFAULTS["p"] == D.RANDCONV_DEFAULTS["p"] == 0.0

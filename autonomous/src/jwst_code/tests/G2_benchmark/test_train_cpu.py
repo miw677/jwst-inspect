@@ -757,3 +757,109 @@ def test_a_run_starts_from_our_snapshot_keeps_its_network_and_refuses_other_star
 def test_the_split_family_admits_the_parent_of_a_scene_version_dataset():
     assert train.split_family({"train_fingerprint": "a"}) == {"a"}
     assert train.split_family({"train_fingerprint": "a", "derived_from": {"train_fingerprint": "b"}}) == {"a", "b"}
+
+
+MIX_LOADERS = {"amp_mix": D.load_amp_mix, "randconv": D.load_randconv}
+
+
+@pytest.mark.parametrize("option", ["amp_mix", "randconv"])
+def test_an_amplitude_mixing_or_random_convolution_run_records_it_resumes_bitwise_and_refuses_a_change(dataset,
+                                                                                                      tmp_path, option):
+    flag = f"--{option.replace('_', '-')}-p"
+    raster = ["--train-renderers", "raster", "--probe-every", "0"]
+    extra = [*raster, flag, "1.0"]
+    straight = tmp_path / "straight"
+    assert train.train(_args(dataset, straight, *extra)) == 0
+    recorded = json.loads((straight / train.CONFIG_NAME).read_text(encoding="utf-8"))
+    assert recorded[option] == MIX_LOADERS[option]({"p": 1.0})
+    assert all(recorded[other] is None for other in set(MIX_LOADERS) - {option})
+    stop = threading.Event()
+
+    def on_step(run):
+        if run.step == 2:
+            stop.set()
+
+    resumed = tmp_path / "resumed"
+    assert train.train(_args(dataset, resumed, *extra), stop_event=stop, on_step=on_step) == train.EXIT_INTERRUPTED
+    assert train.train(_args(dataset, resumed, *extra)) == 0
+    a, b = _state(straight), _state(resumed)
+    for part in ("model", "ema"):
+        assert all(torch.equal(a[part][key], b[part][key]) for key in a[part]), part
+    plain = tmp_path / "plain"
+    assert train.train(_args(dataset, plain, *raster)) == 0
+    c = _state(plain)["model"]
+    assert not all(torch.equal(a["model"][key], c[key]) for key in c)
+    for changed in ([flag, "0.5"], []):
+        with pytest.raises(ValueError, match="cannot resume"):
+            train.train(_args(dataset, resumed, *raster, *changed))
+    with pytest.raises(ValueError, match=r"\[0, 1\]"):
+        train.train(_args(dataset, tmp_path / "bad", *raster, flag, "1.5"))
+    assert not (tmp_path / "bad").exists()
+
+
+def test_amplitude_mixing_and_random_convolution_configs_are_read_recorded_and_need_their_p_and_raster_only(dataset,
+                                                                                                          tmp_path):
+    configs = {"amp_mix": {"lambda": [0.2, 0.6]}, "randconv": {"kernels": [3], "alpha": [0.5, 0.9]}}
+    extra = ["--train-renderers", "raster", "--probe-every", "0"]
+    for name, config in configs.items():
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps({**config, "p": 0.1}), encoding="utf-8")       # the flag's p wins over the file's
+        extra += [f"--{name.replace('_', '-')}-p", "0.75", f"--{name.replace('_', '-')}-config", str(path)]
+    out = tmp_path / "run"
+    assert train.train(_args(dataset, out, *extra)) == 0
+    recorded = json.loads((out / train.CONFIG_NAME).read_text(encoding="utf-8"))
+    assert recorded["amp_mix"] == {**D.AMP_MIX_DEFAULTS, **configs["amp_mix"], "p": 0.75}
+    assert recorded["randconv"] == {**D.RANDCONV_DEFAULTS, **configs["randconv"], "p": 0.75}
+    base = ["--model", "unet_ft", "--dataset", "d", "--out", "o"]
+    for name in configs:
+        flag = f"--{name.replace('_', '-')}"
+        with pytest.raises(SystemExit):                                            # a config needs its p
+            train.parse_args([*base, "--train-renderers", "raster", f"{flag}-config", str(tmp_path / f"{name}.json")])
+        for renderers in ([], ["--train-renderers", "raster", "pt"], ["--train-renderers", "rt"]):
+            with pytest.raises(SystemExit):                                        # Raster-only training
+                train.parse_args([*base, *renderers, f"{flag}-p", "0.5"])
+        assert getattr(train.parse_args([*base, "--train-renderers", "raster", f"{flag}-p", "0.5"]), f"{name}_p") == 0.5
+
+
+@pytest.mark.parametrize("extra", [["--aug", "sensor"], ["--aug", "strong"], ["--aug", "geo_photo"],
+                                   ["--late-crop", "64", "--late-epochs", "1"]],
+                         ids=["sensor", "strong", "geo_photo", "late_crop"])
+def test_amplitude_mixing_and_random_convolution_train_with_each_other_option(dataset, tmp_path, extra):
+    out = tmp_path / "run"
+    assert train.train(_args(dataset, out, "--train-renderers", "raster", "--amp-mix-p", "1.0", "--randconv-p", "1.0",
+                             "--val-every", "1", *extra)) == 0
+    config = json.loads((out / train.CONFIG_NAME).read_text(encoding="utf-8"))
+    assert config["amp_mix"]["p"] == config["randconv"]["p"] == 1.0
+    assert _state(out)["step"] > 0
+    with (out / train.EPOCHS_NAME).open(encoding="utf-8", newline="") as stream:
+        row = next(csv.DictReader(stream))
+    assert float(row["loss"]) > 0 and row["val_mIoU_8class_raster"] and row["probe_macro_8x3"]
+
+
+def test_amplitude_mixing_and_random_convolution_with_every_targeted_option_clean_views_and_distillation(dataset,
+                                                                                                         tmp_path):
+    from tests.G2_benchmark.dataset_fixtures import write_variant_runs
+
+    runs = write_variant_runs(dataset, tmp_path / "variants", variants=2)
+    parts = tmp_path / "parts.json"
+    parts.write_text(json.dumps({"mirror_brightness": [0.5, 2.0], "sensor_shadow_p": 0.5}), encoding="utf-8")
+    one, two = _teacher(dataset, tmp_path / "one.pt"), _teacher(dataset, tmp_path / "two.pt")
+    every = ["--init-seed", "3", "--train-renderers", "raster", "--raster-variants", *map(str, runs), "--aug", "sensor",
+             "--part-config", str(parts), "--ramp-epochs", "3", "--copy-paste-p", "1.0", "--geometry-p", "1.0",
+             "--affine-p", "1.0", "--background-p", "1.0", "--reflection-p", "1.0", "--clean-p", "0.5",
+             "--teacher", str(one), str(two), "--val-every", "1"]
+    for name, chosen in (("amp_mix", ["--amp-mix-p", "1.0"]), ("randconv", ["--randconv-p", "1.0"]),
+                         ("both", ["--amp-mix-p", "1.0", "--randconv-p", "1.0"])):
+        first = []
+        out = tmp_path / name
+        assert train.train(_args(dataset, out, *every, *chosen), on_step=_first_step_kd(first)) == 0
+        # The teachers are the student's start: before the first update the views cost nothing only if the teachers
+        # saw the same mixed and convolved crops as the student.
+        assert len(first) == 1 and first[0] < 1e-6, name
+        config = json.loads((out / train.CONFIG_NAME).read_text(encoding="utf-8"))
+        assert [config[key] is not None for key in MIX_LOADERS] == [name in ("amp_mix", "both"),
+                                                                    name in ("randconv", "both")]
+        assert config["clean"]["p"] == 0.5 and config["affine"]["p"] == config["reflection"]["p"] == 1.0
+        with (out / train.EPOCHS_NAME).open(encoding="utf-8", newline="") as stream:
+            row = next(csv.DictReader(stream))
+        assert float(row["loss_kd"]) > 0 and row["val_mIoU_8class_raster"]
