@@ -80,10 +80,11 @@ def campaign_inputs(campaign: dict) -> tuple[list[Path], dict]:
     groups: dict[str, set[Path]] = {name: set() for name in ("tables", "original", "cache", "labels", "frames",
                                                               "teachers", "campaign")}
     groups["tables"] |= {dataset / "rows.csv", dataset / "dataset.json"}
-    kind, default_seed = CONTENDER_INIT[campaign["model"]]
-    for config in configs:
-        seed = default_seed if config.get("init_seed") is None else int(config["init_seed"])
-        groups["original"] |= {g2_root / ORIGINAL_MANIFEST, original_checkpoint(g2_root, kind, seed)[0]}
+    if campaign["model"] in CONTENDER_INIT:        # a pretrained contender starts from its --init-checkpoint alone
+        kind, default_seed = CONTENDER_INIT[campaign["model"]]
+        for config in configs:
+            seed = default_seed if config.get("init_seed") is None else int(config["init_seed"])
+            groups["original"] |= {g2_root / ORIGINAL_MANIFEST, original_checkpoint(g2_root, kind, seed)[0]}
 
     def labels(row):
         root = data_roots[row["image_root"]]

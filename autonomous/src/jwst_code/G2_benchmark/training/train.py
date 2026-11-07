@@ -55,6 +55,9 @@ A start of our own, off by default: --init-checkpoint SNAPSHOT begins from that 
 instead of Group 2's checkpoint (for example a trained model fine-tuned on a dataset of the same views on another
 scene version); it must be this model, score these classes and be trained on this dataset's training split or its
 parent's (split_family, which also admits such teachers), and snapshots keep its network.
+A pretrained contender (checkpoints.PRETRAINED_CONTENDERS: dinov2_s14, dinov2_b14) has no Group 2 checkpoint and
+always starts from --init-checkpoint: models.dinov2_seg writes that start (DINOv2's published backbone, a fresh
+decoder), which has seen no image of any dataset (init_kind dinov2, no training split).
 Clean views, off by default (to keep Raster accuracy under randomization): with --train-renderers raster, --clean-p p
 keeps a view's Raster crop at its nominal rendering with probability p (no reflections, background stars, part or
 camera randomization; training.data CLEAN_DEFAULTS, its own random stream, so the other views are unchanged), and
@@ -92,7 +95,7 @@ from G2_benchmark.dataset.tables import RENDERERS, read_dataset, roots, write_cs
 from G2_benchmark.dataset.variants import read_variants
 from G2_benchmark.eval import summary as S
 from G2_benchmark.eval.score import SCREEN_FRAME_STRIDE, ModelSpec, ScoringInterrupted, eval_rows, score_frames
-from G2_benchmark.models import checkpoints, infer
+from G2_benchmark.models import checkpoints, dinov2_seg, infer
 from G2_benchmark.models.taxonomy import NUM_CLASSES, class_table
 from G2_benchmark.models.unet_width import UNetWidth
 from G2_benchmark.training import data as D
@@ -103,6 +106,10 @@ RECIPES = {
     "unet_ft": {"lr": {"all": 3e-4}, "slices": 3},
     "deeplab_ft": {"lr": {"backbone": 1e-4, "head": 3e-4}, "slices": 4},
     "deeplabv3plus": {"lr": {"backbone": 1e-4, "aspp": 3e-4, "decoder": 1e-3}, "slices": 5},
+    # DINOv2 (models.dinov2_seg): the pretrained transformer learns 15-30x slower than the fresh decoder, so fine-tuning
+    # keeps its features; slices are a first guess until a run is measured.
+    "dinov2_s14": {"lr": {"backbone": 2e-5, "decoder": 3e-4}, "slices": 4},
+    "dinov2_b14": {"lr": {"backbone": 1e-5, "decoder": 3e-4}, "slices": 6},
 }
 SHARED = {"betas": (0.9, 0.999), "weight_decay": 1e-4, "warmup_epochs": 1, "epochs": 20, "views_per_step": 2,
           "ema_decay": 0.999, "seed": 50, "dice_weight": 1.0}
@@ -240,6 +247,9 @@ def parse_args(argv=None) -> argparse.Namespace:
         parser.error("--width builds the network fresh; --init-seed names a Group 2 start")
     if args.init_checkpoint is not None and (args.init_seed is not None or args.width is not None):
         parser.error("--init-checkpoint is the start; --init-seed and --width name other starts")
+    if args.model in checkpoints.PRETRAINED_CONTENDERS and args.init_checkpoint is None:
+        parser.error(f"{args.model} starts from --init-checkpoint (python -m G2_benchmark.models.dinov2_seg "
+                     "writes one)")
     if args.sensor_config is not None and args.aug not in ("sensor", "strong"):
         parser.error("--sensor-config needs --aug sensor or strong")
     if args.appearance_config is not None and args.aug != "strong":
@@ -374,14 +384,18 @@ def split_family(meta: dict) -> set:
 
 def load_start(path, meta: dict, model_name: str) -> dict:
     """config.json's record of an --init-checkpoint: one of our snapshots of this model, scoring this dataset's
-    classes, trained on a split of split_family (so it has seen no val or test image of this dataset)."""
+    classes, trained on a split of split_family (so it has seen no val or test image of this dataset), or a pretrained
+    contender's start (models.dinov2_seg: no training split, it has seen no image of any dataset)."""
     blob = torch.load(path, map_location="cpu", weights_only=True)
     if blob.get("schema") != checkpoints.CHECKPOINT_SCHEMA or blob.get("model") != model_name:
         raise ValueError(f"{path}: not a {checkpoints.CHECKPOINT_SCHEMA} checkpoint of {model_name}")
     if blob.get("classes") != meta["classes"]:
         raise ValueError(f"{path}: the start scores other classes")
-    fingerprint = (blob.get("provenance") or {}).get("train_fingerprint")
-    if fingerprint not in split_family(meta):
+    provenance = blob.get("provenance") or {}
+    fingerprint = provenance.get("train_fingerprint")
+    pretrained = (model_name in checkpoints.PRETRAINED_CONTENDERS and fingerprint is None
+                  and provenance.get("init_kind") == dinov2_seg.INIT_KIND)
+    if not pretrained and fingerprint not in split_family(meta):
         raise ValueError(f"{path}: start trained on another split ({fingerprint}, this dataset's is "
                          f"{meta['train_fingerprint']})")
     return {"path": str(Path(path).resolve()), "sha256": file_sha256(path), "arch": blob["arch"],

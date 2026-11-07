@@ -8,7 +8,9 @@ hash. Each is a bare state dict loaded strictly into group2_nets.
 Contender start points (fixed before any of our evaluation data is seen): unet_ft starts from UNet seed 3, the best
 of Group 2's own validation; deeplab_ft and deeplabv3plus from DeepLab seed 1, Group 2's best and recommended seed,
 so their comparison isolates the decoder. deeplabv3plus copies the DeepLab backbone and ASPP strictly and starts its
-decoder fresh.
+decoder fresh. Pretrained contenders (PRETRAINED_CONTENDERS: dinov2_s14, dinov2_b14) have no Group 2 original:
+they start from a checkpoint of ours holding a published backbone and a fresh decoder (models.dinov2_seg writes it),
+given to the trainer as --init-checkpoint.
 
 Our format (g3-seg-checkpoint-v1, torch.save of plain containers, loadable with weights_only=True): schema, model,
 arch {class, kwargs} (the model's own class, or UNetWidth for a run trained at another width), state_dict (the EMA
@@ -31,6 +33,7 @@ import torch.nn as nn
 from G2_benchmark.capture.source_index import file_sha256
 from G2_benchmark.models import infer
 from G2_benchmark.models.deeplabv3plus import DeepLabV3Plus
+from G2_benchmark.models.dinov2_seg import DinoV2Seg
 from G2_benchmark.models.group2_nets import DeepLabR50, UNet
 from G2_benchmark.models.unet_width import UNetWidth
 from G2_benchmark.models.taxonomy import NUM_CLASSES
@@ -43,10 +46,13 @@ ORIGINAL_FILE = "unet_best.pt"
 ORIGINAL_KINDS = ("unet", "deeplabv3_r50")
 ORIGINAL_SEEDS = (1, 2, 3)
 CONTENDER_INIT = {"unet_ft": ("unet", 3), "deeplab_ft": ("deeplabv3_r50", 1), "deeplabv3plus": ("deeplabv3_r50", 1)}
-CONTENDERS = tuple(CONTENDER_INIT)
-ARCHS = {"UNet": UNet, "DeepLabR50": DeepLabR50, "DeepLabV3Plus": DeepLabV3Plus, "UNetWidth": UNetWidth}
+PRETRAINED_CONTENDERS = ("dinov2_s14", "dinov2_b14")       # no Group 2 original: a start of ours, --init-checkpoint
+CONTENDERS = tuple(CONTENDER_INIT) + PRETRAINED_CONTENDERS
+ARCHS = {"UNet": UNet, "DeepLabR50": DeepLabR50, "DeepLabV3Plus": DeepLabV3Plus, "UNetWidth": UNetWidth,
+         "DinoV2Seg": DinoV2Seg}
 KIND_ARCH = {"unet": "UNet", "deeplabv3_r50": "DeepLabR50"}
-MODEL_ARCH = {"unet_ft": "UNet", "deeplab_ft": "DeepLabR50", "deeplabv3plus": "DeepLabV3Plus"}
+MODEL_ARCH = {"unet_ft": "UNet", "deeplab_ft": "DeepLabR50", "deeplabv3plus": "DeepLabV3Plus",
+              "dinov2_s14": "DinoV2Seg", "dinov2_b14": "DinoV2Seg"}
 # DeepLabV3Plus sub-module <- DeepLabR50 state-dict prefix; m.classifier.{1,2,4} (the old 3x3 head) stays unused.
 V3PLUS_FROM_DEEPLAB = (("backbone", "m.backbone."), ("aspp", "m.classifier.0."))
 # Fixed probe input for --logits: shape and generator seed (the project seed).
@@ -120,6 +126,9 @@ def build_contender(model_name: str, g2_root, init_seed: int | None = None) -> t
     init_seed overrides the Group 2 seed of CONTENDER_INIT (second-seed runs). Fresh layers draw from torch's global
     generator, which the trainer seeds first.
     """
+    if model_name in PRETRAINED_CONTENDERS:
+        raise ValueError(f"{model_name} has no Group 2 original: start it from --init-checkpoint (python -m "
+                         "G2_benchmark.models.dinov2_seg writes one)")
     if model_name not in CONTENDER_INIT:
         raise ValueError(f"Unknown contender {model_name!r}; expected one of {CONTENDERS}")
     kind, seed = CONTENDER_INIT[model_name]
