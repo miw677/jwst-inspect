@@ -4,7 +4,8 @@ Shared recipe: AdamW (0.9, 0.999), weight decay 1e-4 on conv/linear weights only
 20 epochs, one view (its <= 3 renderer crops) per micro-step and 2 views per optimizer step, EMA 0.999 with a
 (1 + t) / (10 + t) warm-up, seed 50, BatchNorm frozen (eval mode, affine trainable). Learning rates per model
 (RECIPES): unet_ft 3e-4; deeplab_ft backbone 1e-4, head 3e-4; deeplabv3plus backbone 1e-4, ASPP 3e-4, decoder 1e-3.
-Forward in bf16 autocast on channels_last input, losses at fp32. A micro-step with a non-finite loss skips its
+--lr-scale multiplies every part's peak rate (the warm-up and the cosine keep their shape, so the parts keep their
+ratios); config.json records it when it is not 1, and a resume with another scale is refused. Forward in bf16 autocast on channels_last input, losses at fp32. A micro-step with a non-finite loss skips its
 optimizer step (counted); 20 in a row abort. Data order and crops are bitwise reproducible (training.data). Weights
 are reproducible bitwise on the CPU only: CUDA's bilinear-upsample and adaptive-pool backward have no deterministic
 kernel, so on CUDA the trainer uses cuDNN benchmarking (fixed crop shapes) unless --deterministic asks for the slower
@@ -125,7 +126,7 @@ CROP_MULTIPLE = 8
 MAX_CROP = min(infer.NATIVE_RESOLUTION)
 # Config keys that must match for a resume to continue the same run.
 RESUME_KEYS = ("model", "dataset_id", "train_fingerprint", "recipe", "shared", "seed", "init_seed", "width",
-               "init_checkpoint", "epochs",
+               "init_checkpoint", "epochs", "lr_scale",
                "bn", "consistency", "consistency_weight", "aug", "crop", "late_crop", "late_epochs", "train_renderers",
                "raster_variants", "sensor", "appearance", "parts", "ramp", "copy_paste", "distill", "geometry",
                "affine", "background", "reflection", "clean", "amp_mix", "randconv")
@@ -149,6 +150,9 @@ def parse_args(argv=None) -> argparse.Namespace:
                         help="write the EMA snapshot only after these epochs and the last (--epochs), e.g. a "
                              "campaign's check epochs, instead of after every epoch (a DeepLab snapshot is 160 MB); "
                              "ckpt_last.pt, epochs.csv and scoring are unchanged")
+    parser.add_argument("--lr-scale", type=float, default=1.0,
+                        help="multiply every part's peak learning rate (RECIPES) by this factor; the warm-up and the "
+                             "cosine to 0 at --epochs keep their shape (a shorter run at a higher rate)")
     parser.add_argument("--seed", type=int, default=SHARED["seed"])
     parser.add_argument("--init-seed", type=int, help="Group 2 seed to start from (default per model)")
     parser.add_argument("--width", type=int,
@@ -250,6 +254,8 @@ def parse_args(argv=None) -> argparse.Namespace:
         parser.error("--width is a positive UNet width (unet_ft only)")
     if args.snapshot_epochs is not None and min(args.snapshot_epochs) < 1:
         parser.error("--snapshot-epochs are epochs counted from 1")
+    if not (math.isfinite(args.lr_scale) and args.lr_scale > 0):
+        parser.error("--lr-scale must be a positive number")
     if args.width is not None and args.init_seed is not None:
         parser.error("--width builds the network fresh; --init-seed names a Group 2 start")
     if args.init_checkpoint is not None and (args.init_seed is not None or args.width is not None):
@@ -290,16 +296,18 @@ def parse_args(argv=None) -> argparse.Namespace:
     return args
 
 
-def param_groups(model, model_name: str, recipe: dict) -> list[dict]:
-    """AdamW groups per recipe part, split into decayed (conv/linear weights, ndim > 1) and undecayed parameters."""
+def param_groups(model, model_name: str, recipe: dict, scale: float = 1.0) -> list[dict]:
+    """AdamW groups per recipe part, split into decayed (conv/linear weights, ndim > 1) and undecayed parameters; each
+    part's peak rate is the recipe's times scale (--lr-scale)."""
     groups = {}
     for name, parameter in model.named_parameters():
         part = _part(model_name, name)
         if part not in recipe["lr"]:
             raise ValueError(f"{model_name}: parameter {name} falls in part {part!r}, which has no learning rate")
         decay = parameter.ndim > 1
+        peak = recipe["lr"][part] * scale
         group = groups.setdefault((part, decay), {"params": [], "name": f"{part}/{'decay' if decay else 'no_decay'}",
-                                                  "lr": recipe["lr"][part], "base_lr": recipe["lr"][part],
+                                                  "lr": peak, "base_lr": peak,
                                                   "weight_decay": SHARED["weight_decay"] if decay else 0.0})
         group["params"].append(parameter)
     if missing := sorted(set(recipe["lr"]) - {part for part, _ in groups}):
@@ -452,8 +460,8 @@ class Run:
         else:
             self.model, self.init = checkpoints.build_contender(args.model, config["g2_root"], args.init_seed)
         self.model = self.model.to(device).to(memory_format=torch.channels_last)
-        self.optimizer = torch.optim.AdamW(param_groups(self.model, args.model, RECIPES[args.model]),
-                                           betas=SHARED["betas"])
+        self.optimizer = torch.optim.AdamW(param_groups(self.model, args.model, RECIPES[args.model],
+                                                        getattr(args, "lr_scale", 1.0)), betas=SHARED["betas"])
         self.ema = make_ema(self.model)
         self.teachers: list = []                         # distillation teachers (eval mode, no gradients)
         self.clean_teachers: list = []                   # the clean views' teachers, when given
@@ -898,6 +906,7 @@ def _config(args, meta: dict, variant_summary: dict | None = None, sensor: dict 
             "shared": {**SHARED, "betas": list(SHARED["betas"])}, "seed": args.seed, "init_seed": args.init_seed,
             "width": getattr(args, "width", None), "init_checkpoint": start,
             "snapshot_epochs": sorted(set(args.snapshot_epochs)) if getattr(args, "snapshot_epochs", None) else None,
+            "lr_scale": args.lr_scale if getattr(args, "lr_scale", 1.0) != 1.0 else None,
             "epochs": args.epochs, "bn": args.bn, "consistency": args.consistency,
             "consistency_weight": args.consistency_weight, "aug": args.aug, "crop": args.crop,
             "late_crop": args.late_crop, "late_epochs": args.late_epochs, "workers": args.workers,

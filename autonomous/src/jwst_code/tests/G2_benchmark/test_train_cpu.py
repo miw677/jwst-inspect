@@ -640,6 +640,40 @@ def test_parse_args_refuses_snapshot_epochs_below_one(dataset, tmp_path):
         _args(dataset, tmp_path / "a", "--snapshot-epochs", "0")
 
 
+def test_lr_scale_multiplies_every_parts_peak_rate_records_it_and_refuses_a_change_on_resume(dataset, tmp_path):
+    """--lr-scale 2: every AdamW group's peak rate doubles with the parts' ratios kept (DeepLabV3+'s three parts); the
+    run's learning-rate column is twice the default run's at every epoch (the same warm-up and cosine); config.json
+    records 2.0 and the default records nothing (runs made before the option resume as before); the weights differ;
+    a resume with another scale is refused."""
+    from G2_benchmark.models.deeplabv3plus import DeepLabV3Plus
+
+    recipe = train.RECIPES["deeplabv3plus"]
+    base = {g["name"]: g["base_lr"] for g in train.param_groups(DeepLabV3Plus(10), "deeplabv3plus", recipe)}
+    doubled = {g["name"]: g["base_lr"] for g in train.param_groups(DeepLabV3Plus(10), "deeplabv3plus", recipe, 2.0)}
+    assert doubled.keys() == base.keys() and all(doubled[name] == pytest.approx(2 * base[name]) for name in base)
+    default, faster = tmp_path / "default", tmp_path / "faster"
+    assert train.train(_args(dataset, default, "--epochs", "2", "--probe-every", "0")) == 0
+    assert train.train(_args(dataset, faster, "--epochs", "2", "--probe-every", "0", "--lr-scale", "2")) == 0
+    columns = {}
+    for name, out in (("default", default), ("faster", faster)):
+        with (out / train.EPOCHS_NAME).open(encoding="utf-8", newline="") as stream:
+            columns[name] = [float(row["lr_max"]) for row in csv.DictReader(stream)]
+    assert len(columns["faster"]) == 2 and columns["faster"] == pytest.approx([2 * lr for lr in columns["default"]])
+    assert json.loads((faster / train.CONFIG_NAME).read_text(encoding="utf-8"))["lr_scale"] == 2.0
+    assert json.loads((default / train.CONFIG_NAME).read_text(encoding="utf-8"))["lr_scale"] is None
+    a, b = _state(default)["model"], _state(faster)["model"]
+    assert not all(torch.equal(a[key], b[key]) for key in a)
+    for changed in ([], ["--lr-scale", "3"]):
+        with pytest.raises(ValueError, match="cannot resume"):
+            train.train(_args(dataset, faster, "--epochs", "2", "--probe-every", "0", *changed))
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "nan", "inf"])
+def test_parse_args_refuses_a_learning_rate_scale_that_is_not_a_positive_number(dataset, tmp_path, value):
+    with pytest.raises(SystemExit):
+        _args(dataset, tmp_path / "a", "--lr-scale", value)
+
+
 def test_clean_views_are_distilled_from_the_clean_teacher_and_recorded(dataset, tmp_path):
     """--clean-p 1: every view is clean, so the KD target is the clean teacher's. With the student's own start as the
     clean teacher and another network as the DR teacher, the first step's distillation costs nothing only if the clean
