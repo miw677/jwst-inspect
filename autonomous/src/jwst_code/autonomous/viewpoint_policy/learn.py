@@ -21,6 +21,10 @@ nearest candidate whose probability is at least r times the most likely one's, a
 (0, the default: the most likely). Every evaluated episode also records its scores at EVAL_CHECKPOINTS shares of the
 travel budget (coverage_at_<percent>, and with --inspection the ledgers' geometric_coverage_at_<percent> and
 accepted_coverage_at_<percent>), so how fast a policy covers can be compared, not only where it ends.
+Shorter paths, second set (Gwen, 2026-11-06): --distance-weight w (evaluate) trades log probability for metres,
+--tour-horizon h (evaluate) flies the first view of the shortest path through the h most likely candidates (one of
+these or --near-ratio at a time), --backtrack-weight b charges moves that double back (training: the reward and the
+expert), and --budget-range LO HI draws each training episode's budget (bc and ppo only).
 
 CLI (from the package root):
     python -m autonomous.viewpoint_policy.learn bc --atlas A --model M --variants raster ... --out RUN
@@ -307,7 +311,7 @@ class Checkpoints:
 
     def __init__(self, env: ViewpointEpisodes):
         self.env = env
-        self.limits = torch.tensor(EVAL_CHECKPOINTS, device=env.device) * env.settings.travel_budget_m
+        self.limits = env.start_budget[:, None] * torch.tensor(EVAL_CHECKPOINTS, device=env.device)[None, :]
         self.values = {name: torch.zeros(env.n, len(EVAL_CHECKPOINTS), device=env.device)
                        for name in self.current()}
         self.update()
@@ -320,7 +324,7 @@ class Checkpoints:
         return scores
 
     def update(self) -> None:
-        within = self.env.travel[:, None] <= self.limits[None, :]                            # (N, shares)
+        within = self.env.travel[:, None] <= self.limits                                     # (N, shares)
         for name, value in self.current().items():
             self.values[name] = torch.where(within, value[:, None], self.values[name])
 
@@ -338,15 +342,56 @@ def near_choice(env: ViewpointEpisodes, probabilities: torch.Tensor, mask: torch
     return torch.where(likely, -cost, torch.full_like(cost, -1e9)).argmax(1)
 
 
+def distance_choice(env: ViewpointEpisodes, probabilities: torch.Tensor, mask: torch.Tensor, weight: float
+                    ) -> torch.Tensor:
+    """(N,) the candidate with the most log probability less weight x its move's metres (weight 0: the most likely)."""
+    score = torch.log(probabilities.clamp_min(1e-30)) - weight * env.move_cost()
+    return torch.where(mask, score, torch.full_like(score, float("-inf"))).argmax(1)
+
+
+def tour_choice(env: ViewpointEpisodes, probabilities: torch.Tensor, mask: torch.Tensor, horizon: int) -> torch.Tensor:
+    """(N,) the first view of the shortest path from the current pose through the horizon most likely candidates
+    (fewer when fewer are allowed), each move costing its metres as the episode charges them; the policy chooses again
+    after every move, so only the first view is flown before the next images come in."""
+    import itertools
+
+    n = mask.shape[0]
+    arange = torch.arange(n, device=env.device)
+    allowed = mask.sum(1)
+    ranked = torch.where(mask, probabilities, torch.full_like(probabilities, -1.0)).argsort(1, descending=True)
+    start = env.move_cost()                                                                # (N, K)
+    between = env.angle * env.atlas.standoff_m + env.settings.view_cost_m                  # (N, K, K)
+    choice = ranked[:, 0].clone()
+    for h in range(2, horizon + 1):
+        rows = arange[torch.minimum(allowed, torch.tensor(horizon, device=env.device)) == h]
+        if not len(rows):
+            continue
+        top = ranked[rows, :h]                                                             # (R, h)
+        orders = torch.as_tensor(list(itertools.permutations(range(h))), device=env.device)   # (P, h)
+        path = top[:, orders]                                                              # (R, P, h)
+        length = torch.gather(start[rows], 1, path[:, :, 0])                               # (R, P)
+        for i in range(h - 1):
+            length = length + between[rows[:, None], path[:, :, i], path[:, :, i + 1]]
+        choice[rows] = path[torch.arange(len(rows), device=env.device), length.argmin(1), 0]
+    return choice
+
+
 def evaluate(env: ViewpointEpisodes, policy: SetPolicy | PolicyEnsemble | None, episodes: int, *,
-             expert: bool = False, chunk: int = 0, near_ratio: float = 0.0) -> list[dict]:
+             expert: bool = False, chunk: int = 0, near_ratio: float = 0.0, distance_weight: float = 0.0,
+             tour_horizon: int = 1) -> list[dict]:
     """Greedy episodes on EVAL_SEEDS (the expert's when expert is true); one result row per episode, with its scores
-    at the checkpoints. near_ratio > 0 flies the nearest of the likely candidates (near_choice). chunk > 0 plays them
-    that many at a time; the rows are the same."""
+    at the checkpoints. At most one way of choosing that weighs distance: near_ratio > 0 flies the nearest of the
+    likely candidates (near_choice), distance_weight > 0 trades log probability for metres (distance_choice),
+    tour_horizon > 1 flies the first view of the shortest path through the most likely ones (tour_choice). chunk > 0
+    plays them that many at a time; the rows are the same."""
     if not 0.0 <= near_ratio <= 1.0:
         raise ValueError("near_ratio must be in [0, 1]")
-    if expert and near_ratio > 0.0:
-        raise ValueError("near_ratio chooses among a policy's likely candidates; the expert has none")
+    if not (math.isfinite(distance_weight) and distance_weight >= 0.0) or tour_horizon < 1:
+        raise ValueError("distance_weight must be at least 0 and tour_horizon at least 1")
+    if (near_ratio > 0.0) + (distance_weight > 0.0) + (tour_horizon > 1) > 1:
+        raise ValueError("choose with one of near_ratio, distance_weight and tour_horizon")
+    if expert and (near_ratio > 0.0 or distance_weight > 0.0 or tour_horizon > 1):
+        raise ValueError("these choose among a policy's likely candidates; the expert has none")
     seeds = EVAL_SEEDS + np.arange(episodes)
     results, step = [], chunk if 0 < chunk < len(seeds) else len(seeds)
     for start in range(0, len(seeds), step):
@@ -357,8 +402,14 @@ def evaluate(env: ViewpointEpisodes, policy: SetPolicy | PolicyEnsemble | None, 
                 action = env.expert_actions()
             else:
                 glob, cand, mask = env.observe()
-                action = (near_choice(env, policy.probabilities(glob, cand, mask), mask, near_ratio)
-                          if near_ratio > 0.0 else policy.act(glob, cand, mask))
+                if near_ratio > 0.0:
+                    action = near_choice(env, policy.probabilities(glob, cand, mask), mask, near_ratio)
+                elif distance_weight > 0.0:
+                    action = distance_choice(env, policy.probabilities(glob, cand, mask), mask, distance_weight)
+                elif tour_horizon > 1:
+                    action = tour_choice(env, policy.probabilities(glob, cand, mask), mask, tour_horizon)
+                else:
+                    action = policy.act(glob, cand, mask)
             env.step(action)
             marks.update()
         results += [{**row, **marked} for row, marked in zip(episode_results(env), marks.columns())]
@@ -379,7 +430,9 @@ def _settings(args) -> EpisodeSettings:
                            mission_weight=args.mission_weight, mission_track=args.mission_track,
                            mission_patches=args.mission_patches, mission_half_angle_deg=args.mission_half_angle_deg,
                            reward=args.reward, reward_accepted_variant=args.reward_accepted_variant,
-                           early_weight=args.early_weight, expert_lookahead=args.expert_lookahead)
+                           early_weight=args.early_weight, expert_lookahead=args.expert_lookahead,
+                           backtrack_weight=args.backtrack_weight,
+                           budget_range=tuple(args.budget_range) if args.budget_range else None)
 
 
 def main(argv=None) -> int:
@@ -424,6 +477,14 @@ def main(argv=None) -> int:
     parser.add_argument("--near-ratio", type=float, default=0.0,
                         help="evaluate: fly the nearest candidate whose probability is at least this share of the "
                              "most likely one's (0: the most likely)")
+    parser.add_argument("--distance-weight", type=float, default=0.0,
+                        help="evaluate: choose by log probability less this many nats per metre of the move (0: off)")
+    parser.add_argument("--tour-horizon", type=int, default=1,
+                        help="evaluate: fly the first view of the shortest path through this many likely candidates")
+    parser.add_argument("--backtrack-weight", type=float, default=EpisodeSettings.backtrack_weight,
+                        help="reward cost of a move that doubles back (x max(0, -cos turn); the reward and the expert)")
+    parser.add_argument("--budget-range", type=float, nargs=2, metavar=("LOW", "HIGH"),
+                        help="training: each episode's travel budget drawn from [LOW, HIGH] metres")
     parser.add_argument("--init", type=Path, help="policy checkpoint to start PPO from")
     parser.add_argument("--policy", type=Path, nargs="+",
                         help="policy checkpoint to evaluate; several make a seed ensemble (mean action probabilities)")
@@ -455,6 +516,14 @@ def main(argv=None) -> int:
         parser.error("--near-ratio chooses among a policy's likely candidates: evaluate only")
     if not 0.0 <= args.near_ratio <= 1.0:
         parser.error("--near-ratio is a share in [0, 1]")
+    if (args.distance_weight or args.tour_horizon != 1) and args.command != "evaluate":
+        parser.error("--distance-weight and --tour-horizon choose among a policy's likely candidates: evaluate only")
+    if (args.near_ratio > 0) + (args.distance_weight > 0) + (args.tour_horizon > 1) > 1:
+        parser.error("choose with one of --near-ratio, --distance-weight and --tour-horizon")
+    if args.distance_weight < 0 or args.tour_horizon < 1:
+        parser.error("--distance-weight is at least 0 and --tour-horizon at least 1")
+    if args.budget_range and args.command not in ("bc", "ppo"):
+        parser.error("--budget-range draws training budgets; evaluation keeps --budget-m")
     atlas = Atlas.load(args.atlas)
     settings = _settings(args)
     inspection = InspectionEvidence.load(args.inspection) if args.inspection is not None else None
@@ -502,9 +571,10 @@ def main(argv=None) -> int:
                 parser.error(f"{path} reads {member.global_size} + {member.candidate_size} inputs, these episodes "
                              f"give {env.global_size} + {env.candidate_size}: match its --mission-weight")
         policy = members[0] if len(members) == 1 else PolicyEnsemble(members)
-    meta["near_ratio"] = args.near_ratio
+    meta.update(near_ratio=args.near_ratio, distance_weight=args.distance_weight, tour_horizon=args.tour_horizon)
     results = evaluate(env, policy, args.episodes, expert=args.command == "expert", chunk=args.chunk,
-                       near_ratio=args.near_ratio)
+                       near_ratio=args.near_ratio, distance_weight=args.distance_weight,
+                       tour_horizon=args.tour_horizon)
     stream = io.StringIO()
     writer = csv.DictWriter(stream, fieldnames=list(results[0]), lineterminator="\n")
     writer.writeheader()

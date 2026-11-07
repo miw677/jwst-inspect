@@ -1028,3 +1028,125 @@ def test_path_options_reach_training_and_evaluation_from_the_command_line(tmp_pa
                  "--out", str(tmp_path / "y.csv")]):
         with pytest.raises(SystemExit):
             learn.main(bad)
+
+
+def test_a_move_that_doubles_back_pays_for_its_turn_and_the_expert_weighs_it():
+    atlas, seeds = synthetic_atlas(noise=0.2), [1, 2, 3]
+    plain_rewards, points = trace(ViewpointEpisodes(atlas, "m", settings()), seeds, first_allowed)
+    env = ViewpointEpisodes(atlas, "m", settings(backtrack_weight=0.02))
+    rewards, again = trace(env, seeds, first_allowed)
+    assert again == points                                     # the same flights: only the reward changes
+    turned = 0
+    for n in range(len(seeds)):                                # the turn at each pose, from the poses' unit vectors
+        d = env.cand_directions[n].numpy().astype(np.float64)[env.path[n]]
+        for t in range(len(d) - 1):
+            expected = 0.0
+            if t >= 1:
+                a, b, c = d[t - 1], d[t], d[t + 1]
+                arriving, leaving = (a @ b) * b - a, c - (b @ c) * b
+                cosine = arriving @ leaving / (np.linalg.norm(arriving) * np.linalg.norm(leaving))
+                expected = 0.02 * max(0.0, -cosine)
+                turned += int(cosine < -0.5)
+            assert float(plain_rewards[t, n] - rewards[t, n]) == pytest.approx(expected, abs=1e-5)
+    assert turned >= 1                                         # some moves in these flights double back
+    env.reset(list(range(12)))                                 # the expert's choice pays its gain less its turn
+    arange = torch.arange(env.n)
+    while not bool(env.done.all()):
+        running = ~env.done
+        action = env.expert_actions()
+        expected = env.candidate_gain()[arange, action] - env.turn_cost()[arange, action]
+        reward, _ = env.step(action)
+        assert torch.allclose(reward[running], expected[running], atol=1e-6)
+    for bad in ({"backtrack_weight": -0.1}, {"backtrack_weight": float("inf")},
+                {"backtrack_weight": 0.01, "expert_lookahead": 2}):
+        with pytest.raises(ValueError):
+            settings(**bad)
+
+
+def test_a_budget_range_draws_each_episodes_budget_and_keeps_every_other_draw():
+    atlas, seeds = synthetic_atlas(), list(range(20))
+    fixed = ViewpointEpisodes(atlas, "m", settings())
+    ranged = ViewpointEpisodes(atlas, "m", settings(budget_range=(60.0, 240.0)))
+    fixed.reset(seeds)
+    ranged.reset(seeds)
+    assert torch.equal(fixed.subset, ranged.subset) and torch.equal(fixed.rotation, ranged.rotation)
+    assert torch.equal(fixed.cand_features, ranged.cand_features)
+    budgets = ranged.start_budget.clone()
+    assert bool(((budgets >= 60.0) & (budgets <= 240.0)).all()) and len(set(budgets.tolist())) == len(seeds)
+    again = ViewpointEpisodes(atlas, "m", settings(budget_range=(60.0, 240.0)))
+    again.reset(seeds)
+    assert torch.equal(again.start_budget, budgets)
+    glob, _, _ = ranged.observe()                              # the budget left, in the nominal budget's units
+    assert torch.allclose(glob[:, 0], budgets / settings().travel_budget_m)
+    run(ranged, seeds, first_allowed)                          # each episode flies its own budget out
+    assert bool((ranged.travel <= budgets + 1e-3).all()) and not bool(ranged.mask().any())
+    assert float(ranged.travel.max() - ranged.travel.min()) > 50.0
+    for bad in ((0.0, 100.0), (200.0, 100.0), (100.0,), "100", (100.0, float("nan"))):
+        with pytest.raises(ValueError):
+            settings(budget_range=bad)
+
+
+def test_distance_and_tour_choices_trade_probability_for_metres():
+    import itertools
+
+    env = ViewpointEpisodes(synthetic_atlas(noise=0.1), "m", settings())
+    env.reset([5, 6, 7])
+    glob, cand, mask = env.observe()
+    probabilities = torch.softmax(torch.randn(mask.shape, generator=torch.Generator().manual_seed(1)), 1) * mask
+    probabilities = probabilities / probabilities.sum(1, keepdim=True)
+    cost = env.move_cost()
+    for weight in (0.0, 0.05, 1.0):
+        choice = learn.distance_choice(env, probabilities, mask, weight)
+        for n in range(env.n):
+            allowed = torch.nonzero(mask[n]).flatten().tolist()
+            best = max(allowed, key=lambda k: math.log(float(probabilities[n, k])) - weight * float(cost[n, k]))
+            assert int(choice[n]) == best
+    for horizon in (1, 2, 3, 4):
+        choice = learn.tour_choice(env, probabilities, mask, horizon)
+        for n in range(env.n):
+            allowed = torch.nonzero(mask[n]).flatten().tolist()
+            top = sorted(allowed, key=lambda k: -float(probabilities[n, k]))[:horizon]
+
+            def length(order):
+                steps = zip(order, order[1:])
+                return float(cost[n, order[0]]) + sum(
+                    float(env.angle[n, a, b]) * env.atlas.standoff_m + env.settings.view_cost_m for a, b in steps)
+            assert int(choice[n]) == min(itertools.permutations(top), key=length)[0]
+    assert torch.equal(learn.tour_choice(env, probabilities, mask, 1), probabilities.argmax(1))
+    policy = SetPolicy(16, env.global_size, env.candidate_size)
+    plain = learn.evaluate(env, policy, 8)
+    for options in ({"distance_weight": 0.05}, {"tour_horizon": 3}):
+        rows = learn.evaluate(env, policy, 8, **options)
+        assert [r["seed"] for r in rows] == [r["seed"] for r in plain] and rows != plain
+    assert learn.evaluate(env, policy, 8, distance_weight=0.0, tour_horizon=1) == plain
+    for bad in ({"distance_weight": 0.05, "tour_horizon": 2}, {"near_ratio": 0.5, "distance_weight": 0.05},
+                {"distance_weight": -1.0}, {"tour_horizon": 0}):
+        with pytest.raises(ValueError):
+            learn.evaluate(env, policy, 4, **bad)
+    with pytest.raises(ValueError):
+        learn.evaluate(env, None, 4, expert=True, tour_horizon=2)
+
+
+def test_the_second_set_of_path_options_reaches_the_command_line(tmp_path, capsys):
+    atlas_path = tmp_path / "atlas.npz"
+    synthetic_atlas(noise=0.1).save(atlas_path)
+    task = ["--atlas", str(atlas_path), "--model", "m", "--candidates", "24", "--budget-m", "150", "--device", "cpu"]
+    assert learn.main(["bc", *task, "--backtrack-weight", "0.01", "--budget-range", "100", "200", "--bc-iterations",
+                       "1", "--bc-episodes", "8", "--bc-epochs", "1", "--out", str(tmp_path / "run")]) == 0
+    used = json.loads((tmp_path / "run" / "bc.json").read_text(encoding="utf-8"))["settings"]
+    assert used["backtrack_weight"] == 0.01 and list(used["budget_range"]) == [100.0, 200.0]
+    for options in (["--distance-weight", "0.05"], ["--tour-horizon", "3"]):
+        capsys.readouterr()
+        assert learn.main(["evaluate", *task, "--policy", str(tmp_path / "run" / "bc.pt"), "--episodes", "4", *options,
+                           "--out", str(tmp_path / "eval.csv")]) == 0
+        record = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+        assert record["distance_weight"] == (0.05 if "--distance-weight" in options else 0.0)
+        assert record["tour_horizon"] == (3 if "--tour-horizon" in options else 1)
+    policy = str(tmp_path / "run" / "bc.pt")
+    for bad in (["bc", *task, "--tour-horizon", "2", "--out", str(tmp_path / "x")],
+                ["evaluate", *task, "--policy", policy, "--budget-range", "100", "200",
+                 "--out", str(tmp_path / "y.csv")],
+                ["evaluate", *task, "--policy", policy, "--near-ratio", "0.5", "--tour-horizon", "2",
+                 "--out", str(tmp_path / "z.csv")]):
+        with pytest.raises(SystemExit):
+            learn.main(bad)

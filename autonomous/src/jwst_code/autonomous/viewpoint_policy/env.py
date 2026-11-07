@@ -57,6 +57,14 @@ Path efficiency (Gwen, 2026-11-06: "why are the paths so unoptimal?"), both off 
   LOOKAHEAD_CANDIDATES first views by the best two-view sequence starting with it (both views' weighted new reward over
   both moves' metres, the second view's reward counted after the first's coverage), so a view that opens a cheap,
   rich next view can win over a slightly richer dead end.
+- backtrack_weight (b >= 0): every move after the first costs b x max(0, -cos t) of reward, t the turn between the
+  direction the inspector arrived in and the direction it leaves in (great-circle tangents at the current pose), so
+  a move that doubles back pays up to b and a move onward pays nothing; the greedy expert scores the same (new reward
+  less the turn's cost, per metre). Not with expert_lookahead 2.
+- budget_range (lo, hi): each episode's travel budget drawn uniformly from [lo, hi] on its own stream (BUDGET_STREAM;
+  every other draw unchanged), so a policy learns to spend whatever budget it has; the observed budget left stays
+  scaled by travel_budget_m, and the early factor uses the episode's own budget. Training only (learn.py refuses it
+  in evaluation, whose episodes keep travel_budget_m).
 """
 from __future__ import annotations
 
@@ -74,6 +82,7 @@ FAMILIES = len(CLASSES)
 GLOBAL_SIZE = 2 + FEATURE_SIZE + FAMILIES * 5
 CANDIDATE_SIZE = 3 + 1 + 1 + 1 + FAMILIES + 1 + FAMILIES
 NOISE_STREAM = 7_013
+BUDGET_STREAM = 7_017
 REWARDS = ("parts", "geometric", "christian")
 LOOKAHEAD_CANDIDATES = 8          # the first views a two-step expert scores (its greedy best ones)
 
@@ -164,6 +173,8 @@ class EpisodeSettings:
     reward_accepted_variant: str = "raster"
     early_weight: float = 0.0
     expert_lookahead: int = 1
+    backtrack_weight: float = 0.0
+    budget_range: tuple | None = None
 
     def __post_init__(self):
         if self.reward not in REWARDS:
@@ -187,6 +198,17 @@ class EpisodeSettings:
             raise ValueError("expert_lookahead must be 1 (greedy) or 2 (two views)")
         if self.expert_lookahead == 2 and self.mission_weight > 0.0:
             raise ValueError("expert_lookahead 2 does not score the mission's coverage; use mission_weight 0")
+        if not (isinstance(self.backtrack_weight, (int, float)) and math.isfinite(self.backtrack_weight)
+                and self.backtrack_weight >= 0.0):
+            raise ValueError("backtrack_weight must be a finite number of at least 0")
+        if self.expert_lookahead == 2 and self.backtrack_weight > 0.0:
+            raise ValueError("expert_lookahead 2 does not score turns; use backtrack_weight 0")
+        if self.budget_range is not None:
+            pair = tuple(self.budget_range) if isinstance(self.budget_range, (list, tuple)) else ()
+            if not (len(pair) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+                                           for v in pair) and 0 < pair[0] <= pair[1]):
+                raise ValueError("budget_range must be (low, high) metres with 0 < low <= high")
+            object.__setattr__(self, "budget_range", (float(pair[0]), float(pair[1])))
 
 
 def floor_features(features, floor: float):
@@ -357,7 +379,14 @@ class ViewpointEpisodes:
         if self.ledger_reward:
             self.rw_geometric_seen = torch.zeros(self.n, self.visible.shape[1], dtype=torch.bool, device=self.device)
             self.rw_accepted_seen = torch.zeros_like(self.rw_geometric_seen)
-        self.budget = torch.full((self.n,), float(settings.travel_budget_m), device=self.device)
+        if settings.budget_range is not None:             # each episode's own budget, drawn on its own stream
+            budgets = [np.random.default_rng([int(seed), BUDGET_STREAM]).uniform(*settings.budget_range)
+                       for seed in self.seeds]
+        else:
+            budgets = [settings.travel_budget_m] * self.n
+        self.start_budget = torch.as_tensor(budgets, dtype=torch.float32, device=self.device)
+        self.budget = self.start_budget.clone()
+        self.previous = torch.full((self.n,), -1, dtype=torch.long, device=self.device)
         self.steps = torch.zeros(self.n, dtype=torch.long, device=self.device)
         self.travel = torch.zeros(self.n, device=self.device)
         self.done = torch.zeros(self.n, dtype=torch.bool, device=self.device)
@@ -380,6 +409,7 @@ class ViewpointEpisodes:
         before = self.reward_coverage()
         arange = torch.arange(self.n, device=self.device)
         cost = self.move_cost()[arange, actions]
+        turn = self.turn_cost()[arange, actions] if self.settings.backtrack_weight > 0.0 else None
         mission_before = self.mission_coverage() if self.mission_tracked else None
         if self.mission_tracked:                             # the arc flown, before the current pose moves
             target = torch.where(running, actions, self.current)
@@ -387,6 +417,7 @@ class ViewpointEpisodes:
             self.mission_covered = self.mission_covered | (arc & running[:, None])
         self.budget = torch.where(running, self.budget - cost, self.budget)
         self.travel = torch.where(running, self.travel + cost, self.travel)
+        self.previous = torch.where(running, self.current, self.previous)                  # before the pose moves
         self._arrive(running, torch.where(running, actions, self.current))
         for n in torch.nonzero(running).flatten().tolist():
             self.path[n].append(int(actions[n]))
@@ -395,6 +426,8 @@ class ViewpointEpisodes:
             gained = gained + self.settings.mission_weight * (self.mission_coverage() - mission_before)
         if self.settings.early_weight > 0.0:                 # coverage gained early in the budget counts more
             gained = gained * self.early_factor(self.budget)
+        if turn is not None:                                  # a move that doubles back pays for its turn
+            gained = gained - turn
         reward = torch.where(running, gained, torch.zeros_like(before))
         self.done = self.done | ~self.mask().any(1)
         return reward, self.done.clone()
@@ -468,7 +501,22 @@ class ViewpointEpisodes:
         """What a view's new coverage is worth when it arrives with budget_left metres to spare: (1 - w) + w x the
         share of the travel budget left (early_weight w; 1 everywhere at w = 0)."""
         w = self.settings.early_weight
-        return (1.0 - w) + w * (budget_left / self.settings.travel_budget_m).clamp(0.0, 1.0)
+        start = self.start_budget.reshape(-1, *([1] * (budget_left.dim() - 1)))           # the episode's own budget
+        return (1.0 - w) + w * (budget_left / start).clamp(0.0, 1.0)
+
+    def turn_cost(self) -> torch.Tensor:
+        """(N, K) what a move to each candidate pays for doubling back: backtrack_weight x max(0, -cos t), t the turn at
+        the current pose between the great-circle direction the inspector arrived in and the one toward the
+        candidate; nothing on the first move."""
+        arange = torch.arange(self.n, device=self.device)
+        here = self.cand_directions[arange, self.current]                                  # (N, 3)
+        before = self.cand_directions[arange, self.previous.clamp_min(0)]
+        arriving = (before * here).sum(1, keepdim=True) * here - before                    # along the arc's end
+        leaving = self.cand_directions - (self.cand_directions @ here[:, :, None]) * here[:, None, :]   # (N, K, 3)
+        cosine = (leaving @ arriving[:, :, None]).squeeze(-1) / (
+            arriving.norm(dim=1, keepdim=True) * leaving.norm(dim=2)).clamp_min(1e-9)
+        cost = self.settings.backtrack_weight * (-cosine).clamp_min(0.0)
+        return torch.where((self.previous >= 0)[:, None], cost, torch.zeros_like(cost))
 
     def expert_actions(self) -> torch.Tensor:
         """The truth-informed choice: most new reward per metre (new coverage, plus the mission's weighted when it is
@@ -481,6 +529,8 @@ class ViewpointEpisodes:
         mask = self.mask()
         if self.settings.early_weight > 0.0:
             gain = gain * self.early_factor(self.budget[:, None] - cost)
+        if self.settings.backtrack_weight > 0.0:
+            gain = gain - self.turn_cost()
         score = torch.where(mask, gain / cost.clamp_min(1e-6), torch.full_like(gain, -1.0))
         nearest = torch.where(mask, -cost, torch.full_like(cost, -1e9)).argmax(1)
         best = score.argmax(1)
