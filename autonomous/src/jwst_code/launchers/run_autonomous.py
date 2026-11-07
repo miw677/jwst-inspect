@@ -203,7 +203,7 @@ def _resolve_flight_device(args) -> None:
     Resolve after the saved configuration selects its controller. PPO playback retains Isaac's CUDA default;
     learning trainers have separate entry points and keep their explicitly configured GPU devices.
     """
-    if not getattr(args, "device_explicit", False) and args.controller in {"scripted", "bc", "ppo_nbv"}:
+    if not getattr(args, "device_explicit", False) and args.controller in {"scripted", "bc", "ppo_nbv", "vp_policy"}:
         args.device, args.device_explicit = "cpu", True
 
 

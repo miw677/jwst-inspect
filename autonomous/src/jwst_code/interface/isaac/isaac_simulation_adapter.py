@@ -378,6 +378,21 @@ class _IsaacFlightRun:
             if self.source_export is not None:
                 # Still frame k: no physics step has run since the frozen capture, so lamps sit at pose k.
                 self.source_export.add_frame(self.captured_frame)
+        planner = getattr(getattr(self.environment, "task", self.environment), "planner", None)
+        if self.group2_capture is not None and getattr(planner, "capture_requested", False):
+            # Viewpoint-policy flights reading their own images (vp_policy, image_source "capture"): the view at the
+            # viewpoint reached is this step's capture, taken on the planner's request; no other flight raises it.
+            if self.captured_frame is None:
+                self.control.publish_capture(force=True, busy=True)
+                try:
+                    self.captured_frame = self.group2_capture.capture(
+                        episode=episode, seed=seed, step=step, dt_s=self.environment.step_dt,
+                        true_state=self.environment.get_true_state(), phase=self.environment.flight_state()["phase"],
+                        context={"inspection": self._capture_inspection_context()},
+                    )
+                finally:
+                    self.control.publish_capture(force=True, busy=False)
+            planner.take_view(self.captured_frame)
         if self.region_flow is not None:
             self.region_flow.before_step(episode, step)
 

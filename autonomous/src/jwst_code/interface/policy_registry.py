@@ -49,6 +49,11 @@ POLICIES = (
         "interface.dashboard.dashboard_policy.dashboard_ppo_nbv",
         "interface.isaac.isaac_policy.isaac_ppo_nbv",
     ),
+    PolicyIntegration(
+        "vp_policy", "Viewpoint policy (camera images)",
+        "interface.dashboard.dashboard_policy.dashboard_vp_policy",
+        "interface.isaac.isaac_policy.isaac_vp_policy",
+    ),
 )
 DEFAULT_POLICY = "scripted"
 

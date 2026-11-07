@@ -918,3 +918,31 @@ def test_gate_observes_each_automatic_frame_after_capture_and_before_the_export(
     flight.on_step_start(1, 1013, 50)
     assert calls == [("step", 49), ("step", 50), ("capture", 50),
                      ("observe", 1, 50, 1, Path("pt.png"), Path("rt.png")), ("export", 1)]
+
+
+def test_viewpoint_policy_capture_is_taken_only_on_its_planners_request():
+    """vp_policy reading its own images: a raised capture_requested captures that step once and hands the frame to the
+    planner; an automatic frame of the same step is the one handed over; without a request nothing is captured."""
+    calls = []
+    flight = runner._IsaacFlightRun(SimpleNamespace(episodes=1, capture_frame="", group2_capture_every=1000,
+                                                    run_id="seed50_L0", controller="vp_policy", out_dir="m"),
+                                    None, None, None)
+    flight.learning = SimpleNamespace(before_action=lambda: None)
+    planner = SimpleNamespace(capture_requested=False)
+    planner.take_view = lambda frame: calls.append(("view", frame["step"])) or setattr(planner, "capture_requested",
+                                                                                       False)
+    flight.environment = SimpleNamespace(step_dt=0.1, get_true_state=lambda: "state",
+                                         flight_state=lambda: {"phase": "inspect"}, task=SimpleNamespace(planner=planner))
+    flight._capture_inspection_context = lambda: {}
+    flight.control = SimpleNamespace(publish_capture=lambda **state: None, capture_status={},
+                                     consume_photo_request=lambda episode: None)
+    flight.group2_capture = SimpleNamespace(capture=lambda **frame: calls.append(("capture", frame["step"])) or {
+        "step": frame["step"], "realtime_rgb": "rt.png", "pathtraced_rgb": "pt.png"})
+    flight.automatic_capture = True
+    flight.on_step_start(1, 50, 7)                     # no request: nothing
+    planner.capture_requested = True
+    flight.on_step_start(1, 50, 8)                     # one capture, handed to the planner
+    flight.on_step_start(1, 50, 9)                     # served: nothing more
+    planner.capture_requested = True
+    flight.on_step_start(1, 50, 1000)                  # the automatic frame of this step is the one handed over
+    assert calls == [("capture", 8), ("view", 8), ("capture", 1000), ("view", 1000)]
