@@ -84,6 +84,10 @@ REBALANCE = knob("CAMPAIGN_REBALANCE", 1, int)
 REBALANCE_MIN_STALL = knob("CAMPAIGN_REBALANCE_MIN_STALL", 0.10)
 STEP_GRES = os.environ.get("CAMPAIGN_STEP_GRES", "shard:{slices}")
 PYTHON = os.environ.get("TRAIN_PYTHON", sys.executable)
+# The package root the campaign runs from, kept as a path. On the AWS lane a later job of the same pull request staged
+# on the node re-creates the checkout, deleting the directory a running campaign sits in (39641's scoring step,
+# 2026-11-06: "srun: error: getcwd failed"), so every step starts from this path again: in the copy now at it.
+PACKAGE_ROOT = os.getcwd()
 
 
 # ========================================================================================================
@@ -322,12 +326,12 @@ class Run:
     def _launch(self, kind: str, slices: int, cpus: int, mem_gb: int, argv: list[str]) -> None:
         command = ["srun", "--exact", "--ntasks=1", f"--cpus-per-task={cpus}", f"--mem={mem_gb}G",
                    f"--gres={STEP_GRES.format(slices=slices)}", f"--job-name={kind}:{self.name}",
-                   "--kill-on-bad-exit=1", *argv]
+                   f"--chdir={PACKAGE_ROOT}", "--kill-on-bad-exit=1", *argv]
         stream = self.log(kind).open("a", encoding="utf-8")
         stream.write(f"[campaign] {utc()} {' '.join(command)}\n")
         stream.flush()
         self.log_bytes_at_launch, self.step_confirmed = self.log(kind).stat().st_size, False
-        self.proc = subprocess.Popen(command, stdout=stream, stderr=subprocess.STDOUT)
+        self.proc = subprocess.Popen(command, stdout=stream, stderr=subprocess.STDOUT, cwd=PACKAGE_ROOT)
         self.started_at = time.time()
         print(f"[campaign] {self.name}: {kind} step pid={self.proc.pid} slices={slices} cpus={cpus} mem={mem_gb}G "
               f"epoch={self.epoch()} target={self.target} log={self.log(kind)}", flush=True)

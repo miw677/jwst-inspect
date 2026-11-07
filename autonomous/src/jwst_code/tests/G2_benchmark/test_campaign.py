@@ -255,3 +255,37 @@ def test_campaign_inputs_carry_every_snapshot_a_run_reads(trained, tmp_path):
                 "runs": [{"name": "r1", "target": 2, "args": args}]}
     paths, totals = R.campaign_inputs(campaign)
     assert set(snapshots.values()) <= set(paths) and totals["teachers"]["files"] == 3
+
+
+def test_a_step_starts_from_the_package_path_after_a_restage_deleted_the_campaigns_directory(tmp_path, monkeypatch):
+    """The AWS lane re-creates a checkout when it stages a later job of the same pull request on the node, deleting
+    the directory the running campaign sits in (39641: its scoring step failed "srun: error: getcwd failed"). Every
+    step starts from the package path again: srun is given --chdir, and the step's process starts in the directory
+    now at that path."""
+    import os
+    import subprocess
+    import sys
+
+    package = tmp_path / "jwst_code"
+    package.mkdir()
+    monkeypatch.chdir(package)
+    monkeypatch.setattr(C, "PACKAGE_ROOT", str(package))
+    campaign, run, _, _ = stopped_step(tmp_path, epoch=120, target=120, code=C.TRAIN_SAVED)
+    package.rmdir()                                    # the lane's re-staging: the campaign's directory goes,
+    package.mkdir()                                    # and a new copy of the checkout takes its path
+    (package / "staged").write_text("the new copy", encoding="utf-8")
+    with pytest.raises(FileNotFoundError):
+        os.getcwd()
+    launched, popen = [], subprocess.Popen
+
+    def step(command, **kwargs):
+        """srun's step as the process it starts: it lists the directory it runs in."""
+        launched.append(command)
+        return popen([sys.executable, "-c", "import os; print('step sees', sorted(os.listdir(os.getcwd())))"],
+                     **kwargs)
+
+    monkeypatch.setattr(C.subprocess, "Popen", step)
+    run._launch("score", 3, 4, 8, ["python", "-m", "G2_benchmark.eval.score"])
+    assert run.proc.wait(timeout=60) == 0
+    assert launched[0][:2] == ["srun", "--exact"] and f"--chdir={package}" in launched[0]
+    assert "step sees ['staged']" in run.log("score").read_text(encoding="utf-8")
