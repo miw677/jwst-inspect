@@ -17,6 +17,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import time
 import uuid
 
 import numpy as np
@@ -27,6 +28,10 @@ from G2_benchmark.dataset.tables import META_NAME, read_dataset, roots
 
 CACHE_SCHEMA = "g3-seg-rgb-cache-v1"
 MASK_IDS = frozenset([*range(10), 255])
+# A cache entry being rewritten is short for a moment (the AWS lane re-copies a job's declared inputs onto its node when
+# the job starts, also under a run already reading them there): such a read is tried again before the PNG is decoded.
+CACHE_READ_TRIES = int(os.environ.get("G3_CACHE_READ_TRIES", "5"))
+CACHE_READ_WAIT_S = float(os.environ.get("G3_CACHE_READ_WAIT_S", "2.0"))
 
 
 # ========================================================================================================
@@ -77,11 +82,18 @@ def cache_file(cache_root, sha256: str) -> Path:
 
 
 def open_rgb(row: dict, data_roots: dict, cache_root=None) -> np.ndarray:
-    """The uint8 RGB of one row: memory-mapped from the cache when present, else decoded from its PNG."""
+    """The uint8 RGB of one row: memory-mapped from the cache when present, else decoded from its PNG. An entry that
+    fails to load is read again up to CACHE_READ_TRIES times, CACHE_READ_WAIT_S apart, then decoded from its PNG."""
     if cache_root is not None and row.get("image_sha256"):
         entry = cache_file(cache_root, row["image_sha256"])
-        if entry.is_file():
-            return np.load(entry, mmap_mode="r")
+        for attempt in range(CACHE_READ_TRIES):
+            if not entry.is_file():
+                break
+            try:
+                return np.load(entry, mmap_mode="r")
+            except (ValueError, OSError, EOFError):
+                if attempt + 1 < CACHE_READ_TRIES:
+                    time.sleep(CACHE_READ_WAIT_S)
     return decode_rgb(Path(data_roots[row["image_root"]]) / row["image_path"])
 
 

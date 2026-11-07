@@ -60,3 +60,32 @@ def test_cache_refuses_a_changed_source(dataset, tmp_path):
 
 def test_default_cache_root_is_under_the_g2_root(dataset):
     assert images.default_cache_root(dataset) == dataset.parents[1] / "datasets" / "cache"
+
+
+def test_a_cache_entry_short_for_a_moment_is_read_again_then_decoded(dataset, tmp_path, monkeypatch):
+    """An entry rewritten while it is read (the AWS lane re-copying a job's inputs onto a node where a run reads them)
+    loads once the copy completes during a wait; one that stays short is decoded from its PNG after every try."""
+    cache = tmp_path / "cache"
+    images.build_cache(dataset, cache, workers=2)
+    rows, meta = read_dataset(dataset)
+    row = next(row for row in rows if row["split"] == "train")
+    entry = images.cache_file(cache, row["image_sha256"])
+    png = images.decode_rgb(roots(meta)[row["image_root"]] / row["image_path"])
+    whole = entry.read_bytes()
+    entry.write_bytes(whole[:len(whole) // 2])                     # mid-copy
+    waits = []
+
+    def copy_completes(seconds):
+        waits.append(seconds)
+        entry.write_bytes(whole)
+
+    monkeypatch.setattr(images.time, "sleep", copy_completes)
+    again = images.open_rgb(row, roots(meta), cache)
+    assert waits == [images.CACHE_READ_WAIT_S] and isinstance(again, np.memmap) and np.array_equal(again, png)
+    del again
+    entry.write_bytes(whole[:len(whole) // 2])                     # a copy that never completes
+    waits.clear()
+    monkeypatch.setattr(images.time, "sleep", waits.append)
+    decoded = images.open_rgb(row, roots(meta), cache)
+    assert len(waits) == images.CACHE_READ_TRIES - 1 and not isinstance(decoded, np.memmap)
+    assert np.array_equal(decoded, png)
