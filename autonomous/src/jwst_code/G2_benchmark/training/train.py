@@ -14,7 +14,8 @@ recipe's) exits 64 at start instead of running out of memory.
 Run folder (--out, normally <G2>/models/<model>/run_<SLURM_JOB_ID>, which a requeue keeps): config.json,
 ckpt_last.pt (every epoch before its scoring, every --ckpt-minutes and on SIGTERM, always at an optimizer-step
 boundary, with model, EMA, optimizer, RNG states, the epoch position and the partial epoch's sums, so a resume
-continues bitwise), snapshots/epoch_NNN_ema.pt (EMA only, our checkpoint format), epochs.csv, and probe.json with
+continues bitwise), snapshots/epoch_NNN_ema.pt (EMA only, our checkpoint format; after every epoch, or with
+--snapshot-epochs only after those and the last), epochs.csv, and probe.json with
 --probe-steps (peak memory and throughput for jwst-gpu-plan; the run stops after those steps). A resume given
 --cache-root or --g2-root reads its data there instead of the recorded locations (config.json lists the moves under
 relocations), so a run can continue on another machine. Validation runs in
@@ -144,6 +145,10 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--g2-root", type=Path, help="Group 2 root holding the originals (default the dataset's)")
     parser.add_argument("--resume", choices=("auto", "never"), default="auto")
     parser.add_argument("--epochs", type=int, default=SHARED["epochs"])
+    parser.add_argument("--snapshot-epochs", type=int, nargs="+", metavar="EPOCH",
+                        help="write the EMA snapshot only after these epochs and the last (--epochs), e.g. a "
+                             "campaign's check epochs, instead of after every epoch (a DeepLab snapshot is 160 MB); "
+                             "ckpt_last.pt, epochs.csv and scoring are unchanged")
     parser.add_argument("--seed", type=int, default=SHARED["seed"])
     parser.add_argument("--init-seed", type=int, help="Group 2 seed to start from (default per model)")
     parser.add_argument("--width", type=int,
@@ -243,6 +248,8 @@ def parse_args(argv=None) -> argparse.Namespace:
         parser.error("--bn train is the UNet-only ablation")
     if args.width is not None and (args.model != "unet_ft" or args.width < 1):
         parser.error("--width is a positive UNet width (unet_ft only)")
+    if args.snapshot_epochs is not None and min(args.snapshot_epochs) < 1:
+        parser.error("--snapshot-epochs are epochs counted from 1")
     if args.width is not None and args.init_seed is not None:
         parser.error("--width builds the network fresh; --init-seed names a Group 2 start")
     if args.init_checkpoint is not None and (args.init_seed is not None or args.width is not None):
@@ -654,11 +661,13 @@ def train(args, *, stop_event: threading.Event | None = None, on_step=None) -> i
             print(f"[g3-seg train] stopped in epoch {epoch}; resume with the same --out", flush=True)
             return EXIT_INTERRUPTED
         row = _epoch_row(run, epoch)
-        snapshot = Path(SNAPSHOT_DIR) / f"epoch_{epoch + 1:03d}_ema.pt"
-        checkpoints.save_checkpoint(args.out / snapshot, args.model, run.ema.module.state_dict(),
-                                    classes=meta["classes"], provenance=_provenance(run, epoch + 1),
-                                    arch=_arch(run.config))
-        row["snapshot"] = snapshot.as_posix()
+        row["snapshot"] = ""
+        if args.snapshot_epochs is None or epoch + 1 in args.snapshot_epochs or epoch + 1 == args.epochs:
+            snapshot = Path(SNAPSHOT_DIR) / f"epoch_{epoch + 1:03d}_ema.pt"
+            checkpoints.save_checkpoint(args.out / snapshot, args.model, run.ema.module.state_dict(),
+                                        classes=meta["classes"], provenance=_provenance(run, epoch + 1),
+                                        arch=_arch(run.config))
+            row["snapshot"] = snapshot.as_posix()
         run.epoch_rows.append(row)
         write_epochs(args.out, run.epoch_rows, fields)
         save_last(args.out, run, epoch + 1, 0)           # the epoch is safe before its (optional) scoring
@@ -888,6 +897,7 @@ def _config(args, meta: dict, variant_summary: dict | None = None, sensor: dict 
             "g2_root": str(g2_root), "cache_root": str(cache_root), "recipe": RECIPES[args.model],
             "shared": {**SHARED, "betas": list(SHARED["betas"])}, "seed": args.seed, "init_seed": args.init_seed,
             "width": getattr(args, "width", None), "init_checkpoint": start,
+            "snapshot_epochs": sorted(set(args.snapshot_epochs)) if getattr(args, "snapshot_epochs", None) else None,
             "epochs": args.epochs, "bn": args.bn, "consistency": args.consistency,
             "consistency_weight": args.consistency_weight, "aug": args.aug, "crop": args.crop,
             "late_crop": args.late_crop, "late_epochs": args.late_epochs, "workers": args.workers,

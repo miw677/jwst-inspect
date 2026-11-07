@@ -613,6 +613,33 @@ def test_parse_args_refuses_a_width_out_of_place(dataset, tmp_path):
                           "--width", "8"])
 
 
+def test_snapshot_epochs_write_only_those_and_the_last_and_train_the_same_weights(dataset, tmp_path):
+    """--snapshot-epochs 2 on a 4-epoch run: snapshots after epochs 2 and 4 (the last) only, epochs.csv naming them and
+    leaving the other epochs empty, the list in config.json; selection screens the snapshots there are; the weights
+    after epoch 4 equal those of the same run writing every snapshot (the option changes only what is written)."""
+    out = tmp_path / "sparse"
+    assert train.train(_args(dataset, out, "--epochs", "4", "--snapshot-epochs", "2")) == 0
+    assert sorted(p.name for p in (out / train.SNAPSHOT_DIR).iterdir()) == ["epoch_002_ema.pt", "epoch_004_ema.pt"]
+    with (out / train.EPOCHS_NAME).open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [row["snapshot"] for row in rows] == ["", "snapshots/epoch_002_ema.pt", "", "snapshots/epoch_004_ema.pt"]
+    assert json.loads((out / train.CONFIG_NAME).read_text(encoding="utf-8"))["snapshot_epochs"] == [2]
+    screened = select.score_snapshots(out, dataset, "val", frame_stride=2, device="cpu", workers=0)
+    assert [row["epoch"] for row in screened] == [2, 4]
+    every = tmp_path / "every"
+    assert train.train(_args(dataset, every, "--epochs", "4")) == 0
+    assert len(list((every / train.SNAPSHOT_DIR).iterdir())) == 4
+    assert json.loads((every / train.CONFIG_NAME).read_text(encoding="utf-8"))["snapshot_epochs"] is None
+    sparse = load_checkpoint(out / train.SNAPSHOT_DIR / "epoch_004_ema.pt")[0].state_dict()
+    full = load_checkpoint(every / train.SNAPSHOT_DIR / "epoch_004_ema.pt")[0].state_dict()
+    assert sparse.keys() == full.keys() and all(torch.equal(sparse[key], full[key]) for key in sparse)
+
+
+def test_parse_args_refuses_snapshot_epochs_below_one(dataset, tmp_path):
+    with pytest.raises(SystemExit):
+        _args(dataset, tmp_path / "a", "--snapshot-epochs", "0")
+
+
 def test_clean_views_are_distilled_from_the_clean_teacher_and_recorded(dataset, tmp_path):
     """--clean-p 1: every view is clean, so the KD target is the clean teacher's. With the student's own start as the
     clean teacher and another network as the DR teacher, the first step's distillation costs nothing only if the clean
