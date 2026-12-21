@@ -56,6 +56,14 @@ On the workstation:
   policy): `autonomous/interface/`; changes are an interface release the
   representative ships upstream the same week.
 
+## Packages with their own README
+
+Start at the package's README. One launcher under `sbatch/<package>/` runs each step.
+
+- `src/camera_nav/`: camera-only navigation (`cnav.sh`).
+- `src/damage_revisit/`: Stage 1 damage checks, Stage 2 detector and learned Stage 3 revisits (`dmg.sh`).
+- `src/mission_demo/`: the demo video of one continuous mission with coverage, revisits and a hover (`demo.sh`).
+
 ## What we build
 
 - `src/free_flyer_env.py` - real 6-DoF zero-g rigid-body env (Newton-Euler)
