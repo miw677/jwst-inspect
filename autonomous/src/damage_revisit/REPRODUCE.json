@@ -1,0 +1,49 @@
+{
+  "schema": "jwst-asset-reproduce-v1",
+  "deliverable": "damage-revisit learned-benefit evaluation (G3-19 evidence; G3-07 support)",
+  "repository": "http://jwst-ws:3970/ccoffrant/jwst_inspect",
+  "branch": "ccoffrant/damage-revisit-final",
+  "tags": {
+    "dmg-prereg-v1": "c80eafbee630dc6bcc17f8f152453e5b340bee3b",
+    "dmg-final-v1": "4cc3ce0635dd35644958bd408f3b708152bf670b"
+  },
+  "entry_point": "autonomous/sbatch/damage_revisit/dmg.sh <step>; steps in order in autonomous/src/damage_revisit/README.md, sections Run and Pre-Registered Evaluation",
+  "steps": [
+    "dmg.sh stage1",
+    "dmg.sh fly-queue autonomous/src/damage_revisit/configs/queue-stage1.txt",
+    "dmg.sh fit",
+    "dmg.sh detector",
+    "dmg.sh looks",
+    "dmg.sh train 50 .. 54",
+    "dmg.sh eval",
+    "dmg.sh draws",
+    "dmg.sh env-draws; dmg.sh env-draws sens",
+    "dmg.sh tests /work/policies/policy-seed50.pt /work/policies/policy-seed54.pt",
+    "dmg.sh final-starts; dmg.sh final-registry (registry.json must match the tagged file)",
+    "dmg.sh fly-final truth",
+    "dmg.sh fly-final camera (after sbatch/damage_revisit/replan.sh refreshes the GPU plan)",
+    "cpu.sbatch tools/final_pairs.py /root/dmg/configs/final/registry.json /work/missions /work/draws/dv.json /work/final-pairs-<arm>.json --arm <arm>"
+  ],
+  "environment": {
+    "container": "/data/shared/containers/isaac-sim-6.1.0.sqsh (11,904,139,264 bytes)",
+    "runtime": "sbatch/camera_nav/cnav.sh setup builds ~/camera-nav-runtime from the kit /data/groups/autonomous/runs/camera-nav-kit/v1 (SHA256SUMS in the kit)",
+    "scheduler": "Slurm with pyxis; without Slurm, DMG_RUNNER=direct inside the container (README)"
+  },
+  "inputs": [
+    {"path": "/data/shared/assets/digital_twin/jwst_anomaly_scenes/versions/v3/labels/damage_labels.csv", "sha256": "2cfde8ffabfda849a185e70dfee72705a4c89f625323cea8e073eb1fa0d611bc"},
+    {"path": "/data/groups/digital_twin/records/runs/inspector_physics/damage_detection_v2__20261025T170400Z__apmc5__d2ca5d (Group 1 run of record, job 26085)", "sha256": "see that run's manifest"},
+    {"path": "DMG_WORK/stage1/tris.npz", "sha256": "bac99f2b622988f001d0a64b479f51fba9c96f6e32a6e97abdeaf1f1e2ae643f"},
+    {"path": "DMG_WORK/detector/v1/oof.json", "sha256": "dec589bdfbc898aefd0d15fff953fb68026d06eeaedf2195d2b8c91b53c85219"},
+    {"path": "frozen FINAL inputs (policies, cue table, targets, draws)", "sha256": "autonomous/src/damage_revisit/configs/final/registry.json, work_inputs"}
+  ],
+  "outputs": [
+    {"path": "DMG_WORK/draws/replay.json", "sha256": "5d3c0e3daac04f51f27eb089aacc10cd1d100c720f03e4c9bf49b6ad51020b44"},
+    {"path": "DMG_WORK/draws/env-draws.json", "sha256": "1eac2d9a3dc9b9d67607752922eee132cda6b9e88c77e9129f021969dbaaadad"},
+    {"path": "DMG_WORK/draws/env-draws-dv.json", "sha256": "34cd9b7c432b3c5ea0b5bf8b7c0ff068a624514d67206bec768f963560958035"},
+    {"path": "DMG_WORK/draws/dv.json", "sha256": "654114e4e5d2af3e310f33d20881c7ae48a29d382da6e42eb793da063aad60e9"},
+    {"path": "DMG_WORK/metrics/detector-metrics.json", "sha256": "813039289a99e4f6c83953982ab93f65d4641ae61ee3cd59b8e51daea91cae95"},
+    {"path": "DMG_WORK/final-pairs-truth.json", "sha256": "written when the truth arm completes"}
+  ],
+  "run_record": "workstation Slurm; DMG_WORK = /data/groups/autonomous/runs/damage-revisit-ccoffrant; logs in DMG_WORK/logs",
+  "scope": "Regenerates the pre-registered evaluation from the fault pack, Group 1's renders and the camera-navigation kit. Truth-arm FINAL missions are oracle-state; the camera arm is the sensor-driven result. The Stage 2 detector is Group 3's stand-in for G2-20/G2-21."
+}

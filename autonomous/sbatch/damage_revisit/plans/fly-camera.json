@@ -1,0 +1,28 @@
+{
+  "job": "Damage revisit: one full camera-navigation mission (coverage + revisit phase, FAST raster + dr-v2 detector, about 8,700 simulated s) in one Isaac Sim process; each queue line is its own job",
+  "gres_pool": "user",
+  "gres_shards": 7,
+  "workers": 1,
+  "independent_units": 1,
+  "per_worker_vram_mib": {
+    "value": 19152,
+    "source": "peak used_memory of this job's own GPU process from nvidia-smi --query-compute-apps sampled every 10 s during job 29985 (/data/groups/autonomous/runs/damage-revisit-ccoffrant/measure/vram_29985.txt)"
+  },
+  "single_worker_profile": {
+    "unit_wall_s": {
+      "value": 14500,
+      "source": "job 29985 (s3-s1-dev001, card shared with other groups): 9,912 s wall loop for 5,929 simulated s (1.67 wall s per simulated s, missions/s3-s1-dev001/score.json) x 8,700 simulated s per full mission"
+    },
+    "gpu_util_pct": {
+      "value": 100,
+      "source": "jwst-gpu-preflight probe sm_median during job 29985, /data/groups/autonomous/runs/damage-revisit-ccoffrant/measure/probe_29985.json (device shared, p95 100)"
+    }
+  },
+  "ladder": [],
+  "expected_wall_s": {
+    "value": 14500,
+    "source": "1 mission x 14,500 s from job 29985"
+  },
+  "bottleneck": "vram",
+  "bottleneck_evidence": "one mission peaks at 19,152 MiB (7 slices x 2.9 GiB = 20.4 GiB); the runtime runs one simulation per process and the device is already at 100 % SM, so one worker per job"
+}

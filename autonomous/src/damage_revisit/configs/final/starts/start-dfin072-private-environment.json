@@ -1,0 +1,92 @@
+{
+  "derivation": "damage_revisit tools/final_starts.py: physical_reset math (home + offset/attitude, atlas-139 aim)",
+  "indexed_noise_provenance": {
+    "action": "Full9000 original indexed stream; matched across allarms.",
+    "family": "dmg-final-mission-072",
+    "first_physical_step_index": 1,
+    "frozen_e6_index": "physical_tick k (1..300)",
+    "function": "evaluation.scenarios.disturbance",
+    "indexed_noise_step": "k",
+    "last_physical_step_index": 90000,
+    "original_visual_runner_index": "physical_tick k-1 (0..299)",
+    "source_discrepancy_requiring_ROOT_resolution": false
+  },
+  "initial_velocity_policy": "NativePlant's original reset semantics; no velocity setter or knownzero-v estimator prior",
+  "native_constructor_kwargs": {
+    "acceleration": 0.01,
+    "cruise": 0.1,
+    "dt": 0.1,
+    "initial_aim": [
+      0.44266116160560903,
+      -0.8916631012191647,
+      8.661714986638101
+    ],
+    "initial_position": [
+      3.900688882879529,
+      -16.150929091626253,
+      13.141693734789015
+    ],
+    "initial_quaternion_wxyz": [
+      0.9847984666740099,
+      -0.13614065443559403,
+      -0.012856178169393476,
+      0.10710938768027727
+    ],
+    "minimum_clearance": 2.0
+  },
+  "nominal_source": {
+    "HOME_J_m": [
+      4.063208754722529,
+      -16.080085626968252,
+      13.283687289421016
+    ],
+    "initial_arrive": false,
+    "mission": {
+      "path": "flights/mission-retained-full-v2.json",
+      "sha256": "da3d3fc0d240b0a8a5aab858aac4ed6f79908e7461d8dc0160cfd798398402a4"
+    },
+    "start_view": 139
+  },
+  "original_IMU_seed": 2359077937,
+  "original_indexed_noise_seed": "dmg-final-mission-072",
+  "registered_case": {
+    "id": "dmg-final-mission-072",
+    "family": "dmg-final-mission-072",
+    "split": "DMG_FINAL",
+    "index": 72,
+    "start_offset_world_m": [
+      -0.162519871843,
+      -0.070843464658,
+      -0.141993554632
+    ],
+    "start_rotation_vector_body_rad": [
+      0.004555993572,
+      0.005528934061,
+      -0.005406342375
+    ],
+    "initial_velocity_world_mps": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "stream_sha256": "c7f64c6f7c1f4b7b06e09e3e26acc3fb63d73cdc8d8b754165135c19ec178ac0",
+    "streams": {
+      "version": "option-a-indexed-stream-v1",
+      "root": "option-a-iteration2/fresh-20261020",
+      "family": "dmg-final-mission-072",
+      "physics_dt_s": 0.1,
+      "disturbance_function": "evaluation.scenarios.disturbance"
+    },
+    "arm_execution_order": [
+      "truth",
+      "fast",
+      "pt"
+    ],
+    "scope": "fresh independent mission family on fixed known scene; base home/aim supplied by frozen navigation mission",
+    "scenario_sha256": "8c9cac318d738506af9c3830f81fab834241867227557fa58e652c57401ff622"
+  },
+  "registered_case_sha256": "8c9cac318d738506af9c3830f81fab834241867227557fa58e652c57401ff622",
+  "role": "DMG_FINAL",
+  "schema": "mission098-registered-FINAL-private-reset-v1",
+  "state_role": "ENVIRONMENT_RESET_ONLY_NEVER_NAV_OR_ACTOR_PRIOR"
+}

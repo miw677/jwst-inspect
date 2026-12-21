@@ -1,0 +1,28 @@
+# Stage 1 known-target checks, camera arm (FAST, dr-v2): coverage mission, then nearest-first revisit of all 15 targets
+s1-dev000 --arm camera --start dev000 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-dev001 --arm camera --start dev001 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-dev002 --arm camera --start dev002 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-dev003 --arm camera --start dev003 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-dev004 --arm camera --start dev004 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-dev005 --arm camera --start dev005 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-dev006 --arm camera --start dev006 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-dev007 --arm camera --start dev007 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-dev008 --arm camera --start dev008 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-dev009 --arm camera --start dev009 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-dev010 --arm camera --start dev010 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-dev011 --arm camera --start dev011 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+s1-final000 --arm camera --start final000 --chooser nearest --targets /work/stage1/targets.json --floods 3e6
+# Truth arm (oracle state): same missions on true state, the reference for the camera arm (about 6 min each)
+t1-dev000 --arm truth --start dev000 --chooser nearest --targets /work/stage1/targets.json
+t1-dev001 --arm truth --start dev001 --chooser nearest --targets /work/stage1/targets.json
+t1-dev002 --arm truth --start dev002 --chooser nearest --targets /work/stage1/targets.json
+t1-dev003 --arm truth --start dev003 --chooser nearest --targets /work/stage1/targets.json
+t1-dev004 --arm truth --start dev004 --chooser nearest --targets /work/stage1/targets.json
+t1-dev005 --arm truth --start dev005 --chooser nearest --targets /work/stage1/targets.json
+t1-dev006 --arm truth --start dev006 --chooser nearest --targets /work/stage1/targets.json
+t1-dev007 --arm truth --start dev007 --chooser nearest --targets /work/stage1/targets.json
+t1-dev008 --arm truth --start dev008 --chooser nearest --targets /work/stage1/targets.json
+t1-dev009 --arm truth --start dev009 --chooser nearest --targets /work/stage1/targets.json
+t1-dev010 --arm truth --start dev010 --chooser nearest --targets /work/stage1/targets.json
+t1-dev011 --arm truth --start dev011 --chooser nearest --targets /work/stage1/targets.json
+t1-final000 --arm truth --start final000 --chooser nearest --targets /work/stage1/targets.json

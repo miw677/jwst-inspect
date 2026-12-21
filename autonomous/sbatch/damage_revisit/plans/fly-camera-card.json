@@ -1,0 +1,44 @@
+{
+  "job": "Damage revisit FINAL camera arm: 300 camera-navigation missions (coverage + revisit, about 8,700 simulated s each, one Isaac Sim process per mission), 3 at once. Admin GPU because the run needs about 74 h of whole-card work and 3 workers need 56 GiB, more than 12 shared slices hold",
+  "gres_pool": "admin",
+  "gres_shards": 32,
+  "workers": 3,
+  "independent_units": 300,
+  "per_worker_vram_mib": {
+    "value": 19152,
+    "source": "peak used_memory of one camera mission's processes, /data/groups/autonomous/runs/damage-revisit-ccoffrant/measure/vram_29985.txt"
+  },
+  "single_worker_profile": {
+    "unit_wall_s": {
+      "value": 6812,
+      "source": "/data/groups/autonomous/runs/damage-revisit-ccoffrant/measure/camera-ladder.json (median of 3 flown camera missions with about 1 sharing the shared team GPU) x 8,700 simulated s"
+    },
+    "gpu_util_pct": {
+      "value": 100.0,
+      "source": "jwst-gpu-preflight probe sm_median, /data/groups/autonomous/runs/damage-revisit-ccoffrant/measure/probe_29985.json (device shared)"
+    }
+  },
+  "ladder": [
+    {
+      "workers": 1,
+      "units_per_hour": 0.529,
+      "source": "/data/groups/autonomous/runs/damage-revisit-ccoffrant/measure/camera-ladder.json (median of 3 flown camera missions with about 1 sharing the shared team GPU)"
+    },
+    {
+      "workers": 2,
+      "units_per_hour": 3.988,
+      "source": "/data/groups/autonomous/runs/damage-revisit-ccoffrant/measure/camera-ladder.json (median of 15 flown camera missions with about 2 sharing the shared team GPU)"
+    },
+    {
+      "workers": 3,
+      "units_per_hour": 4.066,
+      "source": "/data/groups/autonomous/runs/damage-revisit-ccoffrant/measure/camera-ladder.json (median of 14 flown camera missions with about 3 sharing the shared team GPU)"
+    }
+  ],
+  "expected_wall_s": {
+    "value": 265617,
+    "source": "300 missions / 4.066 per hour at 3 workers (/data/groups/autonomous/runs/damage-revisit-ccoffrant/measure/camera-ladder.json)"
+  },
+  "bottleneck": "gpu_saturated",
+  "bottleneck_evidence": "measured throughput flattens with more concurrent missions: 1 -> 0.529/h, 2 -> 3.988/h, 3 -> 4.066/h (/data/groups/autonomous/runs/damage-revisit-ccoffrant/measure/camera-ladder.json); one mission already reads 100 % SM"
+}
